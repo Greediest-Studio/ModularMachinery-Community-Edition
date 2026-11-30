@@ -1,15 +1,15 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker.command;
 
+import hellfirepvp.modularmachinery.common.integration.ModIntegrationCrafttweaker;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.text.TextFormatting;
-import youyihj.zenutils.impl.reload.ReloadCommand;
 
 import static crafttweaker.mc1120.commands.SpecialMessagesChat.getNormalMessage;
 
 /**
- * Similar to /ct reload, but can be executed by the server.
+ * Reloads MMCE machines and recipes along with reloadable scripts.
  */
 public class CommandCTReload extends CommandBase {
 
@@ -29,6 +29,6 @@ public class CommandCTReload extends CommandBase {
             sender.sendMessage(getNormalMessage(TextFormatting.RED + "DedicatedServer detected! May be cause issues!"));
         }
 
-        ReloadCommand.reloadScripts(sender);
+        ModIntegrationCrafttweaker.reloadFromMMCommand(sender);
     }
 }

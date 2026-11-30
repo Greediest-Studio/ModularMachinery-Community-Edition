@@ -36,6 +36,7 @@ import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.Optional;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import youyihj.zenutils.api.reload.ScriptReloadEvent;
+import youyihj.zenutils.impl.reload.ReloadCommand;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -48,6 +49,19 @@ import java.util.concurrent.CompletableFuture;
  */
 @SuppressWarnings("MethodMayBeStatic")
 public class ModIntegrationCrafttweaker {
+    // ZenUtils posts both reload events synchronously on the command thread.
+    private static final ThreadLocal<Boolean> MM_RELOAD = new ThreadLocal<>();
+
+    @Optional.Method(modid = "zenutils")
+    public static void reloadFromMMCommand(ICommandSender sender) {
+        MM_RELOAD.set(true);
+        try {
+            ReloadCommand.reloadScripts(sender);
+        } finally {
+            MM_RELOAD.remove();
+        }
+    }
+
     @SubscribeEvent
     public void onScriptsLoading(ScriptRunEvent.Pre event) {
         RecipeRegistry.getRegistry().clearLingeringRecipes();
@@ -62,6 +76,9 @@ public class ModIntegrationCrafttweaker {
     @SubscribeEvent
     @Optional.Method(modid = "zenutils")
     public void onScriptsReloading(ScriptReloadEvent.Pre event) {
+        if (!Boolean.TRUE.equals(MM_RELOAD.get())) {
+            return;
+        }
         ICommandSender sender = event.getRequester();
         sender.sendMessage(new TextComponentTranslation("message.reloading"));
 
@@ -101,6 +118,9 @@ public class ModIntegrationCrafttweaker {
     @SubscribeEvent
     @Optional.Method(modid = "zenutils")
     public void onScriptsReloaded(ScriptReloadEvent.Post event) {
+        if (!Boolean.TRUE.equals(MM_RELOAD.get())) {
+            return;
+        }
         ICommandSender sender = event.getRequester();
         MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
         boolean isServer = server != null && server.isDedicatedServer();
