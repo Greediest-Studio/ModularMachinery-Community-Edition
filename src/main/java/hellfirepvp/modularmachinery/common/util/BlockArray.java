@@ -21,7 +21,6 @@ import hellfirepvp.modularmachinery.common.util.nbt.NBTMatchingHelper;
 import ink.ikx.mmce.common.utils.StackUtils;
 import ink.ikx.mmce.common.utils.StructureIngredient;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.item.ItemStack;
@@ -46,6 +45,8 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
@@ -446,7 +447,7 @@ public class BlockArray {
 
         public static final int CYCLE_TICK_SPEED = 30;
 
-        private static final ObjectOpenHashSet<BlockInformation> POOL = new ObjectOpenHashSet<>();
+        private static final ConcurrentMap<BlockInformation, BlockInformation> POOL = new ConcurrentHashMap<>();
 
         private List<IBlockStateDescriptor> matchingStates = new ObjectArrayList<>();
         private List<IBlockState>           samples        = new ObjectArrayList<>();
@@ -512,9 +513,13 @@ public class BlockArray {
         }
 
         public BlockInformation canonicalize() {
-            synchronized (POOL) {
-                return POOL.addOrGet(this);
+            // 并行加载、旋转结构时，重复命中不再争抢整个对象池的锁。
+            BlockInformation canonical = POOL.get(this);
+            if (canonical != null) {
+                return canonical;
             }
+            canonical = POOL.putIfAbsent(this, this);
+            return canonical == null ? this : canonical;
         }
 
         public void addMatchingStates(List<IBlockStateDescriptor> matching) {
