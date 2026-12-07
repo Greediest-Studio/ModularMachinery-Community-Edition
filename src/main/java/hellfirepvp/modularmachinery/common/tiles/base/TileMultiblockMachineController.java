@@ -90,6 +90,7 @@ import net.minecraft.util.text.TextFormatting;
 import net.minecraft.util.text.translation.I18n;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.gen.structure.StructureBoundingBox;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.common.util.Constants;
@@ -422,6 +423,37 @@ public abstract class TileMultiblockMachineController extends TileEntityRestrict
     protected boolean isMMCEAsyncThread() {
         String threadName = Thread.currentThread().getName();
         return threadName.startsWith("MMCE-TaskExecutor") || threadName.startsWith("MMCE-ForkJoinPool");
+    }
+
+    @Nullable
+    private static Chunk getLoadedChunkSafe(@Nullable final World world, final int chunkX, final int chunkZ) {
+        if (world == null) {
+            return null;
+        }
+        return world.getChunkProvider().getLoadedChunk(chunkX, chunkZ);
+    }
+
+    protected boolean isPatternAreaLoaded(@Nullable final BlockArray pattern, @Nullable final BlockPos ctrlPos) {
+        World world = getWorld();
+        if (world == null || pattern == null || ctrlPos == null) {
+            return false;
+        }
+        StructureBoundingBox box = pattern.getPatternBoundingBox(ctrlPos);
+        if (box.maxY < 0 || box.minY >= 256) {
+            return false;
+        }
+        int minChunkX = box.minX >> 4;
+        int maxChunkX = box.maxX >> 4;
+        int minChunkZ = box.minZ >> 4;
+        int maxChunkZ = box.maxZ >> 4;
+        for (int cx = minChunkX; cx <= maxChunkX; cx++) {
+            for (int cz = minChunkZ; cz <= maxChunkZ; cz++) {
+                if (world.getChunkProvider().getLoadedChunk(cx, cz) == null) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     protected IBlockState setControllerBlockState(@Nonnull final IBlockState newState,
@@ -787,6 +819,13 @@ public abstract class TileMultiblockMachineController extends TileEntityRestrict
             }
             return false;
         }
+        if (!isPatternAreaLoaded(foundPattern, getPos())) {
+            if (getControllerStatus() != CraftingStatus.CHUNK_UNLOADED) {
+                setControllerStatus(CraftingStatus.CHUNK_UNLOADED);
+                markNoUpdateSync();
+            }
+            return false;
+        }
         updateComponents();
         new MachineStructureUpdateEvent(this).postEvent();
         return true;
@@ -1060,11 +1099,18 @@ public abstract class TileMultiblockMachineController extends TileEntityRestrict
 
     private void checkAndAddComponents(final BlockPos pos, final BlockPos ctrlPos, final Map<Long,Map<TileEntity, ProcessingComponent<?>>> found) {
         BlockPos realPos = ctrlPos.add(pos);
-
-        if (!getWorld().isBlockLoaded(realPos)) {
+        if (realPos.getY() < 0 || realPos.getY() >= 256) {
             return;
         }
-        TileEntity te = getWorld().getTileEntity(realPos);
+        World world = getWorld();
+        Chunk chunk = getLoadedChunkSafe(world, realPos.getX() >> 4, realPos.getZ() >> 4);
+        if (chunk == null) {
+            return;
+        }
+        TileEntity te = chunk.getTileEntity(realPos, Chunk.EnumCreateEntityType.CHECK);
+        if (te == null && !isMMCEAsyncThread()) {
+            te = world.getTileEntity(realPos);
+        }
         List<MachineComponent<?>> components = new ObjectArrayList<>();
         if (te instanceof MachineComponentTile mte) {
             MachineComponent<?> pc;
@@ -1265,7 +1311,15 @@ public abstract class TileMultiblockMachineController extends TileEntityRestrict
     }
 
     public crafttweaker.api.block.IBlockState getIBlockState() {
-        return CraftTweakerMC.getBlockState(getWorld().getBlockState(getPos()));
+        BlockPos ctrlPos = getPos();
+        if (ctrlPos.getY() < 0 || ctrlPos.getY() >= 256) {
+            return CraftTweakerMC.getBlockState(Blocks.AIR.getDefaultState());
+        }
+        Chunk chunk = getLoadedChunkSafe(getWorld(), ctrlPos.getX() >> 4, ctrlPos.getZ() >> 4);
+        if (chunk == null) {
+            return CraftTweakerMC.getBlockState(Blocks.AIR.getDefaultState());
+        }
+        return CraftTweakerMC.getBlockState(chunk.getBlockState(ctrlPos));
     }
 
     @Override
@@ -1695,13 +1749,34 @@ public abstract class TileMultiblockMachineController extends TileEntityRestrict
     }
 
     public int getBlocksInPatternInternal(final Predicate<IBlockState> predicate) {
-        if (foundPattern == null) {
+        TaggedPositionBlockArray pattern = this.foundPattern;
+        World world = getWorld();
+        if (pattern == null || world == null) {
             return 0;
         }
+        BlockPos ctrlPos = getPos();
         int count = 0;
-        for (final BlockPos pos : foundPattern.getPattern().keySet()) {
-            BlockPos realPos = getPos().add(pos.getX(), pos.getY(), pos.getZ());
-            IBlockState state = getWorld().getBlockState(realPos);
+        int lastChunkX = Integer.MIN_VALUE;
+        int lastChunkZ = Integer.MIN_VALUE;
+        Chunk lastChunk = null;
+        for (final BlockPos pos : pattern.getPattern().keySet()) {
+            int x = ctrlPos.getX() + pos.getX();
+            int y = ctrlPos.getY() + pos.getY();
+            int z = ctrlPos.getZ() + pos.getZ();
+            if (y < 0 || y >= 256) {
+                continue;
+            }
+            int chunkX = x >> 4;
+            int chunkZ = z >> 4;
+            if (chunkX != lastChunkX || chunkZ != lastChunkZ) {
+                lastChunk = world.getChunkProvider().getLoadedChunk(chunkX, chunkZ);
+                lastChunkX = chunkX;
+                lastChunkZ = chunkZ;
+            }
+            if (lastChunk == null) {
+                continue;
+            }
+            IBlockState state = lastChunk.getBlockState(x, y, z);
             if (state.getBlock() == Blocks.AIR) {
                 continue;
             }
@@ -1713,13 +1788,34 @@ public abstract class TileMultiblockMachineController extends TileEntityRestrict
     }
 
     public IBlockPos[] getBlockPossInPatternInternal(final Predicate<IBlockState> predicate) {
-        if (foundPattern == null) {
+        TaggedPositionBlockArray pattern = this.foundPattern;
+        World world = getWorld();
+        if (pattern == null || world == null) {
             return new IBlockPos[0];
         }
+        BlockPos ctrlPos = getPos();
         List<IBlockPos> poss = new ObjectArrayList<>();
-        for (final BlockPos pos : foundPattern.getPattern().keySet()) {
-            BlockPos realPos = getPos().add(pos.getX(), pos.getY(), pos.getZ());
-            IBlockState state = getWorld().getBlockState(realPos);
+        int lastChunkX = Integer.MIN_VALUE;
+        int lastChunkZ = Integer.MIN_VALUE;
+        Chunk lastChunk = null;
+        for (final BlockPos pos : pattern.getPattern().keySet()) {
+            int x = ctrlPos.getX() + pos.getX();
+            int y = ctrlPos.getY() + pos.getY();
+            int z = ctrlPos.getZ() + pos.getZ();
+            if (y < 0 || y >= 256) {
+                continue;
+            }
+            int chunkX = x >> 4;
+            int chunkZ = z >> 4;
+            if (chunkX != lastChunkX || chunkZ != lastChunkZ) {
+                lastChunk = world.getChunkProvider().getLoadedChunk(chunkX, chunkZ);
+                lastChunkX = chunkX;
+                lastChunkZ = chunkZ;
+            }
+            if (lastChunk == null) {
+                continue;
+            }
+            IBlockState state = lastChunk.getBlockState(x, y, z);
             if (state.getBlock() == Blocks.AIR) {
                 continue;
             }

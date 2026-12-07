@@ -30,6 +30,7 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Tuple;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.gen.structure.StructureBoundingBox;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 import net.minecraftforge.fml.relauncher.Side;
@@ -645,6 +646,13 @@ public class BlockArray {
         }
 
         public boolean matchesState(World world, BlockPos at, IBlockState state) {
+            Chunk chunk = (world != null && at.getY() >= 0 && at.getY() < 256)
+                ? world.getChunkProvider().getLoadedChunk(at.getX() >> 4, at.getZ() >> 4)
+                : null;
+            return matchesState(world, chunk, at, state);
+        }
+
+        private boolean matchesState(World world, @Nullable Chunk chunk, BlockPos at, IBlockState state) {
             Block atBlock = state.getBlock();
             int atMeta = atBlock.getMetaFromState(state);
 
@@ -656,12 +664,12 @@ public class BlockArray {
                         continue;
                     }
 
-                    if (!isNBTCheckerMatch(world, at, applicable)) {
+                    if (!isNBTCheckerMatch(world, chunk, at, applicable)) {
                         return false;
                     }
 
                     if (matchingTag != null) {
-                        TileEntity te = world.getTileEntity(at);
+                        TileEntity te = chunk == null ? null : chunk.getTileEntity(at, Chunk.EnumCreateEntityType.CHECK);
                         if (te != null && matchingTag.getSize() > 0) {
                             NBTTagCompound cmp = new NBTTagCompound();
                             te.writeToNBT(cmp);
@@ -675,20 +683,24 @@ public class BlockArray {
         }
 
         public boolean matches(World world, BlockPos at, boolean default_) {
-            if (!world.isBlockLoaded(at)) {
+            if (world == null || at.getY() < 0 || at.getY() >= 256) {
+                return default_;
+            }
+            Chunk chunk = world.getChunkProvider().getLoadedChunk(at.getX() >> 4, at.getZ() >> 4);
+            if (chunk == null) {
                 return default_;
             }
 
-            IBlockState state = world.getBlockState(at);
-            return matchesState(world, at, state);
+            IBlockState state = chunk.getBlockState(at);
+            return matchesState(world, chunk, at, state);
         }
 
-        private boolean isNBTCheckerMatch(World world, BlockPos at, IBlockState applicable) {
+        private boolean isNBTCheckerMatch(World world, @Nullable Chunk chunk, BlockPos at, IBlockState applicable) {
             if (nbtChecker == null) {
                 return true;
             }
 
-            TileEntity te = world.getTileEntity(at);
+            TileEntity te = chunk == null ? null : chunk.getTileEntity(at, Chunk.EnumCreateEntityType.CHECK);
             if (te == null) {
                 return false;
             }
