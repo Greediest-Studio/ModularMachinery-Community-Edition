@@ -367,9 +367,9 @@ public class RequirementItem extends ComponentRequirement.MultiCompParallelizabl
             }
             case OREDICT -> {
                 if (!itemModifiers.isEmpty()) {
-                    stack = ItemUtils.getOredictItem(context, oreDictName, tag);
+                    stack = ItemUtils.getOredictItemOrEmpty(context, oreDictName, tag);
                     if (stack.isEmpty()) {
-                        return maxMultiplier;
+                        return 0;
                     }
 
                     stack.setCount(toConsume);
@@ -493,9 +493,14 @@ public class RequirementItem extends ComponentRequirement.MultiCompParallelizabl
             return maxMultiplier;
         }
 
+        if (this.requirementType == ItemRequirementType.OREDICT && !itemModifiers.isEmpty()
+            && ItemUtils.getOredictItemOrEmpty(context, oreDictName, tag).isEmpty()) {
+            return 0;
+        }
+
         ItemStack stack = getOutputStack(context, itemModifiers);
         if (stack.isEmpty()) {
-            return maxMultiplier;
+            return itemModifiers.isEmpty() ? 0 : maxMultiplier;
         }
 
         if (!itemModifiers.isEmpty()) {
@@ -533,7 +538,7 @@ public class RequirementItem extends ComponentRequirement.MultiCompParallelizabl
     private ItemStack createOutputStack(final RecipeCraftingContext context, final List<AdvancedItemModifier> itemModifiers) {
         ItemStack stack = switch (requirementType) {
             case ITEMSTACKS -> ItemUtils.copyStackWithSize(required, 1);
-            case OREDICT -> ItemUtils.getOredictItem(context, oreDictName, tag);
+            case OREDICT -> ItemUtils.getOredictItemOrEmpty(context, oreDictName, tag);
             default -> ItemStack.EMPTY;
         };
         if (stack.isEmpty()) {

@@ -326,10 +326,13 @@ public class RequirementIngredientArray extends ComponentRequirement.MultiCompPa
         NBTTagCompound tag = selected.tag;
         switch (selected.ingredientType) {
             case ITEMSTACK -> stack = ItemUtils.copyStackWithSize(selected.itemStack, 1);
-            case ORE_DICT -> stack = ItemUtils.getOredictItem(context, selected.oreDictName, tag);
+            case ORE_DICT -> stack = ItemUtils.getOredictItemOrEmpty(context, selected.oreDictName, tag);
             default -> {
                 return 0;
             }
+        }
+        if (stack.isEmpty()) {
+            return 0;
         }
         if (tag != null) {
             stack.setTagCompound(tag);

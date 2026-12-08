@@ -523,6 +523,18 @@ public class ItemUtils {
     }
 
     public static ItemStack getOredictItem(final RecipeCraftingContext context, final String oreDictName, final NBTTagCompound tag) {
+        ItemStack stack = getOredictItemOrEmpty(context, oreDictName, tag);
+        if (stack.isEmpty()) {
+            throw new IllegalArgumentException("Unknown ItemStack: Cannot find an item in oredict '" + oreDictName + "'!");
+        }
+        return stack;
+    }
+
+    @Nonnull
+    public static ItemStack getOredictItemOrEmpty(final RecipeCraftingContext context, final String oreDictName, @Nullable final NBTTagCompound tag) {
+        if (oreDictName == null || oreDictName.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
         ItemStack stack = ItemStack.EMPTY;
         for (ItemStack oreInstance : OreDictionary.getOres(oreDictName)) {
             if (oreInstance.isEmpty()) {
@@ -536,7 +548,7 @@ public class ItemUtils {
         }
 
         if (stack.isEmpty()) {
-            throw new IllegalArgumentException("Unknown ItemStack: Cannot find an item in oredict '" + oreDictName + "'!");
+            return ItemStack.EMPTY;
         }
 
         if (tag != null) {

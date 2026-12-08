@@ -15,8 +15,10 @@ public abstract class TimeRecordingAction extends RecursiveAction {
         try {
             computeAction();
         } catch (Throwable e) {
-            ModularMachinery.log.warn("An error occurred during fork join task execution!");
-            ModularMachinery.log.warn(ThrowableUtil.stackTraceToString(e));
+            if (ModularMachinery.log != null) {
+                ModularMachinery.log.warn("An error occurred during fork join task execution: {}", e.toString());
+                ModularMachinery.log.warn(ThrowableUtil.stackTraceToString(e));
+            }
         }
 
         usedTime = (int) (System.nanoTime() / 1000 - start);
