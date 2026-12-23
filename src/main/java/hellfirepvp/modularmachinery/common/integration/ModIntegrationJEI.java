@@ -9,6 +9,7 @@
 package hellfirepvp.modularmachinery.common.integration;
 
 import com.google.common.collect.Lists;
+import github.kasuminova.mmce.client.preview.state.PreviewSceneCache;
 import github.kasuminova.mmce.common.container.handler.MEInputRecipeTransferHandler;
 import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.base.Mods;
@@ -153,7 +154,8 @@ public class ModIntegrationJEI implements IModPlugin {
     }
 
     public static void reloadPreviewWrappers() {
-//        PREVIEW_WRAPPERS.forEach(StructurePreviewWrapper::flushContext);
+        PreviewSceneCache.clearAll();
+        PREVIEW_WRAPPERS.forEach(StructurePreviewWrapper::flushContext);
     }
 
     public static void addItemStackToBookmarkList(ItemStack stack) {

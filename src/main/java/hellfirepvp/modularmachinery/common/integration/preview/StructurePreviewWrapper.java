@@ -12,7 +12,10 @@ import github.kasuminova.mmce.client.gui.integration.GuiBlueprintScreenJEI;
 import github.kasuminova.mmce.client.gui.util.RenderPos;
 import github.kasuminova.mmce.client.gui.widget.base.WidgetController;
 import github.kasuminova.mmce.client.gui.widget.base.WidgetGui;
-import github.kasuminova.mmce.client.preivew.PreviewPanels;
+import github.kasuminova.mmce.client.preview.data.MaterialAggregator;
+import github.kasuminova.mmce.client.preview.state.PreviewSceneCache;
+import github.kasuminova.mmce.client.preview.state.PreviewSceneController;
+import github.kasuminova.mmce.client.preview.ui.JeiPreviewPanel;
 import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.base.Mods;
 import hellfirepvp.modularmachinery.common.block.BlockController;
@@ -70,7 +73,8 @@ public class StructurePreviewWrapper implements IRecipeWrapper {
     }
 
     private final DynamicMachine        machine;
-    private       GuiBlueprintScreenJEI gui = null;
+    private       GuiBlueprintScreenJEI gui   = null;
+    private       JeiPreviewPanel       panel = null;
 
     public StructurePreviewWrapper(DynamicMachine machine) {
         this.machine = machine;
@@ -118,11 +122,22 @@ public class StructurePreviewWrapper implements IRecipeWrapper {
         gui.getWidgetController().getGui().setGuiLeft(guiLeft).setGuiTop(guiTop);
 
         WidgetController controller = gui.getWidgetController();
-        controller.getWidgets().clear();
-        controller.addWidget(PreviewPanels.getPanel(machine, controller.getGui()));
+        if (panel == null || panel.getController().isDisposed()) {
+            panel = new JeiPreviewPanel(machine);
+            panel.initWidget(controller.getGui());
+        }
+        if (controller.getWidgets().size() != 1 || controller.getWidgets().get(0) != panel) {
+            controller.getWidgets().clear();
+            controller.addWidget(panel);
+        }
 
         gui.updateScreen();
         gui.drawScreen(mouseX + guiLeft, mouseY + guiTop, minecraft.getRenderPartialTicks());
+    }
+
+    public void flushContext() {
+        this.panel = null;
+        this.gui = null;
     }
 
     public GuiBlueprintScreenJEI getGuiBlueprintScreenJEI() {
@@ -152,13 +167,15 @@ public class StructurePreviewWrapper implements IRecipeWrapper {
         stackList.add(bOut);
 
         List<List<ItemStack>> ingredientList;
-        if (gui != null && Mods.AE2.isPresent()) {
-            WidgetController controller = this.gui.getWidgetController();
-            var panel = PreviewPanels.getPanel(this.machine, controller.getGui()).getRenderer();
-            var list = panel.getPattern().getDescriptiveStackList(panel.getTickSnap(), panel.getWorldRenderer().getWorld(), panel.getRenderOffset());
-            list.remove(0);
+        PreviewSceneController cachedCtrl = PreviewSceneCache.getIfPresent(this.machine);
+        if (cachedCtrl != null && Mods.AE2.isPresent() && !cachedCtrl.getMaterials().isEmpty()) {
             List<List<ItemStack>> finalList = new ArrayList<>();
-            list.forEach(itemStack -> finalList.add(Collections.singletonList(itemStack)));
+            for (MaterialAggregator.MaterialEntry entry : cachedCtrl.getMaterials()) {
+                if (entry.isController()) {
+                    continue;
+                }
+                finalList.add(Collections.singletonList(entry.getStack().copy()));
+            }
             ingredientList = finalList;
         } else {
             ingredientList = this.machine.getPattern().getIngredientList();

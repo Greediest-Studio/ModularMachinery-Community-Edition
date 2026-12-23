@@ -102,7 +102,7 @@ public class MixinRecipesGui extends GuiScreen {
         }
     }
 
-    @Inject(method = "keyTyped", at = @At("HEAD"))
+    @Inject(method = "keyTyped", at = @At("HEAD"), cancellable = true)
     public void onKeyTyped(final char typedChar, final int keyCode, final CallbackInfo ci) {
         if (mc == null) {
             return;
@@ -117,8 +117,9 @@ public class MixinRecipesGui extends GuiScreen {
         List<StructurePreviewWrapper> wrappers = getStructurePreviewWrappers(layouts);
         for (final StructurePreviewWrapper wrapper : wrappers) {
             GuiBlueprintScreenJEI gui = wrapper.getGuiBlueprintScreenJEI();
-            if (gui != null) {
-                gui.getWidgetController().onKeyTyped(typedChar, keyCode);
+            if (gui != null && gui.getWidgetController().onKeyTyped(typedChar, keyCode)) {
+                ci.cancel();
+                return;
             }
         }
     }

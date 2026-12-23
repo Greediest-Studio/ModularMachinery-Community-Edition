@@ -11,6 +11,7 @@ package hellfirepvp.modularmachinery.common.util;
 import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonParseException;
 import crafttweaker.annotations.ZenRegister;
+import github.kasuminova.mmce.client.preview.data.MaterialAggregator;
 import github.kasuminova.mmce.common.helper.AdvancedBlockChecker;
 import github.kasuminova.mmce.common.machine.pattern.SpecialItemBlockProxy;
 import github.kasuminova.mmce.common.machine.pattern.SpecialItemBlockProxyRegistry;
@@ -195,53 +196,11 @@ public class BlockArray {
 
     @SideOnly(Side.CLIENT)
     public List<ItemStack> getAsDescriptiveStacks(long snapSample) {
-        List<ItemStack> out = new LinkedList<>();
-        pattern.forEach((key, bi) -> {
-            ItemStack s = bi.getDescriptiveStack(snapSample);
-            if (s.isEmpty()) {
-                return;
-            }
-
-            boolean found = false;
-            for (ItemStack stack : out) {
-                if (stack.getItem().getRegistryName().equals(s.getItem().getRegistryName()) && stack.getItemDamage() == s.getItemDamage()) {
-                    stack.setCount(stack.getCount() + 1);
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                out.add(s);
-            }
-        });
-        return out;
+        return MaterialAggregator.aggregateAsDescriptiveStacks(pattern, snapSample);
     }
 
     public List<List<ItemStack>> getIngredientList() {
-        List<List<ItemStack>> ingredient = new LinkedList<>();
-
-        pattern.forEach((pos, info) -> {
-            List<ItemStack> infoIngList = info.getIngredientList();
-            if (infoIngList.isEmpty()) {
-                return;
-            }
-
-            if (infoIngList.size() == 1) {
-                ItemStack input = infoIngList.get(0);
-
-                for (final List<ItemStack> itemStackList : ingredient) {
-                    ItemStack anotherInput = itemStackList.get(0);
-                    if (ItemUtils.matchStacks(input, anotherInput)) {
-                        anotherInput.grow(1);
-                        return;
-                    }
-                }
-            }
-
-            ingredient.add(infoIngList);
-        });
-
-        return ingredient;
+        return MaterialAggregator.aggregateIngredientList(pattern);
     }
 
     public List<StructureIngredient.ItemIngredient> getBlockStateIngredientList(World world, BlockPos ctrlPos) {
@@ -256,52 +215,11 @@ public class BlockArray {
     }
 
     public List<ItemStack> getDescriptiveStackList(long snapTick) {
-        List<ItemStack> stackList = new ArrayList<>();
-
-        pattern.values().forEach((info) -> {
-            ItemStack descriptiveStack = info.getDescriptiveStack(snapTick);
-            if (descriptiveStack.isEmpty()) {
-                return;
-            }
-
-            for (final ItemStack stack : stackList) {
-                if (ItemUtils.matchStacks(descriptiveStack, stack)) {
-                    stack.grow(1);
-                    return;
-                }
-            }
-
-            stackList.add(descriptiveStack);
-        });
-
-        return stackList;
+        return MaterialAggregator.aggregateDescriptiveStackList(pattern, snapTick);
     }
 
     public List<ItemStack> getDescriptiveStackList(long snapTick, World world, BlockPos offset) {
-        List<ItemStack> stackList = new ArrayList<>();
-
-        pattern.forEach((pos, info) -> {
-            BlockPos realPos = pos.add(offset);
-            ItemStack descriptiveStack = info.getDescriptiveStack(snapTick, realPos, world);
-            SpecialItemBlockProxy specialItemBlockProxy = SpecialItemBlockProxyRegistry.INSTANCE.getValidProxy(descriptiveStack);
-            if (specialItemBlockProxy != null) {
-                descriptiveStack = specialItemBlockProxy.getTrueStack(world.getBlockState(realPos), world.getTileEntity(realPos));
-            }
-            if (descriptiveStack.isEmpty()) {
-                return;
-            }
-
-            for (final ItemStack stack : stackList) {
-                if (ItemUtils.matchStacks(descriptiveStack, stack)) {
-                    stack.grow(1);
-                    return;
-                }
-            }
-
-            stackList.add(descriptiveStack);
-        });
-
-        return stackList;
+        return MaterialAggregator.aggregateDescriptiveStackList(pattern, snapTick, world, offset);
     }
 
     public boolean matches(World world, BlockPos center, boolean oldState, @Nullable Map<BlockPos, List<BlockInformation>> modifierReplacementPattern) {
@@ -736,6 +654,14 @@ public class BlockArray {
 
         public List<IBlockStateDescriptor> getMatchingStates() {
             return matchingStates;
+        }
+
+        public List<IBlockState> getSamples() {
+            return Collections.unmodifiableList(samples);
+        }
+
+        public boolean hasMultipleSamples() {
+            return samples.size() > 1;
         }
     }
 

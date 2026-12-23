@@ -9,6 +9,7 @@
 package hellfirepvp.modularmachinery.client;
 
 import github.kasuminova.mmce.client.gui.*;
+import github.kasuminova.mmce.client.preview.state.PreviewSceneCache;
 import github.kasuminova.mmce.client.renderer.MachineControllerRenderer;
 import github.kasuminova.mmce.client.resource.GeoModelExternalLoader;
 import github.kasuminova.mmce.common.handler.ClientHandler;
@@ -177,6 +178,9 @@ public class ClientProxy extends CommonProxy {
             ClientRegistry.bindTileEntitySpecialRenderer(TileFactoryController.class, MachineControllerRenderer.INSTANCE);
             ((IReloadableResourceManager) Minecraft.getMinecraft().getResourceManager()).registerReloadListener(GeoModelExternalLoader.INSTANCE);
         }
+
+        ((IReloadableResourceManager) Minecraft.getMinecraft().getResourceManager())
+            .registerReloadListener(resourceManager -> PreviewSceneCache.clearAll());
 
         super.preInit();
     }

@@ -35,11 +35,8 @@ public class CategoryStructurePreview implements IRecipeCategory<StructurePrevie
     private final String    trTitle;
 
     public CategoryStructurePreview() {
-        ResourceLocation location = new ResourceLocation(ModularMachinery.MODID, "textures/gui/guiblueprint_new.png");
         this.background = ModIntegrationJEI.jeiHelpers.getGuiHelper()
-                                                      .drawableBuilder(location, 0, 0, GuiScreenBlueprint.X_SIZE, GuiScreenBlueprint.Y_SIZE)
-                                                      .addPadding(0, 0, 0, 0)
-                                                      .build();
+                                                      .createBlankDrawable(GuiScreenBlueprint.X_SIZE, GuiScreenBlueprint.Y_SIZE);
         this.trTitle = I18n.format("jei.category.preview");
     }
 

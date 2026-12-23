@@ -1,5 +1,7 @@
 package github.kasuminova.mmce.common.handler;
 
+import github.kasuminova.mmce.client.preview.render.SectionGpuMesh;
+import github.kasuminova.mmce.client.preview.state.PreviewSceneCache;
 import github.kasuminova.mmce.client.util.BufferBuilderPool;
 import hellfirepvp.modularmachinery.common.item.ItemBlockController;
 import hellfirepvp.modularmachinery.common.lib.ItemsMM;
@@ -12,7 +14,9 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.text.TextFormatting;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
+import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.network.FMLNetworkEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
@@ -102,6 +106,32 @@ public class ClientHandler {
             TextFormatting.BLUE, TextFormatting.RESET,
             TextFormatting.YELLOW, convertBytes(BufferBuilderPool.getBufferMemUsage()))
         );
+        if (PreviewSceneCache.getCachedSceneCount() > 0 || SectionGpuMesh.getActiveVboHandleCount() > 0) {
+            left.add(String.format("%s[ModularMachinery - CE] %sPreview Cache: %s%d Scenes %s/ %s%d VBOs %s(%s)",
+                TextFormatting.BLUE, TextFormatting.RESET,
+                TextFormatting.GREEN, PreviewSceneCache.getCachedSceneCount(),
+                TextFormatting.RESET,
+                TextFormatting.AQUA, SectionGpuMesh.getActiveVboHandleCount(),
+                TextFormatting.YELLOW, convertBytes(SectionGpuMesh.getTotalAllocatedGpuBytes()))
+            );
+        }
+    }
+
+    @SubscribeEvent
+    @SideOnly(Side.CLIENT)
+    public void onClientWorldUnload(WorldEvent.Unload event) {
+        if (event.getWorld() != null && event.getWorld().isRemote) {
+            PreviewSceneCache.clearAll();
+        }
+    }
+
+    @SubscribeEvent
+    @SideOnly(Side.CLIENT)
+    public void onClientDisconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc != null) {
+            mc.addScheduledTask(PreviewSceneCache::clearAll);
+        }
     }
 
 }

@@ -7,12 +7,11 @@ import github.kasuminova.mmce.client.gui.widget.container.Row;
 import github.kasuminova.mmce.client.gui.widget.container.ScrollingColumn;
 import github.kasuminova.mmce.client.gui.widget.slot.SlotFluidVirtual;
 import github.kasuminova.mmce.client.gui.widget.slot.SlotItemVirtual;
+import hellfirepvp.modularmachinery.client.gui.GuiScreenBlueprint;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
 import java.util.List;
-
-import static github.kasuminova.mmce.client.gui.widget.impl.preview.MachineStructurePreviewPanel.WIDGETS_TEX_LOCATION;
 
 public class IngredientList extends ScrollingColumn {
 
@@ -40,7 +39,7 @@ public class IngredientList extends ScrollingColumn {
                  .setHoveredTexture(194, 143)
                  .setTexture(184, 143)
                  .setUnavailableTexture(214, 143)
-                 .setTextureLocation(WIDGETS_TEX_LOCATION)
+                 .setTextureLocation(GuiScreenBlueprint.GUI_TEXTURE)
                  .setWidthHeight(8, 13);
     }
 
@@ -57,7 +56,7 @@ public class IngredientList extends ScrollingColumn {
         for (int i = 0; i < list.size(); i++) {
             final ItemStack stack = list.get(i);
             row.addWidget(SlotItemVirtual.ofJEI(stack)
-                                         .setSlotTex(TextureProperties.of(WIDGETS_TEX_LOCATION, 184, 194))
+                                         .setSlotTex(TextureProperties.of(GuiScreenBlueprint.GUI_TEXTURE, 184, 194))
             );
             stackPerRow++;
             if (stackPerRow >= maxStackPerRow && i + 1 < totalSize) {
@@ -69,7 +68,7 @@ public class IngredientList extends ScrollingColumn {
         for (int i = 0; i < fluidList.size(); i++) {
             final FluidStack stack = fluidList.get(i);
             row.addWidget(SlotFluidVirtual.ofJEI(stack)
-                                          .setSlotTex(TextureProperties.of(WIDGETS_TEX_LOCATION, 184, 194))
+                                          .setSlotTex(TextureProperties.of(GuiScreenBlueprint.GUI_TEXTURE, 184, 194))
             );
             stackPerRow++;
             if (stackPerRow >= maxStackPerRow && i + 1 < totalSize) {

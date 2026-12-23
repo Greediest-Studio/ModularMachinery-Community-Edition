@@ -41,6 +41,9 @@ public class Config {
     public static boolean enableFactoryControllerByDefault   = false;
     public static boolean controllerOutputComparatorSignal   = true;
     public static boolean asyncControllerModelRender         = true;
+    public static int     previewVramBudgetMB                = 256;
+    public static int     previewMaxTesrPerFrame             = 256;
+    public static boolean previewDisableFbo                  = false;
     public static boolean enableDurationMultiplier           = true;
     public static int     machineColor;
     public static int     maxMachineParallelism              = 2048;
@@ -95,6 +98,12 @@ public class Config {
         // Client
         asyncControllerModelRender = lastReadConfig.getBoolean("async-controller-model-render", "client", false,
             "(Experimental) Customizing the model with a multi-threaded rendering controller helps improve rendering performance, but puts more strain on the CPU and memory, and performs poorly on low-configuration devices.");
+        previewVramBudgetMB = lastReadConfig.getInt("preview-vram-budget-mb", "client", 256, 32, 2048,
+            "Maximum estimated GPU VBO memory (in MiB) kept by the JEI / Blueprint structure preview cache.");
+        previewMaxTesrPerFrame = lastReadConfig.getInt("preview-max-tesr-per-frame", "client", 256, 16, 4096,
+            "Maximum number of nearest TileEntitySpecialRenderers drawn per frame inside the structure preview.");
+        previewDisableFbo = lastReadConfig.getBoolean("preview-disable-fbo", "client", false,
+            "Disable offscreen FBO caching for structure preview (fallback for exotic shader packs or drivers).");
 
         // Modular Controller Merge Support
         mocCompatibleMode = lastReadConfig.getBoolean(

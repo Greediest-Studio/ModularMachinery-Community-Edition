@@ -47,7 +47,7 @@ hs_err_pid*
 # For good measure...
 *.jks
 gradle.properties
-
+logs
 /libs/*
 .gradle
 docs
