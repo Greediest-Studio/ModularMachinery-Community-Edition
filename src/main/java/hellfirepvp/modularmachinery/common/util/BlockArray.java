@@ -11,7 +11,7 @@ package hellfirepvp.modularmachinery.common.util;
 import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonParseException;
 import crafttweaker.annotations.ZenRegister;
-import github.kasuminova.mmce.client.preview.data.MaterialAggregator;
+import github.kasuminova.mmce.common.util.MaterialAggregator;
 import github.kasuminova.mmce.common.helper.AdvancedBlockChecker;
 import github.kasuminova.mmce.common.machine.pattern.SpecialItemBlockProxy;
 import github.kasuminova.mmce.common.machine.pattern.SpecialItemBlockProxyRegistry;

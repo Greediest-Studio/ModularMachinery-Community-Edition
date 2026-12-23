@@ -3,6 +3,7 @@ package github.kasuminova.mmce.client.preview.data;
 import github.kasuminova.mmce.client.util.UpgradeIngredient;
 import github.kasuminova.mmce.common.util.BlockPos2ValueMap;
 import github.kasuminova.mmce.common.util.DynamicPattern;
+import github.kasuminova.mmce.common.util.MaterialAggregator;
 import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.block.BlockController;
 import hellfirepvp.modularmachinery.common.block.BlockFactoryController;
@@ -105,6 +106,37 @@ public final class PreviewStructureBuilder {
         }
     }
 
+    /**
+     * Deferred TileEntity initialization entry for rare modded blocks whose {@code createTileEntity}
+     * or {@code readFromNBT} requires running on the Minecraft client main thread.
+     */
+    public static final class PendingTileInit {
+        private final int            wx, wy, wz;
+        private final IBlockState    state;
+        @Nullable
+        private final NBTTagCompound previewTag;
+        private final boolean        controller;
+
+        public PendingTileInit(int wx, int wy, int wz,
+                               @Nonnull IBlockState state,
+                               @Nullable NBTTagCompound previewTag,
+                               boolean controller) {
+            this.wx = wx;
+            this.wy = wy;
+            this.wz = wz;
+            this.state = state;
+            this.previewTag = previewTag;
+            this.controller = controller;
+        }
+
+        public int getWx() { return wx; }
+        public int getWy() { return wy; }
+        public int getWz() { return wz; }
+        @Nonnull public IBlockState getState() { return state; }
+        @Nullable public NBTTagCompound getPreviewTag() { return previewTag; }
+        public boolean isController() { return controller; }
+    }
+
     public static final class BuildResult {
         private final PreviewVoxelGrid                                      grid;
         private final PreviewBlockAccess                                    blockAccess;
@@ -113,6 +145,7 @@ public final class PreviewStructureBuilder {
         @Nullable
         private final BlockArray.BlockInformation                           controllerInfo;
         private final List<UpgradeIngredient>                               upgrades;
+        private final List<PendingTileInit>                                 pendingMainThreadTiles;
         private final int                                                   resolvedDynamicPatternSize;
         private final int                                                   generation;
         private final long                                                  buildTimeNanos;
@@ -124,6 +157,7 @@ public final class PreviewStructureBuilder {
                            @Nonnull Reference2IntOpenHashMap<BlockArray.BlockInformation> materialCounts,
                            @Nullable BlockArray.BlockInformation controllerInfo,
                            @Nonnull List<UpgradeIngredient> upgrades,
+                           @Nonnull List<PendingTileInit> pendingMainThreadTiles,
                            int resolvedDynamicPatternSize,
                            int generation,
                            long buildTimeNanos,
@@ -134,6 +168,7 @@ public final class PreviewStructureBuilder {
             this.materialCounts = materialCounts;
             this.controllerInfo = controllerInfo;
             this.upgrades = upgrades;
+            this.pendingMainThreadTiles = pendingMainThreadTiles;
             this.resolvedDynamicPatternSize = resolvedDynamicPatternSize;
             this.generation = generation;
             this.buildTimeNanos = buildTimeNanos;
@@ -168,6 +203,11 @@ public final class PreviewStructureBuilder {
         @Nonnull
         public List<UpgradeIngredient> getUpgrades() {
             return upgrades;
+        }
+
+        @Nonnull
+        public List<PendingTileInit> getPendingMainThreadTiles() {
+            return pendingMainThreadTiles;
         }
 
         public int getResolvedDynamicPatternSize() {
@@ -299,6 +339,9 @@ public final class PreviewStructureBuilder {
 
         // Lazy world adapter only allocated if a block actually has a TileEntity
         World[] lazyWorldHolder = new World[1];
+        @SuppressWarnings("unchecked")
+        List<PendingTileInit>[] pendingTilesHolder = new List[1];
+        boolean[] teFailedFlag = new boolean[1];
 
         // Fill base pattern entries (skipping origin and positions overridden by modifiers/dynamic patterns)
         int processed = 0;
@@ -317,7 +360,8 @@ public final class PreviewStructureBuilder {
             if (info == null) {
                 continue;
             }
-            placeIntoGrid(grid, access, lazyWorldHolder, pos.getX(), pos.getY() + yOffset, pos.getZ(),
+            placeIntoGrid(grid, access, lazyWorldHolder, pendingTilesHolder, teFailedFlag,
+                pos.getX(), pos.getY() + yOffset, pos.getZ(),
                 info, tickSnap, structureFormed, machine, false, false);
             materialCounts.addTo(info, 1);
         }
@@ -336,14 +380,16 @@ public final class PreviewStructureBuilder {
                 if (info == null) {
                     continue;
                 }
-                placeIntoGrid(grid, access, lazyWorldHolder, pos.getX(), pos.getY() + yOffset, pos.getZ(),
+                placeIntoGrid(grid, access, lazyWorldHolder, pendingTilesHolder, teFailedFlag,
+                    pos.getX(), pos.getY() + yOffset, pos.getZ(),
                     info, tickSnap, structureFormed, machine, false, false);
                 materialCounts.addTo(info, 1);
             }
         }
 
         // Place controller at (0, yOffset, 0)
-        placeIntoGrid(grid, access, lazyWorldHolder, 0, yOffset, 0,
+        placeIntoGrid(grid, access, lazyWorldHolder, pendingTilesHolder, teFailedFlag,
+            0, yOffset, 0,
             controllerInfo, tickSnap, structureFormed, machine, true, hideComponents);
         materialCounts.addTo(controllerInfo, 1);
 
@@ -369,6 +415,7 @@ public final class PreviewStructureBuilder {
             materialCounts,
             controllerInfo,
             upgrades,
+            pendingTilesHolder[0] == null ? Collections.emptyList() : pendingTilesHolder[0],
             resolvedDynSize,
             request.generation,
             elapsed,
@@ -411,6 +458,8 @@ public final class PreviewStructureBuilder {
     private static void placeIntoGrid(PreviewVoxelGrid grid,
                                       PreviewBlockAccess access,
                                       World[] lazyWorldHolder,
+                                      List<PendingTileInit>[] pendingTilesHolder,
+                                      boolean[] teFailedFlag,
                                       int wx, int wy, int wz,
                                       BlockArray.BlockInformation info,
                                       long tickSnap,
@@ -440,12 +489,36 @@ public final class PreviewStructureBuilder {
         }
 
         if (needsTile) {
+            teFailedFlag[0] = false;
             TileEntity te = createTileEntitySafe(access, lazyWorldHolder, wx, wy, wz, block, state,
-                info.getPreviewTag(), structureFormed, machine, isController);
-            if (te != null || info.getPreviewTag() != null) {
+                info.getPreviewTag(), structureFormed, machine, isController, teFailedFlag);
+            if (teFailedFlag[0]) {
+                if (pendingTilesHolder[0] == null) {
+                    pendingTilesHolder[0] = new ArrayList<>(4);
+                }
+                pendingTilesHolder[0].add(new PendingTileInit(wx, wy, wz, state, info.getPreviewTag(), isController));
+            }
+            if (te != null || info.getPreviewTag() != null || teFailedFlag[0]) {
                 grid.putTileRecordWorld(wx, wy, wz, new PreviewSubChunk.TileRecord(te, info.getPreviewTag(), isController));
             }
         }
+    }
+
+    /**
+     * Safely initializes a preview {@link TileEntity} on the Minecraft main client thread
+     * (used for main-thread TE recovery and cycling TE updates).
+     */
+    @Nullable
+    public static TileEntity createTileEntityOnMainThread(@Nonnull PreviewBlockAccess access,
+                                                          int wx, int wy, int wz,
+                                                          @Nonnull IBlockState state,
+                                                          @Nullable NBTTagCompound previewTag,
+                                                          boolean structureFormed,
+                                                          @Nullable DynamicMachine machine,
+                                                          boolean isController) {
+        World[] holder = {access.getOrCreateDummyWorld()};
+        return createTileEntitySafe(access, holder, wx, wy, wz, state.getBlock(), state,
+            previewTag, structureFormed, machine, isController, null);
     }
 
     @Nullable
@@ -456,8 +529,9 @@ public final class PreviewStructureBuilder {
                                                    IBlockState state,
                                                    @Nullable NBTTagCompound previewTag,
                                                    boolean structureFormed,
-                                                   DynamicMachine machine,
-                                                   boolean isController) {
+                                                   @Nullable DynamicMachine machine,
+                                                   boolean isController,
+                                                   @Nullable boolean[] failedOut) {
         try {
             World world = lazyWorldHolder[0];
             if (world == null) {
@@ -475,10 +549,13 @@ public final class PreviewStructureBuilder {
                     te.readFromNBT(previewTag.copy());
                     te.setPos(new BlockPos(wx, wy, wz));
                 } catch (Throwable e) {
+                    if (failedOut != null) {
+                        failedOut[0] = true;
+                    }
                     ModularMachinery.log.debug("Failed to apply preview NBT to TileEntity at ({},{},{}): {}", wx, wy, wz, e.getMessage());
                 }
             }
-            if (structureFormed) {
+            if (structureFormed && machine != null) {
                 if (te instanceof ColorableMachineTile colorable) {
                     colorable.setMachineColor(machine.getMachineColor());
                 }
@@ -488,7 +565,10 @@ public final class PreviewStructureBuilder {
             }
             return te;
         } catch (Throwable e) {
-            ModularMachinery.log.debug("Skipping preview TileEntity creation for {} at ({},{},{}): {}",
+            if (failedOut != null) {
+                failedOut[0] = true;
+            }
+            ModularMachinery.log.debug("Deferring preview TileEntity creation for {} at ({},{},{}): {}",
                 block.getRegistryName(), wx, wy, wz, e.getMessage());
             return null;
         }

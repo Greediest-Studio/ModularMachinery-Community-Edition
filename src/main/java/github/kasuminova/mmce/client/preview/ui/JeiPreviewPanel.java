@@ -5,7 +5,7 @@ import github.kasuminova.mmce.client.gui.util.RenderPos;
 import github.kasuminova.mmce.client.gui.util.RenderSize;
 import github.kasuminova.mmce.client.gui.widget.base.DynamicWidget;
 import github.kasuminova.mmce.client.gui.widget.base.WidgetGui;
-import github.kasuminova.mmce.client.preview.data.MaterialAggregator;
+import github.kasuminova.mmce.common.util.MaterialAggregator;
 import github.kasuminova.mmce.client.preview.state.PreviewSceneCache;
 import github.kasuminova.mmce.client.preview.state.PreviewSceneController;
 import github.kasuminova.mmce.client.preview.state.PreviewViewMode;

@@ -166,6 +166,22 @@ public final class SectionGpuMesh {
         return tesrPositions;
     }
 
+    public void addTesrPosition(@Nonnull BlockPos pos) {
+        if (disposed) {
+            return;
+        }
+        if (tesrPositions.isEmpty()) {
+            java.util.ArrayList<BlockPos> list = new java.util.ArrayList<>(4);
+            list.add(pos);
+            tesrPositions = list;
+        } else if (!tesrPositions.contains(pos)) {
+            if (!(tesrPositions instanceof java.util.ArrayList)) {
+                tesrPositions = new java.util.ArrayList<>(tesrPositions);
+            }
+            tesrPositions.add(pos);
+        }
+    }
+
     /**
      * Batched GPU container for POSITION_COLOR highlight overlays (solid quad faces + crisp wireframe lines).
      */

@@ -1,6 +1,6 @@
 package github.kasuminova.mmce.client.preview;
 
-import github.kasuminova.mmce.client.preview.data.MaterialAggregator;
+import github.kasuminova.mmce.common.util.MaterialAggregator;
 import github.kasuminova.mmce.client.preview.data.PreviewBlockAccess;
 import github.kasuminova.mmce.client.preview.data.PreviewSubChunk;
 import github.kasuminova.mmce.client.preview.data.PreviewVoxelGrid;
@@ -220,12 +220,17 @@ public class PreviewStressAndUiTest {
 
         assertEquals(3, grid.getDynamicSectionIndices().length);
 
+        // Warm up classloading/JIT once before timing steady-state incremental cycling
+        int[] warmupDirty = grid.updateCyclingTick(BlockInformation.CYCLE_TICK_SPEED);
+        assertEquals("Only the 3 dynamic sections out of 1,000 must be dirtied", 3, warmupDirty.length);
+        assertSame(Blocks.DIAMOND_BLOCK.getDefaultState(), grid.getBlockState(80, 80, 80));
+
         long c0 = System.nanoTime();
-        int[] dirty = grid.updateCyclingTick(BlockInformation.CYCLE_TICK_SPEED);
+        int[] dirty = grid.updateCyclingTick(BlockInformation.CYCLE_TICK_SPEED * 2L);
         double cycleUs = (System.nanoTime() - c0) / 1000.0;
 
         assertEquals("Only the 3 dynamic sections out of 1,000 must be dirtied", 3, dirty.length);
-        assertSame(Blocks.DIAMOND_BLOCK.getDefaultState(), grid.getBlockState(80, 80, 80));
+        assertSame(Blocks.EMERALD_BLOCK.getDefaultState(), grid.getBlockState(80, 80, 80));
         assertTrue("Incremental cycling should take < 500 us, actual=" + cycleUs, cycleUs < 500.0);
 
         // O(U) material aggregation across 4,096,000 blocks

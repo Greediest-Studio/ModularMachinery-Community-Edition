@@ -1,6 +1,6 @@
 package github.kasuminova.mmce.client.preview.ui;
 
-import github.kasuminova.mmce.client.preview.data.MaterialAggregator;
+import github.kasuminova.mmce.common.util.MaterialAggregator;
 import github.kasuminova.mmce.client.preview.state.PreviewSceneCache;
 import github.kasuminova.mmce.client.preview.state.PreviewSceneController;
 import github.kasuminova.mmce.client.preview.state.PreviewViewMode;

@@ -1,6 +1,6 @@
 package github.kasuminova.mmce.client.preview.render;
 
-import github.kasuminova.mmce.client.preview.data.MaterialAggregator;
+import github.kasuminova.mmce.common.util.MaterialAggregator;
 import github.kasuminova.mmce.client.preview.data.PreviewBlockAccess;
 import github.kasuminova.mmce.client.preview.data.PreviewSubChunk;
 import github.kasuminova.mmce.client.preview.data.PreviewVoxelGrid;
@@ -49,7 +49,8 @@ public final class SectionMeshCompiler {
 
     private static final ConcurrentHashMap<IBlockState, Byte> LAYER_MASK_CACHE = new ConcurrentHashMap<>(512);
 
-    private static final ThreadLocal<BufferBuilder[]> WORKER_BUILDERS = ThreadLocal.withInitial(() -> new BufferBuilder[LAYERS.length]);
+    private static final ThreadLocal<BufferBuilder[]> WORKER_BUILDERS    = ThreadLocal.withInitial(() -> new BufferBuilder[LAYERS.length]);
+    private static final ThreadLocal<BufferBuilder[]> HIGHLIGHT_BUILDERS = ThreadLocal.withInitial(() -> new BufferBuilder[2]);
 
     private SectionMeshCompiler() {
     }
@@ -120,6 +121,7 @@ public final class SectionMeshCompiler {
         BlockRendererDispatcher dispatcher = Minecraft.getMinecraft().getBlockRendererDispatcher();
         BufferBuilder[] builders = WORKER_BUILDERS.get();
         boolean[] activeLayers = new boolean[LAYERS.length];
+        int[] savedVerts = new int[LAYERS.length];
         List<BlockPos> fallbacks = null;
         BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
         BlockRenderLayer prevLayer = MinecraftForgeClient.getRenderLayer();
@@ -164,7 +166,7 @@ public final class SectionMeshCompiler {
                     }
 
                     mutablePos.setPos(wx, wy, wz);
-                    if (!emitBlock(dispatcher, blockAccess, state, mutablePos, builders, activeLayers)) {
+                    if (!emitBlock(dispatcher, blockAccess, state, mutablePos, builders, activeLayers, savedVerts)) {
                         if (fallbacks == null) {
                             fallbacks = new ArrayList<>(4);
                         }
@@ -224,6 +226,7 @@ public final class SectionMeshCompiler {
         BlockRendererDispatcher dispatcher = Minecraft.getMinecraft().getBlockRendererDispatcher();
         BufferBuilder[] builders = WORKER_BUILDERS.get();
         boolean[] activeLayers = new boolean[LAYERS.length];
+        int[] savedVerts = new int[LAYERS.length];
         List<BlockPos> tesrPositions = null;
         List<BlockPos> fallbacks = null;
         BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
@@ -295,7 +298,7 @@ public final class SectionMeshCompiler {
                                 targetWorldY,
                                 originZ + PreviewSubChunk.localZ(idx)
                             );
-                            if (!emitBlock(dispatcher, filteredAccess, state, mutablePos, builders, activeLayers)) {
+                            if (!emitBlock(dispatcher, filteredAccess, state, mutablePos, builders, activeLayers, savedVerts)) {
                                 if (fallbacks == null) {
                                     fallbacks = new ArrayList<>(4);
                                 }
@@ -375,10 +378,29 @@ public final class SectionMeshCompiler {
                                                                              int minVisibleY,
                                                                              int maxVisibleY,
                                                                              float r, float g, float b, float a) {
-        BufferBuilder quadBuf = new BufferBuilder(4096);
-        quadBuf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        BufferBuilder lineBuf = new BufferBuilder(4096);
-        lineBuf.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+        SectionMeshData.HighlightMeshData res = compileMaterialHighlight(
+            grid, targetMaterial, exactTargetStates, minVisibleY, maxVisibleY, r, g, b, a, 0, null, 0, null
+        );
+        return res == null ? SectionMeshData.HighlightMeshData.empty() : res;
+    }
+
+    @Nullable
+    public static SectionMeshData.HighlightMeshData compileMaterialHighlight(@Nonnull PreviewVoxelGrid grid,
+                                                                             @Nonnull MaterialAggregator.ItemStackKey targetMaterial,
+                                                                             @Nullable java.util.Set<IBlockState> exactTargetStates,
+                                                                             int minVisibleY,
+                                                                             int maxVisibleY,
+                                                                             float r, float g, float b, float a,
+                                                                             int sceneGen,
+                                                                             @Nullable AtomicInteger activeSceneGen,
+                                                                             int highlightGen,
+                                                                             @Nullable AtomicInteger activeHighlightGen) {
+        if (isCancelledOptional(sceneGen, activeSceneGen, highlightGen, activeHighlightGen)) {
+            return null;
+        }
+        BufferBuilder[] pair = HIGHLIGHT_BUILDERS.get();
+        BufferBuilder quadBuf = acquireHighlightBuilder(pair, 0, GL11.GL_QUADS);
+        BufferBuilder lineBuf = acquireHighlightBuilder(pair, 1, GL11.GL_LINES);
 
         // Bright high-contrast edge color derived from fill tint
         float lr = Math.min(1.0f, r + 0.30f);
@@ -390,6 +412,7 @@ public final class SectionMeshCompiler {
         int lineCount = 0;
         int matchedBlocks = 0;
         boolean truncated = false;
+        int checked = 0;
 
         int[] nonEmpty = grid.getNonEmptySectionIndices();
         // Precompute per-section palette match masks once so boundary edge checks are O(1).
@@ -397,6 +420,10 @@ public final class SectionMeshCompiler {
         // then falls back to ItemStackKey equivalence.
         boolean[][] sectionPaletteMatches = new boolean[grid.getSectionSlotCount()][];
         for (int gridIdx : nonEmpty) {
+            if ((++checked & 31) == 0 && isCancelledOptional(sceneGen, activeSceneGen, highlightGen, activeHighlightGen)) {
+                abortHighlightBuilders(pair);
+                return null;
+            }
             PreviewSubChunk section = grid.getSectionByGridIndex(gridIdx);
             if (section == null || section.originY + 15 < minVisibleY || section.originY > maxVisibleY) {
                 continue;
@@ -443,6 +470,10 @@ public final class SectionMeshCompiler {
                 while (mask != 0L) {
                     int bit = Long.numberOfTrailingZeros(mask);
                     mask &= (mask - 1L);
+                    if ((++checked & 127) == 0 && isCancelledOptional(sceneGen, activeSceneGen, highlightGen, activeHighlightGen)) {
+                        abortHighlightBuilders(pair);
+                        return null;
+                    }
                     int idx = baseIdx + bit;
                     int pid = section.getPaletteId(idx);
                     if (!paletteMatches[pid]) {
@@ -469,7 +500,12 @@ public final class SectionMeshCompiler {
             }
         }
 
-        return finishHighlightMesh(quadBuf, lineBuf, matchedBlocks, truncated);
+        if (isCancelledOptional(sceneGen, activeSceneGen, highlightGen, activeHighlightGen)) {
+            abortHighlightBuilders(pair);
+            return null;
+        }
+
+        return finishHighlightMesh(pair, matchedBlocks, truncated, highlightGen);
     }
 
     /**
@@ -481,13 +517,30 @@ public final class SectionMeshCompiler {
                                                                              int minVisibleY,
                                                                              int maxVisibleY,
                                                                              float r, float g, float b, float a) {
-        if (worldPositions.isEmpty()) {
-            return SectionMeshData.HighlightMeshData.empty();
+        SectionMeshData.HighlightMeshData res = compilePositionHighlight(
+            worldPositions, minVisibleY, maxVisibleY, r, g, b, a, 0, null, 0, null
+        );
+        return res == null ? SectionMeshData.HighlightMeshData.empty() : res;
+    }
+
+    @Nullable
+    public static SectionMeshData.HighlightMeshData compilePositionHighlight(@Nonnull Collection<BlockPos> worldPositions,
+                                                                             int minVisibleY,
+                                                                             int maxVisibleY,
+                                                                             float r, float g, float b, float a,
+                                                                             int sceneGen,
+                                                                             @Nullable AtomicInteger activeSceneGen,
+                                                                             int highlightGen,
+                                                                             @Nullable AtomicInteger activeHighlightGen) {
+        if (isCancelledOptional(sceneGen, activeSceneGen, highlightGen, activeHighlightGen)) {
+            return null;
         }
-        BufferBuilder quadBuf = new BufferBuilder(Math.min(65536, Math.max(1024, worldPositions.size() * 96)));
-        quadBuf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        BufferBuilder lineBuf = new BufferBuilder(Math.min(65536, Math.max(1024, worldPositions.size() * 96)));
-        lineBuf.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+        if (worldPositions.isEmpty()) {
+            return SectionMeshData.HighlightMeshData.empty(highlightGen);
+        }
+        BufferBuilder[] pair = HIGHLIGHT_BUILDERS.get();
+        BufferBuilder quadBuf = acquireHighlightBuilder(pair, 0, GL11.GL_QUADS);
+        BufferBuilder lineBuf = acquireHighlightBuilder(pair, 1, GL11.GL_LINES);
 
         float lr = Math.min(1.0f, r + 0.35f);
         float lg = Math.min(1.0f, g + 0.10f);
@@ -498,7 +551,12 @@ public final class SectionMeshCompiler {
         int lineCount = 0;
         int matched = 0;
         boolean truncated = false;
+        int checked = 0;
         for (BlockPos pos : worldPositions) {
+            if ((++checked & 127) == 0 && isCancelledOptional(sceneGen, activeSceneGen, highlightGen, activeHighlightGen)) {
+                abortHighlightBuilders(pair);
+                return null;
+            }
             int wy = pos.getY();
             if (wy < minVisibleY || wy > maxVisibleY) {
                 continue;
@@ -516,13 +574,47 @@ public final class SectionMeshCompiler {
             }
         }
 
-        return finishHighlightMesh(quadBuf, lineBuf, matched, truncated);
+        if (isCancelledOptional(sceneGen, activeSceneGen, highlightGen, activeHighlightGen)) {
+            abortHighlightBuilders(pair);
+            return null;
+        }
+
+        return finishHighlightMesh(pair, matched, truncated, highlightGen);
     }
 
-    private static SectionMeshData.HighlightMeshData finishHighlightMesh(BufferBuilder quadBuf,
-                                                                         BufferBuilder lineBuf,
+    private static BufferBuilder acquireHighlightBuilder(BufferBuilder[] pair, int index, int glMode) {
+        BufferBuilder buf = pair[index];
+        if (buf == null) {
+            buf = new BufferBuilder(INIT_BUILDER_INTS);
+            pair[index] = buf;
+        }
+        buf.begin(glMode, DefaultVertexFormats.POSITION_COLOR);
+        return buf;
+    }
+
+    private static void abortHighlightBuilders(BufferBuilder[] pair) {
+        for (int i = 0; i < pair.length; i++) {
+            BufferBuilder buf = pair[i];
+            if (buf != null) {
+                try {
+                    buf.finishDrawing();
+                    buf.reset();
+                    if (buf.getByteBuffer().capacity() > MAX_RETAINED_BYTES) {
+                        pair[i] = null;
+                    }
+                } catch (Throwable ignored) {
+                    pair[i] = null;
+                }
+            }
+        }
+    }
+
+    private static SectionMeshData.HighlightMeshData finishHighlightMesh(BufferBuilder[] pair,
                                                                          int matchedBlocks,
-                                                                         boolean truncated) {
+                                                                         boolean truncated,
+                                                                         int highlightGen) {
+        BufferBuilder quadBuf = pair[0];
+        BufferBuilder lineBuf = pair[1];
         quadBuf.finishDrawing();
         lineBuf.finishDrawing();
 
@@ -533,6 +625,10 @@ public final class SectionMeshCompiler {
             rawQ.position(0);
             rawQ.get(qCopy, 0, qLen);
         }
+        quadBuf.reset();
+        if (rawQ.capacity() > MAX_RETAINED_BYTES) {
+            pair[0] = null;
+        }
 
         ByteBuffer rawL = lineBuf.getByteBuffer();
         int lLen = rawL.limit();
@@ -541,14 +637,18 @@ public final class SectionMeshCompiler {
             rawL.position(0);
             rawL.get(lCopy, 0, lLen);
         }
+        lineBuf.reset();
+        if (rawL.capacity() > MAX_RETAINED_BYTES) {
+            pair[1] = null;
+        }
 
         int vertSize = DefaultVertexFormats.POSITION_COLOR.getSize();
         int qVerts = qLen / vertSize;
         int lVerts = lLen / vertSize;
         if (qVerts <= 0 && lVerts <= 0) {
-            return SectionMeshData.HighlightMeshData.empty();
+            return SectionMeshData.HighlightMeshData.empty(highlightGen);
         }
-        return new SectionMeshData.HighlightMeshData(qCopy, qVerts, lCopy, lVerts, matchedBlocks, truncated);
+        return new SectionMeshData.HighlightMeshData(qCopy, qVerts, lCopy, lVerts, matchedBlocks, truncated, highlightGen);
     }
 
     private static boolean isVoxelMaterialMatch(PreviewVoxelGrid grid, boolean[][] sectionPaletteMatches,
@@ -846,7 +946,8 @@ public final class SectionMeshCompiler {
                                      IBlockState state,
                                      BlockPos pos,
                                      BufferBuilder[] builders,
-                                     boolean[] activeLayers) {
+                                     boolean[] activeLayers,
+                                     int[] savedVerts) {
         IBlockState actualState;
         try {
             actualState = state.getActualState(access, pos);
@@ -859,14 +960,32 @@ public final class SectionMeshCompiler {
         }
 
         for (int i = 0; i < LAYERS.length; i++) {
+            savedVerts[i] = (activeLayers[i] && builders[i] != null) ? builders[i].getVertexCount() : 0;
+        }
+
+        for (int i = 0; i < LAYERS.length; i++) {
             if ((mask & (1 << i)) == 0) {
                 continue;
             }
             BufferBuilder builder = getOrBeginBuilder(builders, activeLayers, i);
+            int before = builder.getVertexCount();
             ForgeHooksClient.setRenderLayer(LAYERS[i]);
+            boolean failed = false;
             try {
                 dispatcher.renderBlock(actualState, pos, access, builder);
             } catch (Throwable ignored) {
+                failed = true;
+            }
+            int after = builder.getVertexCount();
+            if (failed || ((after - before) & 3) != 0) {
+                // Guarantee GL_QUADS 4-vertex alignment and collapse any partially emitted layers
+                // of this block into zero-area degenerate quads so fallbackMesh never double-draws them.
+                padToQuadAlignment(builder);
+                for (int j = 0; j <= i; j++) {
+                    if (activeLayers[j] && builders[j] != null) {
+                        zeroOutVertexRange(builders[j], savedVerts[j], builders[j].getVertexCount());
+                    }
+                }
                 return false;
             }
         }
@@ -893,11 +1012,40 @@ public final class SectionMeshCompiler {
                 continue;
             }
             BufferBuilder builder = getOrBeginBuilder(builders, activeLayers, i);
+            int before = builder.getVertexCount();
             ForgeHooksClient.setRenderLayer(LAYERS[i]);
+            boolean failed = false;
             try {
                 dispatcher.renderBlock(actualState, pos, access.getOrCreateDummyWorld(), builder);
             } catch (Throwable ignored) {
+                failed = true;
             }
+            int after = builder.getVertexCount();
+            if (failed || ((after - before) & 3) != 0) {
+                padToQuadAlignment(builder);
+                zeroOutVertexRange(builder, before, builder.getVertexCount());
+            }
+        }
+    }
+
+    private static void padToQuadAlignment(BufferBuilder builder) {
+        int rem = builder.getVertexCount() & 3;
+        if (rem != 0) {
+            for (int k = 4 - rem; k > 0; k--) {
+                builder.pos(0.0, 0.0, 0.0).color(0, 0, 0, 0).tex(0.0, 0.0).lightmap(0, 0).endVertex();
+            }
+        }
+    }
+
+    private static void zeroOutVertexRange(BufferBuilder builder, int startVert, int endVert) {
+        if (endVert <= startVert) {
+            return;
+        }
+        ByteBuffer bb = builder.getByteBuffer();
+        int byteStart = startVert * BLOCK_VERTEX_BYTES;
+        int byteEnd = Math.min(bb.capacity(), endVert * BLOCK_VERTEX_BYTES);
+        for (int off = byteStart; off + 4 <= byteEnd; off += 4) {
+            bb.putInt(off, 0);
         }
     }
 
@@ -1008,6 +1156,15 @@ public final class SectionMeshCompiler {
                                        @Nullable AtomicInteger activeSubGeneration) {
         return activeGeneration.get() != generation
             || (activeSubGeneration != null && activeSubGeneration.get() != subGeneration)
+            || Thread.currentThread().isInterrupted();
+    }
+
+    private static boolean isCancelledOptional(int sceneGen,
+                                               @Nullable AtomicInteger activeSceneGen,
+                                               int subGen,
+                                               @Nullable AtomicInteger activeSubGen) {
+        return (activeSceneGen != null && activeSceneGen.get() != sceneGen)
+            || (activeSubGen != null && activeSubGen.get() != subGen)
             || Thread.currentThread().isInterrupted();
     }
 }

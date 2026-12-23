@@ -1,7 +1,9 @@
 package github.kasuminova.mmce.client.preview.data;
 
+import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
 import hellfirepvp.modularmachinery.common.util.BlockArray;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.tileentity.TileEntity;
@@ -282,24 +284,55 @@ public final class PreviewVoxelGrid {
     /**
      * Incrementally updates only sections that have dynamic replaceable slots.
      *
-     * @return grid indices of sections whose voxel contents actually changed.
+     * @return grid indices of sections whose voxel contents (or shared opaque boundary faces) actually changed.
      */
     @Nonnull
     public int[] updateCyclingTick(long tickSnap) {
+        return updateCyclingTick(tickSnap, null, false, null);
+    }
+
+    @Nonnull
+    public int[] updateCyclingTick(long tickSnap,
+                                   @Nullable PreviewBlockAccess access,
+                                   boolean structureFormed,
+                                   @Nullable DynamicMachine machine) {
         if (dynamicSectionIndices.length == 0) {
             return new int[0];
         }
-        IntArrayList dirty = null;
+        IntOpenHashSet dirty = null;
         for (int gridIdx : dynamicSectionIndices) {
             PreviewSubChunk section = sections[gridIdx];
-            if (section != null && section.updateCyclingTick(tickSnap)) {
-                if (dirty == null) {
-                    dirty = new IntArrayList(4);
-                }
-                dirty.add(gridIdx);
+            if (section == null) {
+                continue;
+            }
+            int mask = section.updateCyclingTickDetailed(tickSnap, access, structureFormed, machine);
+            if ((mask & 1) == 0) {
+                continue;
+            }
+            if (dirty == null) {
+                dirty = new IntOpenHashSet(8);
+            }
+            dirty.add(gridIdx);
+            if ((mask & ~1) != 0) {
+                int sx = section.secX;
+                int sy = section.secY;
+                int sz = section.secZ;
+                if ((mask & (1 << 1)) != 0) addNonEmptyNeighbor(dirty, sx - 1, sy, sz);
+                if ((mask & (1 << 2)) != 0) addNonEmptyNeighbor(dirty, sx + 1, sy, sz);
+                if ((mask & (1 << 3)) != 0) addNonEmptyNeighbor(dirty, sx, sy - 1, sz);
+                if ((mask & (1 << 4)) != 0) addNonEmptyNeighbor(dirty, sx, sy + 1, sz);
+                if ((mask & (1 << 5)) != 0) addNonEmptyNeighbor(dirty, sx, sy, sz - 1);
+                if ((mask & (1 << 6)) != 0) addNonEmptyNeighbor(dirty, sx, sy, sz + 1);
             }
         }
         return dirty == null ? new int[0] : dirty.toIntArray();
+    }
+
+    private void addNonEmptyNeighbor(IntOpenHashSet dirty, int sx, int sy, int sz) {
+        int nIdx = sectionGridIndex(sx, sy, sz);
+        if (nIdx >= 0 && sections[nIdx] != null) {
+            dirty.add(nIdx);
+        }
     }
 
     public boolean hasDynamicSections() {

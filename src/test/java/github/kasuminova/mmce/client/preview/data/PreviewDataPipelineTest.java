@@ -1,5 +1,6 @@
 package github.kasuminova.mmce.client.preview.data;
 
+import github.kasuminova.mmce.common.util.MaterialAggregator;
 import hellfirepvp.modularmachinery.common.util.BlockArray;
 import hellfirepvp.modularmachinery.common.util.BlockArray.BlockInformation;
 import hellfirepvp.modularmachinery.common.util.IBlockStateDescriptor;
@@ -292,6 +293,26 @@ public class PreviewDataPipelineTest {
         assertTrue("O(U) material aggregation took too long: " + matMs + " ms", matMs < 200);
         System.out.printf("[Phase 1 Benchmark] 160^3 (4,096,000 blocks): grid build=%dms, estHeap=%.2f MB, occludedSections=%d/1000, matAgg=%dms%n",
             buildMs, estimatedBytes / (1024.0 * 1024.0), occludedSections, matMs);
+    }
+
+    @Test
+    public void boundaryOpacityCycleDirtiesAdjacentSection() {
+        IBlockState stone = Blocks.STONE.getDefaultState();
+        IBlockState glass = Blocks.GLASS.getDefaultState();
+        BlockInformation opaqueToGlass = new BlockInformation(Arrays.asList(
+            IBlockStateDescriptor.of(stone),
+            IBlockStateDescriptor.of(glass)
+        )).canonicalize();
+
+        // Two adjacent sections along X: secX=0 (x=0..15) and secX=1 (x=16..31)
+        PreviewVoxelGrid grid = new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(31, 0, 0), 0, null, null, null);
+        grid.setBlockWorld(15, 0, 0, stone);
+        grid.markDynamicWorld(15, 0, 0, opaqueToGlass);
+        grid.setBlockWorld(16, 0, 0, stone);
+        grid.finalizeGrid();
+
+        int[] dirty = grid.updateCyclingTick(BlockInformation.CYCLE_TICK_SPEED);
+        assertEquals("Opacity transition at lx=15 must dirty both secX=0 and neighbor secX=1", 2, dirty.length);
     }
 
     private static List<IBlockState> collectDistinctBlockStates(int targetCount) {

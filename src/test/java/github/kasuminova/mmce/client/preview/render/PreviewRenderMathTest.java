@@ -1,6 +1,6 @@
 package github.kasuminova.mmce.client.preview.render;
 
-import github.kasuminova.mmce.client.preview.data.MaterialAggregator;
+import github.kasuminova.mmce.common.util.MaterialAggregator;
 import github.kasuminova.mmce.client.preview.data.PreviewBlockAccess;
 import github.kasuminova.mmce.client.preview.data.PreviewVoxelGrid;
 import github.kasuminova.mmce.client.preview.state.PreviewCamera;

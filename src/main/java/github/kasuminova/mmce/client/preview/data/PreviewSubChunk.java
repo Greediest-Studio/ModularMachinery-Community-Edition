@@ -1,5 +1,6 @@
 package github.kasuminova.mmce.client.preview.data;
 
+import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
 import hellfirepvp.modularmachinery.common.util.BlockArray;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
@@ -285,10 +286,24 @@ public final class PreviewSubChunk {
      * @return {@code true} if at least one voxel changed its block state.
      */
     public boolean updateCyclingTick(long tickSnap) {
+        return (updateCyclingTickDetailed(tickSnap, null, false, null) & 1) != 0;
+    }
+
+    /**
+     * Updates dynamic slots for the given cycle tick, synchronizing {@link TileRecord}s when blocks
+     * change TE state and reporting boundary opacity transitions so adjacent sections can recompile.
+     *
+     * @return bitmask: bit 0 = any block changed; bits 1..6 = boundary opacity changed on
+     *         (-X, +X, -Y, +Y, -Z, +Z).
+     */
+    public int updateCyclingTickDetailed(long tickSnap,
+                                         @Nullable PreviewBlockAccess access,
+                                         boolean structureFormed,
+                                         @Nullable DynamicMachine machine) {
         if (dynamicLocalIndices == null || dynamicInfos == null) {
-            return false;
+            return 0;
         }
-        boolean changed = false;
+        int mask = 0;
         int size = dynamicLocalIndices.size();
         for (int i = 0; i < size; i++) {
             int idx = dynamicLocalIndices.getInt(i);
@@ -298,24 +313,86 @@ public final class PreviewSubChunk {
                 nextState = AIR;
             }
             IBlockState prevState = getBlockStateByIndex(idx);
-            if (prevState != nextState) {
-                setBlockByIndex(idx, nextState);
-                changed = true;
+            if (prevState == nextState) {
+                continue;
+            }
+
+            boolean prevOpaque = isOpaqueByIndex(idx);
+            setBlockByIndex(idx, nextState);
+            boolean nowOpaque = isOpaqueByIndex(idx);
+            mask |= 1;
+
+            int lx = localX(idx);
+            int ly = localY(idx);
+            int lz = localZ(idx);
+
+            if (prevOpaque != nowOpaque) {
+                if (lx == 0)  mask |= (1 << 1);
+                if (lx == 15) mask |= (1 << 2);
+                if (ly == 0)  mask |= (1 << 3);
+                if (ly == 15) mask |= (1 << 4);
+                if (lz == 0)  mask |= (1 << 5);
+                if (lz == 15) mask |= (1 << 6);
+            }
+
+            if (access != null) {
+                syncTileRecordOnCycle(idx, lx, ly, lz, nextState, info, access, structureFormed, machine);
             }
         }
-        return changed;
+        return mask;
+    }
+
+    private void syncTileRecordOnCycle(int idx, int lx, int ly, int lz,
+                                       IBlockState nextState,
+                                       BlockArray.BlockInformation info,
+                                       PreviewBlockAccess access,
+                                       boolean structureFormed,
+                                       @Nullable DynamicMachine machine) {
+        TileRecord prevRec = getTileRecordByIndex(idx);
+        boolean isController = prevRec != null && prevRec.isController();
+        boolean nextHasTe = false;
+        try {
+            nextHasTe = nextState.getBlock() != Blocks.AIR && nextState.getBlock().hasTileEntity(nextState);
+        } catch (Throwable ignored) {
+        }
+
+        if (nextHasTe) {
+            TileEntity te = PreviewStructureBuilder.createTileEntityOnMainThread(
+                access, originX + lx, originY + ly, originZ + lz,
+                nextState, info.getPreviewTag(), structureFormed, machine, isController
+            );
+            if (te != null || info.getPreviewTag() != null || isController) {
+                putTileRecordByIndex(idx, new TileRecord(te, info.getPreviewTag(), isController));
+            } else {
+                removeTileRecordByIndex(idx);
+            }
+        } else if (prevRec != null) {
+            if (isController || info.getPreviewTag() != null) {
+                putTileRecordByIndex(idx, new TileRecord(null, info.getPreviewTag(), isController));
+            } else {
+                removeTileRecordByIndex(idx);
+            }
+        }
     }
 
     public void putTileRecord(int lx, int ly, int lz, @Nonnull TileRecord record) {
+        putTileRecordByIndex(localIndex(lx, ly, lz), record);
+    }
+
+    public void putTileRecordByIndex(int idx, @Nonnull TileRecord record) {
         if (tileRecords == null) {
             tileRecords = new Int2ObjectOpenHashMap<>(8);
         }
-        tileRecords.put(localIndex(lx, ly, lz), record);
+        tileRecords.put(idx, record);
     }
 
     public void removeTileRecord(int lx, int ly, int lz) {
+        removeTileRecordByIndex(localIndex(lx, ly, lz));
+    }
+
+    public void removeTileRecordByIndex(int idx) {
         if (tileRecords != null) {
-            tileRecords.remove(localIndex(lx, ly, lz));
+            tileRecords.remove(idx);
         }
     }
 

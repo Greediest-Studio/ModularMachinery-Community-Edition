@@ -75,6 +75,9 @@ public final class PreviewSceneCache {
     }
 
     public static synchronized void enforceBudget(@Nullable DynamicMachine protectedMachine) {
+        if (CACHE.size() <= 1) {
+            return;
+        }
         long budgetBytes = Math.max(32L, (long) Config.previewVramBudgetMB) * 1024L * 1024L;
         long totalBytes = computeTotalGpuBytes();
 

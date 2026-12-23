@@ -1,4 +1,4 @@
-package github.kasuminova.mmce.client.preview.data;
+package github.kasuminova.mmce.common.util;
 
 import github.kasuminova.mmce.common.machine.pattern.SpecialItemBlockProxy;
 import github.kasuminova.mmce.common.machine.pattern.SpecialItemBlockProxyRegistry;

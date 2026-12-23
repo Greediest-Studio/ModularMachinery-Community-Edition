@@ -1,6 +1,6 @@
 package github.kasuminova.mmce.client.preview.state;
 
-import github.kasuminova.mmce.client.preview.data.MaterialAggregator;
+import github.kasuminova.mmce.common.util.MaterialAggregator;
 import github.kasuminova.mmce.client.preview.data.PreviewBlockAccess;
 import github.kasuminova.mmce.client.preview.data.PreviewStructureBuilder;
 import github.kasuminova.mmce.client.preview.data.PreviewVoxelGrid;
@@ -46,7 +46,8 @@ import java.util.stream.Collectors;
  * so toggling fullscreen preserves camera, slice layer, highlights, and GPU meshes with zero recompilation.
  */
 public final class PreviewSceneController {
-    private static final long CYCLE_INTERVAL_MS = 1500L;
+    private static final long CYCLE_INTERVAL_MS          = 1500L;
+    private static final long DRAG_HIGHLIGHT_DEBOUNCE_MS = 140L;
 
     public static final class SelectedBlockInfo {
         private final BlockPos        worldPos;
@@ -87,6 +88,8 @@ public final class PreviewSceneController {
     private PreviewViewMode viewMode            = PreviewViewMode.FULL_3D;
     private int             currentLayerPatternY = 0;
     private boolean         layerSliderDragging = false;
+    private boolean         highlightsDirtyAfterDrag = false;
+    private long            lastDragLayerChangeMs    = 0L;
 
     private boolean highlightController = true;
     private boolean structureFormed     = false;
@@ -161,12 +164,21 @@ public final class PreviewSceneController {
             }
         }
 
-        // 2. Drain time-sliced GPU VBO uploads (<= 2.5 ms / 8 MiB per frame)
-        engine.processUploads();
+        // 2. Drain time-sliced GPU VBO uploads (<= 2.5 ms / 8 MiB per frame) and enforce VRAM budget
+        if (engine.processUploads()) {
+            PreviewSceneCache.enforceBudget(machine);
+        }
 
         // 3. Smooth camera damping
         if (camera.updateSmooth(System.nanoTime())) {
             engine.markDirty();
+        }
+
+        // 3b. Flush debounced highlight refresh once Y-slider drag settles
+        if (highlightsDirtyAfterDrag
+            && (!layerSliderDragging || System.currentTimeMillis() - lastDragLayerChangeMs >= DRAG_HIGHLIGHT_DEBOUNCE_MS)) {
+            highlightsDirtyAfterDrag = false;
+            refreshActiveHighlightsForCurrentLayer();
         }
 
         // 4. Incremental replaceable-block cycling (zero cost for static structures!)
@@ -176,7 +188,7 @@ public final class PreviewSceneController {
             PreviewVoxelGrid grid = activeBuild.getGrid();
             if (grid.hasDynamicSections()) {
                 tickSnap = ClientScheduler.getClientTick();
-                int[] dirty = grid.updateCyclingTick(tickSnap);
+                int[] dirty = grid.updateCyclingTick(tickSnap, activeBuild.getBlockAccess(), structureFormed, machine);
                 if (dirty.length > 0) {
                     engine.recompileSections(dirty);
                     // Re-aggregate materials in O(U) (< 0.1 ms) so the Materials tab stays in sync with cycling blocks
@@ -209,7 +221,7 @@ public final class PreviewSceneController {
             this.currentLayerPatternY = clamp(this.currentLayerPatternY, minY, maxY);
         }
 
-        engine.loadScene(machine, grid, res.getBlockAccess(), structureFormed, camera);
+        engine.loadScene(machine, grid, res.getBlockAccess(), structureFormed, camera, res.getPendingMainThreadTiles());
 
         // Re-apply active highlights on rebuilt scene
         if (highlightedMaterialKey != null || highlightedMaterialSourceInfos != null) {
@@ -435,18 +447,31 @@ public final class PreviewSceneController {
         } else if (viewMode == PreviewViewMode.BUILD_UP) {
             engine.requestBuildUpCap(getCurrentWorldY());
         }
-        refreshActiveHighlightsForCurrentLayer();
+        if (fromDragging) {
+            if (highlightedMaterialKey != null || highlightedMaterialSourceInfos != null || !activeUpgradeIndices.isEmpty()) {
+                highlightsDirtyAfterDrag = true;
+                lastDragLayerChangeMs = System.currentTimeMillis();
+            }
+        } else {
+            highlightsDirtyAfterDrag = false;
+            refreshActiveHighlightsForCurrentLayer();
+        }
         engine.markDirty();
     }
 
     public void setLayerSliderDragging(boolean dragging) {
-        if (this.layerSliderDragging && !dragging && viewMode == PreviewViewMode.BUILD_UP) {
-            this.layerSliderDragging = false;
-            engine.requestBuildUpCap(getCurrentWorldY());
-            engine.markDirty();
-            return;
-        }
+        boolean wasDragging = this.layerSliderDragging;
         this.layerSliderDragging = dragging;
+        if (wasDragging && !dragging) {
+            if (viewMode == PreviewViewMode.BUILD_UP) {
+                engine.requestBuildUpCap(getCurrentWorldY());
+            }
+            if (highlightsDirtyAfterDrag) {
+                highlightsDirtyAfterDrag = false;
+                refreshActiveHighlightsForCurrentLayer();
+            }
+            engine.markDirty();
+        }
     }
 
     public void stepLayer(int delta) {
@@ -615,7 +640,7 @@ public final class PreviewSceneController {
     }
 
     private void refreshActiveHighlightsForCurrentLayer() {
-        if (highlightedMaterialKey != null) {
+        if (highlightedMaterialKey != null || highlightedMaterialSourceInfos != null) {
             rebuildMaterialHighlight();
         }
         if (!activeUpgradeIndices.isEmpty()) {

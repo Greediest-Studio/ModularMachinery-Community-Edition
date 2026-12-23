@@ -141,9 +141,10 @@ public final class SectionMeshData {
         private final int     lineVertexCount;
         private final int     highlightedBlockCount;
         private final boolean truncated;
+        private final int     generation;
 
         public HighlightMeshData(@Nonnull byte[] data, int vertexCount, int highlightedBlockCount, boolean truncated) {
-            this(data, vertexCount, new byte[0], 0, highlightedBlockCount, truncated);
+            this(data, vertexCount, new byte[0], 0, highlightedBlockCount, truncated, 0);
         }
 
         public HighlightMeshData(@Nonnull byte[] data,
@@ -152,16 +153,35 @@ public final class SectionMeshData {
                                  int lineVertexCount,
                                  int highlightedBlockCount,
                                  boolean truncated) {
+            this(data, vertexCount, lineData, lineVertexCount, highlightedBlockCount, truncated, 0);
+        }
+
+        public HighlightMeshData(@Nonnull byte[] data,
+                                 int vertexCount,
+                                 @Nonnull byte[] lineData,
+                                 int lineVertexCount,
+                                 int highlightedBlockCount,
+                                 boolean truncated,
+                                 int generation) {
             this.data = data;
             this.vertexCount = vertexCount;
             this.lineData = lineData;
             this.lineVertexCount = lineVertexCount;
             this.highlightedBlockCount = highlightedBlockCount;
             this.truncated = truncated;
+            this.generation = generation;
         }
 
         public static HighlightMeshData empty() {
-            return new HighlightMeshData(new byte[0], 0, new byte[0], 0, 0, false);
+            return new HighlightMeshData(new byte[0], 0, new byte[0], 0, 0, false, 0);
+        }
+
+        public static HighlightMeshData empty(int generation) {
+            return new HighlightMeshData(new byte[0], 0, new byte[0], 0, 0, false, generation);
+        }
+
+        public int getGeneration() {
+            return generation;
         }
 
         @Nonnull
