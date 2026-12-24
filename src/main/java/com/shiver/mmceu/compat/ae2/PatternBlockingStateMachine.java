@@ -1,0 +1,76 @@
+package com.shiver.mmceu.compat.ae2;
+
+import net.minecraft.nbt.NBTTagCompound;
+
+import javax.annotation.Nullable;
+import java.util.BitSet;
+import java.util.Objects;
+
+/** anyBufferEmpty denotes an empty aggregate (all shared and isolated material drained). */
+public final class PatternBlockingStateMachine {
+    public enum Mode { DEFAULT, BLOCKING_MODE, SMART_BLOCKING, ISOLATED }
+
+    private Mode mode;
+    private String currentPattern;
+    private boolean returning;
+    private final BitSet running = new BitSet();
+
+    public PatternBlockingStateMachine() { this(Mode.DEFAULT); }
+    public PatternBlockingStateMachine(Mode mode) { this.mode = Objects.requireNonNull(mode); }
+
+    public Mode mode() { return mode; }
+    @Nullable public String currentPattern() { return currentPattern; }
+    public boolean returning() { return returning; }
+    public boolean running(int slot) { return running.get(slot); }
+
+    public void setMode(Mode value) {
+        if (mode != value) {
+            mode = Objects.requireNonNull(value);
+            onResidualReturned();
+        }
+    }
+
+    public boolean canAcceptPush(int slot, String patternKey, boolean slotBufferEmpty, boolean anyBufferEmpty) {
+        if (slot < 0 || patternKey == null || patternKey.trim().isEmpty()) return false;
+        if (anyBufferEmpty && (currentPattern != null || returning)) onBuffersEmpty();
+        if (returning) return false;
+        switch (mode) {
+            case DEFAULT: return true;
+            case BLOCKING_MODE: return anyBufferEmpty;
+            case SMART_BLOCKING: return anyBufferEmpty || patternKey.equals(currentPattern);
+            case ISOLATED: return slotBufferEmpty && !running.get(slot);
+            default: throw new AssertionError(mode);
+        }
+    }
+
+    public void onPatternPushed(int slot, String patternKey) {
+        if (slot < 0 || patternKey == null || patternKey.trim().isEmpty()) throw new IllegalArgumentException("Invalid pattern");
+        if (mode == Mode.SMART_BLOCKING || mode == Mode.BLOCKING_MODE) currentPattern = patternKey;
+    }
+
+    public void onRecipeStarted(int slot) { running.set(slot); }
+    public void onRecipeFinished(int slot) { running.clear(slot); }
+    public void onMachineCompleted() { running.clear(); }
+    public void requestReturnResidual() { returning = true; }
+    public void onResidualReturned() { onBuffersEmpty(); }
+
+    public void onBuffersEmpty() {
+        running.clear();
+        currentPattern = null;
+        returning = false;
+    }
+
+    public void writeToNbt(NBTTagCompound tag) {
+        tag.setString("Mode", mode.name());
+        if (currentPattern != null) tag.setString("CurrentPattern", currentPattern);
+        tag.setBoolean("Returning", returning);
+    }
+
+    public void readFromNbt(NBTTagCompound tag) {
+        mode = tag.hasKey("Mode") ? Mode.valueOf(tag.getString("Mode")) : Mode.DEFAULT;
+        currentPattern = tag.hasKey("CurrentPattern") ? tag.getString("CurrentPattern") : null;
+        returning = tag.getBoolean("Returning");
+        // A running recipe belongs to the controller and is reattached by its lifecycle.
+        running.clear();
+    }
+}

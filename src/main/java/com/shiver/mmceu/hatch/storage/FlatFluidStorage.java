@@ -1,0 +1,170 @@
+package com.shiver.mmceu.hatch.storage;
+
+import com.shiver.mmceu.api.hatch.ChangeSource;
+import com.shiver.mmceu.api.resource.ResourceHandler;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.capability.FluidTankProperties;
+import net.minecraftforge.fluids.capability.IFluidHandler;
+import net.minecraftforge.fluids.capability.IFluidTankProperties;
+
+import javax.annotation.Nullable;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
+/** Main-thread storage. Tank contents are immutable by convention and replaced on write. */
+public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, ChangeSource {
+    private Runnable listener;
+
+    @Override
+    public void setChangeListener(Runnable callback) { listener = callback; }
+
+    private void changed() {
+        revision++;
+        if (listener != null) listener.run();
+    }
+
+    private FluidStack[] tanks;
+    private final int[] capacities;
+    private final boolean oneFluidOneSlot;
+    private long revision;
+
+    public FlatFluidStorage(int count, int capacity) { this(count, capacity, false); }
+
+    public FlatFluidStorage(int count, int capacity, boolean oneFluidOneSlot) {
+        if (count < 0 || capacity <= 0) throw new IllegalArgumentException("Invalid fluid storage size");
+        tanks = new FluidStack[count];
+        capacities = new int[count];
+        Arrays.fill(capacities, capacity);
+        this.oneFluidOneSlot = oneFluidOneSlot;
+    }
+
+    public FlatFluidStorage(int[] capacities, boolean oneFluidOneSlot) {
+        this.capacities = capacities.clone();
+        for (int capacity : capacities) {
+            if (capacity <= 0) throw new IllegalArgumentException("Invalid tank capacity");
+        }
+        this.oneFluidOneSlot = oneFluidOneSlot;
+        tanks = new FluidStack[capacities.length];
+    }
+
+    private FlatFluidStorage(FlatFluidStorage source) {
+        tanks = source.tanks.clone();
+        capacities = source.capacities;
+        oneFluidOneSlot = source.oneFluidOneSlot;
+    }
+
+    /** Share untouched stacks with a transaction-local working copy. */
+    public FlatFluidStorage fork() { return new FlatFluidStorage(this); }
+
+    /** Restore exact tank positions, including empty slots before partially filled tanks. */
+    public void restoreContents(FluidStack[] contents) {
+        if (contents.length != tanks.length) throw new IllegalArgumentException("Tank count mismatch");
+        FlatFluidStorage copy = fork();
+        Set<Fluid> unique = oneFluidOneSlot ? new HashSet<>() : null;
+        for (int i = 0; i < tanks.length; i++) {
+            FluidStack stack = contents[i];
+            if (stack != null && (stack.amount <= 0 || stack.amount > capacities[i]
+                    || (unique != null && !unique.add(stack.getFluid())))) {
+                throw new IllegalArgumentException("Invalid fluid contents in tank " + i);
+            }
+            copy.tanks[i] = stack == null ? null : stack.copy();
+        }
+        swapContents(copy);
+    }
+
+    /** Install the working copy or restore the exact tank distribution on rollback. */
+    public void swapContents(FlatFluidStorage working) {
+        if (capacities != working.capacities) throw new IllegalArgumentException("Unrelated tank layouts");
+        for (int i = 0; i < tanks.length; i++) {
+            FluidStack current = tanks[i], next = working.tanks[i];
+            if (current == next || (current != null && current.isFluidStackIdentical(next))) continue;
+            FluidStack[] original = tanks;
+            tanks = working.tanks;
+            working.tanks = original;
+            changed();
+            working.changed();
+            return;
+        }
+    }
+
+    @Override public long getRevision() { return revision; }
+    public int getTankCount() { return tanks.length; }
+    public int getTankCapacity(int tank) { return capacities[tank]; }
+    public boolean isOneFluidOneSlot() { return oneFluidOneSlot; }
+
+    /** Borrowed reference for main-thread reads only. */
+    @Nullable public FluidStack getTankDirect(int tank) { return tanks[tank]; }
+
+    @Override
+    public IFluidTankProperties[] getTankProperties() {
+        IFluidTankProperties[] properties = new IFluidTankProperties[tanks.length];
+        for (int i = 0; i < tanks.length; i++) {
+            properties[i] = new FluidTankProperties(tanks[i], capacities[i]);
+        }
+        return properties;
+    }
+
+    @Override
+    public int fill(FluidStack resource, boolean doFill) {
+        if (resource == null || resource.amount <= 0) return 0;
+        int remaining = resource.amount;
+        // Top off existing tanks before opening empties, even when an empty precedes a match.
+        for (int i = 0; i < tanks.length && remaining > 0; i++) {
+            FluidStack old = tanks[i];
+            if (old == null || old.getFluid() != resource.getFluid()) continue;
+            if (old.isFluidEqual(resource)) {
+                int added = Math.min(remaining, capacities[i] - old.amount);
+                if (doFill && added > 0) tanks[i] = new FluidStack(old, old.amount + added);
+                remaining -= added;
+            }
+            // A different tag on the same fluid must not bypass the single-tank rule.
+            if (oneFluidOneSlot) return finish(resource.amount - remaining, doFill);
+        }
+        for (int i = 0; i < tanks.length && remaining > 0; i++) {
+            if (tanks[i] != null) continue;
+            int added = Math.min(capacities[i], remaining);
+            if (doFill) tanks[i] = new FluidStack(resource, added);
+            remaining -= added;
+            if (oneFluidOneSlot) break;
+        }
+        return finish(resource.amount - remaining, doFill);
+    }
+
+    private int finish(int amount, boolean execute) {
+        if (execute && amount > 0) changed();
+        return amount;
+    }
+
+    @Override
+    @Nullable
+    public FluidStack drain(FluidStack resource, boolean doDrain) {
+        if (resource == null || resource.amount <= 0) return null;
+        return drainMatching(resource, resource.amount, doDrain);
+    }
+
+    @Override
+    @Nullable
+    public FluidStack drain(int maxDrain, boolean doDrain) {
+        if (maxDrain > 0) {
+            for (FluidStack stack : tanks) {
+                if (stack != null) return drainMatching(stack, maxDrain, doDrain);
+            }
+        }
+        return null;
+    }
+
+    private FluidStack drainMatching(FluidStack type, int max, boolean execute) {
+        int remaining = max;
+        for (int i = 0; i < tanks.length && remaining > 0; i++) {
+            FluidStack old = tanks[i];
+            if (old == null || !old.isFluidEqual(type)) continue;
+            int taken = Math.min(remaining, old.amount);
+            if (execute) tanks[i] = taken == old.amount ? null : new FluidStack(old, old.amount - taken);
+            remaining -= taken;
+        }
+        int taken = finish(max - remaining, execute);
+        return taken == 0 ? null : new FluidStack(type, taken);
+    }
+}

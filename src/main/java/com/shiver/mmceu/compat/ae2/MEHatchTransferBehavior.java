@@ -1,0 +1,224 @@
+package com.shiver.mmceu.compat.ae2;
+
+import com.shiver.mmceu.api.hatch.HatchBehavior;
+import com.shiver.mmceu.api.hatch.HatchContext;
+import com.shiver.mmceu.api.hatch.HatchRole;
+import com.shiver.mmceu.api.hatch.ResourceMask;
+import com.shiver.mmceu.hatch.behavior.StorageBehavior;
+import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
+import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
+import com.shiver.mmceu.hatch.storage.FlatItemStorage;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.items.ItemHandlerHelper;
+
+import javax.annotation.Nullable;
+
+/** Filter amounts are target stock per slot on input. Outputs send the full matching stacks. */
+public final class MEHatchTransferBehavior implements HatchBehavior {
+    private final boolean providerOnly;
+    private HatchContext host;
+    private MEGridNodeBehavior node;
+    private FlatItemStorage items, itemFilters;
+    private FlatFluidStorage fluids, fluidFilters;
+    private long lastNetwork = -1, lastLocal = -1;
+    private boolean configured, dirty = true, busy;
+
+    public MEHatchTransferBehavior() { this(false); }
+    MEHatchTransferBehavior(boolean providerOnly) { this.providerOnly = providerOnly; }
+    @Override public MEHatchTransferBehavior newInstance() { return new MEHatchTransferBehavior(providerOnly); }
+    @Override public boolean requiresTick() { return !providerOnly; }
+
+    @Override
+    public void onAttach(HatchContext ctx) {
+        host = ctx;
+        node = ctx.behavior(MEGridNodeBehavior.class);
+        if (providerOnly) return;
+        Object storage = ctx.behavior(StorageBehavior.class).handler();
+        if (storage instanceof FlatItemStorage) {
+            items = (FlatItemStorage) storage;
+            itemFilters = new FlatItemStorage(items.getSlots(), Integer.MAX_VALUE);
+        } else {
+            fluids = (FlatFluidStorage) storage;
+            fluidFilters = new FlatFluidStorage(fluids.getTankCount(), Integer.MAX_VALUE);
+        }
+    }
+
+    public void setItemFilter(int slot, ItemStack filter) {
+        long before = itemFilters.getRevision();
+        itemFilters.setStackInSlot(slot, filter);
+        if (before != itemFilters.getRevision()) filtersChanged();
+    }
+
+    public void setFluidFilter(int tank, @Nullable FluidStack filter) {
+        FluidStack[] next = new FluidStack[fluidFilters.getTankCount()];
+        for (int i = 0; i < next.length; i++) next[i] = fluidFilters.getTankDirect(i);
+        next[tank] = filter;
+        long before = fluidFilters.getRevision();
+        fluidFilters.restoreContents(next);
+        if (before != fluidFilters.getRevision()) filtersChanged();
+    }
+
+    private void filtersChanged() {
+        refreshFilters();
+        host.notifyContentChanged(ResourceMask.CONTROL);
+    }
+
+    private void refreshFilters() {
+        dirty = true;
+        configured = false;
+        if (itemFilters != null) {
+            for (int i = 0; i < itemFilters.getSlots(); i++) configured |= !itemFilters.getSlotDirect(i).isEmpty();
+        }
+        if (fluidFilters != null) {
+            for (int i = 0; i < fluidFilters.getTankCount(); i++) configured |= fluidFilters.getTankDirect(i) != null;
+        }
+    }
+
+    @Override
+    public void writeToNbt(HatchContext ctx, NBTTagCompound tag) {
+        if (itemFilters != null) StorageBehaviors.ITEMS.write(itemFilters, tag);
+        if (fluidFilters != null) StorageBehaviors.FLUIDS.write(fluidFilters, tag);
+    }
+
+    @Override
+    public void readFromNbt(HatchContext ctx, NBTTagCompound tag) {
+        if (itemFilters != null) StorageBehaviors.ITEMS.read(itemFilters, tag);
+        if (fluidFilters != null) StorageBehaviors.FLUIDS.read(fluidFilters, tag);
+        refreshFilters();
+    }
+
+    private long localRevision() { return items != null ? items.getRevision() : fluids.getRevision(); }
+
+    @Override
+    public void onTick(HatchContext ctx) {
+        if (busy || providerOnly || !configured || !node.online()) return;
+        if (!dirty && lastNetwork == node.version() && lastLocal == localRevision()) return;
+        busy = true;
+        try {
+            MENetworkTransferEndpoint endpoint = node.endpoint();
+            dirty = false;
+            lastNetwork = node.version();
+            ctx.batchChanges(() -> {
+                if (ctx.spec().role() == HatchRole.INPUT) pull(endpoint);
+                else push(endpoint, items, fluids, true);
+                lastLocal = localRevision();
+            });
+        } catch (RuntimeException ex) {
+            dirty = true;
+            throw ex;
+        } finally {
+            busy = false;
+        }
+    }
+
+    private void pull(MENetworkTransferEndpoint endpoint) {
+        if (items != null) {
+            for (int i = 0; i < items.getSlots(); i++) {
+                ItemStack filter = itemFilters.getSlotDirect(i);
+                ItemStack old = items.getSlotDirect(i);
+                if (filter.isEmpty() || (!old.isEmpty() && !ItemHandlerHelper.canItemStacksStack(filter, old))) continue;
+                int needed = Math.min(filter.getCount(), items.getSlotLimit(i)) - old.getCount();
+                if (needed <= 0) continue;
+                ItemStack received = endpoint.pullItem(ItemHandlerHelper.copyStackWithSize(filter, needed));
+                if (received == null || received.isEmpty()) continue;
+                ItemStack rest = ItemHandlerHelper.canItemStacksStack(filter, received)
+                        ? items.insertItem(i, received, false) : received;
+                if (!rest.isEmpty()) checkReturned(endpoint.pushItem(rest), rest.getCount());
+            }
+        }
+        if (fluids != null) {
+            for (int i = 0; i < fluids.getTankCount(); i++) {
+                FluidStack filter = fluidFilters.getTankDirect(i);
+                if (filter == null) continue;
+                long target = 0, stored = 0;
+                boolean earlier = false;
+                for (int j = 0; j < fluids.getTankCount(); j++) {
+                    FluidStack configuredFluid = fluidFilters.getTankDirect(j);
+                    if (filter.isFluidEqual(configuredFluid)) {
+                        if (j < i) earlier = true;
+                        target += configuredFluid.amount;
+                    }
+                    FluidStack content = fluids.getTankDirect(j);
+                    if (filter.isFluidEqual(content)) stored += content.amount;
+                }
+                if (earlier || stored >= target) continue;
+                int space = fluids.fill(new FluidStack(filter, (int) Math.min(Integer.MAX_VALUE, target - stored)), false);
+                if (space == 0) continue;
+                FluidStack received = endpoint.pullFluid(new FluidStack(filter, space));
+                if (received == null || received.amount <= 0) continue;
+                int accepted = received.isFluidEqual(filter) ? fluids.fill(received, true) : 0;
+                int rest = received.amount - accepted;
+                if (rest > 0) checkReturned(endpoint.pushFluid(new FluidStack(received, rest)), rest);
+            }
+        }
+    }
+
+    private static void checkReturned(int returned, int expected) {
+        if (returned != expected) throw new IllegalStateException("Network refused ME transfer remainder");
+    }
+
+    private boolean matches(ItemStack stack) {
+        for (int i = 0; i < itemFilters.getSlots(); i++) {
+            if (ItemHandlerHelper.canItemStacksStack(stack, itemFilters.getSlotDirect(i))) return true;
+        }
+        return false;
+    }
+
+    private boolean matches(FluidStack stack) {
+        for (int i = 0; i < fluidFilters.getTankCount(); i++) {
+            if (stack.isFluidEqual(fluidFilters.getTankDirect(i))) return true;
+        }
+        return false;
+    }
+
+    private void push(MENetworkTransferEndpoint endpoint, FlatItemStorage inventory, FlatFluidStorage tanks, boolean filtered) {
+        if (inventory != null) {
+            for (int i = 0; i < inventory.getSlots(); i++) {
+                ItemStack stack = inventory.getSlotDirect(i);
+                if (stack.isEmpty() || (filtered && !matches(stack))) continue;
+                int moved = endpoint.pushItem(stack.copy());
+                checkAmount(moved, stack.getCount());
+                if (moved > 0) inventory.setStackInSlot(i, ItemHandlerHelper.copyStackWithSize(stack, stack.getCount() - moved));
+            }
+        }
+        if (tanks != null) {
+            for (int i = 0; i < tanks.getTankCount(); i++) {
+                FluidStack stack = tanks.getTankDirect(i);
+                if (stack == null || (filtered && !matches(stack))) continue;
+                int moved = endpoint.pushFluid(stack.copy());
+                checkAmount(moved, stack.amount);
+                if (moved > 0) tanks.drain(new FluidStack(stack, moved), true);
+            }
+        }
+    }
+
+    private static void checkAmount(int moved, int offered) {
+        if (moved < 0 || moved > offered) throw new IllegalStateException("Invalid ME transfer amount");
+    }
+
+    void flush(FlatItemStorage inventory, FlatFluidStorage tanks) {
+        if (node.online()) push(node.endpoint(), inventory, tanks, false);
+    }
+
+    /** An explicit return bypasses normal filters and the negative result cache. */
+    public boolean flushResidualsToNetwork() {
+        if (providerOnly) return host.behavior(MEPatternProviderBehavior.class).flushResidualsToNetwork();
+        if (busy || !node.online()) return false;
+        busy = true;
+        try {
+            host.batchChanges(() -> flush(items, fluids));
+            dirty = true;
+            if (items != null) {
+                for (int i = 0; i < items.getSlots(); i++) if (!items.getSlotDirect(i).isEmpty()) return false;
+            }
+            if (fluids != null) {
+                for (int i = 0; i < fluids.getTankCount(); i++) if (fluids.getTankDirect(i) != null) return false;
+            }
+            return true;
+        } finally {
+            busy = false;
+        }
+    }
+}

@@ -1,0 +1,42 @@
+package com.shiver.mmceu.hatch.behavior;
+
+import com.shiver.mmceu.api.hatch.HatchBehavior;
+import com.shiver.mmceu.api.hatch.HatchContext;
+import com.shiver.mmceu.api.hatch.ResourceMask;
+import net.minecraft.nbt.NBTTagCompound;
+
+public final class ParallelBehavior implements HatchBehavior {
+    private final int limit;
+    private int enabled;
+    private HatchContext host;
+
+    public ParallelBehavior(int limit) {
+        if (limit < 1) throw new IllegalArgumentException("Parallel limit must be positive");
+        this.limit = limit;
+        enabled = limit;
+    }
+
+    @Override public ParallelBehavior newInstance() { return new ParallelBehavior(limit); }
+    @Override public void onAttach(HatchContext ctx) { host = ctx; }
+    public int maxParallel() { return limit; }
+    public int parallel() { return enabled; }
+
+    public void setParallel(int value) {
+        if (value < 1 || value > limit) throw new IllegalArgumentException("Parallel outside 1.." + limit);
+        if (enabled == value) return;
+        enabled = value;
+        host.notifyContentChanged(ResourceMask.CONTROL);
+    }
+
+    @Override
+    public void writeToNbt(HatchContext ctx, NBTTagCompound tag) {
+        tag.setInteger("Limit", limit);
+        tag.setInteger("Enabled", enabled);
+    }
+
+    @Override
+    public void readFromNbt(HatchContext ctx, NBTTagCompound tag) {
+        // The current spec owns the maximum, even after a pack changes tier limits.
+        enabled = tag.hasKey("Enabled") ? Math.max(1, Math.min(limit, tag.getInteger("Enabled"))) : limit;
+    }
+}

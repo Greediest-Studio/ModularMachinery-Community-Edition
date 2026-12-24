@@ -1,0 +1,75 @@
+package com.shiver.mmceu.compat;
+
+import com.shiver.mmceu.api.hatch.HatchSpec;
+import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
+import com.shiver.mmceu.hatch.HatchRegistry;
+import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import net.minecraft.init.Bootstrap;
+import net.minecraft.util.ResourceLocation;
+import org.junit.BeforeClass;
+import org.junit.Test;
+
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.Assert.*;
+
+public class CompatPluginManagerTest {
+    @BeforeClass public static void init() { Bootstrap.register(); }
+
+    @Test public void absentModsNeverReachClassLoader() {
+        AtomicInteger attempts = new AtomicInteger();
+        ClassLoader spy = new ClassLoader(getClass().getClassLoader()) {
+            @Override public Class<?> loadClass(String name) throws ClassNotFoundException {
+                attempts.incrementAndGet();
+                throw new ClassNotFoundException(name);
+            }
+        };
+        CompatPluginManager manager = new CompatPluginManager(id -> false, spy).registerDefaults()
+                .register("absent", "missing.NonexistentPlugin");
+        manager.load(new ResourceTypeRegistry(), new HatchRegistry());
+        assertEquals(0, attempts.get());
+        assertTrue(manager.failures().isEmpty());
+        assertTrue(manager.active().isEmpty());
+    }
+
+    public static final class Broken implements ICompatPlugin {
+        @Override public String modId() { return "broken"; }
+        @Override public void registerResources(ResourceTypeRegistry resources) { resources.register(BuiltinResources.ITEM); }
+        @Override public void registerHatches(HatchRegistry hatches) { hatches.register(HatchSpec.builder("partial").build()); }
+        @Override public void init() { throw new IllegalStateException("injected failure"); }
+    }
+
+    @Test public void failedInitAndMissingClassAreIsolatedAndSuccessfulPluginsLoadOnce() {
+        ResourceTypeRegistry resources = new ResourceTypeRegistry();
+        HatchRegistry hatches = new HatchRegistry();
+        CompatPluginManager manager = new CompatPluginManager(id -> true)
+                .register("bad", "missing.MissingPlugin").register("broken", Broken.class.getName()).registerDefaults();
+        manager.load(resources, hatches);
+        manager.load(resources, hatches);
+        assertTrue(manager.failures().get("bad") instanceof ClassNotFoundException);
+        assertTrue(manager.failures().get("broken") instanceof IllegalStateException);
+        assertEquals(manager.failures().toString(), 2, manager.failures().size());
+        assertEquals(2, manager.active().size());
+        assertNull(hatches.getById("mmceu:partial"));
+        assertEquals(1, resources.size());
+        assertNotNull(resources.getById(new ResourceLocation("mmceu:gas")));
+        assertEquals(23, hatches.size());
+        assertNotNull(hatches.getById("mmceu:me_pattern_provider"));
+    }
+
+    @Test public void optionalPluginsAreIndependentlySelectable() {
+        for (String mod : new String[]{"appliedenergistics2", "mekanism"}) {
+            CompatPluginManager manager = new CompatPluginManager(mod::equals).registerDefaults();
+            ResourceTypeRegistry types = new ResourceTypeRegistry();
+            BuiltinResources.registerAll(types);
+            HatchRegistry hatches = new HatchRegistry();
+            manager.load(types, hatches);
+            assertTrue(manager.failures().toString(), manager.failures().isEmpty());
+            assertEquals(1, manager.active().size());
+            assertTrue(manager.active().containsKey(mod));
+            assertEquals(mod.equals("mekanism") ? 18 : 5, hatches.size());
+            assertSame(BuiltinResources.ITEM, types.getByOrdinal(0));
+            assertEquals(mod.equals("mekanism") ? 4 : 3, types.size());
+        }
+    }
+}

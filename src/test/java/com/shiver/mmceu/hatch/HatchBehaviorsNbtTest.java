@@ -1,0 +1,145 @@
+package com.shiver.mmceu.hatch;
+
+import com.shiver.mmceu.api.hatch.HatchSpec;
+import com.shiver.mmceu.api.hatch.ResourceMask;
+import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
+import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
+import com.shiver.mmceu.hatch.behavior.RedstoneBehavior;
+import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
+import com.shiver.mmceu.hatch.behavior.StorageBehavior;
+import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
+import com.shiver.mmceu.hatch.behavior.UpgradeBehavior;
+import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
+import com.shiver.mmceu.hatch.storage.FlatItemStorage;
+import com.shiver.mmceu.hatch.storage.HybridMultiStorage;
+import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
+import net.minecraft.init.Bootstrap;
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.items.IItemHandler;
+import org.junit.BeforeClass;
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import static net.minecraftforge.fluids.FluidRegistry.WATER;
+import static org.junit.Assert.*;
+
+public class HatchBehaviorsNbtTest {
+    @BeforeClass public static void init() { Bootstrap.register(); }
+
+    @Test
+    public void exactTankGapsOverstackedItemsTagsAndLongEnergySurviveLoad() {
+        HatchSpec spec = HatchSpec.builder("combined").behavior(StorageBehaviors.hybrid(() ->
+                new HybridMultiStorage(new FlatItemStorage(3, 1024), new FlatFluidStorage(3, 100),
+                                       new LongEnergyStorage(Long.MAX_VALUE)))).build();
+        TileHatch a = new TileHatchStatic(spec);
+        TileHatch b = new TileHatchStatic(spec);
+        HybridMultiStorage original = (HybridMultiStorage) a.behavior(StorageBehavior.class).handler();
+        HybridMultiStorage restored = (HybridMultiStorage) b.behavior(StorageBehavior.class).handler();
+        assertNotSame(original, restored);
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setString("quality", "perfect");
+        ItemStack dye = new ItemStack(Items.DYE, 768, 3);
+        dye.setTagCompound(tag);
+        original.getItems().setStackInSlot(2, dye);
+        original.getFluids().fill(new FluidStack(WATER, 175, tag), true);
+        original.getFluids().drain(100, true);
+        original.getEnergy().receiveEnergyLong(9_000_000_000L, false);
+        assertTrue(a.setColor(0x123456));
+        assertEquals(0, b.getRevision());
+        restored.getItems().setStackInSlot(0, new ItemStack(Items.COAL));
+        List<Integer> events = new ArrayList<>();
+        b.subscribe((rev, mask) -> events.add(mask));
+        b.readFromNBT(a.writeToNBT(new NBTTagCompound()));
+        assertTrue(events.isEmpty());
+        assertEquals(a.getRevision(), b.getRevision());
+        assertEquals(0x123456, b.color());
+        assertTrue(restored.getItems().getSlotDirect(0).isEmpty());
+        assertEquals(768, restored.getItems().countItemMeta(Items.DYE, 3));
+        assertEquals(tag, restored.getItems().getSlotDirect(2).getTagCompound());
+        assertNull(restored.getFluids().getTankDirect(0));
+        assertEquals(75, restored.getFluids().getTankDirect(1).amount);
+        assertEquals(tag, restored.getFluids().getTankDirect(1).tag);
+        assertEquals(9_000_000_000L, restored.getEnergy().getEnergyLong());
+        restored.getFluids().drain(1, true);
+        assertEquals(Arrays.asList(ResourceMask.FLUID), events);
+    }
+
+    @Test
+    public void noArgTileRecoversSpecAndSeparateBehaviorSlotsFromRegistry() {
+        HatchSpec spec = HatchRegistry.GLOBAL.register(HatchSpec.builder("test:nbt_slots")
+                .behavior(StorageBehaviors.items(2, 128)).behavior(StorageBehaviors.items(4, 512)).build());
+        TileHatch tile = new TileHatchStatic(spec);
+        List<IItemHandler> handlers = new ArrayList<>();
+        tile.collectResourceHandlers(BuiltinResources.ITEM, handlers);
+        handlers.get(0).insertItem(1, new ItemStack(Items.DYE, 128), false);
+        handlers.get(1).insertItem(3, new ItemStack(Items.EMERALD, 456), false);
+        TileHatch restored = new TileHatchStatic();
+        restored.readFromNBT(tile.writeToNBT(new NBTTagCompound()));
+        assertSame(spec, restored.spec());
+        handlers.clear();
+        restored.collectResourceHandlers(BuiltinResources.ITEM, handlers);
+        assertEquals(128, handlers.get(0).getStackInSlot(1).getCount());
+        assertEquals(456, handlers.get(1).getStackInSlot(3).getCount());
+    }
+
+    @Test
+    public void controlsUpgradesAndPendingPulsePersistOncePerChange() {
+        HatchSpec spec = HatchSpec.builder("control").defaultGroupId(5).colorable(false)
+                .behavior(new ParallelBehavior(100)).behavior(SmartInterfaceBehavior::new)
+                .behavior(GroupInputBehavior::new).behavior(new RedstoneBehavior())
+                .behavior(new UpgradeBehavior(3)).build();
+        TileHatch a = new TileHatchStatic(spec);
+        List<Integer> events = new ArrayList<>();
+        a.subscribe((rev, mask) -> events.add(mask));
+        assertFalse(a.setColor(0x112233));
+        ParallelBehavior parallel = a.behavior(ParallelBehavior.class);
+        parallel.setParallel(75);
+        parallel.setParallel(75);
+        assertThrows(IllegalArgumentException.class, () -> parallel.setParallel(101));
+        a.behavior(SmartInterfaceBehavior.class).set("speed", 1.25F);
+        a.behavior(SmartInterfaceBehavior.class).set("speed", 1.25F);
+        GroupInputBehavior group = a.behavior(GroupInputBehavior.class);
+        assertEquals(5, group.groupId());
+        group.setGroupId(7);
+        group.setIsolated(true);
+        RedstoneBehavior signal = a.behavior(RedstoneBehavior.class);
+        assertTrue(signal.enabled());
+        signal.setMode(RedstoneBehavior.Mode.PULSE);
+        signal.setPowered(true);
+        signal.setPowered(true);
+        a.behavior(UpgradeBehavior.class).handler().setStackInSlot(2, new ItemStack(Items.EMERALD, 4));
+        assertEquals(7, a.getRevision());
+        assertEquals(Arrays.asList(ResourceMask.CONTROL, ResourceMask.UPGRADE), events);
+        TileHatch b = new TileHatchStatic(spec);
+        b.readFromNBT(a.writeToNBT(new NBTTagCompound()));
+        assertEquals(75, b.behavior(ParallelBehavior.class).parallel());
+        assertEquals(100, b.behavior(ParallelBehavior.class).maxParallel());
+        assertEquals("speed", b.behavior(SmartInterfaceBehavior.class).typeKey());
+        assertEquals(1.25F, b.behavior(SmartInterfaceBehavior.class).value(), 0);
+        assertEquals(7, b.behavior(GroupInputBehavior.class).groupId());
+        assertTrue(b.behavior(GroupInputBehavior.class).isolated());
+        assertEquals(4, b.behavior(UpgradeBehavior.class).handler().countItemMeta(Items.EMERALD, 0));
+        List<IItemHandler> inputs = new ArrayList<>();
+        b.collectResourceHandlers(BuiltinResources.ITEM, inputs);
+        assertTrue(inputs.isEmpty());
+        RedstoneBehavior pulse = b.behavior(RedstoneBehavior.class);
+        assertEquals(RedstoneBehavior.Mode.PULSE, pulse.mode());
+        assertTrue(pulse.powered());
+        assertTrue(pulse.tryActivate());
+        assertFalse(pulse.tryActivate());
+        pulse.setPowered(false);
+        pulse.setPowered(true);
+        assertTrue(pulse.tryActivate());
+        pulse.setMode(RedstoneBehavior.Mode.LOW);
+        assertFalse(pulse.enabled());
+        pulse.setMode(RedstoneBehavior.Mode.HIGH);
+        assertTrue(pulse.enabled());
+    }
+}

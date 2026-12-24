@@ -1,0 +1,29 @@
+package com.shiver.mmceu.hatch.resource;
+
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidStack;
+
+import javax.annotation.Nullable;
+import java.util.Objects;
+
+/** Fluid identity follows Forge, including equality of the optional tag. */
+public final class FluidRequirementStack {
+    private final Fluid fluid;
+    private final NBTTagCompound tag;
+    private final long amount;
+
+    public FluidRequirementStack(Fluid fluid, long amount) { this(fluid, null, amount); }
+
+    public FluidRequirementStack(Fluid fluid, @Nullable NBTTagCompound tag, long amount) {
+        this.fluid = Objects.requireNonNull(fluid);
+        this.tag = StackTags.copy(tag);
+        this.amount = ResourceAmounts.nonNegative(amount);
+    }
+
+    public Fluid fluid() { return fluid; }
+    @Nullable public NBTTagCompound tag() { return StackTags.copy(tag); }
+    public long amount() { return amount; }
+    boolean matches(NBTTagCompound other) { return Objects.equals(tag, other); }
+    FluidStack stack(int size) { return new FluidStack(fluid, size, tag); }
+}

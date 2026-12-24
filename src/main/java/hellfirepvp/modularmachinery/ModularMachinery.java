@@ -9,7 +9,12 @@
 package hellfirepvp.modularmachinery;
 
 import com.shiver.mmceu.Tags;
+import com.shiver.mmceu.compat.CompatPluginManager;
 import com.shiver.mmceu.core.network.MMCEUNetwork;
+import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
+import com.shiver.mmceu.hatch.HatchRegistry;
+import com.shiver.mmceu.hatch.builtin.BuiltinHatches;
+import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import github.kasuminova.mmce.common.concurrent.TaskExecutor;
 import hellfirepvp.modularmachinery.common.CommonProxy;
 import hellfirepvp.modularmachinery.common.base.Mods;
@@ -92,6 +97,12 @@ public class ModularMachinery {
         devEnvCache = (Boolean) Launch.blackboard.get("fml.deobfuscatedEnvironment");
 
         MMCEUNetwork.register(Mods.AE2.isPresent(), Mods.ASTRAL_SORCERY.isPresent());
+
+        BuiltinResources.registerAll(ResourceTypeRegistry.GLOBAL);
+        BuiltinHatches.registerAll(HatchRegistry.GLOBAL);
+        CompatPluginManager plugins = new CompatPluginManager().registerDefaults();
+        plugins.load(ResourceTypeRegistry.GLOBAL, HatchRegistry.GLOBAL);
+        plugins.failures().forEach((id, cause) -> log.error("Failed to load compatibility plugin " + id, cause));
 
         CommonProxy.loadModData(event.getModConfigurationDirectory());
         proxy.preInit();
