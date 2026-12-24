@@ -1,0 +1,39 @@
+package com.shiver.mmceu.structure;
+
+import com.shiver.mmceu.api.structure.StructureAccess;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Blocks;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
+
+import javax.annotation.Nullable;
+
+/** World-thread only. Read the loaded chunk directly, without World#getChunk or tile creation. */
+public final class WorldStructureAccess implements StructureAccess {
+    private final World world;
+
+    public WorldStructureAccess(World world) { this.world = world; }
+
+    @Override public boolean isChunkLoaded(int cx, int cz) {
+        return world.getChunkProvider().getLoadedChunk(cx, cz) != null;
+    }
+
+    @Override public IBlockState getBlockState(int x, int y, int z) {
+        Chunk chunk = world.getChunkProvider().getLoadedChunk(x >> 4, z >> 4);
+        if (chunk == null) throw new IllegalStateException("Read outside loaded columns");
+        return y < 0 || y >= 256 ? Blocks.AIR.getDefaultState() : chunk.getBlockState(x, y, z);
+    }
+
+    @Override @Nullable public TileEntity getTileEntity(int x, int y, int z) {
+        Chunk chunk = world.getChunkProvider().getLoadedChunk(x >> 4, z >> 4);
+        return chunk == null ? null : chunk.getTileEntity(new BlockPos(x, y, z), Chunk.EnumCreateEntityType.CHECK);
+    }
+
+    @Override @Nullable public NBTTagCompound getTileNbt(int x, int y, int z) {
+        TileEntity tile = getTileEntity(x, y, z);
+        return tile == null ? null : tile.writeToNBT(new NBTTagCompound());
+    }
+}

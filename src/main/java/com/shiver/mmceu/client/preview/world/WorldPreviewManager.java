@@ -1,5 +1,6 @@
 package com.shiver.mmceu.client.preview.world;
 
+import com.shiver.mmceu.api.structure.StructureDiagnostic;
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
@@ -23,6 +24,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RayTraceResult;
@@ -78,6 +80,20 @@ public final class WorldPreviewManager {
     }
 
     private final WorldPreviewRenderer renderer = new WorldPreviewRenderer();
+    @Nullable private ServerDiagnosticOverlay serverDiagnostic;
+
+    /** Server positions are already in world coordinates, independent of the local projection transform. */
+    public void applyServerDiagnostic(BlockPos controller, ResourceLocation machine, EnumFacing facing,
+                                      StructureDiagnostic diagnostic) {
+        if (diagnostic.faults.isEmpty()) {
+            if (serverDiagnostic != null && serverDiagnostic.matches(controller, machine, facing)) serverDiagnostic = null;
+            return;
+        }
+        serverDiagnostic = new ServerDiagnosticOverlay(controller, machine, facing, diagnostic);
+        StructureDiagnostic.Fault first = diagnostic.faults.get(0);
+        sendTransientActionBar("mmce.world_preview.action.server_fault", machine.toString(), diagnostic.totalFaults,
+                new TextComponentTranslation("mmce.world_preview.fault." + first.kind.name()), first.x, first.y, first.z);
+    }
 
     private final AtomicInteger buildGeneration       = new AtomicInteger(0);
     private final AtomicInteger compileGeneration     = new AtomicInteger(0);
@@ -671,6 +687,7 @@ public final class WorldPreviewManager {
     }
 
     public void renderWorld(float partialTicks) {
+        if (serverDiagnostic != null && !serverDiagnostic.render(partialTicks)) serverDiagnostic = null;
         if (pendingGpuDispose) {
             pendingGpuDispose = false;
             renderer.disposeAllMeshes();
@@ -1282,6 +1299,7 @@ public final class WorldPreviewManager {
     }
 
     private void clearInternal(boolean disposeGpuNow) {
+        serverDiagnostic = null;
         buildGeneration.incrementAndGet();
         compileGeneration.incrementAndGet();
         layerCacheGen.incrementAndGet();

@@ -26,7 +26,8 @@ public class ApiLayeringArchTest {
     private static final String ROOT = "com.shiver.mmceu.";
     private static final List<String> BANNED = Arrays.asList("hellfirepvp.", "github.kasuminova.", "kport.",
             "appeng.", "mekanism.", "crafttweaker.", "mezz.jei.", "geckolib3.", "software.bernie.geckolib3.",
-            "mcjty.theoneprobe.", ROOT + "compat.", ROOT + "client.", "net.minecraft.client.");
+            "mcjty.theoneprobe.", ROOT + "compat.", ROOT + "client.", "net.minecraft.client.",
+            "net.minecraftforge.client.", "net.minecraftforge.fml.client.");
     private static final List<String> PLATFORM = Arrays.asList("java.", "javax.annotation.", "net.minecraft.",
             "net.minecraftforge.", "com.google.gson.", "io.netty.buffer.", "it.unimi.dsi.fastutil.");
 
@@ -36,7 +37,7 @@ public class ApiLayeringArchTest {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         List<String> violations = new ArrayList<>();
         try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
-            for (String layer : Arrays.asList("api", "hatch")) {
+            for (String layer : Arrays.asList("api", "hatch", "structure", "assembly")) {
                 List<Path> files;
                 try (Stream<Path> stream = Files.walk(root.resolve(layer))) {
                     files = stream.filter(p -> p.toString().endsWith(".java")).sorted().toList();

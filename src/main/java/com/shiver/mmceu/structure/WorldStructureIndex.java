@@ -1,0 +1,176 @@
+package com.shiver.mmceu.structure;
+
+import com.shiver.mmceu.api.structure.StructureControllerHost;
+import com.shiver.mmceu.api.structure.StructureState;
+import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntIterator;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+
+import javax.annotation.Nullable;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.IdentityHashMap;
+
+/** One server thread, one world. Returned arrays are borrowed snapshots, never modified in place. */
+public final class WorldStructureIndex {
+    private final Long2ObjectOpenHashMap<StructureControllerHost<CompiledStructure>[]> sections = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<StructureControllerHost<CompiledStructure>[]> columns = new Long2ObjectOpenHashMap<>();
+    private final IdentityHashMap<StructureControllerHost<CompiledStructure>, Registration> registrations = new IdentityHashMap<>();
+    private final IdentityHashMap<CompiledStructure, DynamicLookup> lookups = new IdentityHashMap<>();
+    private final ArrayDeque<Registration> pending = new ArrayDeque<>();
+
+    // 22 bits per horizontal section covers the entire Minecraft world border. 20 bits remain for Y.
+    public static long packSection(int cx, int cy, int cz) {
+        return ((long) cx & 0x3fffffL) << 42 | ((long) cz & 0x3fffffL) << 20 | (cy & 0xfffffL);
+    }
+
+    public static long packChunk(int cx, int cz) { return ((long) cx << 32) | (cz & 0xffffffffL); }
+
+    @Nullable public StructureControllerHost<CompiledStructure>[] getAtBlock(int x, int y, int z) {
+        return sections.get(packSection(x >> 4, y >> 4, z >> 4));
+    }
+
+    @Nullable public StructureControllerHost<CompiledStructure>[] getAtChunk(int cx, int cz) {
+        return columns.get(packChunk(cx, cz));
+    }
+
+    public int size() { return registrations.size(); }
+    public int sectionCount() { return sections.size(); }
+    public int chunkCount() { return columns.size(); }
+    public int pendingCount() { return pending.size(); }
+
+    public void register(StructureControllerHost<CompiledStructure> host) {
+        if (registrations.containsKey(host)) return;
+        CompiledStructure c = host.compiledStructure();
+        int ox = host.originX(), oy = host.originY(), oz = host.originZ();
+        LongOpenHashSet keys = new LongOpenHashSet(c.relativeSectionCount());
+        LongOpenHashSet chunks = new LongOpenHashSet();
+        // Translate occupied cells before shifting. Even one local section can touch eight world sections.
+        for (int i = 0; i < c.sectionCount(); i++) {
+            StructureSection s = c.section(i);
+            int x = ox + s.offsetX, y = oy + s.offsetY, z = oz + s.offsetZ;
+            for (int j = s.nextIndex(0); j >= 0; j = s.nextIndex(j + 1)) {
+                keys.add(packSection((x + (j & 15)) >> 4, (y + (j >>> 8)) >> 4, (z + ((j >>> 4) & 15)) >> 4));
+            }
+        }
+        DynamicLookup lookup = null;
+        if (c.dynamicPatternCount() != 0) {
+            lookup = lookups.computeIfAbsent(c, DynamicLookup::new);
+            lookup.users++;
+            for (IntIterator it = lookup.cells.keySet().iterator(); it.hasNext();) {
+                int key = it.nextInt();
+                keys.add(packSection((ox + (key >>> 18) - 160) >> 4, (oy + ((key >>> 9) & 511) - 160) >> 4,
+                        (oz + (key & 511) - 160) >> 4));
+            }
+        }
+        long[] sectionKeys = keys.toLongArray();
+        for (long key : sectionKeys) {
+            add(sections, key, host);
+            chunks.add(packChunk((int) (key >> 42), (int) (key << 22 >> 42)));
+        }
+        Registration r = new Registration(host, sectionKeys, chunks.toLongArray(), lookup);
+        for (long key : r.chunks) add(columns, key, host);
+        registrations.put(host, r);
+        if (host.structureState() == StructureState.UNFORMED) enqueue(r);
+    }
+
+    public void unregister(StructureControllerHost<CompiledStructure> host) {
+        Registration r = registrations.remove(host);
+        if (r == null) return;
+        if (r.queued) pending.remove(r);
+        for (long key : r.sections) remove(sections, key, host);
+        for (long key : r.chunks) remove(columns, key, host);
+        if (r.lookup != null && --r.lookup.users == 0) lookups.remove(r.structure);
+    }
+
+    public void clear() {
+        pending.clear();
+        sections.clear();
+        columns.clear();
+        lookups.clear();
+        registrations.clear();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void add(Long2ObjectOpenHashMap<StructureControllerHost<CompiledStructure>[]> map,
+                            long key, StructureControllerHost<CompiledStructure> host) {
+        StructureControllerHost<CompiledStructure>[] old = map.get(key);
+        StructureControllerHost<CompiledStructure>[] next = old == null
+                ? new StructureControllerHost[1] : Arrays.copyOf(old, old.length + 1);
+        next[next.length - 1] = host;
+        map.put(key, next);
+    }
+
+    private static void remove(Long2ObjectOpenHashMap<StructureControllerHost<CompiledStructure>[]> map,
+                               long key, StructureControllerHost<CompiledStructure> host) {
+        StructureControllerHost<CompiledStructure>[] old = map.get(key);
+        if (old.length == 1) {
+            map.remove(key);
+            return;
+        }
+        int i = 0;
+        while (old[i] != host) i++;
+        StructureControllerHost<CompiledStructure>[] next = Arrays.copyOf(old, old.length - 1);
+        System.arraycopy(old, i + 1, next, i, next.length - i);
+        map.put(key, next);
+    }
+
+    Registration registration(StructureControllerHost<CompiledStructure> host) { return registrations.get(host); }
+
+    void enqueue(Registration r) {
+        if (!r.queued && registrations.get(r.host) == r) {
+            pending.addLast(r);
+            r.queued = true;
+        }
+    }
+
+    Registration poll() {
+        Registration r = pending.pollFirst();
+        if (r != null) r.queued = false;
+        return r;
+    }
+
+    static final class Registration {
+        final StructureControllerHost<CompiledStructure> host;
+        final CompiledStructure structure;
+        final long[] sections, chunks;
+        final DynamicLookup lookup;
+        LongOpenHashSet missing;
+        SlicedScanSession scan;
+        boolean queued, diagnostic, dirtyWhileSuspended;
+        int delay = 1, backoff = 20;
+
+        Registration(StructureControllerHost<CompiledStructure> host, long[] sections, long[] chunks, DynamicLookup lookup) {
+            this.host = host;
+            this.structure = host.compiledStructure();
+            this.sections = sections;
+            this.chunks = chunks;
+            this.lookup = lookup;
+        }
+    }
+
+    /** Shared reverse lookup for dynamic cells only. The high word selects the slice cell,
+     * the low word holds the pattern index and zero-based repeat. No per-controller copies. */
+    static final class DynamicLookup {
+        final Int2LongOpenHashMap cells;
+        int users;
+
+        static int key(int x, int y, int z) { return ((x + 160) << 18) | ((y + 160) << 9) | (z + 160); }
+
+        DynamicLookup(CompiledStructure c) {
+            cells = new Int2LongOpenHashMap(c.maxBlockCount - c.totalBlockCount);
+            cells.defaultReturnValue(-1);
+            for (int p = 0; p < c.dynamicPatternCount(); p++) {
+                CompiledDynamicPattern pattern = c.dynamicPattern(p);
+                CompiledDynamicPattern.RepeatableSlice slice = pattern.slice;
+                for (int i = 0; i < pattern.maxRepeats; i++) {
+                    int x = pattern.offsetX(i), y = pattern.offsetY(i), z = pattern.offsetZ(i);
+                    for (int j = 0; j < slice.size(); j++) {
+                        cells.put(key(x + slice.x(j), y + slice.y(j), z + slice.z(j)), ((long) j << 32) | (p << 8) | i);
+                    }
+                }
+            }
+        }
+    }
+}

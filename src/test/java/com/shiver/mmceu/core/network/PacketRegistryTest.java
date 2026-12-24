@@ -23,15 +23,17 @@ public class PacketRegistryTest {
     // Wire compatibility pins. Changing the plan requires reviewing all four combinations.
     @Test
     public void optionalPacketsDoNotShiftOtherIds() {
-        WireTable full = checkPlan(true, true, 20, "4aa18f77777df16b");
-        WireTable core = checkPlan(false, false, 12, "ef0b9db7c2aed98c");
-        WireTable ae2 = checkPlan(true, false, 18, "571914d82dadf1a5");
-        WireTable astral = checkPlan(false, true, 14, "91778ad3fe573ae3");
+        WireTable full = checkPlan(true, true, 21, "d4d92191cf98771d");
+        WireTable core = checkPlan(false, false, 13, "b928c56da3900718");
+        WireTable ae2 = checkPlan(true, false, 19, "05ef9a24f04193a6");
+        WireTable astral = checkPlan(false, true, 15, "5cb80591e6a400d9");
         for (WireTable subset : new WireTable[]{core, ae2, astral}) {
             assertTrue(full.rows.containsAll(subset.rows));
             assertTrue(subset.rows.containsAll(core.rows));
         }
-        assertEquals(19, full.encoders.size());
+        assertEquals(20, full.encoders.size());
+        assertEquals(Integer.valueOf(19), core.encoders.get(PktStructureDiagnostic.class));
+        assertTrue(core.rows.contains("CLIENT/19/" + PktStructureDiagnostic.class.getName()));
         assertEquals(2, full.rows.size() - ae2.rows.size());
         assertFalse(ae2.encoders.containsKey(StarlightMessage.class));
         assertFalse(astral.encoders.containsKey(PktMEInputBusRecipeTransfer.class));

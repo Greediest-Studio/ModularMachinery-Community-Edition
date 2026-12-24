@@ -68,10 +68,9 @@ public final class PacketRegistry {
         plan.optional(ae2, SERVER, () -> PktMEOutputBusStackSizeChange.class);
         plan.optional(ae2, SERVER, () -> PktSwitchGuiMEOutputBus.class);
 
-        if (astralSorcery) {
-            // Forge shares one class -> byte encoder across both channels.
-            plan.bidirectional(StarlightMessage.class, StarlightMessage.StarlightMessageHandler.class);
-        }
+        // Forge shares one class -> byte encoder across both channels.
+        plan.optionalBidirectional(astralSorcery, () -> StarlightMessage.class, () -> StarlightMessage.StarlightMessageHandler.class);
+        plan.add(CLIENT, PktStructureDiagnostic.class);
         return new PacketRegistry(plan.entries);
     }
 
@@ -136,9 +135,14 @@ public final class PacketRegistry {
             }
         }
 
-        <M extends IMessage> void bidirectional(Class<M> message, Class<? extends IMessageHandler<M, IMessage>> handler) {
-            register(nextId, CLIENT, message, handler);
-            register(nextId, SERVER, message, handler);
+        <M extends IMessage> void optionalBidirectional(boolean enabled, Supplier<Class<M>> message,
+                Supplier<Class<? extends IMessageHandler<M, IMessage>>> handler) {
+            if (enabled) {
+                Class<M> type = message.get();
+                Class<? extends IMessageHandler<M, IMessage>> receiver = handler.get();
+                register(nextId, CLIENT, type, receiver);
+                register(nextId, SERVER, type, receiver);
+            }
             nextId++;
         }
 
