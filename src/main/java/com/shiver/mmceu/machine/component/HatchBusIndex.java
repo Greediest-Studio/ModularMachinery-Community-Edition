@@ -137,6 +137,8 @@ public final class HatchBusIndex {
     }
 
     public int size(int bucket) { return buckets[bucket].handlers.length; }
+    public String selector(int bucket) { return buckets[bucket].selector; }
+    public int group(int bucket) { return buckets[bucket].group; }
     public Object handler(int bucket, int index) { return buckets[bucket].handlers[index]; }
     public int ordinal(ResourceType<?, ?, ?> type) { return registry.ordinalOf(type); }
     public boolean mainThreadSnapshotRequired() { return mainThread; }

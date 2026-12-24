@@ -8,6 +8,7 @@ import com.shiver.mmceu.api.structure.FunctionalSlot;
 import com.shiver.mmceu.machine.component.ExecutionSlotPool.TickCost;
 import com.shiver.mmceu.machine.component.ModifierLedger.Factor;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.nbt.NBTTagCompound;
 
 import javax.annotation.Nullable;
 import java.util.Objects;
@@ -27,6 +28,14 @@ public interface RecipeDriver {
     /** Snapshot non-thread-safe resources here on the main thread. Null means no suitable input. */
     @Nullable SearchProposal prepare(TileController tile, int slot, SearchVersionSnapshot versions, long tick);
     Callable<CommitProposal> search(SearchProposal input);
+    @Nullable default CommitProposal resolve(TileController tile, CommitProposal result) { return result; }
+    default void save(int slot, NBTTagCompound tag) {}
+    default void restore(int slot, ResourceLocation recipe, int parallelism, NBTTagCompound tag) {}
+    default void release(int slot) {}
+    default void invalidateInventory() {}
+    default TickCost bindStart(TileController tile, Start proposal) {
+        return bind(tile, proposal.recipe, proposal.slotIndex, proposal.parallelism);
+    }
     /** Commit startup inputs atomically. */
     boolean commit(TileController tile, Start proposal);
     /** Resolve cost handles at startup and after restore or hot replacement. Null stalls the slot. */

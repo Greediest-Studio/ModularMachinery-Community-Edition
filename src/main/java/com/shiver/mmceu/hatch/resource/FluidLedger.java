@@ -43,6 +43,9 @@ public final class FluidLedger extends BaseLedger<Fluid, FluidRequirementStack> 
         return true;
     }
 
+    public int entryCount() { return size; }
+    public Fluid keyAt(int index) { return fluids[index]; }
+
     @Override
     public long available(Fluid key) {
         long total = 0;

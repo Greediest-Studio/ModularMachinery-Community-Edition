@@ -8,7 +8,7 @@ import javax.annotation.Nullable;
 import java.util.Objects;
 
 /** Fluid identity follows Forge, including equality of the optional tag. */
-public final class FluidRequirementStack {
+public final class FluidRequirementStack implements com.shiver.mmceu.api.recipe.RecipeStack<FluidRequirementStack> {
     private final Fluid fluid;
     private final NBTTagCompound tag;
     private final long amount;
@@ -24,6 +24,10 @@ public final class FluidRequirementStack {
     public Fluid fluid() { return fluid; }
     @Nullable public NBTTagCompound tag() { return StackTags.copy(tag); }
     public long amount() { return amount; }
+    @Override public boolean sameKey(FluidRequirementStack other) {
+        return fluid == other.fluid && Objects.equals(tag, other.tag);
+    }
+    @Override public FluidRequirementStack withAmount(long count) { return new FluidRequirementStack(fluid, tag, count); }
     boolean matches(NBTTagCompound other) { return Objects.equals(tag, other); }
     FluidStack stack(int size) { return new FluidStack(fluid, size, tag); }
 }

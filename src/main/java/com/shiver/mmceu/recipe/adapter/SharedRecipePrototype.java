@@ -1,0 +1,186 @@
+package com.shiver.mmceu.recipe.adapter;
+
+import com.shiver.mmceu.api.hatch.HatchRole;
+import com.shiver.mmceu.api.recipe.PrototypeBuilder;
+import com.shiver.mmceu.api.recipe.RecipeRequirement;
+import com.shiver.mmceu.core.registry.NamespaceAliases;
+import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
+import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
+import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.oredict.OreDictionary;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+import static com.shiver.mmceu.api.hatch.HatchRole.INPUT;
+import static com.shiver.mmceu.hatch.resource.BuiltinResources.ENERGY;
+
+/** One immutable row per load. Rule predicates always see the original, unmodified row. */
+public final class SharedRecipePrototype {
+    public final ResourceLocation recipeId;
+    public final ResourceLocation adaptedId;
+    public final String sourceModId;
+    public final int baseDuration, inputItemTypeCount, outputItemTypeCount;
+    public final long baseEnergyTotal, baseEnergyPerTick;
+    public final Set<Key> inputItemMetaKeys, inputOreKeys, inputFluidKeys, outputKeys;
+    final int features;
+    final String idText;
+    private final RecipeRequirement<?, ?, ?>[] lines;
+
+    private SharedRecipePrototype(Builder b) {
+        recipeId = b.id;
+        idText = recipeId.toString();
+        adaptedId = new ResourceLocation(b.source.getNamespace(), "adapted/" + b.source.getPath().length()
+                + "/" + b.source.getPath() + "/" + recipeId.getNamespace() + "/" + recipeId.getPath());
+        sourceModId = b.mod;
+        baseDuration = b.duration;
+        baseEnergyTotal = b.rate ? Math.multiplyExact(b.energy, b.duration) : b.energy;
+        baseEnergyPerTick = b.rate ? b.energy : b.energy == 0 ? 0 : 1 + (b.energy - 1) / b.duration;
+        if (b.energy > 0) b.lines.add(new RecipeRequirement<>(ENERGY, INPUT,
+                new EnergyRequirementStack(b.energy, b.rate), b.rate, 1, "", true, false));
+        Set<Key> items = new HashSet<>(), ores = new HashSet<>(), fluids = new HashSet<>(), outputs = new HashSet<>();
+        int inputs = 0, products = 0, mask = 0;
+        for (RecipeRequirement<?, ?, ?> r : b.lines) {
+            if (r.stack instanceof ItemRequirementStack) {
+                if (r.io == INPUT) inputs++;
+                else products++;
+            }
+            mask |= collect(r.stack, r.io, items, ores, fluids, outputs);
+        }
+        inputItemTypeCount = inputs;
+        outputItemTypeCount = products;
+        inputItemMetaKeys = Collections.unmodifiableSet(items);
+        inputOreKeys = Collections.unmodifiableSet(ores);
+        inputFluidKeys = Collections.unmodifiableSet(fluids);
+        outputKeys = Collections.unmodifiableSet(outputs);
+        features = mask;
+        lines = b.lines.toArray(new RecipeRequirement<?, ?, ?>[0]);
+    }
+
+    private static int collect(Object stack, HatchRole side, Set<Key> items, Set<Key> ores,
+                               Set<Key> fluids, Set<Key> outputs) {
+        if (stack instanceof ItemRequirementStack) {
+            List<ItemRequirementStack> alternatives = ((ItemRequirementStack) stack).alternatives();
+            if (!alternatives.isEmpty()) {
+                int mask = 0;
+                for (ItemRequirementStack choice : alternatives) mask |= collect(choice, side, items, ores, fluids, outputs);
+                return mask;
+            }
+        } else if (!(stack instanceof FluidRequirementStack)) return 0;
+        Key key = Key.of(stack);
+        int mask = addKey(key, side, items, ores, fluids, outputs);
+        // The original ingredient matcher also accepts concrete members of an ore and vice versa.
+        if (key.kind == 2) {
+            for (ItemStack member : OreDictionary.getOres((String) key.id, false)) {
+                if (!member.isEmpty()) mask |= addKey(Key.of(TabularMachineSource.item(member, 1)), side,
+                        items, ores, fluids, outputs);
+            }
+        } else if (key.kind == 1) {
+            ItemRequirementStack item = (ItemRequirementStack) stack;
+            for (int ore : OreDictionary.getOreIDs(new ItemStack(item.item(), 1, item.meta()))) {
+                mask |= addKey(new Key(2, OreDictionary.getOreName(ore), 0, null), side, items, ores, fluids, outputs);
+            }
+        }
+        return mask;
+    }
+
+    private static int addKey(Key key, HatchRole side, Set<Key> items, Set<Key> ores, Set<Key> fluids, Set<Key> outputs) {
+        Set<Key> keys = side != INPUT ? outputs : key.kind == 1 ? items : key.kind == 2 ? ores : fluids;
+        keys.add(key);
+        if (key.tag != null) keys.add(new Key(key.kind, key.id, key.meta, null));
+        return key.bit(side);
+    }
+
+    boolean contains(HatchRole side, Key key) {
+        Set<Key> keys = side != INPUT ? outputKeys : key.kind == 1 ? inputItemMetaKeys :
+                key.kind == 2 ? inputOreKeys : inputFluidKeys;
+        if (keys.contains(key)) return true;
+        if (key.kind != 1) return false;
+        for (Key k : keys) {
+            if (k.id == key.id && (key.meta == OreDictionary.WILDCARD_VALUE || k.meta == OreDictionary.WILDCARD_VALUE)
+                    && (key.tag == null || key.tag.equals(k.tag))) return true;
+        }
+        return false;
+    }
+
+    public int size() { return lines.length; }
+    public RecipeRequirement<?, ?, ?> get(int i) { return lines[i]; }
+
+    /** Item/meta, ore and fluid keys occupy separate domains. A tagless selector ignores NBT. */
+    public static final class Key {
+        private final int kind, meta, hash;
+        private final Object id;
+        private final NBTTagCompound tag;
+
+        private Key(int kind, Object id, int meta, NBTTagCompound tag) {
+            this.kind = kind;
+            this.id = id;
+            this.meta = meta;
+            this.tag = tag;
+            hash = Objects.hash(kind, id, meta, tag);
+        }
+
+        public static Key of(Object stack) {
+            if (stack instanceof FluidRequirementStack) {
+                FluidRequirementStack f = (FluidRequirementStack) stack;
+                return new Key(4, f.fluid(), 0, f.tag());
+            }
+            if (stack instanceof ItemRequirementStack) {
+                ItemRequirementStack i = (ItemRequirementStack) stack;
+                if (i.oreName() != null) return new Key(2, i.oreName(), 0, null);
+                if (i.item() != null) return new Key(1, i.item(), i.meta(), i.tag());
+            }
+            throw new IllegalArgumentException("Expected a single item, ore or fluid");
+        }
+
+        int bit(HatchRole role) { return role == INPUT ? kind : kind << 3; }
+        boolean matches(Object stack) {
+            Key k = of(stack);
+            return kind == k.kind && id.equals(k.id) && meta == k.meta && (tag == null || tag.equals(k.tag));
+        }
+        @Override public int hashCode() { return hash; }
+        @Override public boolean equals(Object other) {
+            if (!(other instanceof Key)) return false;
+            Key k = (Key) other;
+            return kind == k.kind && id.equals(k.id) && meta == k.meta && Objects.equals(tag, k.tag);
+        }
+    }
+
+    static final class Builder implements PrototypeBuilder {
+        private ResourceLocation id;
+        private final ResourceLocation source;
+        private String mod;
+        private int duration = 1;
+        private long energy;
+        private boolean rate, skip;
+        private final List<RecipeRequirement<?, ?, ?>> lines = new ArrayList<>();
+
+        Builder(ResourceLocation source, int row) {
+            this.source = source;
+            id = new ResourceLocation(source.getNamespace(), source.getPath() + "/" + row);
+            mod = source.getNamespace();
+        }
+        @Override public Builder recipeId(ResourceLocation value) { id = NamespaceAliases.normalize(value); return this; }
+        @Override public Builder sourceMod(String value) { mod = Objects.requireNonNull(value); return this; }
+        @Override public Builder duration(int ticks) { duration = ticks; return this; }
+        @Override public Builder energyTotal(long amount) { energy = amount; rate = false; return this; }
+        @Override public Builder energyPerTick(long amount) { energy = amount; rate = true; return this; }
+        @Override public Builder add(RecipeRequirement<?, ?, ?> r) {
+            lines.add(Objects.requireNonNull(r));
+            return this;
+        }
+        @Override public void skip() { skip = true; }
+        SharedRecipePrototype freeze() {
+            if (skip) return null;
+            if (duration < 1 || energy < 0) throw new IllegalArgumentException("Invalid duration or energy in " + id);
+            return new SharedRecipePrototype(this);
+        }
+    }
+}

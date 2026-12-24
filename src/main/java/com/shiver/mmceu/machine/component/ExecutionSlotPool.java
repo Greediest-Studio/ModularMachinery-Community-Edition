@@ -22,7 +22,7 @@ import static com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReaso
 public final class ExecutionSlotPool {
     public enum SlotState { IDLE, TIMED_WAIT, ACTIVE_TICK, OUTPUT_BLOCKED }
 
-    public static final class TickCost {
+    public static class TickCost {
         private final LongEnergyStorage energy;
         private final long fe;
         private final FlatFluidStorage fluid;
@@ -78,6 +78,7 @@ public final class ExecutionSlotPool {
         @Override public boolean timedWait() { return state == SlotState.TIMED_WAIT; }
 
         private void clear() {
+            if (active()) driver.release(index);
             state = SlotState.IDLE;
             recipe = null;
             cost = null;
@@ -127,7 +128,7 @@ public final class ExecutionSlotPool {
         Slot slot = slots[proposal.slotIndex];
         if (slot.preset != null && !slot.preset.equals(proposal.recipe)) return false;
         TickCost cost = proposal.hasPerTickRequirement
-                ? driver.bind(tile, proposal.recipe, proposal.slotIndex, proposal.parallelism) : null;
+                ? driver.bindStart(tile, proposal) : null;
         if ((proposal.hasPerTickRequirement && cost == null) || !driver.commit(tile, proposal)) return false;
         slot.recipe = slot.last = proposal.recipe;
         slot.start = slot.resumed = tick;
@@ -236,6 +237,7 @@ public final class ExecutionSlotPool {
                 data.setBoolean("Cost", s.perTick);
                 data.setBoolean("RecipeEvent", s.recipeEvent);
                 data.setBoolean("FactoryEvent", s.factoryEvent);
+                driver.save(s.index, data);
             }
             list.appendTag(data);
         }
@@ -263,6 +265,7 @@ public final class ExecutionSlotPool {
             s.perTick = data.getBoolean("Cost");
             s.recipeEvent = data.getBoolean("RecipeEvent");
             s.factoryEvent = data.getBoolean("FactoryEvent");
+            driver.restore(s.index, s.recipe, s.parallel, data);
         }
     }
 }

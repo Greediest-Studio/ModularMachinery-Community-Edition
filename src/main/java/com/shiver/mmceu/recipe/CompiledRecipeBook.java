@@ -1,0 +1,275 @@
+package com.shiver.mmceu.recipe;
+
+import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.api.recipe.RecipeRequirement;
+import com.shiver.mmceu.api.resource.ResourceLedgerView;
+import com.shiver.mmceu.api.resource.ResourceType;
+import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
+import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
+import com.shiver.mmceu.hatch.resource.FluidLedger;
+import com.shiver.mmceu.hatch.resource.ItemLedger;
+import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
+import com.shiver.mmceu.hatch.storage.FlatItemStorage;
+import com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers;
+import com.shiver.mmceu.recipe.ParallelRecipeSolver.Match;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.oredict.OreDictionary;
+
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Immutable per-machine index. Each bit position is the recipe's global priority rank. */
+@SuppressWarnings({"rawtypes", "unchecked"})
+public final class CompiledRecipeBook {
+    private final CompiledRecipe[] recipes;
+    private final Map<ResourceLocation, CompiledRecipe> byId = new HashMap<>();
+    private final ParallelRecipeSolver solver = new ParallelRecipeSolver();
+    private final long[] alwaysEvaluateMask;
+    private final long[][] resourceRequiredMask, modes;
+    private final Index[] indices;
+    private final int words;
+    private int dynamicModes;
+    private final ThreadLocal<Scratch> buffers;
+    public final ResourceLocation machineId;
+    final ResourceTypeRegistry registry;
+
+    private static final class Index {
+        final Int2ObjectOpenHashMap<long[]> items = new Int2ObjectOpenHashMap<>();
+        final Int2ObjectOpenHashMap<long[]> anchors = new Int2ObjectOpenHashMap<>();
+        final long[] anchored;
+        Index(int words) { anchored = new long[words]; }
+        final Int2ObjectOpenHashMap<long[]> ores = new Int2ObjectOpenHashMap<>();
+        final Map<Object, long[]> keys = new HashMap<>();
+        boolean used;
+    }
+
+    private static final class Scratch {
+        final long[] hit;
+        long[][] candidates = new long[0][];
+        Scratch(int words) { hit = new long[words]; }
+        long[][] acquire(int groups) {
+            if (candidates.length != groups) candidates = new long[groups][hit.length];
+            return candidates;
+        }
+    }
+
+    public CompiledRecipeBook(ResourceTypeRegistry registry, ResourceLocation machine, Collection<CompiledRecipe> all) {
+        this.registry = registry;
+        machineId = machine;
+        recipes = all.toArray(new CompiledRecipe[0]);
+        Arrays.sort(recipes, Comparator.comparingInt((CompiledRecipe r) -> r.priority).reversed().thenComparing(r -> r.id.toString()));
+        words = (recipes.length + 63) >>> 6;
+        alwaysEvaluateMask = new long[words];
+        modes = new long[32][words];
+        resourceRequiredMask = new long[registry.size()][words];
+        indices = new Index[registry.size()];
+        for (int i = 0; i < indices.length; i++) indices[i] = new Index(words);
+        for (int rank = 0; rank < recipes.length; rank++) {
+            CompiledRecipe r = recipes[rank];
+            if (!machine.equals(r.machineId) || byId.put(r.id, r) != null) throw new IllegalArgumentException("Invalid recipe " + r.id);
+            for (int m = 0; m < 32; m++) if ((r.requiredModeMask & (1 << m)) != 0) set(modes[m], rank);
+            boolean indexed = false;
+            for (int i = 0; i < r.inputCount(); i++) {
+                CompiledRecipe.Bucket b = r.input(i);
+                checkType(b);
+                if ((r.requiredInputResourceMask & (1 << b.ordinal)) != 0) set(resourceRequiredMask[b.ordinal], rank);
+                Index idx = indices[b.ordinal];
+                boolean anchored = false;
+                for (int j = 0; j < b.size(); j++) {
+                    RecipeRequirement line = b.get(j);
+                    if (!index(idx, line, rank)) continue;
+                    indexed = true;
+                    // A common catalyst or ore must not admit every recipe missing its primary exact input.
+                    if (!anchored && line.stack instanceof ItemRequirementStack) {
+                        ItemRequirementStack item = (ItemRequirementStack) line.stack;
+                        if (!item.isExact()) continue;
+                        set(idx.anchored, rank);
+                        set(itemBits(idx.anchors, FlatItemStorage.key(item.item(), item.meta())), rank);
+                        anchored = true;
+                    }
+                }
+            }
+            for (int i = 0; i < r.outputCount(); i++) checkType(r.output(i));
+            if (!indexed || r.hasZeroableInput || r.hasPreCheckMutator) {
+                set(alwaysEvaluateMask, rank);
+                dynamicModes |= r.requiredModeMask;
+            }
+            if (r.conditional()) dynamicModes |= r.requiredModeMask;
+        }
+        // Expand each ore ID once at freeze time, sharing wildcard metadata across all actual variants.
+        for (Index index : indices) index.ores.forEach((id, mask) -> {
+            for (ItemStack ore : OreDictionary.getOres(OreDictionary.getOreName(id), false)) {
+                if (!ore.isEmpty()) union(itemBits(index.items, FlatItemStorage.key(ore.getItem(), ore.getMetadata())), mask);
+            }
+        });
+        buffers = ThreadLocal.withInitial(() -> new Scratch(words));
+    }
+
+    private void checkType(CompiledRecipe.Bucket bucket) {
+        if (registry.getByOrdinal(bucket.ordinal) != bucket.type) throw new IllegalArgumentException("Incompatible ordinals");
+    }
+
+    private static void set(long[] bits, int rank) { bits[rank >>> 6] |= 1L << (rank & 63); }
+    private static void union(long[] to, long[] from) {
+        if (from != null) for (int i = 0; i < to.length; i++) to[i] |= from[i];
+    }
+
+    private long[] itemBits(Int2ObjectOpenHashMap<long[]> map, int key) {
+        long[] bits = map.get(key);
+        if (bits == null) map.put(key, bits = new long[words]);
+        return bits;
+    }
+
+    private boolean index(Index idx, RecipeRequirement line, int rank) {
+        if (!line.indexable || line.zeroable || line.stack instanceof EnergyRequirementStack) return false;
+        if (line.stack instanceof ItemRequirementStack) {
+            ItemRequirementStack item = (ItemRequirementStack) line.stack;
+            if (!item.alternatives().isEmpty()) {
+                line.type.collectIndexKeys(item, key -> set(itemBits(idx.items, (Integer) key), rank));
+            } else if (item.oreName() == null) set(itemBits(idx.items, FlatItemStorage.key(item.item(), item.meta())), rank);
+            else set(itemBits(idx.ores, OreDictionary.getOreID(item.oreName())), rank);
+        } else {
+            ResourceType type = line.type;
+            boolean[] indexed = {false};
+            type.collectIndexKeys(line.stack, key -> {
+                set(idx.keys.computeIfAbsent(key, ignored -> new long[words]), rank);
+                indexed[0] = true;
+            });
+            if (!indexed[0]) return false;
+        }
+        idx.used = true;
+        return true;
+    }
+
+    private static void collect(Index index, ResourceLedgerView ledger, long[] hit) {
+        if (ledger instanceof ItemLedger) {
+            ItemLedger items = (ItemLedger) ledger;
+            for (int k = 0; k < items.entryCount(); k++) {
+                int key = items.keyAt(k);
+                union(hit, index.items.get(key));
+                union(hit, index.items.get((key & 0xffff0000) | OreDictionary.WILDCARD_VALUE));
+            }
+            for (int w = 0; w < hit.length; w++) hit[w] &= ~index.anchored[w];
+            for (int k = 0; k < items.entryCount(); k++) union(hit, index.anchors.get(items.keyAt(k)));
+        } else if (ledger instanceof FluidLedger) {
+            FluidLedger fluids = (FluidLedger) ledger;
+            for (int k = 0; k < fluids.entryCount(); k++) union(hit, index.keys.get(fluids.keyAt(k)));
+        } else if (!ledger.isEmpty()) {
+            for (Map.Entry<Object, long[]> e : index.keys.entrySet()) if (ledger.available(e.getKey()) > 0) union(hit, e.getValue());
+        }
+    }
+
+    private void filter(ResourceLedgerView[] ledgers, int mode, int zero, long[] target, long[] hit) {
+        System.arraycopy(modes[mode], 0, target, 0, words);
+        for (int i = 0; i < indices.length; i++) {
+            if (!indices[i].used || (zero & (1 << i)) != 0) continue;
+            Arrays.fill(hit, 0);
+            collect(indices[i], ledgers[i], hit);
+            long[] required = resourceRequiredMask[i];
+            for (int w = 0; w < words; w++) target[w] &= ~required[w] | hit[w] | alwaysEvaluateMask[w];
+        }
+    }
+
+    public int size() { return recipes.length; }
+    public CompiledRecipe get(ResourceLocation id) { return byId.get(id); }
+    public CompiledRecipe at(int rank) { return recipes[rank]; }
+    boolean dynamic(int mode) { return (dynamicModes & (1 << mode)) != 0; }
+
+    /** A slot owns its cache. Changing the book, scope, mode, modifiers or any physical balance invalidates it. */
+    public static final class Cache {
+        private CompiledRecipeBook owner;
+        private RecipeInventory inventory;
+        private long modeVersion, revision, modifierVersion;
+        private int mode, cap;
+        private ResolvedModifiers modifiers;
+        private boolean ignoreOverflow;
+        private CompiledRecipe last;
+        private long l1, l2;
+        public long l1Hits() { return l1; }
+        public long l2Hits() { return l2; }
+
+        boolean valid(CompiledRecipeBook book, RecipeQuery q) {
+            return owner == book && inventory == q.inventory && revision == inventory.revision()
+                    && modeVersion == q.modeVersion && mode == q.mode && modifiers == q.modifiers
+                    && modifierVersion == modifiers.modifierVersion && cap == q.cap && ignoreOverflow == q.ignoreOverflow;
+        }
+
+        void record(CompiledRecipeBook book, RecipeQuery q, Match result) {
+            owner = book;
+            inventory = q.inventory;
+            revision = inventory.revision();
+            modeVersion = q.modeVersion;
+            mode = q.mode;
+            modifiers = q.modifiers;
+            modifierVersion = modifiers.modifierVersion;
+            cap = q.cap;
+            ignoreOverflow = q.ignoreOverflow;
+            last = result == null ? null : result.recipe;
+        }
+    }
+
+    CompiledRecipe cached(RecipeQuery q, Cache cache) {
+        return !dynamic(q.mode) && cache.valid(this, q) ? cache.last : null;
+    }
+
+    public Match find(RecipeQuery q, Cache cache) {
+        q.inventory.refresh();
+        boolean cacheable = cache != null && !dynamic(q.mode);
+        if (cacheable && cache.valid(this, q)) {
+            if (cache.last == null) {
+                cache.l2++;
+                return null;
+            }
+            Match match = solver.best(cache.last, q, null, 0, 0);
+            if (match != null) {
+                cache.l1++;
+                return match;
+            }
+        }
+        Scratch scratch = buffers.get();
+        long[][] candidates = scratch.acquire(q.inventory.scopes.length);
+        for (int g = 0; g < candidates.length; g++) {
+            filter(q.inventory.scopes[g].balances, q.mode, q.modifiers.zeroCostInputResourceMask, candidates[g], scratch.hit);
+        }
+        Match result = choose(q, candidates);
+        if (cacheable) cache.record(this, q, result);
+        return result;
+    }
+
+    /** Worker side. Only detached balances are consulted. Live conditions, prechecks and output probes follow CAS. */
+    long[][] shortlist(ResourceLedgerView[][] groups, int mode, ResolvedModifiers modifiers, int cap) {
+        long[][] result = new long[groups.length][words];
+        for (int g = 0; g < groups.length; g++) {
+            long[] bits = result[g];
+            filter(groups[g], mode, modifiers.zeroCostInputResourceMask, bits, buffers.get().hit);
+            for (int w = 0; w < words; w++) {
+                for (long mask = bits[w]; mask != 0; mask &= mask - 1) {
+                    int bit = Long.numberOfTrailingZeros(mask);
+                    CompiledRecipe r = recipes[(w << 6) + bit];
+                    if (!r.hasPreCheckMutator && solver.inputs(r, modifiers, null, groups[g], cap) == 0)
+                        bits[w] &= ~(1L << bit);
+                }
+            }
+        }
+        return result;
+    }
+
+    Match choose(RecipeQuery q, long[][] candidates) {
+        for (int w = 0; w < words; w++) {
+            long combined = 0;
+            for (long[] group : candidates) combined |= group[w];
+            for (; combined != 0; combined &= combined - 1) {
+                int bit = Long.numberOfTrailingZeros(combined);
+                CompiledRecipe recipe = recipes[(w << 6) + bit];
+                Match match = solver.best(recipe, q, candidates, w, 1L << bit);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+}

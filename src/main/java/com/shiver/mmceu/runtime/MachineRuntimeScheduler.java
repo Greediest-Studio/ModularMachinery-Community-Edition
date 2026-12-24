@@ -300,6 +300,15 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
                 return;
             }
             if (!machine.canRun() || entry.timers.containsKey(result.slotIndex)) return;
+            int requestedSlot = result.slotIndex;
+            result = machine.resolveProposal(result);
+            if (result == null || entry.removed) return;
+            if (result.versions != versions || result.slotIndex != requestedSlot || !entry.token.valid(generation)
+                    || !machine.canRun() || !machine.matches(versions)) {
+                conflicts++;
+                wake(entry);
+                return;
+            }
             long finish = 0;
             if (result.timedWait()) {
                 HashedTimingWheel.rounds(result.durationTicks);

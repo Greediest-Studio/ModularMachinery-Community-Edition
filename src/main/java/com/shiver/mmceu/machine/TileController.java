@@ -105,6 +105,7 @@ public final class TileController extends TileEntity implements ScheduledMachine
         index.unregister(structure);
         scheduler.unregister(this);
         structure.detach();
+        driver.invalidateInventory();
         scheduler = null;
         index = null;
     }
@@ -150,6 +151,7 @@ public final class TileController extends TileEntity implements ScheduledMachine
 
     @Override public void topologyChanged(boolean broken) {
         if (scheduler == null) return;
+        driver.invalidateInventory();
         pool.pause(!canRun());
         if (broken) pool.cancelAll(scheduler);
         else if (structure.structureState() == StructureState.FORMED) pool.rebind(scheduler);
@@ -207,6 +209,7 @@ public final class TileController extends TileEntity implements ScheduledMachine
     }
 
     @Override public Callable<CommitProposal> buildAsyncSearch(SearchProposal input) { return driver.search(input); }
+    @Override public CommitProposal resolveProposal(CommitProposal proposal) { return driver.resolve(this, proposal); }
 
     @Override public boolean commitProposal(CommitProposal result, long tick) {
         processing = true;

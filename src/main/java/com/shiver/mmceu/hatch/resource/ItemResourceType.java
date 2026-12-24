@@ -24,7 +24,9 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
 
     @Override
     public void collectIndexKeys(ItemRequirementStack stack, Consumer<Integer> sink) {
-        if (stack.oreName() == null) {
+        if (!stack.alternatives().isEmpty()) {
+            for (ItemRequirementStack option : stack.alternatives()) collectIndexKeys(option, sink);
+        } else if (stack.oreName() == null) {
             sink.accept(FlatItemStorage.key(stack.item(), stack.meta()));
         } else {
             for (ItemStack ore : OreDictionary.getOres(stack.oreName(), false)) {
@@ -44,13 +46,14 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
     public void accumulateIntoLedger(IItemHandler handler, ResourceLedgerView<Integer, ItemRequirementStack> view) {
         ItemLedger ledger = (ItemLedger) view;
         if (!ledger.include(handler)) return;
+        ledger.beginSource();
         for (int slot = 0; slot < handler.getSlots(); slot++) {
             ItemStack stack = peek(handler, slot);
             if (stack.isEmpty()) continue;
             if (handler instanceof FlatItemStorage) {
-                ledger.add(stack);
+                ledger.add(stack, slot);
             } else if (handler instanceof IItemHandlerModifiable || handler.isItemValid(slot, stack)) {
-                ledger.add(handler.extractItem(slot, stack.getCount(), true));
+                ledger.add(handler.extractItem(slot, stack.getCount(), true), slot);
             }
         }
     }
@@ -92,6 +95,24 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
             }
         }
         return requested - left;
+    }
+
+    /** Preserve an overlapping ingredient allocation instead of greedily matching it a second time. */
+    public boolean reserveSlot(IItemHandler handler, int index, ItemRequirementStack cost, int count, TransactionLog tx) {
+        ItemStack current = peek(handler, index);
+        if (current.isEmpty() || !cost.matches(FlatItemStorage.key(current.getItem(), current.getMetadata()),
+                current.getTagCompound())) return false;
+        ItemAction action = tx.find(handler, ItemAction.class);
+        if (action == null) {
+            action = new ItemAction(handler);
+            tx.record(action);
+        }
+        Slot slot = action.slots[index];
+        if (slot == null) {
+            action.slots[index] = slot = new Slot(handler, index, current);
+            tx.record(slot);
+        }
+        return slot.stage(ItemStack.EMPTY, count, false) == count;
     }
 
     private static final class ItemAction implements TransactionLog.Action {
@@ -203,6 +224,11 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
     @Override
     public ItemRequirementStack deserializeFromJson(JsonObject json) {
         long amount = ResourceAmounts.read(json);
+        if (json.has("alternatives")) {
+            java.util.List<ItemRequirementStack> choices = new java.util.ArrayList<>();
+            json.getAsJsonArray("alternatives").forEach(value -> choices.add(deserializeFromJson(value.getAsJsonObject())));
+            return new ItemRequirementStack(choices, amount);
+        }
         if (json.has("ore") == json.has("item")) throw new IllegalArgumentException("Expected item or ore");
         if (json.has("ore")) return new ItemRequirementStack(json.get("ore").getAsString(), amount);
         int meta = !json.has("meta") ? 0 : "*".equals(json.get("meta").getAsString())
@@ -214,6 +240,12 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
     @Override
     public void writeStack(ByteBuf buf, ItemRequirementStack stack) {
         PacketBufUtil.writeVarLong(buf, stack.amount());
+        if (!stack.alternatives().isEmpty()) {
+            buf.writeByte(2);
+            PacketBufUtil.writeVarLong(buf, stack.alternatives().size());
+            for (ItemRequirementStack option : stack.alternatives()) writeStack(buf, option);
+            return;
+        }
         buf.writeBoolean(stack.oreName() != null);
         if (stack.oreName() != null) {
             PacketBufUtil.writeUtf8(buf, stack.oreName());
@@ -226,8 +258,21 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
 
     @Override
     public ItemRequirementStack readStack(ByteBuf buf) {
+        return readStack(buf, true);
+    }
+
+    private ItemRequirementStack readStack(ByteBuf buf, boolean allowChoices) {
         long amount = PacketBufUtil.readVarLong(buf);
-        if (buf.readBoolean()) return new ItemRequirementStack(PacketBufUtil.readUtf8(buf), amount);
+        int kind = buf.readUnsignedByte();
+        if (kind == 2 && allowChoices) {
+            long n = PacketBufUtil.readVarLong(buf);
+            if (n < 1 || n > buf.readableBytes() / 2) throw new IllegalArgumentException("Invalid alternatives");
+            java.util.List<ItemRequirementStack> choices = new java.util.ArrayList<>();
+            for (int i = 0; i < n; i++) choices.add(readStack(buf, false));
+            return new ItemRequirementStack(choices, amount);
+        }
+        if (kind == 1) return new ItemRequirementStack(PacketBufUtil.readUtf8(buf), amount);
+        if (kind != 0) throw new IllegalArgumentException("Invalid item kind");
         return new ItemRequirementStack(item(PacketBufUtil.readResourceLocation(buf)), buf.readUnsignedShort(),
                                         StackTags.read(buf), amount);
     }

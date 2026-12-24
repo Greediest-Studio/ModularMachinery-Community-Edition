@@ -10,6 +10,9 @@ public abstract class BaseLedger<K, S> implements ResourceLedgerView<K, S> {
 
     protected final boolean include(Object handler) { return sources.put(handler, Boolean.TRUE) == null; }
 
+    /** Once aggregation is complete a detached search needs balances only. */
+    public final void detachSources() { sources.clear(); }
+
     @Override public void clear() { sources.clear(); }
 
     protected final void copySourcesTo(BaseLedger<K, S> scratch) {

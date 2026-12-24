@@ -5,7 +5,7 @@ import mekanism.api.gas.Gas;
 
 import java.util.Objects;
 
-public final class GasRequirementStack {
+public final class GasRequirementStack implements com.shiver.mmceu.api.recipe.RecipeStack<GasRequirementStack> {
     private final Gas gas;
     private final long amount;
 
@@ -16,4 +16,6 @@ public final class GasRequirementStack {
 
     public Gas gas() { return gas; }
     public long amount() { return amount; }
+    @Override public boolean sameKey(GasRequirementStack other) { return gas == other.gas; }
+    @Override public GasRequirementStack withAmount(long count) { return new GasRequirementStack(gas, count); }
 }

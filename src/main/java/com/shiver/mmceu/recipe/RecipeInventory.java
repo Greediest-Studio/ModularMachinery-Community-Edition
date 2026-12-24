@@ -1,0 +1,196 @@
+package com.shiver.mmceu.recipe;
+
+import com.shiver.mmceu.api.hatch.HatchRole;
+import com.shiver.mmceu.api.resource.ResourceHandler;
+import com.shiver.mmceu.api.resource.ResourceLedgerView;
+import com.shiver.mmceu.api.resource.ResourceType;
+import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
+import com.shiver.mmceu.machine.component.HatchBusIndex;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.TreeSet;
+
+/** A fixed topology. Refresh balances on the owner thread, never while a worker is reading them. */
+@SuppressWarnings({"rawtypes", "unchecked"})
+public final class RecipeInventory {
+    static final class Source {
+        final int ordinal, group;
+        final HatchRole role;
+        final String tag;
+        final Object handler;
+        final boolean shared;
+
+        Source(int ordinal, HatchRole role, String tag, int group, boolean shared, Object handler) {
+            this.ordinal = ordinal;
+            this.role = role;
+            this.tag = tag;
+            this.group = group;
+            this.shared = shared;
+            this.handler = handler;
+        }
+    }
+
+    public static final class Builder {
+        private final ResourceTypeRegistry registry;
+        private final List<Source> sources = new ArrayList<>();
+        public Builder(ResourceTypeRegistry registry) { this.registry = registry; }
+
+        public <H> Builder add(ResourceType<?, ?, H> type, HatchRole role, String tag, int group, H handler) {
+            return add(type, role, tag, group, group == 0, handler);
+        }
+
+        /** Explicit sharing supports both ordinary group zero and isolated providers numbered from zero. */
+        public <H> Builder add(ResourceType<?, ?, H> type, HatchRole role, String tag, int group, boolean shared, H handler) {
+            int ordinal = registry.ordinalOf(type);
+            if (ordinal < 0 || !type.handlerClass().isInstance(handler)) throw new IllegalArgumentException("Invalid handler");
+            sources.add(new Source(ordinal, role, tag == null ? "" : tag, group, shared, handler));
+            return this;
+        }
+        public RecipeInventory build() { return new RecipeInventory(registry, sources); }
+    }
+
+    public static RecipeInventory from(ResourceTypeRegistry registry, HatchBusIndex bus) {
+        Builder builder = new Builder(registry);
+        for (int i = 0; i < registry.size(); i++) {
+            for (HatchRole role : HatchRole.values()) {
+                if (role == HatchRole.CONTROL) continue;
+                for (int b = bus.first(i, role); b < bus.end(i, role); b++) {
+                    for (int h = 0; h < bus.size(b); h++) {
+                        builder.add((ResourceType) registry.getByOrdinal(i), role, bus.selector(b), bus.group(b), bus.handler(b, h));
+                    }
+                }
+            }
+        }
+        return builder.build();
+    }
+
+    static final class Scope {
+        final ResourceTypeRegistry registry;
+        final int group;
+        final ResourceLedgerView[] balances;
+        final List<Source> sources;
+        private final List<Object>[] inputs, outputs;
+
+        Scope(ResourceTypeRegistry registry, int group, List<Source> sources) {
+            this.registry = registry;
+            this.group = group;
+            this.sources = sources;
+            inputs = new List[registry.size()];
+            outputs = new List[inputs.length];
+            balances = new ResourceLedgerView[inputs.length];
+            for (int i = 0; i < inputs.length; i++) {
+                inputs[i] = select(i, true, "");
+                outputs[i] = select(i, false, "");
+                balances[i] = registry.getByOrdinal(i).createLedgerView();
+            }
+        }
+
+        private List<Object> select(int ordinal, boolean input, String tag) {
+            List<Object> result = new ArrayList<>();
+            next: for (Source source : sources) {
+                if (source.ordinal != ordinal || (!tag.isEmpty() && !tag.equals(source.tag))) continue;
+                if (source.role != HatchRole.HYBRID && source.role != (input ? HatchRole.INPUT : HatchRole.OUTPUT)) continue;
+                for (Object handler : result) if (handler == source.handler) continue next;
+                result.add(source.handler);
+            }
+            return Collections.unmodifiableList(result);
+        }
+
+        List<Object> handlers(int ordinal, boolean input, String tag) {
+            return tag.isEmpty() ? (input ? inputs : outputs)[ordinal] : select(ordinal, input, tag);
+        }
+
+        void refresh() {
+            for (int i = 0; i < balances.length; i++) {
+                ResourceLedgerView ledger = balances[i];
+                ledger.clear();
+                ResourceType type = registry.getByOrdinal(i);
+                List<Object> list = inputs[i];
+                for (int j = 0; j < list.size(); j++) type.accumulateIntoLedger(list.get(j), ledger);
+            }
+        }
+    }
+
+    final Scope[] scopes;
+    private final int localOnlyScopes;
+    private final ResourceHandler[] tracked;
+    private final boolean untracked;
+    private final long[] revisions;
+    private long version;
+
+    private RecipeInventory(ResourceTypeRegistry registry, List<Source> all) {
+        Source[] sources = all.toArray(new Source[0]);
+        revisions = new long[sources.length];
+        List<ResourceHandler> handlers = new ArrayList<>();
+        for (Source source : sources) if (source.handler instanceof ResourceHandler) handlers.add((ResourceHandler) source.handler);
+        tracked = handlers.toArray(new ResourceHandler[0]);
+        untracked = tracked.length != sources.length;
+        TreeSet<Integer> ids = new TreeSet<>();
+        boolean shared = false;
+        for (Source s : sources) {
+            if (!s.shared) ids.add(s.group);
+            else shared = true;
+        }
+        boolean isolated = !ids.isEmpty();
+        localOnlyScopes = isolated && shared ? ids.size() : 0;
+        if (!isolated) ids.add(0);
+        List<Scope> built = new ArrayList<>();
+        // Prefer self-contained groups at equal priority, then try the same groups with shared inputs.
+        for (int pass = 0; pass < (isolated && shared ? 2 : 1); pass++) {
+            for (int id : ids) {
+                List<Source> scope = new ArrayList<>();
+                for (Source s : sources) if (!s.shared && s.group == id) scope.add(s);
+                for (Source s : sources) {
+                    if (!s.shared) continue;
+                    if (pass == 1 || !isolated || s.role == HatchRole.OUTPUT) scope.add(s);
+                    else if (s.role == HatchRole.HYBRID) scope.add(new Source(s.ordinal, HatchRole.OUTPUT, s.tag, id, true, s.handler));
+                }
+                built.add(new Scope(registry, id, scope));
+            }
+        }
+        scopes = built.toArray(new Scope[0]);
+        refresh();
+    }
+
+    /** Monotonic identity of the complete revision vector. Includes output capacity changes. */
+    public long refresh() {
+        boolean dirty = version == 0 || untracked;
+        for (int i = 0; i < tracked.length; i++) {
+            long rev = tracked[i].getRevision();
+            if (revisions[i] != rev) {
+                dirty = true;
+                revisions[i] = rev;
+            }
+        }
+        if (dirty) {
+            for (Scope scope : scopes) scope.refresh();
+            version++;
+        }
+        return version;
+    }
+
+    public long revision() { return version; }
+    int firstScope(boolean precheck) { return precheck ? localOnlyScopes : 0; }
+
+    ResourceLedgerView[][] snapshot() {
+        ResourceLedgerView[][] result = new ResourceLedgerView[scopes.length][];
+        for (int g = 0; g < scopes.length; g++) {
+            Scope scope = scopes[g];
+            result[g] = new ResourceLedgerView[scope.balances.length];
+            for (int i = 0; i < scope.balances.length; i++) {
+                ResourceLedgerView copy = scope.registry.getByOrdinal(i).createLedgerView();
+                scope.balances[i].copyResidualsTo(copy);
+                if (copy instanceof com.shiver.mmceu.hatch.resource.BaseLedger)
+                    ((com.shiver.mmceu.hatch.resource.BaseLedger) copy).detachSources();
+                result[g][i] = copy;
+            }
+        }
+        return result;
+    }
+    Scope group(int id) {
+        for (int i = scopes.length - 1; i >= 0; i--) if (scopes[i].group == id) return scopes[i];
+        return null;
+    }
+}

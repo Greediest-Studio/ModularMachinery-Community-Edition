@@ -113,8 +113,8 @@ public final class FluidResourceType extends BaseResourceType<Fluid, FluidRequir
         @Override
         public void commit() {
             validate();
-            storage.swapContents(working);
             installed = true;
+            storage.swapContents(working);
         }
 
         @Override public void rollback() { if (installed) storage.swapContents(working); }

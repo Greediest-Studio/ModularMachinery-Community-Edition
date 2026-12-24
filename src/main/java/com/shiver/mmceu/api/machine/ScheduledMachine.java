@@ -32,6 +32,8 @@ public interface ScheduledMachine {
     @Nullable SearchProposal prepareSearch(long currentTick);
     /** Capture only immutable input. Return null from the callable for a search miss. */
     Callable<CommitProposal> buildAsyncSearch(SearchProposal input);
+    /** Resolve any world-dependent checks after the worker result passes CAS, before scheduling its duration. */
+    @Nullable default CommitProposal resolveProposal(CommitProposal proposal) { return proposal; }
     /** Atomically validate slot availability and apply the recipe transaction. */
     boolean commitProposal(CommitProposal proposal, long currentTick);
     /** Dispatch the machine event even when disabled. Advance runnable active slots only.
