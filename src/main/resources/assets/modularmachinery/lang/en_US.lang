@@ -518,3 +518,45 @@ tile.modularmachinery.blockimpetusprovideroutput.name=Impetus Output Hatch
 
 
 tooltip.modularcontroller.machine_projector=Right-click on the controller while crouching to project the blueprint of his machine into the world.
+
+tooltip.modularmachinery.machine_projector.controls=§7Right-click Controller: Snap Preview | Right-click Air: Lock/Unlock | Sneak+Right-click Air: Clear
+
+key.categories.mmce.world_preview=Modular Machinery: World Preview
+key.mmce.world_preview.rotate=Rotate World Preview 90°
+key.mmce.world_preview.layer_up=Preview Slice Layer Up
+key.mmce.world_preview.layer_down=Preview Slice Layer Down
+key.mmce.world_preview.cycle_layer_mode=Cycle Preview Layer Mode
+key.mmce.world_preview.toggle_lock=Lock / Unlock Preview Placement
+key.mmce.world_preview.clear=Clear / Cancel World Preview
+
+mmce.world_preview.facing.north=North
+mmce.world_preview.facing.south=South
+mmce.world_preview.facing.east=East
+mmce.world_preview.facing.west=West
+
+mmce.world_preview.layer_mode.all=All
+mmce.world_preview.layer_mode.all_below=All Below
+mmce.world_preview.layer_mode.single_layer=Single Layer
+mmce.world_preview.layer_mode.all_above=All Above
+mmce.world_preview.layer_mode.layer_range=Layer Range
+
+mmce.world_preview.layer_status.auto=Auto (Y <= %d)
+mmce.world_preview.layer_status.below=Y <= %d
+mmce.world_preview.layer_status.single=Layer Y = %d
+mmce.world_preview.layer_status.above=Y >= %d
+mmce.world_preview.layer_status.range=Y in [%d, %d]
+
+mmce.world_preview.action.placing_start=§bPlacing [%s] §7| §fR-Click§7 Place §f%s§7 Rotate §fAlt+Scroll§7 Dist §fEsc§7 Cancel
+mmce.world_preview.action.placing_persistent=§bPlacing [%s] §7| §f(%d, %d, %d) %s §7| §fR-Click§7 Place §f%s§7 Rotate §fAlt+Scroll§7 Dist §fEsc§7 Cancel
+mmce.world_preview.action.placing_snapped_persistent=§a[Snapped] §b%s §7| §f(%d, %d, %d) %s §7| §fR-Click§7 Confirm §fEsc§7 Cancel
+mmce.world_preview.action.placed=§aPreview Placed: §f(%d, %d, %d) §7| Facing: §f%s §7| §fAlt+Scroll§7 Nudge §f%s§7 Rotate §fCtrl+Scroll§7 Slice §f%s§7 Clear
+mmce.world_preview.action.snapped_controller=§aSnapped to Controller [%s]: §f(%d, %d, %d) §7| Facing: §f%s
+mmce.world_preview.action.status=§aPreview: §f(%d, %d, %d) §7| Facing: §f%s §7| Slice: §f%s §7| §fAlt+Scroll§7 Move §f%s§7 Rotate §fCtrl+Scroll§7 Slice §f%s§7 Clear
+mmce.world_preview.action.status_locked=§e[Locked] §aPreview: §f(%d, %d, %d) §7| Facing: §f%s §7| Slice: §f%s §7| §f%s§7 Clear
+mmce.world_preview.action.distance=Placement Distance: %d blocks
+mmce.world_preview.action.locked=§eWorld Preview Locked
+mmce.world_preview.action.unlocked=§aWorld Preview Unlocked
+mmce.world_preview.action.locked_blocked=§eWorld Preview is locked; unlock first to move or rotate
+mmce.world_preview.action.cancelled=§7World Preview placement cancelled
+mmce.world_preview.action.cleared=§7World Preview cleared
+mmce.world_preview.action.completed=§aStructure [%s] completed! World Preview cleared.

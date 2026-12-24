@@ -76,6 +76,15 @@ public class PreviewBlockAccess implements IBlockAccess {
         return new PreviewBlockAccess(grid, Integer.MIN_VALUE, maxVisibleWorldY);
     }
 
+    /**
+     * Returns a zero-copy view exposing all layers {@code wy >= minVisibleWorldY}
+     * (blocks below are treated as air so bottom faces of the cut layer render cleanly).
+     */
+    @Nonnull
+    public PreviewBlockAccess clampedBottomView(int minVisibleWorldY) {
+        return new PreviewBlockAccess(grid, minVisibleWorldY, Integer.MAX_VALUE);
+    }
+
     public boolean isYVisible(int wy) {
         return wy >= minWorldY && wy <= maxWorldY;
     }

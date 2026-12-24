@@ -57,6 +57,7 @@ public final class PreviewSubChunk {
 
     private int nonEmptyCount = 0;
     private int opaqueCount   = 0;
+    private boolean hasNbtOrAdvancedCheck = false;
 
     @Nullable
     private IntArrayList                                dynamicLocalIndices;
@@ -253,6 +254,14 @@ public final class PreviewSubChunk {
 
     public boolean isFullyOpaque() {
         return opaqueCount == VOLUME;
+    }
+
+    public void markRequiresNbtOrAdvancedCheck() {
+        this.hasNbtOrAdvancedCheck = true;
+    }
+
+    public boolean hasNbtOrAdvancedCheck() {
+        return hasNbtOrAdvancedCheck;
     }
 
     public void addDynamicSlot(int lx, int ly, int lz, @Nonnull BlockArray.BlockInformation info) {

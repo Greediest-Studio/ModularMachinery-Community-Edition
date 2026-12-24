@@ -115,6 +115,35 @@ public final class SectionGpuMesh {
         vbo.drawArrays(GL11.GL_QUADS);
     }
 
+    /**
+     * Draws a solid layer's vertex positions only (used for Depth Pre-Pass without alpha testing).
+     * Caller must have enabled {@code GL_VERTEX_ARRAY}.
+     */
+    public void drawLayerDepthOnly(int layerIdx) {
+        VertexBuffer vbo = buffers[layerIdx];
+        if (vbo == null) {
+            return;
+        }
+        vbo.bindBuffer();
+        GlStateManager.glVertexPointer(3, GL11.GL_FLOAT, 28, 0);
+        vbo.drawArrays(GL11.GL_QUADS);
+    }
+
+    /**
+     * Draws a cutout layer's vertex positions and primary texture UVs (used for alpha-tested Depth Pre-Pass).
+     * Caller must have enabled {@code GL_VERTEX_ARRAY} and {@code GL_TEXTURE_COORD_ARRAY} on {@code defaultTexUnit}.
+     */
+    public void drawLayerDepthAlphaTest(int layerIdx) {
+        VertexBuffer vbo = buffers[layerIdx];
+        if (vbo == null) {
+            return;
+        }
+        vbo.bindBuffer();
+        GlStateManager.glVertexPointer(3, GL11.GL_FLOAT, 28, 0);
+        GlStateManager.glTexCoordPointer(2, GL11.GL_FLOAT, 28, 16);
+        vbo.drawArrays(GL11.GL_QUADS);
+    }
+
     public void dispose() {
         if (disposed) {
             return;
@@ -252,14 +281,24 @@ public final class SectionGpuMesh {
             GlStateManager.glEnableClientState(GL11.GL_VERTEX_ARRAY);
             GlStateManager.glEnableClientState(GL11.GL_COLOR_ARRAY);
 
-            vbo.bindBuffer();
-            GlStateManager.glVertexPointer(3, GL11.GL_FLOAT, 16, 0);
-            GlStateManager.glColorPointer(4, GL11.GL_UNSIGNED_BYTE, 16, 12);
-            vbo.drawArrays(GL11.GL_QUADS);
+            drawBound();
             OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
 
             GlStateManager.glDisableClientState(GL11.GL_COLOR_ARRAY);
             GlStateManager.glDisableClientState(GL11.GL_VERTEX_ARRAY);
+        }
+
+        /**
+         * Draws quads assuming {@code GL_VERTEX_ARRAY} and {@code GL_COLOR_ARRAY} are already enabled by caller.
+         */
+        public void drawBound() {
+            if (disposed || vbo == null || byteSize <= 0) {
+                return;
+            }
+            vbo.bindBuffer();
+            GlStateManager.glVertexPointer(3, GL11.GL_FLOAT, 16, 0);
+            GlStateManager.glColorPointer(4, GL11.GL_UNSIGNED_BYTE, 16, 12);
+            vbo.drawArrays(GL11.GL_QUADS);
         }
 
         public void drawLines(float lineWidth) {
@@ -270,15 +309,33 @@ public final class SectionGpuMesh {
             GlStateManager.glEnableClientState(GL11.GL_VERTEX_ARRAY);
             GlStateManager.glEnableClientState(GL11.GL_COLOR_ARRAY);
 
-            lineVbo.bindBuffer();
-            GlStateManager.glVertexPointer(3, GL11.GL_FLOAT, 16, 0);
-            GlStateManager.glColorPointer(4, GL11.GL_UNSIGNED_BYTE, 16, 12);
-            lineVbo.drawArrays(GL11.GL_LINES);
+            drawLinesBound();
             OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
 
             GlStateManager.glDisableClientState(GL11.GL_COLOR_ARRAY);
             GlStateManager.glDisableClientState(GL11.GL_VERTEX_ARRAY);
             GlStateManager.glLineWidth(1.0F);
+        }
+
+        /**
+         * Draws lines assuming {@code GL_VERTEX_ARRAY}, {@code GL_COLOR_ARRAY}, and line width are already set by caller.
+         */
+        public void drawLinesBound() {
+            if (disposed || lineVbo == null || lineByteSize <= 0) {
+                return;
+            }
+            lineVbo.bindBuffer();
+            GlStateManager.glVertexPointer(3, GL11.GL_FLOAT, 16, 0);
+            GlStateManager.glColorPointer(4, GL11.GL_UNSIGNED_BYTE, 16, 12);
+            lineVbo.drawArrays(GL11.GL_LINES);
+        }
+
+        public boolean hasQuads() {
+            return !disposed && vbo != null && byteSize > 0;
+        }
+
+        public boolean hasLines() {
+            return !disposed && lineVbo != null && lineByteSize > 0;
         }
 
         /**

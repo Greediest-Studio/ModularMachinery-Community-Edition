@@ -1,37 +1,57 @@
 package youyihj.mmce.common.preview;
 
-import com.google.common.base.Objects;
-import hellfirepvp.modularmachinery.client.ClientProxy;
-import hellfirepvp.modularmachinery.client.util.BlockArrayPreviewRenderHelper;
-import hellfirepvp.modularmachinery.client.util.DynamicMachineRenderContext;
+import github.kasuminova.mmce.client.preview.world.WorldPreviewManager;
 import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraft.world.World;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
 
+/**
+ * Client-side bridge invoked by {@link youyihj.mmce.common.item.MachineProjector}.
+ */
 public class StructurePreviewHelper {
-    private static BlockPos renderPos = null;
 
+    @SideOnly(Side.CLIENT)
     public static void renderMachinePreview(DynamicMachine machine, BlockPos pos) {
-        BlockArrayPreviewRenderHelper renderHelper = ClientProxy.renderHelper;
-        if (!Objects.equal(renderPos, pos)) {
-            renderHelper.unloadWorld();
+        World world = Minecraft.getMinecraft().world;
+        if (world == null || machine == null || pos == null) {
+            return;
         }
-        renderPos = pos;
-        EntityPlayerSP player = Minecraft.getMinecraft().player;
-        if (player != null) {
-            player.sendMessage(
-                new TextComponentTranslation("message.machine_projector.project", machine.getLocalizedName())
-            );
-        }
-        DynamicMachineRenderContext context = DynamicMachineRenderContext.createContext(machine);
-        context.snapSamples();
-        renderHelper.startPreview(context);
-        renderHelper.placePreview();
+        IBlockState state = world.getBlockState(pos);
+        EnumFacing facing = WorldPreviewManager.resolveControllerFacing(world, pos, state);
+        WorldPreviewManager.INSTANCE.projectOrSnapToController(machine, pos, facing);
     }
 
+    /**
+     * Handles {@link youyihj.mmce.common.item.MachineProjector} right-click in air:
+     * normal right-click toggles lock, sneak right-click clears the active world preview.
+     *
+     * @return {@code true} if an active world preview handled the gesture.
+     */
+    @SideOnly(Side.CLIENT)
+    public static boolean handleProjectorAirRightClick(boolean sneaking) {
+        WorldPreviewManager mgr = WorldPreviewManager.INSTANCE;
+        if (!mgr.hasActivePreview()) {
+            return false;
+        }
+        if (sneaking) {
+            if (mgr.isPlacing()) {
+                mgr.cancelPlacing();
+            } else {
+                mgr.clearWithFeedback();
+            }
+        } else if (mgr.isPlaced()) {
+            mgr.toggleLock();
+        }
+        return true;
+    }
+
+    @SideOnly(Side.CLIENT)
     public static void reset() {
-        renderPos = null;
+        WorldPreviewManager.INSTANCE.clear();
     }
 }

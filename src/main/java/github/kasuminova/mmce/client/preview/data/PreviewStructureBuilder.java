@@ -12,7 +12,9 @@ import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
 import hellfirepvp.modularmachinery.common.tiles.base.ColorableMachineTile;
 import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineController;
 import hellfirepvp.modularmachinery.common.util.BlockArray;
+import hellfirepvp.modularmachinery.common.util.BlockArrayCache;
 import hellfirepvp.modularmachinery.common.util.IBlockStateDescriptor;
+import hellfirepvp.modularmachinery.common.util.MiscUtils;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
@@ -71,17 +73,28 @@ public final class PreviewStructureBuilder {
         private final boolean        structureFormed;
         private final long           tickSnap;
         private final int            generation;
+        private final EnumFacing     rotation;
 
         public BuildRequest(@Nonnull DynamicMachine machine,
                             int dynamicPatternSize,
                             boolean structureFormed,
                             long tickSnap,
                             int generation) {
+            this(machine, dynamicPatternSize, structureFormed, tickSnap, generation, EnumFacing.NORTH);
+        }
+
+        public BuildRequest(@Nonnull DynamicMachine machine,
+                            int dynamicPatternSize,
+                            boolean structureFormed,
+                            long tickSnap,
+                            int generation,
+                            @Nullable EnumFacing rotation) {
             this.machine = machine;
             this.dynamicPatternSize = dynamicPatternSize;
             this.structureFormed = structureFormed;
             this.tickSnap = tickSnap;
             this.generation = generation;
+            this.rotation = (rotation != null && rotation.getAxis().isHorizontal()) ? rotation : EnumFacing.NORTH;
         }
 
         @Nonnull
@@ -103,6 +116,11 @@ public final class PreviewStructureBuilder {
 
         public int getGeneration() {
             return generation;
+        }
+
+        @Nonnull
+        public EnumFacing getRotation() {
+            return rotation;
         }
     }
 
@@ -244,6 +262,7 @@ public final class PreviewStructureBuilder {
         boolean structureFormed = request.structureFormed;
         boolean hideComponents = machine.isHideComponentsWhenFormed() && structureFormed;
         long tickSnap = request.tickSnap;
+        EnumFacing rotation = request.rotation;
 
         // Resolve dynamic pattern size clamp
         int resolvedDynSize = request.dynamicPatternSize;
@@ -254,16 +273,20 @@ public final class PreviewStructureBuilder {
             }
         }
 
-        BlockArray.BlockInformation controllerInfo = buildControllerInfo(machine);
-        Map<BlockPos, BlockArray.BlockInformation> baseMap = hideComponents
+        BlockArray.BlockInformation controllerInfo = buildControllerInfo(machine, rotation);
+        BlockArray baseArray = hideComponents ? null : resolveRotatedBasePattern(machine, rotation);
+        Map<BlockPos, BlockArray.BlockInformation> baseMap = (baseArray == null)
             ? Collections.emptyMap()
-            : machine.getPattern().getPattern();
+            : baseArray.getPattern();
 
         // Build small override map ONLY for modifiers and dynamic patterns (never copying baseMap!)
         Map<BlockPos, BlockArray.BlockInformation> overrides = null;
+        Map<BlockPos, BlockArray.BlockInformation> dynamicPatternInfos = null;
+        DynamicMachine.ModifierReplacementMap rotatedModifiers = null;
         if (!hideComponents) {
-            DynamicMachine.ModifierReplacementMap modifiers = machine.getModifiersAsMatchingReplacements();
+            DynamicMachine.ModifierReplacementMap modifiers = rotateModifiers(machine.getModifiersAsMatchingReplacements(), rotation);
             if (!modifiers.isEmpty()) {
+                rotatedModifiers = modifiers;
                 overrides = new BlockPos2ValueMap<>();
                 for (Map.Entry<BlockPos, List<BlockArray.BlockInformation>> entry : modifiers.entrySet()) {
                     BlockPos pos = entry.getKey();
@@ -289,13 +312,14 @@ public final class PreviewStructureBuilder {
                         continue;
                     }
                     int clamped = Math.min(Math.max(dp.getMinSize(), resolvedDynSize), dp.getMaxSize());
-                    dp.addPatternToBlockArray(dynamicScratch, clamped, dp.getFaces().iterator().next(), EnumFacing.NORTH);
+                    dp.addPatternToBlockArray(dynamicScratch, clamped, dp.getFaces().iterator().next(), rotation);
                 }
                 if (!dynamicScratch.isEmpty()) {
+                    dynamicPatternInfos = dynamicScratch.getPattern();
                     if (overrides == null) {
                         overrides = new BlockPos2ValueMap<>();
                     }
-                    overrides.putAll(dynamicScratch.getPattern());
+                    overrides.putAll(dynamicPatternInfos);
                 }
             }
         }
@@ -307,9 +331,9 @@ public final class PreviewStructureBuilder {
         // Compute pattern bounds
         int minX = 0, minY = 0, minZ = 0;
         int maxX = 0, maxY = 0, maxZ = 0;
-        if (!hideComponents && !machine.getPattern().isEmpty()) {
-            BlockPos pMin = machine.getPattern().getMin();
-            BlockPos pMax = machine.getPattern().getMax();
+        if (baseArray != null && !baseArray.isEmpty()) {
+            BlockPos pMin = baseArray.getMin();
+            BlockPos pMax = baseArray.getMax();
             minX = Math.min(minX, pMin.getX());
             minY = Math.min(minY, pMin.getY());
             minZ = Math.min(minZ, pMin.getZ());
@@ -332,7 +356,11 @@ public final class PreviewStructureBuilder {
         BlockPos patternMax = new BlockPos(maxX, maxY, maxZ);
         int yOffset = minY < 0 ? -minY : 0;
 
-        PreviewVoxelGrid grid = new PreviewVoxelGrid(patternMin, patternMax, yOffset, controllerInfo, overrides, baseMap);
+        PreviewVoxelGrid grid = new PreviewVoxelGrid(
+            patternMin, patternMax, yOffset,
+            controllerInfo, overrides, baseMap,
+            dynamicPatternInfos, rotatedModifiers, rotation
+        );
         PreviewBlockAccess access = new PreviewBlockAccess(grid);
         Reference2IntOpenHashMap<BlockArray.BlockInformation> materialCounts = new Reference2IntOpenHashMap<>();
         materialCounts.defaultReturnValue(0);
@@ -393,6 +421,23 @@ public final class PreviewStructureBuilder {
             controllerInfo, tickSnap, structureFormed, machine, true, hideComponents);
         materialCounts.addTo(controllerInfo, 1);
 
+        // Also mark sections whose modifier replacements carry NBT or AdvancedBlockChecker rules
+        if (rotatedModifiers != null && !rotatedModifiers.isEmpty()) {
+            for (Map.Entry<BlockPos, List<BlockArray.BlockInformation>> entry : rotatedModifiers.entrySet()) {
+                BlockPos pos = entry.getKey();
+                List<BlockArray.BlockInformation> mods = entry.getValue();
+                if (mods == null) {
+                    continue;
+                }
+                for (int i = 0, n = mods.size(); i < n; i++) {
+                    if (infoRequiresNbtOrAdvancedCheck(mods.get(i))) {
+                        grid.markRequiresNbtOrAdvancedCheckWorld(pos.getX(), pos.getY() + yOffset, pos.getZ());
+                        break;
+                    }
+                }
+            }
+        }
+
         if (isCancelled(request.generation, activeGeneration)) {
             return null;
         }
@@ -450,6 +495,9 @@ public final class PreviewStructureBuilder {
             if (info.hasMultipleSamples()) {
                 grid.markDynamicWorld(wx, wy, wz, info);
             }
+            if (infoRequiresNbtOrAdvancedCheck(info)) {
+                grid.markRequiresNbtOrAdvancedCheckWorld(wx, wy, wz);
+            }
         }
         grid.finalizeGrid();
         return grid;
@@ -479,6 +527,10 @@ public final class PreviewStructureBuilder {
 
         if (!hideBlockMesh && info.hasMultipleSamples()) {
             grid.markDynamicWorld(wx, wy, wz, info);
+        }
+
+        if (isController || infoRequiresNbtOrAdvancedCheck(info)) {
+            grid.markRequiresNbtOrAdvancedCheckWorld(wx, wy, wz);
         }
 
         // Only allocate TileEntity when block actually declares one
@@ -575,14 +627,48 @@ public final class PreviewStructureBuilder {
     }
 
     @Nonnull
+    public static BlockArray resolveRotatedBasePattern(@Nonnull DynamicMachine machine, @Nonnull EnumFacing rotation) {
+        BlockArray base = machine.getPattern();
+        if (rotation == EnumFacing.NORTH || !rotation.getAxis().isHorizontal()) {
+            return base;
+        }
+        BlockArray cached = BlockArrayCache.getBlockArrayCache(base, rotation);
+        if (cached != null) {
+            return cached;
+        }
+        return MiscUtils.rotateYCCWNorthUntil(base, rotation);
+    }
+
+    @Nonnull
+    public static DynamicMachine.ModifierReplacementMap rotateModifiers(@Nonnull DynamicMachine.ModifierReplacementMap modifiers,
+                                                                        @Nonnull EnumFacing rotation) {
+        if (modifiers.isEmpty() || rotation == EnumFacing.NORTH || !rotation.getAxis().isHorizontal()) {
+            return modifiers;
+        }
+        DynamicMachine.ModifierReplacementMap current = modifiers;
+        EnumFacing facing = EnumFacing.NORTH;
+        while (facing != rotation) {
+            facing = facing.rotateYCCW();
+            current = current.rotateYCCW();
+        }
+        return current;
+    }
+
+    @Nonnull
     public static BlockArray.BlockInformation buildControllerInfo(@Nonnull DynamicMachine machine) {
+        return buildControllerInfo(machine, EnumFacing.NORTH);
+    }
+
+    @Nonnull
+    public static BlockArray.BlockInformation buildControllerInfo(@Nonnull DynamicMachine machine, @Nonnull EnumFacing rotation) {
+        EnumFacing facing = rotation.getAxis().isHorizontal() ? rotation : EnumFacing.NORTH;
         if (machine.isHasFactory() && machine.isFactoryOnly()) {
             BlockFactoryController factory = BlockFactoryController.getControllerWithMachine(machine);
             if (factory == null) {
                 factory = BlocksMM.blockFactoryController;
             }
             return new BlockArray.BlockInformation(
-                Collections.singletonList(IBlockStateDescriptor.of(factory.getDefaultState()))
+                Collections.singletonList(IBlockStateDescriptor.of(factory.getDefaultState().withProperty(BlockController.FACING, facing)))
             );
         }
 
@@ -591,14 +677,14 @@ public final class PreviewStructureBuilder {
         if (ctrl == null) {
             ctrl = BlocksMM.blockController;
         }
-        descriptors.add(IBlockStateDescriptor.of(ctrl.getDefaultState()));
+        descriptors.add(IBlockStateDescriptor.of(ctrl.getDefaultState().withProperty(BlockController.FACING, facing)));
 
         if (machine.isHasFactory()) {
             BlockFactoryController factory = BlockFactoryController.getControllerWithMachine(machine);
             if (factory == null) {
                 factory = BlocksMM.blockFactoryController;
             }
-            descriptors.add(IBlockStateDescriptor.of(factory.getDefaultState()));
+            descriptors.add(IBlockStateDescriptor.of(factory.getDefaultState().withProperty(BlockController.FACING, facing)));
         }
 
         return new BlockArray.BlockInformation(descriptors);
@@ -625,6 +711,17 @@ public final class PreviewStructureBuilder {
                .map(replacement -> UpgradeIngredient.of(replacement.getDescriptiveStack(), replacement))
                .forEach(upgrades::add);
         return upgrades;
+    }
+
+    private static boolean infoRequiresNbtOrAdvancedCheck(@Nullable BlockArray.BlockInformation info) {
+        if (info == null) {
+            return false;
+        }
+        if (info.getNBTChecker() != null) {
+            return true;
+        }
+        NBTTagCompound tag = info.getMatchingTag();
+        return tag != null && tag.getSize() > 0;
     }
 
     private static boolean isCancelled(int generation, AtomicInteger activeGeneration) {

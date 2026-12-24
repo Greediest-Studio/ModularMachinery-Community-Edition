@@ -10,7 +10,6 @@ import github.kasuminova.mmce.client.util.UpgradeIngredient;
 import github.kasuminova.mmce.common.util.DynamicPattern;
 import hellfirepvp.modularmachinery.client.ClientProxy;
 import hellfirepvp.modularmachinery.client.ClientScheduler;
-import hellfirepvp.modularmachinery.client.util.DynamicMachineRenderContext;
 import hellfirepvp.modularmachinery.common.block.BlockController;
 import hellfirepvp.modularmachinery.common.block.BlockFactoryController;
 import hellfirepvp.modularmachinery.common.data.Config;
@@ -554,9 +553,7 @@ public final class PreviewSceneController {
     }
 
     public void projectToWorld() {
-        DynamicMachineRenderContext renderContext = DynamicMachineRenderContext.createContext(machine, dynamicPatternSize);
-        renderContext.setShiftSnap(tickSnap);
-        ClientProxy.renderHelper.startPreview(renderContext);
+        ClientProxy.renderHelper.startPreview(machine, dynamicPatternSize, tickSnap);
         Minecraft.getMinecraft().displayGuiScreen(null);
     }
 

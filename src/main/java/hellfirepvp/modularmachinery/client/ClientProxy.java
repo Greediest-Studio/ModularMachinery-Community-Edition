@@ -10,6 +10,8 @@ package hellfirepvp.modularmachinery.client;
 
 import github.kasuminova.mmce.client.gui.*;
 import github.kasuminova.mmce.client.preview.state.PreviewSceneCache;
+import github.kasuminova.mmce.client.preview.world.WorldPreviewInputHandler;
+import github.kasuminova.mmce.client.preview.world.WorldPreviewManager;
 import github.kasuminova.mmce.client.renderer.MachineControllerRenderer;
 import github.kasuminova.mmce.client.resource.GeoModelExternalLoader;
 import github.kasuminova.mmce.common.handler.ClientHandler;
@@ -162,6 +164,8 @@ public class ClientProxy extends CommonProxy {
         MinecraftForge.EVENT_BUS.register(new DebugOverlayHelper());
         MinecraftForge.EVENT_BUS.register(new SelectionBoxRenderHelper());
         MinecraftForge.EVENT_BUS.register(new ClientHandler());
+        MinecraftForge.EVENT_BUS.register(WorldPreviewInputHandler.INSTANCE);
+        WorldPreviewInputHandler.registerKeyBindings();
 
         if (Mods.TC6.isPresent()) {
             ClientRegistry.bindTileEntitySpecialRenderer(TileAspectProvider.Input.class, new TileAspectProviderRenderer());
@@ -180,7 +184,10 @@ public class ClientProxy extends CommonProxy {
         }
 
         ((IReloadableResourceManager) Minecraft.getMinecraft().getResourceManager())
-            .registerReloadListener(resourceManager -> PreviewSceneCache.clearAll());
+            .registerReloadListener(resourceManager -> {
+                PreviewSceneCache.clearAll();
+                WorldPreviewManager.INSTANCE.onResourceReload();
+            });
 
         super.preInit();
     }

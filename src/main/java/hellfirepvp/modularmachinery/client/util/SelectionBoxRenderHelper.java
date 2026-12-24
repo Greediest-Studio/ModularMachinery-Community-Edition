@@ -52,12 +52,13 @@ public class SelectionBoxRenderHelper {
             }
         }
 
-        ClientProxy.renderHelper.renderTranslucentBlocks();
+        ClientProxy.renderHelper.renderTranslucentBlocks(event.getPartialTicks());
     }
 
     @SubscribeEvent
     public void onRightClick(PlayerInteractEvent event) {
-        if (event.getEntityPlayer().equals(Minecraft.getMinecraft().player) &&
+        if (event.getWorld().isRemote &&
+            event.getEntityPlayer().equals(Minecraft.getMinecraft().player) &&
             (event instanceof PlayerInteractEvent.RightClickBlock ||
                 event instanceof PlayerInteractEvent.RightClickEmpty ||
                 event instanceof PlayerInteractEvent.RightClickItem)) {

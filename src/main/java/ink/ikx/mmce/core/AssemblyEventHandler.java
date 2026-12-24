@@ -6,7 +6,6 @@ import github.kasuminova.mmce.common.network.PktAutoAssemblyRequest;
 import github.kasuminova.mmce.common.util.DynamicPattern;
 import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.client.ClientProxy;
-import hellfirepvp.modularmachinery.client.util.DynamicMachineRenderContext;
 import hellfirepvp.modularmachinery.common.block.BlockController;
 import hellfirepvp.modularmachinery.common.block.BlockFactoryController;
 import hellfirepvp.modularmachinery.common.lib.ItemsMM;
@@ -178,11 +177,7 @@ public class AssemblyEventHandler {
     private void sendAssemblyRequestToServer(final BlockPos pos) {
         // Ensure proper server-side judgment.
         ClientProxy.clientScheduler.addRunnable(() -> {
-            int dynamicPatternSize = 0;
-            DynamicMachineRenderContext context = ClientProxy.renderHelper.getContext();
-            if (context != null) {
-                dynamicPatternSize = context.getDynamicPatternSize();
-            }
+            int dynamicPatternSize = ClientProxy.renderHelper.getDynamicPatternSize();
             ModularMachinery.NET_CHANNEL.sendToServer(new PktAutoAssemblyRequest(pos, (short) dynamicPatternSize));
         }, 1);
     }

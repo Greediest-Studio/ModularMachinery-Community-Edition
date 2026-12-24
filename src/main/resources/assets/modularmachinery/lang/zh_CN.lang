@@ -516,3 +516,45 @@ tile.modularmachinery.blockimpetusproviderinput.name=元动输入接口
 tile.modularmachinery.blockimpetusprovideroutput.name=元动输出接口
 
 tooltip.modularcontroller.machine_projector=蹲下时右击控制器以投影其机器的蓝图至世界。
+
+tooltip.modularmachinery.machine_projector.controls=§7右键控制器: 吸附投影 | 右键空气: 锁定/解锁 | 潜行+右键空气: 清除投影
+
+key.categories.mmce.world_preview=模块化机械：世界结构投影
+key.mmce.world_preview.rotate=旋转世界投影 90°
+key.mmce.world_preview.layer_up=投影切层上移
+key.mmce.world_preview.layer_down=投影切层下移
+key.mmce.world_preview.cycle_layer_mode=切换投影切层模式
+key.mmce.world_preview.toggle_lock=锁定 / 解锁投影位置
+key.mmce.world_preview.clear=清除 / 取消世界投影
+
+mmce.world_preview.facing.north=北
+mmce.world_preview.facing.south=南
+mmce.world_preview.facing.east=东
+mmce.world_preview.facing.west=西
+
+mmce.world_preview.layer_mode.all=全部
+mmce.world_preview.layer_mode.all_below=当前及以下
+mmce.world_preview.layer_mode.single_layer=单层
+mmce.world_preview.layer_mode.all_above=当前及以上
+mmce.world_preview.layer_mode.layer_range=范围
+
+mmce.world_preview.layer_status.auto=自动跟层 (Y ≤ %d)
+mmce.world_preview.layer_status.below=Y ≤ %d
+mmce.world_preview.layer_status.single=单层 Y = %d
+mmce.world_preview.layer_status.above=Y ≥ %d
+mmce.world_preview.layer_status.range=Y ∈ [%d, %d]
+
+mmce.world_preview.action.placing_start=§b正在定位 [%s] §7| §f右键§7落位 §f%s§7旋转 §fAlt+滚轮§7调距 §fEsc§7取消
+mmce.world_preview.action.placing_persistent=§b定位 [%s] §7| §f(%d, %d, %d) §7朝向:§f%s §7| §f右键§7落位 §f%s§7旋转 §fAlt+滚轮§7调距 §fEsc§7取消
+mmce.world_preview.action.placing_snapped_persistent=§a[已吸附控制器] §b%s §7| §f(%d, %d, %d) §7朝向:§f%s §7| §f右键§7确认落位 §fEsc§7取消
+mmce.world_preview.action.placed=§a投影已落位: §f(%d, %d, %d) §7| 朝向: §f%s §7| §fAlt+滚轮§7微调 §f%s§7旋转 §fCtrl+滚轮§7切层 §f%s§7取消
+mmce.world_preview.action.snapped_controller=§a已吸附至控制器 [%s]: §f(%d, %d, %d) §7| 朝向: §f%s
+mmce.world_preview.action.status=§a投影: §f(%d, %d, %d) §7| 朝向: §f%s §7| 切层: §f%s §7| §fAlt+滚轮§7微调 §f%s§7旋转 §fCtrl+滚轮§7切层 §f%s§7取消
+mmce.world_preview.action.status_locked=§e[已锁定] §a投影: §f(%d, %d, %d) §7| 朝向: §f%s §7| 切层: §f%s §7| §f%s§7取消
+mmce.world_preview.action.distance=投影落位距离: %d 格
+mmce.world_preview.action.locked=§e世界投影已锁定（防误触）
+mmce.world_preview.action.unlocked=§a世界投影已解锁
+mmce.world_preview.action.locked_blocked=§e世界投影已锁定，请先解锁再调整位置或朝向
+mmce.world_preview.action.cancelled=§7已取消结构投影定位
+mmce.world_preview.action.cleared=§7已清除世界结构投影
+mmce.world_preview.action.completed=§a结构 [%s] 已全部搭建完成，自动清除投影！

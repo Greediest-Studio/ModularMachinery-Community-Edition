@@ -7,10 +7,12 @@ import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -46,11 +48,16 @@ public final class PreviewVoxelGrid {
     private int   totalTileEntities      = 0;
 
     @Nullable
-    private final BlockArray.BlockInformation              controllerInfo;
+    private final BlockArray.BlockInformation                    controllerInfo;
     @Nullable
-    private final Map<BlockPos, BlockArray.BlockInformation> overrideInfos;
+    private final Map<BlockPos, BlockArray.BlockInformation>     overrideInfos;
     @Nullable
-    private final Map<BlockPos, BlockArray.BlockInformation> basePatternRef;
+    private final Map<BlockPos, BlockArray.BlockInformation>     basePatternRef;
+    @Nullable
+    private final Map<BlockPos, BlockArray.BlockInformation>     dynamicPatternInfos;
+    @Nullable
+    private final Map<BlockPos, List<BlockArray.BlockInformation>> modifierReplacements;
+    private final EnumFacing                                     rotation;
 
     public PreviewVoxelGrid(@Nonnull BlockPos patternMin,
                             @Nonnull BlockPos patternMax,
@@ -58,6 +65,18 @@ public final class PreviewVoxelGrid {
                             @Nullable BlockArray.BlockInformation controllerInfo,
                             @Nullable Map<BlockPos, BlockArray.BlockInformation> overrideInfos,
                             @Nullable Map<BlockPos, BlockArray.BlockInformation> basePatternRef) {
+        this(patternMin, patternMax, yOffset, controllerInfo, overrideInfos, basePatternRef, null, null, EnumFacing.NORTH);
+    }
+
+    public PreviewVoxelGrid(@Nonnull BlockPos patternMin,
+                            @Nonnull BlockPos patternMax,
+                            int yOffset,
+                            @Nullable BlockArray.BlockInformation controllerInfo,
+                            @Nullable Map<BlockPos, BlockArray.BlockInformation> overrideInfos,
+                            @Nullable Map<BlockPos, BlockArray.BlockInformation> basePatternRef,
+                            @Nullable Map<BlockPos, BlockArray.BlockInformation> dynamicPatternInfos,
+                            @Nullable Map<BlockPos, List<BlockArray.BlockInformation>> modifierReplacements,
+                            @Nonnull EnumFacing rotation) {
         this.patternMin = patternMin;
         this.patternMax = patternMax;
         this.size = new BlockPos(
@@ -85,6 +104,9 @@ public final class PreviewVoxelGrid {
         this.controllerInfo = controllerInfo;
         this.overrideInfos = overrideInfos;
         this.basePatternRef = basePatternRef;
+        this.dynamicPatternInfos = dynamicPatternInfos;
+        this.modifierReplacements = modifierReplacements;
+        this.rotation = rotation.getAxis().isHorizontal() ? rotation : EnumFacing.NORTH;
     }
 
     public int sectionGridIndex(int sx, int sy, int sz) {
@@ -151,6 +173,16 @@ public final class PreviewVoxelGrid {
         int sz = wz >> PreviewSubChunk.SECTION_SHIFT;
         PreviewSubChunk section = getOrCreateSection(sx, sy, sz);
         section.putTileRecord(wx & PreviewSubChunk.SECTION_MASK, wy & PreviewSubChunk.SECTION_MASK, wz & PreviewSubChunk.SECTION_MASK, record);
+    }
+
+    public void markRequiresNbtOrAdvancedCheckWorld(int wx, int wy, int wz) {
+        int sx = wx >> PreviewSubChunk.SECTION_SHIFT;
+        int sy = wy >> PreviewSubChunk.SECTION_SHIFT;
+        int sz = wz >> PreviewSubChunk.SECTION_SHIFT;
+        PreviewSubChunk section = getSection(sx, sy, sz);
+        if (section != null) {
+            section.markRequiresNbtOrAdvancedCheck();
+        }
     }
 
     /**
@@ -279,6 +311,75 @@ public final class PreviewVoxelGrid {
             }
         }
         return basePatternRef == null ? null : basePatternRef.get(patternPos);
+    }
+
+    /**
+     * Returns the exact primary {@link BlockArray.BlockInformation} (controller, dynamic pattern, or base pattern)
+     * at the given grid-local voxel coordinates, without merging modifier replacements into it.
+     */
+    @Nullable
+    public BlockArray.BlockInformation getPrimaryBlockInformationAtGridPos(int wx, int wy, int wz) {
+        return getPrimaryBlockInformationAtGridPos(wx, wy, wz, new BlockPos.MutableBlockPos());
+    }
+
+    /**
+     * Allocation-free overload using a caller-owned {@link BlockPos.MutableBlockPos} scratch key.
+     */
+    @Nullable
+    public BlockArray.BlockInformation getPrimaryBlockInformationAtGridPos(int wx,
+                                                                           int wy,
+                                                                           int wz,
+                                                                           @Nonnull BlockPos.MutableBlockPos reusablePos) {
+        int py = wy - yOffset;
+        if (wx == 0 && py == 0 && wz == 0 && controllerInfo != null) {
+            return controllerInfo;
+        }
+        reusablePos.setPos(wx, py, wz);
+        if (dynamicPatternInfos != null) {
+            BlockArray.BlockInformation dyn = dynamicPatternInfos.get(reusablePos);
+            if (dyn != null) {
+                return dyn;
+            }
+        }
+        if (basePatternRef != null) {
+            BlockArray.BlockInformation base = basePatternRef.get(reusablePos);
+            if (base != null) {
+                return base;
+            }
+        }
+        return overrideInfos == null ? null : overrideInfos.get(reusablePos);
+    }
+
+    /**
+     * Returns optional modifier replacement {@link BlockArray.BlockInformation} alternatives at the given
+     * grid-local voxel coordinates (already rotated to {@link #getRotation()}).
+     */
+    @Nullable
+    public List<BlockArray.BlockInformation> getModifierReplacementsAtGridPos(int wx, int wy, int wz) {
+        if (modifierReplacements == null || modifierReplacements.isEmpty()) {
+            return null;
+        }
+        return getModifierReplacementsAtGridPos(wx, wy, wz, new BlockPos.MutableBlockPos());
+    }
+
+    /**
+     * Allocation-free overload using a caller-owned {@link BlockPos.MutableBlockPos} scratch key.
+     */
+    @Nullable
+    public List<BlockArray.BlockInformation> getModifierReplacementsAtGridPos(int wx,
+                                                                              int wy,
+                                                                              int wz,
+                                                                              @Nonnull BlockPos.MutableBlockPos reusablePos) {
+        if (modifierReplacements == null || modifierReplacements.isEmpty()) {
+            return null;
+        }
+        reusablePos.setPos(wx, wy - yOffset, wz);
+        return modifierReplacements.get(reusablePos);
+    }
+
+    @Nonnull
+    public EnumFacing getRotation() {
+        return rotation;
     }
 
     /**

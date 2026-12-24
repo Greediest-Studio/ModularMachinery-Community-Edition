@@ -44,6 +44,13 @@ public class Config {
     public static int     previewVramBudgetMB                = 256;
     public static int     previewMaxTesrPerFrame             = 256;
     public static boolean previewDisableFbo                  = false;
+    public static float   worldPreviewGhostAlpha             = 0.60F;
+    public static boolean worldPreviewFakeLighting           = true;
+    public static boolean worldPreviewShowErrorOverlays      = true;
+    public static boolean worldPreviewShowBoundingBox        = true;
+    public static boolean worldPreviewAutoFollowLayer        = false;
+    public static int     worldPreviewMaxTesrPerFrame        = 128;
+    public static boolean worldPreviewRequireToolForScroll   = false;
     public static boolean enableDurationMultiplier           = true;
     public static int     machineColor;
     public static int     maxMachineParallelism              = 2048;
@@ -104,6 +111,20 @@ public class Config {
             "Maximum number of nearest TileEntitySpecialRenderers drawn per frame inside the structure preview.");
         previewDisableFbo = lastReadConfig.getBoolean("preview-disable-fbo", "client", false,
             "Disable offscreen FBO caching for structure preview (fallback for exotic shader packs or drivers).");
+        worldPreviewGhostAlpha = lastReadConfig.getFloat("world-preview-ghost-alpha", "client", 0.60F, 0.15F, 1.0F,
+            "Opacity of in-world ghost structure preview blocks (0.15 ~ 1.0; 1.0 uses opaque hologram rendering).");
+        worldPreviewFakeLighting = lastReadConfig.getBoolean("world-preview-fake-lighting", "client", true,
+            "If true, render in-world structure previews with uniform fullbright fake lighting; if false, tint with real-world ambient lightmap.");
+        worldPreviewShowErrorOverlays = lastReadConfig.getBoolean("world-preview-show-error-overlays", "client", true,
+            "Show colored verification overlays for wrong block (red), wrong state/orientation (orange), and wrong NBT (magenta).");
+        worldPreviewShowBoundingBox = lastReadConfig.getBoolean("world-preview-show-bounding-box", "client", true,
+            "Show overall structure bounding box wireframe and controller anchor highlight in world preview.");
+        worldPreviewAutoFollowLayer = lastReadConfig.getBoolean("world-preview-auto-follow-layer", "client", false,
+            "Automatically track the lowest incomplete Y-layer after placing a structure preview in the world.");
+        worldPreviewMaxTesrPerFrame = lastReadConfig.getInt("world-preview-max-tesr-per-frame", "client", 128, 0, 4096,
+            "Maximum number of nearest TileEntitySpecialRenderers drawn per frame for in-world structure preview.");
+        worldPreviewRequireToolForScroll = lastReadConfig.getBoolean("world-preview-require-tool-for-scroll", "client", false,
+            "If true, Alt/Ctrl + Scroll world preview adjustments only respond while holding a Machine Projector or bound Blueprint.");
 
         // Modular Controller Merge Support
         mocCompatibleMode = lastReadConfig.getBoolean(
