@@ -1,6 +1,5 @@
 package github.kasuminova.mmce.common.upgrade;
 
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.data.IData;
 import crafttweaker.api.item.IItemStack;
 import crafttweaker.api.minecraft.CraftTweakerMC;
@@ -16,7 +15,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.SimpleDynamicMachineUpgrade")
 public class SimpleDynamicMachineUpgrade extends DynamicMachineUpgrade {
     private IFunction<SimpleDynamicMachineUpgrade, String[]> descriptionHandler       = null;

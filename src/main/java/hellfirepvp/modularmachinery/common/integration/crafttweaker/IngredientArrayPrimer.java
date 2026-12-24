@@ -1,7 +1,6 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.item.IIngredient;
 import crafttweaker.api.item.IItemStack;
 import crafttweaker.api.item.IngredientStack;
@@ -16,7 +15,6 @@ import stanhebben.zenscript.annotations.ZenMethod;
 
 import java.util.ArrayList;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.IngredientArrayPrimer")
 public class IngredientArrayPrimer {
     private final ArrayList<ChancedIngredientStack> ingredientStackList = new ArrayList<>();

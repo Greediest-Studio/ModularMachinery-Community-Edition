@@ -1,6 +1,5 @@
 package hellfirepvp.modularmachinery.common.util;
 
-import crafttweaker.annotations.ZenRegister;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenGetter;
 import stanhebben.zenscript.annotations.ZenMethod;
@@ -10,7 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** 一个控制器模式组，对应一个齿轮按钮；定义由同种机器共享，选中值由各控制器保存。 */
-@ZenRegister
 @ZenClass("mods.modularmachinery.ControllerMode")
 public class ControllerMode {
     private final String name;

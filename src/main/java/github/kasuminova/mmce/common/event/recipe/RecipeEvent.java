@@ -1,6 +1,5 @@
 package github.kasuminova.mmce.common.event.recipe;
 
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.util.IEventHandler;
 import github.kasuminova.mmce.common.event.machine.MachineEvent;
 import hellfirepvp.modularmachinery.common.crafting.ActiveMachineRecipe;
@@ -12,7 +11,6 @@ import stanhebben.zenscript.annotations.ZenGetter;
 
 import java.util.List;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.RecipeEvent")
 public class RecipeEvent extends MachineEvent {
     private final ActiveMachineRecipe   activeRecipe;

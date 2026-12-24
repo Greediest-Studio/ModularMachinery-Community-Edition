@@ -2,7 +2,6 @@ package hellfirepvp.modularmachinery.common.integration.crafttweaker.event;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.util.IEventHandler;
 import github.kasuminova.mmce.common.event.Phase;
 import github.kasuminova.mmce.common.event.client.ControllerGUIRenderEvent;
@@ -33,7 +32,6 @@ import stanhebben.zenscript.annotations.ZenMethod;
 import java.util.LinkedList;
 import java.util.List;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.MMEvents")
 public class MMEvents {
     public static final List<Action> WAIT_FOR_MODIFY = new LinkedList<>();

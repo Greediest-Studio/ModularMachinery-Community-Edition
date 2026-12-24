@@ -1,6 +1,5 @@
 package hellfirepvp.modularmachinery.common.machine;
 
-import crafttweaker.annotations.ZenRegister;
 import github.kasuminova.mmce.common.concurrent.RecipeCraftingContextPool;
 import github.kasuminova.mmce.common.concurrent.RecipeSearchTask;
 import hellfirepvp.modularmachinery.ModularMachinery;
@@ -22,7 +21,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.RecipeThread")
 public abstract class RecipeThread {
     protected final TileMultiblockMachineController ctrl;

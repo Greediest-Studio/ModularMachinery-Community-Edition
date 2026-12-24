@@ -16,6 +16,7 @@ public final class CompiledRecipe {
     public final int durationTicks, priority, maxParallel, requiredModeMask, requiredInputResourceMask;
     public final boolean hasPerTickRequirement, hasRecipeOrFactoryTickEvent, recipeTick, factoryTick;
     public final boolean hasPreCheckMutator, hasZeroableInput, hasOverlappingInputs;
+    public final RecipeCallbacks callbacks;
     public final PreCheckHook preCheck;
     private final RecipeCondition[] conditions;
 
@@ -39,6 +40,18 @@ public final class CompiledRecipe {
             entries = list.toArray(new RecipeRequirement<?, ?, ?>[0]);
         }
 
+        private Bucket(Bucket source, java.util.function.UnaryOperator<RecipeRequirement<?, ?, ?>> transform) {
+            ordinal = source.ordinal;
+            type = source.type;
+            entries = source.entries.clone();
+            for (int i = 0; i < entries.length; i++) {
+                RecipeRequirement<?, ?, ?> changed = transform.apply(entries[i]);
+                if (changed.type != type || changed.io != entries[i].io || changed.perTick != entries[i].perTick)
+                    throw new IllegalArgumentException("Changed bucket identity");
+                entries[i] = changed;
+            }
+        }
+
         public int size() { return entries.length; }
         public RecipeRequirement<?, ?, ?> get(int index) { return entries[index]; }
     }
@@ -54,6 +67,32 @@ public final class CompiledRecipe {
         return null;
     }
 
+    /** An attempt-local cost view. Keep bucket order and identity stable for execution and save/restore. */
+    public CompiledRecipe(CompiledRecipe base, java.util.function.UnaryOperator<RecipeRequirement<?, ?, ?>> transform) {
+        id = base.id;
+        machineId = base.machineId;
+        jeiCategory = base.jeiCategory;
+        durationTicks = base.durationTicks;
+        priority = base.priority;
+        maxParallel = base.maxParallel;
+        requiredModeMask = base.requiredModeMask;
+        callbacks = base.callbacks;
+        preCheck = base.preCheck;
+        hasPreCheckMutator = base.hasPreCheckMutator;
+        recipeTick = base.recipeTick;
+        factoryTick = base.factoryTick;
+        hasRecipeOrFactoryTickEvent = base.hasRecipeOrFactoryTickEvent;
+        conditions = base.conditions;
+        hasPerTickRequirement = base.hasPerTickRequirement;
+        hasZeroableInput = true;
+        hasOverlappingInputs = base.hasOverlappingInputs;
+        requiredInputResourceMask = 0;
+        inputs = new Bucket[base.inputCount()];
+        outputs = new Bucket[base.outputCount()];
+        for (int i = 0; i < inputs.length; i++) inputs[i] = new Bucket(base.input(i), transform);
+        for (int i = 0; i < outputs.length; i++) outputs[i] = new Bucket(base.output(i), transform);
+    }
+
     private CompiledRecipe(Builder b, ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
         id = b.id;
         machineId = b.machine;
@@ -62,6 +101,7 @@ public final class CompiledRecipe {
         priority = b.priority;
         maxParallel = b.cap;
         requiredModeMask = b.modes;
+        callbacks = b.callbacks;
         preCheck = b.hook;
         hasPreCheckMutator = preCheck != null;
         recipeTick = b.recipeTick;
@@ -130,6 +170,18 @@ public final class CompiledRecipe {
         return result.toArray(new Bucket[0]);
     }
 
+    /** Rebuild only a winning candidate with script-supplied lines. The index retains the original definition. */
+    public CompiledRecipe withAdditional(List<RecipeRequirement<?, ?, ?>> extra,
+                                         ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
+        Builder builder = new Builder(machineId, id).priority(priority).duration(durationTicks).parallel(maxParallel)
+                .events(recipeTick, factoryTick).modes(requiredModeMask).jeiCategory(jeiCategory).preCheck(preCheck).callbacks(callbacks);
+        for (RecipeCondition condition : conditions) builder.when(condition);
+        for (Bucket bucket : inputs) for (RecipeRequirement<?, ?, ?> line : bucket.entries) builder.add(line);
+        for (Bucket bucket : outputs) for (RecipeRequirement<?, ?, ?> line : bucket.entries) builder.add(line);
+        extra.forEach(builder::add);
+        return builder.build(ordinal);
+    }
+
     public static final class Builder {
         private final ResourceLocation id, machine;
         private String jeiCategory = "";
@@ -137,6 +189,7 @@ public final class CompiledRecipe {
         private final List<RecipeCondition> conditions = new ArrayList<>();
         private int duration = 1, priority, cap = Integer.MAX_VALUE, modes = ~0;
         private boolean recipeTick, factoryTick;
+        private RecipeCallbacks callbacks = RecipeCallbacks.EMPTY;
         private PreCheckHook hook;
 
         public Builder(ResourceLocation machine, ResourceLocation id) {
@@ -151,6 +204,7 @@ public final class CompiledRecipe {
         public Builder events(boolean recipe, boolean factory) { recipeTick = recipe; factoryTick = factory; return this; }
         public Builder add(RecipeRequirement<?, ?, ?> line) { lines.add(Objects.requireNonNull(line)); return this; }
         public Builder when(RecipeCondition c) { conditions.add(Objects.requireNonNull(c)); return this; }
+        public Builder callbacks(RecipeCallbacks value) { callbacks = Objects.requireNonNull(value); return this; }
         public Builder preCheck(PreCheckHook value) { hook = value; return this; }
         public CompiledRecipe build(ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
             if (duration < 1 || cap < 1) throw new IllegalArgumentException("Invalid duration or parallelism");

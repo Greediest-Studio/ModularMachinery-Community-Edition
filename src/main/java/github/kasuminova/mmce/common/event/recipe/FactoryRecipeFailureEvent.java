@@ -1,13 +1,11 @@
 package github.kasuminova.mmce.common.event.recipe;
 
-import crafttweaker.annotations.ZenRegister;
 import hellfirepvp.modularmachinery.common.machine.factory.FactoryRecipeThread;
 import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineController;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenGetter;
 import stanhebben.zenscript.annotations.ZenSetter;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.FactoryRecipeFailureEvent")
 public class FactoryRecipeFailureEvent extends FactoryRecipeEvent {
     private final String  cause;

@@ -389,6 +389,14 @@ public class RegistryBlocks {
     }
 
     private static void registerCustomStatedMachineComponent() {
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("crafttweaker")) {
+            com.shiver.mmceu.compat.crafttweaker.builder.ScriptBuilders.current().components().forEach((id, coloured) -> {
+                BlockStatedMachineComponent block = new BlockStatedMachineComponent();
+                block.setRegistryName(id);
+                block.setColoured(coloured);
+                registerStatedMachineComponent(block);
+            });
+        }
         for (final BlockStatedMachineComponent block : BlockStatedMachineComponent.WAIT_FOR_REGISTRY) {
             registerStatedMachineComponent(block);
         }

@@ -1,0 +1,306 @@
+package com.shiver.mmceu.compat.crafttweaker;
+
+import com.shiver.mmceu.api.hatch.HatchRole;
+import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.api.recipe.RecipeRequirement;
+import com.shiver.mmceu.compat.crafttweaker.callback.Sync;
+import com.shiver.mmceu.compat.crafttweaker.controller.*;
+import com.shiver.mmceu.compat.crafttweaker.event.*;
+import com.shiver.mmceu.compat.crafttweaker.upgrade.*;
+import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
+import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifierBuilder;
+import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
+import com.shiver.mmceu.machine.ControllerFixture;
+import com.shiver.mmceu.machine.TileController;
+import com.shiver.mmceu.recipe.CompiledRecipeBook;
+import com.shiver.mmceu.structure.MachineDefinition;
+import com.shiver.mmceu.structure.MachineMeta;
+import crafttweaker.api.data.DataString;
+import net.minecraft.init.Bootstrap;
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.ResourceLocation;
+import org.junit.*;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.tree.ClassNode;
+
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
+
+import static org.junit.Assert.*;
+
+public class CraftTweakerRuntimeFacadeTest {
+    private static final String LEGACY = "modularmachinery:test_machine";
+    private static final ResourceLocation MACHINE = new ResourceLocation("mmceu:test_machine");
+    private static final ResourceLocation RECIPE = new ResourceLocation("mmceu:iron");
+    private final CraftTweakerIRBridge bridge = CraftTweakerIRBridge.GLOBAL;
+    private ControllerFixture fixture;
+    private TileController tile;
+    private MachineController controller;
+
+    @BeforeClass public static void bootstrap() { Bootstrap.register(); }
+
+    @After public void close() {
+        if (tile != null) tile.detach();
+        if (fixture != null) fixture.close();
+        bridge.clearForReload();
+    }
+
+    @Test public void allRegisteredFacadeNamesArePreserved() throws Exception {
+        Set<String> moved = new TreeSet<>(), remaining = new TreeSet<>();
+        try (Stream<Path> paths = Files.walk(Paths.get("build/classes/java/main"))) {
+            for (Iterator<Path> it = paths.filter(p -> p.toString().endsWith(".class")).iterator(); it.hasNext();) {
+                ClassNode node = new ClassNode();
+                new ClassReader(Files.readAllBytes(it.next())).accept(node,
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES | ClassReader.SKIP_CODE);
+                if (node.visibleAnnotations == null || node.visibleAnnotations.stream()
+                        .noneMatch(a -> "Lcrafttweaker/annotations/ZenRegister;".equals(a.desc))) continue;
+                Set<String> batch = node.name.startsWith("com/shiver/mmceu/compat/crafttweaker/") ? moved : remaining;
+                assertTrue(node.name, batch.add(node.name.substring(node.name.lastIndexOf('/') + 1)));
+            }
+        }
+        assertEquals(68, moved.size());
+        assertTrue(remaining.toString(), remaining.isEmpty());
+        assertEquals(new TreeSet<>(Arrays.asList(
+                "Action", "ActiveMachineRecipe", "AdvancedBlockCheckerCT", "AdvancedItemCheckerCT",
+                "AdvancedItemModifierCT", "ControllerGUIRenderEvent", "ControllerMode", "ControllerModelAnimationEvent",
+                "ControllerModelGetEvent", "DynamicMachineUpgradeBuilder", "DynamicOutputAdder", "FactoryRecipeEvent",
+                "FactoryRecipeFailureEvent", "FactoryRecipeFinishEvent", "FactoryRecipeStartEvent", "FactoryRecipeThread",
+                "FactoryRecipeTickEvent", "GeoMachineModel", "IBlockStatePredicate", "IDynamicPatternInfo",
+                "IFunction", "IMachineController", "MMEvents", "MachineController",
+                "MachineEvent", "MachineRecipeThread", "MachineStructureFormedEvent", "MachineStructureUpdateEvent",
+                "MachineTickEvent", "MachineUpgrade", "MachineUpgradeBuilder", "MachineUpgradeHelper",
+                "RecipeCheckEvent", "RecipeEvent", "RecipeFailureActions", "RecipeFailureEvent",
+                "RecipeFinishEvent", "RecipeModifier", "RecipeModifierBuilder", "RecipeStartEvent",
+                "RecipeThread", "RecipeTickEvent", "RegistryUpgrade", "SimpleDynamicMachineUpgrade",
+                "SimpleMachineUpgrade", "SmartInterfaceData", "SmartInterfaceType", "SmartInterfaceUpdateEvent",
+                "Sync", "UpgradeEventHandlerCT", "UpgradeEventHandlerWrapper",
+                "BlockArray", "TaggedPositionBlockArray", "BlockArrayBuilder", "StatedMachineComponentBuilder",
+                "MultiBlockModifierBuilder", "MultiBlockModifierReplacement", "MachineJEICategory", "MachineRegistry",
+                "MachineBuilder", "MachineModifier", "IngredientArrayBuilder", "IngredientArrayPrimer",
+                "RecipeBuilder", "RecipePrimer", "MagicPrimer", "RecipeAdapterBuilder",
+                "RecipeAdapterRule")), moved);
+    }
+
+    private void attach(int slots, int iron) {
+        fixture = new ControllerFixture(1, slots, 0);
+        MachineDefinition base = fixture.definition;
+        MachineMeta meta = new MachineMeta(MACHINE, "machine.test", "Test", 123, base.meta.modes, slots, false);
+        MachineDefinition definition = new MachineDefinition(meta, base.blueprint, base.behavior, base.visual);
+        CompiledRecipe recipe = new CompiledRecipe.Builder(MACHINE, RECIPE).duration(10).parallel(4)
+                .add(new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.INPUT,
+                        new ItemRequirementStack(Items.IRON_INGOT, 0, 2))).build(fixture.types::ordinalOf);
+        CompiledRecipeBook book = new CompiledRecipeBook(fixture.types, MACHINE, Collections.singletonList(recipe));
+        tile = new TileController(definition, EnumFacing.NORTH, fixture.types, bridge.driver(book));
+        controller = MachineController.of(tile);
+        if (iron > 0) fixture.hatches[0].storage.getItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, iron));
+        tile.attach(fixture.scheduler, fixture.index, fixture);
+        fixture.form();
+    }
+
+    private void tick(int n) throws InterruptedException {
+        for (int i = 0; i < n; i++) {
+            fixture.scheduler.tick(fixture.scheduler.currentTick() + 1);
+            fixture.scheduler.awaitIdle();
+        }
+        assertEquals(0, fixture.scheduler.searchErrors());
+    }
+
+    @Test public void legacyNamespacesWakeOnlyTheRegisteredMachine() throws Exception {
+        AtomicInteger calls = new AtomicInteger(), formed = new AtomicInteger();
+        MMEvents.onStructureFormed("test_machine", event -> formed.incrementAndGet());
+        MMEvents.onMachinePostTick(LEGACY, event -> {
+            assertSame(controller, event.getIMachineController());
+            calls.incrementAndGet();
+        });
+        MMEvents.onMachinePreTick("modularmagic:other", e -> fail("wrong machine"));
+        assertTrue(bridge.hasMachineTickEvent(MACHINE, Collections.emptyList()));
+        assertFalse(new CraftTweakerIRBridge().hasMachineTickEvent(MACHINE, Collections.emptyList()));
+        attach(1, 0);
+        tick(6);
+        assertEquals(1, formed.get());
+        assertEquals(6, calls.get());
+        assertEquals(0, fixture.scheduler.stats().sleepingCount);
+        assertEquals(MACHINE.toString(), controller.getFormedMachineName());
+        assertEquals(2, controller.getDynamicPattern("extensions").getSize());
+        assertTrue(controller.setControllerMode("first", 1));
+        assertEquals(1, tile.mode());
+        bridge.clearForReload();
+        tick(2);
+        assertEquals(6, calls.get());
+        assertEquals(1, fixture.scheduler.stats().sleepingCount);
+    }
+
+    @Test public void cancelThenApplyAttemptLocalFactorsAndParallelLimit() throws Exception {
+        AtomicInteger checks = new AtomicInteger();
+        MMEvents.onRecipeCheck(LEGACY, event -> {
+            checks.incrementAndGet();
+            event.setFailed("blocked");
+        });
+        attach(1, 5);
+        tick(3);
+        assertTrue(checks.get() > 0);
+        assertFalse(controller.isWorking());
+        assertEquals(5, fixture.hatches[0].storage.getItems().getSlotDirect(0).getCount());
+        bridge.clearForReload();
+        MMEvents.onRecipeCheck("modularmagic:test_machine", event -> {
+            event.addModifier("time", factor("duration", 0.5f));
+            event.getIMachineController().addModifier("iron", factor("modularmachinery:item", 0.5f));
+            event.setParallelism(3);
+        });
+        tick(3);
+        ActiveMachineRecipe active = controller.getActiveRecipe();
+        assertNotNull(active);
+        assertEquals(5, active.getTotalTick());
+        assertEquals(3, active.getParallelism());
+        assertEquals(2, fixture.hatches[0].storage.getItems().getSlotDirect(0).getCount());
+        assertFalse(controller.hasModifier("time"));
+        assertEquals(1, tile.modifiers().resolved().duration, 0);
+        assertTrue(tile.slots().get(0).timedWait());
+    }
+
+    private static RecipeModifier factor(String type, float scale) {
+        return RecipeModifierBuilder.create(type, "input", scale, 1, false).build();
+    }
+
+    @Test public void liveSlotDataModifiersProgressAndSyncQueue() throws Exception {
+        attach(1, 4);
+        RecipeModifier speed = factor("duration", 2);
+        controller.addModifier("a", speed);
+        controller.addPermanentModifier("b", speed);
+        assertEquals(4, tile.modifiers().resolved().duration, 0);
+        controller.removeModifier("a");
+        controller.removePermanentModifier("b");
+        assertEquals(1, tile.modifiers().resolved().duration, 0);
+        RecipeThread thread = controller.getRecipeThreadList()[0];
+        thread.addPermanentModifier("speed", speed);
+        thread.addModifier("once", speed);
+        assertTrue(thread.hasModifier("once"));
+        thread.removeModifier("once");
+        tick(3);
+        ActiveMachineRecipe active = thread.getActiveRecipe();
+        assertSame(active, controller.getActiveRecipeList()[0]);
+        assertEquals(20, active.getTotalTick());
+        assertEquals(2, active.getParallelism());
+        assertEquals("iron", active.getRegistryName());
+        thread.removePermanentModifier("speed");
+        assertFalse(thread.hasPermanentModifier("speed"));
+        active.setTick(5);
+        active.setTotalTick(9);
+        tick(1);
+        assertEquals(6, active.getTick());
+        assertEquals(6, tile.slots().get(0).elapsedTicks());
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setString("name", "ok");
+        controller.setCustomData(ScriptData.read(tag));
+        active.setData(controller.getCustomData());
+        controller.getCustomData().memberSet("name", new DataString("changed"));
+        assertEquals("ok", active.getData().memberGet("name").asString());
+        assertEquals("changed", tile.writeToNBT(new NBTTagCompound()).getCompoundTag("ScriptData").getString("name"));
+        Thread[] ran = new Thread[1];
+        Thread producer = new Thread(() -> Sync.addSyncTask(() -> ran[0] = Thread.currentThread()));
+        producer.start();
+        producer.join();
+        assertNull(ran[0]);
+        assertEquals(1, bridge.drainSyncTasks());
+        assertSame(Thread.currentThread(), ran[0]);
+        tick(3);
+        assertFalse(controller.isWorking());
+    }
+
+    @Test public void upgradeInstallationAndRemovalReevaluateTheTimingWheel() throws Exception {
+        AtomicInteger ticks = new AtomicInteger(), recipes = new AtomicInteger();
+        MachineUpgradeBuilder.newBuilder("clock", "Clock", 1, 1).addCompatibleMachines(LEGACY)
+                .addModifier(false, "clock", factor("duration", 2))
+                .addMachinePreTickHandler((event, upgrade) -> ticks.incrementAndGet())
+                .addRecipePostTickHandler((event, upgrade) -> recipes.incrementAndGet()).buildAndRegister();
+        MachineUpgrade upgrade = RegistryUpgrade.getUpgrade("clock");
+        assertFalse(bridge.hasMachineTickEvent(MACHINE, Collections.emptyList()));
+        assertTrue(bridge.hasRecipeOrFactoryTickEvent(RECIPE, Collections.singletonList(upgrade)));
+        attach(1, 2);
+        tick(3);
+        assertTrue(tile.slots().get(0).timedWait());
+        controller.install(upgrade);
+        assertTrue(tile.hasMachineTickEvent());
+        assertTrue(controller.hasMachineUpgrade("clock"));
+        assertFalse(tile.slots().get(0).timedWait());
+        assertEquals(2, tile.modifiers().resolved().duration, 0);
+        tick(3);
+        assertEquals(3, ticks.get());
+        assertEquals(3, recipes.get());
+        controller.uninstall(upgrade);
+        assertTrue(tile.slots().get(0).timedWait());
+        assertFalse(tile.hasMachineTickEvent());
+        assertEquals(1, tile.modifiers().resolved().duration, 0);
+        tick(7);
+        assertFalse(controller.isWorking());
+        assertEquals(3, recipes.get());
+    }
+
+    @Test public void additiveCostsAndChanceUseSeparateChannels() throws Exception {
+        attach(1, 5);
+        controller.addPermanentModifier("extra", RecipeModifierBuilder.create("item", "input", 1, 0, false).build());
+        controller.addPermanentModifier("time", RecipeModifierBuilder.create("duration", "input", -2, 0, false).build());
+        tick(3);
+        assertEquals(1, controller.getActiveRecipe().getParallelism());
+        assertEquals(8, controller.getActiveRecipe().getTotalTick());
+        assertEquals(2, fixture.hatches[0].storage.getItems().getSlotDirect(0).getCount());
+        controller.removePermanentModifier("extra");
+        controller.addPermanentModifier("chance", RecipeModifierBuilder.create("item", "input", 0, 1, true).build());
+        tick(10);
+        assertNotNull(controller.getActiveRecipe());
+        assertEquals(2, fixture.hatches[0].storage.getItems().getSlotDirect(0).getCount());
+    }
+
+    @Test public void savedNamesAndUpgradeListenersSurviveRebinding() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        MachineUpgradeBuilder.newBuilder("watch", "Watch", 1, 1)
+                .addMachinePostTickHandler((event, upgrade) -> calls.incrementAndGet())
+                .addModifier(false, "watch", factor("duration", 2)).buildAndRegister();
+        attach(1, 2);
+        controller.install(bridge.upgrade("watch").copy(ItemStack.EMPTY));
+        controller.addPermanentModifier("speed", factor("duration", 0.5f));
+        tick(3);
+        controller.getActiveRecipe().getData().memberSet("key", new DataString("saved"));
+        NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
+        tile.detach();
+        CraftTweakerDriver next = bridge.driver(((CraftTweakerDriver) tile.driver()).book());
+        tile = new TileController(tile.structure().definition, EnumFacing.NORTH, fixture.types, next);
+        tile.readFromNBT(saved);
+        controller = next.controller();
+        assertEquals("saved", controller.getActiveRecipe().getData().memberGet("key").asString());
+        assertTrue(controller.hasModifier("speed"));
+        assertEquals(1, tile.modifiers().resolved().duration, 0);
+        controller.removePermanentModifier("speed");
+        assertEquals(2, tile.modifiers().resolved().duration, 0);
+        tile.attach(fixture.scheduler, fixture.index, fixture);
+        fixture.form();
+        tick(2);
+        assertEquals(5, calls.get());
+        controller.uninstall(controller.getMachineUpgrade("watch")[0]);
+        assertFalse(tile.hasMachineTickEvent());
+        assertEquals(1, tile.modifiers().resolved().duration, 0);
+    }
+
+    @Test public void factoryListenersAreRecipeSpecificAndCanPauseProgress() throws Exception {
+        AtomicInteger starts = new AtomicInteger(), ticks = new AtomicInteger(), finishes = new AtomicInteger();
+        bridge.onRecipe("modularmagic:iron", FactoryRecipeStartEvent.class, event -> starts.incrementAndGet());
+        bridge.onRecipe("iron", FactoryRecipeTickEvent.class, event -> {
+            if (event.phase == Phase.START && ticks.getAndIncrement() == 0) event.preventProgressing("pause");
+        });
+        bridge.onRecipe("iron", FactoryRecipeFinishEvent.class, event -> finishes.incrementAndGet());
+        assertFalse(bridge.hasRecipeOrFactoryTickEvent(new ResourceLocation("mmceu:other"), Collections.emptyList()));
+        attach(2, 2);
+        tick(3);
+        assertEquals(1, starts.get());
+        assertEquals(0, controller.getActiveRecipe().getTick());
+        tick(10);
+        assertEquals(11, ticks.get());
+        assertEquals(1, finishes.get());
+    }
+}

@@ -11,7 +11,6 @@ package hellfirepvp.modularmachinery.common.util;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonParseException;
-import crafttweaker.annotations.ZenRegister;
 import github.kasuminova.mmce.common.util.MaterialAggregator;
 import github.kasuminova.mmce.common.helper.AdvancedBlockChecker;
 import github.kasuminova.mmce.common.machine.pattern.SpecialItemBlockProxy;
@@ -60,7 +59,6 @@ import java.util.stream.Collectors;
  * Created by HellFirePvP
  * Date: 27.06.2017 / 10:50
  */
-@ZenRegister
 @ZenClass("mods.modularmachinery.BlockArray")
 public class BlockArray {
     private static final ResourceLocation IC_2_TILE_BLOCK = new ResourceLocation("ic2", "te");

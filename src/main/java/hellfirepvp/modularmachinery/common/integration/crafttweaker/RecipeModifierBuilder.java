@@ -2,7 +2,6 @@ package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import hellfirepvp.modularmachinery.common.crafting.requirement.type.RequirementType;
 import hellfirepvp.modularmachinery.common.lib.RegistriesMM;
 import hellfirepvp.modularmachinery.common.machine.IOType;
@@ -10,7 +9,6 @@ import hellfirepvp.modularmachinery.common.modifier.RecipeModifier;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenMethod;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.RecipeModifierBuilder")
 public class RecipeModifierBuilder {
     private String  type         = "";

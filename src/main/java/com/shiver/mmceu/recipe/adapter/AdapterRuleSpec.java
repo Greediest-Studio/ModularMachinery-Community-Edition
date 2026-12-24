@@ -2,11 +2,15 @@ package com.shiver.mmceu.recipe.adapter;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
+import com.shiver.mmceu.api.recipe.RecipeCallbacks;
+import com.shiver.mmceu.api.recipe.PreCheckHook;
+import com.shiver.mmceu.api.recipe.RecipeCondition;
 import com.shiver.mmceu.api.recipe.RecipeStack;
 import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
 import com.shiver.mmceu.recipe.adapter.SharedRecipePrototype.Key;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fluids.FluidStack;
 
 import java.util.ArrayList;
@@ -23,6 +27,11 @@ public final class AdapterRuleSpec {
     private final int required;
     private final List<Predicate<SharedRecipePrototype>> filters;
     private final List<Pattern> patterns;
+    final RecipeCallbacks callbacks;
+    final List<PreCheckHook> checks;
+    final List<RecipeCondition> conditions;
+    final boolean recipeTick, factoryTick;
+    final List<Adjustment> adjustments;
     final boolean remove;
     final double input, output, duration, energy;
     final Integer priority, modes;
@@ -34,6 +43,12 @@ public final class AdapterRuleSpec {
         required = b.required;
         filters = freeze(b.filters);
         patterns = freeze(b.patterns);
+        callbacks = b.callbacks;
+        checks = freeze(b.checks);
+        conditions = freeze(b.conditions);
+        recipeTick = b.recipeTick;
+        factoryTick = b.factoryTick;
+        adjustments = freeze(b.adjustments);
         remove = b.remove;
         if (remove && unconditional()) throw new IllegalArgumentException("Removal needs a filter");
         input = b.input;
@@ -75,9 +90,49 @@ public final class AdapterRuleSpec {
         }
     }
 
+    static final class Adjustment {
+        final ResourceLocation type;
+        final HatchRole role;
+        final float value;
+        final boolean multiply, chance;
+
+        Adjustment(ResourceLocation type, boolean input, float value, boolean multiply, boolean chance) {
+            this.type = Objects.requireNonNull(type);
+            this.role = input ? INPUT : OUTPUT;
+            if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid modifier");
+            this.value = value;
+            this.multiply = multiply;
+            this.chance = chance;
+        }
+
+        double apply(double base) { return multiply ? base * value : base + value; }
+    }
+
     public static Builder builder() { return new Builder(); }
 
     public static final class Builder {
+        private RecipeCallbacks callbacks = RecipeCallbacks.EMPTY;
+        private List<PreCheckHook> checks = Collections.emptyList();
+        private List<RecipeCondition> conditions = Collections.emptyList();
+        private boolean recipeTick, factoryTick;
+
+        public Builder behavior(RecipeCallbacks callbacks, List<PreCheckHook> checks, List<RecipeCondition> conditions,
+                                boolean recipeTick, boolean factoryTick) {
+            this.callbacks = callbacks;
+            this.checks = checks;
+            this.conditions = conditions;
+            this.recipeTick = recipeTick;
+            this.factoryTick = factoryTick;
+            return this;
+        }
+
+        private final List<Adjustment> adjustments = new ArrayList<>();
+
+        public Builder modify(ResourceLocation type, boolean input, float value, boolean multiply, boolean chance) {
+            adjustments.add(new Adjustment(type, input, value, multiply, chance));
+            return this;
+        }
+
         private int required;
         private final List<Predicate<SharedRecipePrototype>> filters = new ArrayList<>();
         private final List<Pattern> patterns = new ArrayList<>();

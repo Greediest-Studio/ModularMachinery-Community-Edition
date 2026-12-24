@@ -11,6 +11,11 @@ public final class RecipeQuery {
     public final int mode, cap;
     public final long modeVersion;
     public final boolean ignoreOverflow;
+    interface Hooks {
+        void check(com.shiver.mmceu.api.recipe.CompiledRecipe recipe, com.shiver.mmceu.api.recipe.PreCheckContext context);
+    }
+    Hooks hooks;
+    com.shiver.mmceu.api.machine.MachineHandle machine;
 
     public RecipeQuery(RecipeInventory inventory, int mode, long modeVersion, ResolvedModifiers modifiers,
                        int cap, boolean ignoreOverflow, ConditionContext context) {

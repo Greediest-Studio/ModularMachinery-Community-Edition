@@ -2,7 +2,6 @@ package github.kasuminova.mmce.common.event.client;
 
 import com.github.bsideup.jabel.Desugar;
 import crafttweaker.annotations.ModOnly;
-import crafttweaker.annotations.ZenRegister;
 import github.kasuminova.mmce.client.model.DynamicMachineModelRegistry;
 import github.kasuminova.mmce.common.event.machine.MachineEvent;
 import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineController;
@@ -17,7 +16,6 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
-@ZenRegister
 @ModOnly("geckolib3")
 @ZenClass("mods.modularmachinery.ControllerModelAnimationEvent")
 public class ControllerModelAnimationEvent extends MachineEvent {

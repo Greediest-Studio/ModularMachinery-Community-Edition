@@ -43,6 +43,19 @@ public final class StructureBlueprint {
         });
     }
 
+    /** Compare immutable layout content, including selectors and all possible dynamic slices. */
+    public boolean sameLayout(StructureBlueprint other) {
+        if (this == other) return true;
+        if (patterns.size() != other.patterns.size() || !core.sameLayout(other.core)) return false;
+        for (int i = 0; i < patterns.size(); i++) {
+            DynamicPatternSpec a = patterns.get(i), b = other.patterns.get(i);
+            if (!a.name.equals(b.name) || a.startX != b.startX || a.startY != b.startY || a.startZ != b.startZ
+                    || a.dx != b.dx || a.dy != b.dy || a.dz != b.dz || a.minRepeats != b.minRepeats
+                    || a.maxRepeats != b.maxRepeats || !a.slice.sameLayout(b.slice)) return false;
+        }
+        return true;
+    }
+
     private interface PositionConsumer { void accept(int x, int y, int z); }
 
     private void visitAll(PositionConsumer visitor) {
@@ -102,6 +115,17 @@ public final class StructureBlueprint {
         }
 
         public int size() { return positions.length; }
+        private boolean sameLayout(Cells other) {
+            if (!java.util.Arrays.equals(positions, other.positions) || !java.util.Arrays.equals(indices, other.indices)
+                    || !java.util.Arrays.equals(palette, other.palette) || slots.size() != other.slots.size()) return false;
+            for (int i = 0; i < slots.size(); i++) {
+                FunctionalSlot a = slots.get(i), b = other.slots.get(i);
+                if (a.rx != b.rx || a.ry != b.ry || a.rz != b.rz || a.kind != b.kind
+                        || !Objects.equals(a.selectorTag, b.selectorTag) || !Objects.equals(a.groupId, b.groupId)
+                        || !Objects.equals(a.metadata(), b.metadata())) return false;
+            }
+            return true;
+        }
         public int x(int i) { return (positions[i] >>> 18) - MAX_EDGE; }
         public int y(int i) { return (positions[i] >>> 9 & 511) - MAX_EDGE; }
         public int z(int i) { return (positions[i] & 511) - MAX_EDGE; }

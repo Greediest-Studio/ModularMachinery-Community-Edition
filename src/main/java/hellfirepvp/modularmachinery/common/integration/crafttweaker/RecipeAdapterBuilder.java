@@ -2,7 +2,6 @@ package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.item.IIngredient;
 import crafttweaker.api.item.IItemStack;
 import hellfirepvp.modularmachinery.common.crafting.MachineRecipe;
@@ -16,7 +15,6 @@ import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.RecipeAdapterBuilder")
 public class RecipeAdapterBuilder extends RecipePrimer {
     protected final List<RecipeModifier> modifiers = new LinkedList<>();

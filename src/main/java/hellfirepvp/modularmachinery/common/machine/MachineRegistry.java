@@ -9,7 +9,6 @@
 package hellfirepvp.modularmachinery.common.machine;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
-import crafttweaker.annotations.ZenRegister;
 import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.CommonProxy;
 import hellfirepvp.modularmachinery.common.data.DataLoadProfiler;
@@ -37,7 +36,6 @@ import java.util.Map;
  * Created by HellFirePvP
  * Date: 27.06.2017 / 11:53
  */
-@ZenRegister
 @ZenClass("mods.modularmachinery.MachineRegistry")
 public class MachineRegistry implements Iterable<DynamicMachine> {
 

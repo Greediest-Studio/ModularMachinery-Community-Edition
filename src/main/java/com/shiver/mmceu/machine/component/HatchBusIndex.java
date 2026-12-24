@@ -33,6 +33,10 @@ public final class HatchBusIndex {
         offsets = new int[registry.size() * ROLES + 1];
     }
 
+    public boolean compatible(ResourceTypeRegistry types) {
+        return offsets.length == types.size() * ROLES + 1 && registry.all().equals(types.all());
+    }
+
     private final class Binding implements RevisionListener {
         final TileHatch tile;
         final String selector;

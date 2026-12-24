@@ -176,6 +176,7 @@ public final class CompiledRecipeBook {
     }
 
     public int size() { return recipes.length; }
+    public ResourceTypeRegistry resources() { return registry.frozenCopy(); }
     public CompiledRecipe get(ResourceLocation id) { return byId.get(id); }
     public CompiledRecipe at(int rank) { return recipes[rank]; }
     boolean dynamic(int mode) { return (dynamicModes & (1 << mode)) != 0; }

@@ -1,6 +1,7 @@
 package com.shiver.mmceu.recipe;
 
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.resource.TransactionLog;
@@ -28,6 +29,7 @@ public final class RecipeExecution {
     public final int parallel, group;
     public final long duration;
     private final boolean ignoreOverflow;
+    private final CostAdjustments adjustments;
     private final long seed;
     private final double[] multipliers;
     private final Line[] lines;
@@ -49,33 +51,70 @@ public final class RecipeExecution {
 
     RecipeExecution(Match match) {
         recipe = match.recipe;
+        adjustments = match.check == null ? null : match.check.adjustments;
         parallel = match.parallel;
         duration = match.duration;
         group = match.group;
         initial = match.scope;
         ignoreOverflow = match.query.ignoreOverflow;
         seed = ThreadLocalRandom.current().nextLong();
-        multipliers = new double[recipe.inputCount() + recipe.outputCount()];
+        multipliers = new double[this.recipe.inputCount() + this.recipe.outputCount()];
         for (int i = 0; i < multipliers.length; i++) {
             multipliers[i] = factor(match.query.modifiers, match.check, bucket(i).ordinal, i < recipe.inputCount());
         }
         lines = compile();
     }
 
-    RecipeExecution(CompiledRecipe recipe, int parallel, NBTTagCompound data) {
-        this.recipe = recipe;
+    RecipeExecution(CompiledRecipe recipe, int parallel, NBTTagCompound data, ResourceTypeRegistry types) {
+        adjustments = data.hasKey("Adjustments") ? CostAdjustments.read(data.getCompoundTag("Adjustments"), types) : null;
+        this.recipe = adjustments == null ? recipe : adjustments.apply(recipe);
         this.parallel = parallel;
         duration = data.getLong("Duration");
         group = data.getInteger("Group");
         ignoreOverflow = data.getBoolean("Overflow");
         seed = data.getLong("RollSeed");
-        multipliers = new double[recipe.inputCount() + recipe.outputCount()];
+        multipliers = new double[this.recipe.inputCount() + this.recipe.outputCount()];
         for (int i = 0; i < multipliers.length; i++) multipliers[i] = data.getDouble("Multiplier" + i);
         lines = compile();
         started = true;
     }
 
+    /** Duration edits apply to new batches. A paid batch may only migrate with identical debits and products. */
+    boolean compatible(CompiledRecipe next) {
+        if (next != null && adjustments != null) next = adjustments.apply(next);
+        if (next == null || next.maxParallel < parallel || recipe.requiredModeMask != next.requiredModeMask
+                || recipe.recipeTick != next.recipeTick || recipe.factoryTick != next.factoryTick
+                || recipe.inputCount() != next.inputCount() || recipe.outputCount() != next.outputCount()) return false;
+        for (int i = 0; i < multipliers.length; i++) {
+            CompiledRecipe.Bucket a = bucket(i);
+            CompiledRecipe.Bucket b = i < next.inputCount() ? next.input(i) : next.output(i - next.inputCount());
+            if (a.type != b.type || a.ordinal != b.ordinal || a.size() != b.size()) return false;
+            for (int j = 0; j < a.size(); j++) {
+                RecipeRequirement x = a.get(j), y = b.get(j);
+                if (x.fixedAmount != y.fixedAmount || x.perTick != y.perTick || x.chance != y.chance || !x.selectorTag.equals(y.selectorTag)
+                        || x.zeroable != y.zeroable || x.indexable != y.indexable || !sameStack(x, y)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean sameStack(RecipeRequirement a, RecipeRequirement b) {
+        if (a.stack == b.stack) return true;
+        io.netty.buffer.ByteBuf left = io.netty.buffer.Unpooled.buffer();
+        io.netty.buffer.ByteBuf right = io.netty.buffer.Unpooled.buffer();
+        try {
+            a.type.writeStack(left, a.stack);
+            b.type.writeStack(right, b.stack);
+            return left.equals(right);
+        } catch (RuntimeException failure) {
+            java.util.logging.Logger.getLogger(RecipeExecution.class.getName()).log(java.util.logging.Level.WARNING,
+                    "Cannot compare reload costs for " + a.type.id(), failure);
+            return false;
+        } finally { left.release(); right.release(); }
+    }
+
     void save(NBTTagCompound data) {
+        if (adjustments != null) data.setTag("Adjustments", adjustments.save());
         data.setInteger("Group", group);
         data.setBoolean("Overflow", ignoreOverflow);
         data.setLong("RollSeed", seed);
@@ -140,7 +179,7 @@ public final class RecipeExecution {
                 if (line.stack == null || (!probe && tick != r.perTick) || (!tick && line.input != input)) continue;
                 ResourceType type = r.type;
                 List handlers = scope.handlers(line.ordinal, line.input, r.selectorTag);
-                int count = parallel;
+                int count = r.fixedAmount ? 1 : parallel;
                 if (ignoreOverflow && !line.input) count = type.computeMaxOutputParallel(line.stack, count, handlers);
                 if (count == 0) continue;
                 boolean accepted = line.input ? type.reserveInput(line.stack, count, handlers, tx)
@@ -168,12 +207,12 @@ public final class RecipeExecution {
             Object handler = handlers.get(0);
             if (handler instanceof LongEnergyStorage && line.stack instanceof EnergyRequirementStack && energy == null) {
                 energy = (LongEnergyStorage) handler;
-                fe = ResourceAmounts.required(((EnergyRequirementStack) line.stack).amount(), parallel);
+                fe = ResourceAmounts.required(((EnergyRequirementStack) line.stack).amount(), line.requirement.fixedAmount ? 1 : parallel);
                 if (fe < 0) return null;
             } else if (handler instanceof FlatFluidStorage && line.stack instanceof FluidRequirementStack && fluid == null) {
                 fluid = (FlatFluidStorage) handler;
                 FluidRequirementStack stack = (FluidRequirementStack) line.stack;
-                long volume = ResourceAmounts.required(stack.amount(), parallel);
+                long volume = ResourceAmounts.required(stack.amount(), line.requirement.fixedAmount ? 1 : parallel);
                 if (volume == 0) continue;
                 if (volume < 0 || volume > Integer.MAX_VALUE || fluid.getTankCount() != 1) return transactionalTick(scope);
                 cost = new FluidStack(stack.fluid(), (int) volume, stack.tag());

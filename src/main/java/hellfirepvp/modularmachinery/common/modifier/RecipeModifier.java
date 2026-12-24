@@ -14,7 +14,6 @@ import com.google.gson.JsonDeserializer;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import crafttweaker.annotations.ZenRegister;
 import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.crafting.IntegrationTypeHelper;
 import hellfirepvp.modularmachinery.common.crafting.helper.ComponentRequirement;
@@ -37,7 +36,6 @@ import java.util.Collection;
  * Created by HellFirePvP
  * Date: 30.03.2018 / 10:48
  */
-@ZenRegister
 @ZenClass("mods.modularmachinery.RecipeModifier")
 public class RecipeModifier {
 

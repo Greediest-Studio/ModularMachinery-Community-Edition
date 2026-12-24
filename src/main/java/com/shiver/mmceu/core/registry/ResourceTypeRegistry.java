@@ -16,12 +16,14 @@ public final class ResourceTypeRegistry {
     private final Object2IntOpenHashMap<ResourceLocation> ordinals = new Object2IntOpenHashMap<>();
     private final List<ResourceType<?, ?, ?>> types = new ArrayList<>();
     private final List<ResourceType<?, ?, ?>> view = Collections.unmodifiableList(types);
+    private boolean frozen;
 
     public ResourceTypeRegistry() {
         ordinals.defaultReturnValue(-1);
     }
 
     public int register(ResourceType<?, ?, ?> type) {
+        if (frozen) throw new IllegalStateException("Frozen resource registry");
         ResourceLocation id = NamespaceAliases.normalize(type.id());
         if (ordinals.containsKey(id)) throw new IllegalStateException("Duplicate resource type " + id);
         int ordinal = types.size();
@@ -47,4 +49,13 @@ public final class ResourceTypeRegistry {
     public List<ResourceType<?, ?, ?>> all() { return view; }
 
     public int size() { return types.size(); }
+
+    /** Keep the ordinal table stable if an optional adapter registers a resource in a later generation. */
+    public ResourceTypeRegistry frozenCopy() {
+        if (frozen) return this;
+        ResourceTypeRegistry copy = new ResourceTypeRegistry();
+        for (ResourceType<?, ?, ?> type : types) copy.register(type);
+        copy.frozen = true;
+        return copy;
+    }
 }

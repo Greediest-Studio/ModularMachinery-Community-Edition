@@ -2,7 +2,6 @@ package kport.modularmagic.common.integration.crafttweaker;
 
 import WayofTime.bloodmagic.soul.EnumDemonWillType;
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import de.ellpeck.naturesaura.api.NaturesAuraAPI;
 import de.ellpeck.naturesaura.api.aura.type.IAuraType;
 import hellfirepvp.astralsorcery.common.constellation.ConstellationRegistry;
@@ -24,7 +23,6 @@ import net.minecraft.util.ResourceLocation;
 import stanhebben.zenscript.annotations.ZenExpansion;
 import stanhebben.zenscript.annotations.ZenMethod;
 
-@ZenRegister
 @ZenExpansion("mods.modularmachinery.RecipePrimer")
 public class MagicPrimer {
 

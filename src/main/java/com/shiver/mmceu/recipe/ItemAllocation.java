@@ -80,7 +80,7 @@ final class ItemAllocation {
             RecipeRequirement<?, ?, ?> line = b.get(i);
             if (ticking && !line.perTick) continue;
             long unit = ParallelRecipeSolver.scale(((ItemRequirementStack) line.stack).amount(), multiplier);
-            long demand = ResourceAmounts.required(unit, line.chance == 0 ? 1 : parallel);
+            long demand = ResourceAmounts.required(unit, line.chance == 0 || line.fixedAmount ? 1 : parallel);
             if (demand < 0) return false;
             while (demand > 0) {
                 long sent = augment(i, demand);

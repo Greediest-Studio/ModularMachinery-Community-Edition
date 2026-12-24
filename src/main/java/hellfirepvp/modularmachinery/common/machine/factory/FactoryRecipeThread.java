@@ -2,7 +2,6 @@ package hellfirepvp.modularmachinery.common.machine.factory;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import github.kasuminova.mmce.common.concurrent.FactoryRecipeSearchTask;
 import github.kasuminova.mmce.common.util.concurrent.Action;
 import hellfirepvp.modularmachinery.common.crafting.ActiveMachineRecipe;
@@ -35,7 +34,6 @@ import java.util.TreeSet;
  * <p>Part of the TileFactoryController that stores data for separate recipe runs.</p>
  * <p>Not a thread in the true sense of the word.</p>
  */
-@ZenRegister
 @ZenClass("mods.modularmachinery.FactoryRecipeThread")
 public class FactoryRecipeThread extends RecipeThread {
     public static final int                    IDLE_TIME_OUT = 200;

@@ -10,5 +10,8 @@ import javax.annotation.Nullable;
 public interface BlockPredicate {
     boolean test(IBlockState state, @Nullable NBTTagCompound tileNbt);
 
+    default boolean test(StructureAccess access, int x, int y, int z, IBlockState state, @Nullable NBTTagCompound tileNbt) {
+        return test(state, tileNbt);
+    }
     default boolean requiresTileNbt() { return false; }
 }

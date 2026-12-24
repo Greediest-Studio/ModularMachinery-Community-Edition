@@ -1,7 +1,6 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker.modifier;
 
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.item.IItemStack;
 import crafttweaker.api.minecraft.CraftTweakerMC;
 import hellfirepvp.modularmachinery.common.modifier.MultiBlockModifierReplacement;
@@ -16,7 +15,6 @@ import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.MultiblockModifierBuilder")
 public class MultiBlockModifierBuilder {
     private final List<RecipeModifier> modifiers        = new LinkedList<>();

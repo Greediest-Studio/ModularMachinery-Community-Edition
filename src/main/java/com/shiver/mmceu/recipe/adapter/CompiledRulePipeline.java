@@ -1,6 +1,8 @@
 package com.shiver.mmceu.recipe.adapter;
 
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.api.recipe.RecipeCallbacks;
+import com.shiver.mmceu.api.recipe.PreCheckHook;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.recipe.RecipeStack;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
@@ -31,11 +33,21 @@ public final class CompiledRulePipeline {
     /** Returns null for a removed row, before allocating a view or applying any modifiers. */
     public CompiledRecipe apply(SharedRecipePrototype p) {
         for (AdapterRuleSpec r : removals) if (r.matches(p)) return null;
-        Modifiers mods = new Modifiers();
+        CompiledRecipe.Builder out = new CompiledRecipe.Builder(binding.machine, p.adaptedId);
+        Modifiers mods = new Modifiers(out);
         mods.apply(binding.global);
         for (AdapterRuleSpec r : changes) if (r.matches(p)) mods.apply(r);
-        CompiledRecipe.Builder out = new CompiledRecipe.Builder(binding.machine, p.adaptedId)
-                .duration(Math.max(1, Math.toIntExact(scale(p.baseDuration, mods.duration))))
+        if (mods.callbacks != null) out.callbacks(mods.callbacks.build());
+        if (mods.checks != null) {
+            List<PreCheckHook> hooks = mods.checks;
+            out.preCheck(context -> {
+                for (PreCheckHook hook : hooks) {
+                    if (context.cancellation() != null) break;
+                    hook.check(context);
+                }
+            });
+        }
+        out.events(mods.recipeTick, mods.factoryTick).duration(Math.max(1, mods.duration(p.baseDuration)))
                 .priority(mods.priority).modes(mods.modes).jeiCategory(mods.category);
         for (int i = 0; i < p.size(); i++) {
             RecipeRequirement<?, ?, ?> r = mods.rewrite(p.get(i));
@@ -45,21 +57,47 @@ public final class CompiledRulePipeline {
         return out.build(types::ordinalOf);
     }
 
-    private static long scale(long amount, double factor) {
-        if (factor == 1) return amount;
-        double result = amount * factor;
-        if (!Double.isFinite(result) || result >= 0x1p63) throw new ArithmeticException("Adapter amount overflow");
-        return Math.round(result);
-    }
-
     private static final class Modifiers {
         double input = 1, output = 1, duration = 1, energy = 1;
         int priority, modes = ~0;
         String category = "";
+        final CompiledRecipe.Builder out;
+        RecipeCallbacks.Builder callbacks;
+        List<PreCheckHook> checks;
+        boolean recipeTick, factoryTick;
+
+        Modifiers(CompiledRecipe.Builder out) { this.out = out; }
+
+        List<AdapterRuleSpec.Adjustment> adjustments;
         List<Replacement> replace;
         List<RecipeRequirement<?, ?, ?>> extra;
 
+        int duration(int base) {
+            double result = base * duration;
+            if (adjustments != null) for (AdapterRuleSpec.Adjustment a : adjustments) {
+                if ("mmceu".equals(a.type.getNamespace()) && "duration".equals(a.type.getPath()) && !a.chance)
+                    result = a.apply(result);
+            }
+            if (!Double.isFinite(result)) throw new ArithmeticException("Invalid duration");
+            return Math.toIntExact(Math.round(result));
+        }
+
         void apply(AdapterRuleSpec r) {
+            if (r.callbacks != RecipeCallbacks.EMPTY) {
+                if (callbacks == null) callbacks = new RecipeCallbacks.Builder();
+                callbacks.addAll(r.callbacks);
+            }
+            if (!r.checks.isEmpty()) {
+                if (checks == null) checks = new ArrayList<>();
+                checks.addAll(r.checks);
+            }
+            if (!r.conditions.isEmpty()) r.conditions.forEach(out::when);
+            recipeTick |= r.recipeTick;
+            factoryTick |= r.factoryTick;
+            if (!r.adjustments.isEmpty()) {
+                if (adjustments == null) adjustments = new ArrayList<>();
+                adjustments.addAll(r.adjustments);
+            }
             input *= r.input;
             output *= r.output;
             duration *= r.duration;
@@ -82,19 +120,27 @@ public final class CompiledRulePipeline {
             if (replace != null && (r.stack instanceof ItemRequirementStack || r.stack instanceof FluidRequirementStack)) {
                 for (Replacement change : replace) if (r.io == change.role) r = replace(r, change);
             }
-            if (factor == 1) return r;
+            if (factor == 1 && adjustments == null) return r;
             if (!(r.stack instanceof RecipeStack)) throw new IllegalArgumentException("Cannot scale " + r.type.id());
             RecipeStack<?> stack = (RecipeStack<?>) r.stack;
-            long count = scale(stack.amount(), factor);
-            if (count == stack.amount()) return r;
-            return count == 0 ? null : resize(r, count);
+            double amount = stack.amount() * factor;
+            double chance = r.chance;
+            if (adjustments != null) for (AdapterRuleSpec.Adjustment a : adjustments) {
+                if (a.role != r.io || !a.type.equals(r.type.id())) continue;
+                if (a.chance) chance = a.apply(chance);
+                else amount = a.apply(amount);
+            }
+            if (!Double.isFinite(amount) || amount >= 0x1p63) throw new ArithmeticException("Adapter amount overflow");
+            long count = Math.round(amount);
+            if (count == stack.amount() && chance == r.chance) return r;
+            return count <= 0 ? null : resize(r, count, (float) Math.max(0, Math.min(1, chance)));
         }
     }
 
     @SuppressWarnings("unchecked")
-    private static <K, S, H> RecipeRequirement<K, S, H> resize(RecipeRequirement<K, S, H> r, long amount) {
+    private static <K, S, H> RecipeRequirement<K, S, H> resize(RecipeRequirement<K, S, H> r, long amount, float chance) {
         S stack = ((RecipeStack<S>) r.stack).withAmount(amount);
-        return new RecipeRequirement<>(r.type, r.io, stack, r.perTick, r.chance, r.selectorTag, r.indexable, r.zeroable);
+        return new RecipeRequirement<>(r.type, r.io, stack, r.perTick, chance, r.selectorTag, r.indexable, r.zeroable);
     }
 
     private static RecipeRequirement<?, ?, ?> replace(RecipeRequirement<?, ?, ?> r, Replacement change) {

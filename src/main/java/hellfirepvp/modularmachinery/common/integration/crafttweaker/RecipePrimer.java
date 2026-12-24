@@ -9,7 +9,6 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.data.IData;
 import crafttweaker.api.item.IIngredient;
 import crafttweaker.api.item.IItemStack;
@@ -83,7 +82,6 @@ import java.util.Map;
  * Created by HellFirePvP
  * Date: 02.01.2018 / 18:18
  */
-@ZenRegister
 @ZenClass("mods.modularmachinery.RecipePrimer")
 public class RecipePrimer implements PreparedRecipe {
 

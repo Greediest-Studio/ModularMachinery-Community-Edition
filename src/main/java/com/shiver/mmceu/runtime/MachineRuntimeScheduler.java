@@ -292,6 +292,11 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
         @Override public void commit() {
             outstanding--;
             groups.finished(entry.machine);
+            if (!entry.removed && versions.registrySnapshotVersion != entry.machine.registrySnapshotVersion()) {
+                conflicts++;
+                if (entry.token.valid(generation)) wake(entry);
+                return;
+            }
             if (!entry.token.valid(generation) || result == null) return;
             ScheduledMachine machine = entry.machine;
             if (result.versions != versions || !machine.matches(versions)) {

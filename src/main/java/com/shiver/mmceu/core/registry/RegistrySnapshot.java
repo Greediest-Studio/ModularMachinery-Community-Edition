@@ -1,0 +1,28 @@
+package com.shiver.mmceu.core.registry;
+
+import com.shiver.mmceu.recipe.CompiledRecipeBook;
+import com.shiver.mmceu.recipe.loader.LoadReport;
+import com.shiver.mmceu.structure.MachineDefinition;
+import net.minecraft.util.ResourceLocation;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
+
+public final class RegistrySnapshot {
+    private static final AtomicLong SEQUENCE = new AtomicLong();
+    public final long snapshotVersion, compilationNanos;
+    public final Map<ResourceLocation, MachineDefinition> machines;
+    public final Map<ResourceLocation, CompiledRecipeBook> books;
+    public final LoadReport report;
+
+    RegistrySnapshot(Map<ResourceLocation, MachineDefinition> machines, Map<ResourceLocation, CompiledRecipeBook> books,
+                     LoadReport report, long nanos) {
+        this.machines = Collections.unmodifiableMap(new LinkedHashMap<>(machines));
+        this.books = Collections.unmodifiableMap(new LinkedHashMap<>(books));
+        this.report = report;
+        this.compilationNanos = nanos;
+        snapshotVersion = SEQUENCE.incrementAndGet();
+    }
+}

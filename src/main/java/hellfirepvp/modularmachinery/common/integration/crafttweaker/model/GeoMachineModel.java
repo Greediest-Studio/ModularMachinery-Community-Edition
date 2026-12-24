@@ -1,7 +1,6 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker.model;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
-import crafttweaker.annotations.ZenRegister;
 import github.kasuminova.mmce.client.model.DynamicMachineModelRegistry;
 import github.kasuminova.mmce.client.model.MachineControllerModel;
 import github.kasuminova.mmce.common.util.Sides;
@@ -10,7 +9,6 @@ import net.minecraftforge.fml.common.FMLCommonHandler;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenMethod;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.GeoMachineModel")
 public class GeoMachineModel {
 

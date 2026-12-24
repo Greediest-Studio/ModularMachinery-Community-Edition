@@ -1,6 +1,5 @@
 package github.kasuminova.mmce.common.upgrade;
 
-import crafttweaker.annotations.ZenRegister;
 import hellfirepvp.modularmachinery.common.integration.crafttweaker.helper.UpgradeEventHandlerCT;
 import hellfirepvp.modularmachinery.common.modifier.RecipeModifier;
 import hellfirepvp.modularmachinery.common.tiles.TileUpgradeBus;
@@ -17,7 +16,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.MachineUpgrade")
 public abstract class MachineUpgrade {
 

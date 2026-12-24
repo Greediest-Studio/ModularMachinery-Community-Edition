@@ -1,6 +1,5 @@
 package github.kasuminova.mmce.common.concurrent;
 
-import crafttweaker.annotations.ZenRegister;
 import github.kasuminova.mmce.common.util.concurrent.Action;
 import github.kasuminova.mmce.common.util.concurrent.ReadWriteLockProvider;
 import hellfirepvp.modularmachinery.ModularMachinery;
@@ -10,7 +9,6 @@ import stanhebben.zenscript.annotations.ZenMethod;
 import javax.annotation.Nonnull;
 import java.util.concurrent.locks.ReadWriteLock;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.Sync")
 public class Sync {
     /**

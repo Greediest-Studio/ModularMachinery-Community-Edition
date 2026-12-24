@@ -1,7 +1,6 @@
 package hellfirepvp.modularmachinery.common.util;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.minecraft.CraftTweakerMC;
 import crafttweaker.api.world.IBlockPos;
 import net.minecraft.nbt.NBTTagCompound;
@@ -11,7 +10,6 @@ import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenGetter;
 import stanhebben.zenscript.annotations.ZenSetter;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.SmartInterfaceData")
 public class SmartInterfaceData {
     private final BlockPos         pos;

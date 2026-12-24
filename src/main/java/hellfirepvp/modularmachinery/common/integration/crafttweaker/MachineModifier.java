@@ -2,7 +2,6 @@ package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.item.IItemStack;
 import crafttweaker.api.minecraft.CraftTweakerMC;
 import github.kasuminova.mmce.client.model.DynamicMachineModelRegistry;
@@ -23,7 +22,6 @@ import stanhebben.zenscript.annotations.ZenMethod;
 import java.util.LinkedList;
 import java.util.List;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.MachineModifier")
 public class MachineModifier {
     public static final List<Action> WAIT_FOR_MODIFY = new LinkedList<>();

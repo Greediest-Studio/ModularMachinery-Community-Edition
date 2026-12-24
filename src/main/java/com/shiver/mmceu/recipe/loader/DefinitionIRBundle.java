@@ -1,0 +1,47 @@
+package com.shiver.mmceu.recipe.loader;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+
+/** A builder is local to a single producer. Merge completed producers in source order. */
+public final class DefinitionIRBundle {
+    public final List<MachineDefinitionIR> machines;
+    public final List<RecipeDefinitionIR> recipes;
+    public final List<AdapterBindingIR> adapters;
+    public final LoadReport report;
+
+    private DefinitionIRBundle(Builder builder) {
+        machines = freeze(builder.machines);
+        recipes = freeze(builder.recipes);
+        adapters = freeze(builder.adapters);
+        report = builder.report.build();
+    }
+
+    static <T> List<T> freeze(Collection<T> values) {
+        List<T> copy = new ArrayList<>(values);
+        copy.forEach(Objects::requireNonNull);
+        return Collections.unmodifiableList(copy);
+    }
+
+    public static final class Builder {
+        private final List<MachineDefinitionIR> machines = new ArrayList<>();
+        private final List<RecipeDefinitionIR> recipes = new ArrayList<>();
+        private final List<AdapterBindingIR> adapters = new ArrayList<>();
+        public final LoadReport.Builder report = new LoadReport.Builder();
+
+        public Builder add(MachineDefinitionIR machine) { machines.add(machine); return this; }
+        public Builder add(RecipeDefinitionIR recipe) { recipes.add(recipe); return this; }
+        public Builder add(AdapterBindingIR adapter) { adapters.add(adapter); return this; }
+        public Builder add(DefinitionIRBundle other) {
+            machines.addAll(other.machines);
+            recipes.addAll(other.recipes);
+            adapters.addAll(other.adapters);
+            report.add(other.report);
+            return this;
+        }
+        public DefinitionIRBundle build() { return new DefinitionIRBundle(this); }
+    }
+}

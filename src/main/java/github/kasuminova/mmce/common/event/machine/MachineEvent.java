@@ -1,6 +1,5 @@
 package github.kasuminova.mmce.common.event.machine;
 
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.util.IEventHandler;
 import github.kasuminova.mmce.common.handler.UpgradeMachineEventHandler;
 import github.kasuminova.mmce.common.helper.IMachineController;
@@ -15,7 +14,6 @@ import stanhebben.zenscript.annotations.ZenSetter;
 
 import java.util.List;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.MachineEvent")
 public class MachineEvent extends Event {
     protected final TileMultiblockMachineController controller;

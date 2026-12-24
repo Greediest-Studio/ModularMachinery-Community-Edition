@@ -6,6 +6,10 @@ import com.shiver.mmceu.api.structure.StructureAccess;
 import com.shiver.mmceu.api.structure.StructureControllerHost;
 import com.shiver.mmceu.api.structure.StructureDiagnostic;
 import com.shiver.mmceu.api.structure.StructureState;
+import com.shiver.mmceu.core.registry.RegistrySnapshot;
+import com.shiver.mmceu.core.registry.ReloadPolicy;
+import com.shiver.mmceu.structure.WorldStructureIndex;
+import net.minecraft.util.ResourceLocation;
 import com.shiver.mmceu.structure.CompiledDynamicPattern;
 import com.shiver.mmceu.structure.CompiledStructure;
 import com.shiver.mmceu.structure.FunctionalSlotTable;
@@ -24,11 +28,12 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         ModifierLedger.Factor modifier(FunctionalSlot slot, Object tile);
     }
 
-    public final MachineDefinition definition;
+    public final ResourceLocation machineId;
+    public MachineDefinition definition;
     public final EnumFacing facing;
-    private final CompiledStructure compiled;
-    private final HatchBusIndex hatches;
-    private final ModifierLedger modifiers;
+    private CompiledStructure compiled;
+    private HatchBusIndex hatches;
+    private ModifierLedger modifiers;
     private final Listener listener;
     private StructureState state = StructureState.UNFORMED, beforeUnload = StructureState.UNFORMED;
     private StructureDiagnostic diagnostic = new StructureDiagnostic.Builder().build();
@@ -40,12 +45,43 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     public StructureHandle(MachineDefinition definition, EnumFacing facing, HatchBusIndex hatches,
                            ModifierLedger modifiers, Listener listener) {
         this.definition = definition;
+        machineId = definition.meta.id;
         this.facing = facing;
         this.hatches = hatches;
         this.modifiers = modifiers;
         this.listener = listener;
         compiled = definition.compiled.get(facing);
         repeats = new int[compiled.dynamicPatternCount()];
+    }
+
+    public boolean compatible(MachineDefinition next) {
+        return definition != null && next != null && state == StructureState.FORMED
+                && definition.meta.maxExecutionSlots == next.meta.maxExecutionSlots
+                && definition.meta.requiresBlueprint == next.meta.requiresBlueprint
+                && definition.meta.modes.equals(next.meta.modes) && definition.blueprint.sameLayout(next.blueprint);
+    }
+
+    public void replaceResources(HatchBusIndex bus, ModifierLedger ledger) {
+        hatches = bus;
+        modifiers = ledger;
+    }
+
+    /** Remove the index registration before replacing the compiled pointer and its dynamic lookup. */
+    public void onRegistryReloaded(RegistrySnapshot next, ReloadPolicy policy, WorldStructureIndex index) {
+        MachineDefinition replacement = next.machines.get(machineId);
+        boolean keep = policy == ReloadPolicy.MIGRATE_IF_COMPATIBLE && compatible(replacement);
+        if (index != null) index.unregister(this);
+        definition = replacement;
+        compiled = replacement == null ? null : replacement.compiled.get(facing);
+        version++;
+        if (!keep) {
+            state = beforeUnload = StructureState.UNFORMED;
+            repeats = new int[compiled == null ? 0 : compiled.dynamicPatternCount()];
+            hatches.clear();
+            modifiers.replaceStructure(java.util.Collections.emptyMap());
+            onDiagnosticUpdated(new StructureDiagnostic.Builder().build());
+        }
+        if (index != null && compiled != null) index.register(this);
     }
 
     public void attach(BlockPos origin, StructureAccess world) {
@@ -67,6 +103,12 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     @Override public StructureState structureState() { return state; }
     @Override public int[] activeDynamicRepeats() { return repeats; }
     public long version() { return version; }
+    public StructureAccess access() { return world; }
+
+    public net.minecraft.block.state.IBlockState loadedState(BlockPos pos) {
+        if (world == null || !world.isChunkLoaded(pos.getX() >> 4, pos.getZ() >> 4)) return null;
+        return world.getBlockState(pos.getX(), pos.getY(), pos.getZ());
+    }
     public StructureDiagnostic diagnostic() { return diagnostic; }
 
     private void collect(FunctionalSlotTable slots, int x, int y, int z, Map<Long, ModifierLedger.Factor> factors) {

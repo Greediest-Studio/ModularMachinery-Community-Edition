@@ -8,7 +8,6 @@
 
 package hellfirepvp.modularmachinery.common.machine;
 
-import crafttweaker.annotations.ZenRegister;
 import github.kasuminova.mmce.common.util.BlockPos2ValueMap;
 import hellfirepvp.modularmachinery.common.crafting.helper.ComponentSelectorTag;
 import hellfirepvp.modularmachinery.common.util.BlockArray;
@@ -26,7 +25,6 @@ import java.util.Map;
  * Created by HellFirePvP
  * Date: 04.03.2019 / 21:33
  */
-@ZenRegister
 @ZenClass("mods.modularmachinery.TaggedPositionBlockArray")
 public class TaggedPositionBlockArray extends BlockArray {
     private Map<BlockPos, ComponentSelectorTag> taggedPositions = new BlockPos2ValueMap<>();

@@ -7,6 +7,10 @@ import com.shiver.mmceu.api.machine.SearchVersionSnapshot;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.ConditionContext;
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
+import com.shiver.mmceu.api.structure.FunctionalSlot;
+import com.shiver.mmceu.core.registry.RegistrySnapshot;
+import com.shiver.mmceu.core.registry.ReloadPolicy;
+import com.shiver.mmceu.machine.component.ModifierLedger;
 import com.shiver.mmceu.machine.RecipeDriver;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.machine.component.ExecutionSlotPool.TickCost;
@@ -24,7 +28,9 @@ import java.util.function.Function;
 
 /** One instance per controller. Only frozen input balances and the book cross the worker boundary. */
 public class CompiledRecipeDriver implements RecipeDriver {
-    private final CompiledRecipeBook book;
+    private CompiledRecipeBook book;
+    private long version;
+    private final ResourceLocation machineId;
     private final Function<TileController, ConditionContext> environment;
     private final Map<Integer, RecipeExecution> running = new HashMap<>();
     private final Map<Integer, CompiledRecipeBook.Cache> caches = new HashMap<>();
@@ -45,7 +51,44 @@ public class CompiledRecipeDriver implements RecipeDriver {
 
     public CompiledRecipeDriver(CompiledRecipeBook book, Function<TileController, ConditionContext> environment) {
         this.book = Objects.requireNonNull(book);
+        machineId = book.machineId;
         this.environment = Objects.requireNonNull(environment);
+    }
+
+    @Override public long registryVersion() { return version; }
+    public CompiledRecipeBook book() { return book; }
+    @Override public boolean usesBook(CompiledRecipeBook candidate) { return book == candidate; }
+
+    @Override public ModifierLedger.Factor modifier(FunctionalSlot slot, Object tile) {
+        NBTTagCompound data = slot.metadata();
+        if (data == null || !data.hasKey("Duration")) return null;
+        return new ModifierLedger.Factor(data.getInteger("Type"), data.getDouble("Input"),
+                data.getDouble("Output"), data.getDouble("Duration"));
+    }
+
+    /** Recreate paid executions with the same rolls and frozen multipliers, never a second startup debit. */
+    @Override public boolean onRegistryReloaded(RegistrySnapshot next, ReloadPolicy policy) {
+        CompiledRecipeBook replacement = next.books.get(machineId);
+        boolean keep = policy == ReloadPolicy.MIGRATE_IF_COMPATIBLE && replacement != null;
+        Map<Integer, RecipeExecution> migrated = new HashMap<>();
+        if (keep) for (Map.Entry<Integer, RecipeExecution> entry : running.entrySet()) {
+            RecipeExecution old = entry.getValue();
+            CompiledRecipe recipe = replacement.get(old.recipe.id);
+            if (!old.compatible(recipe)) {
+                keep = false;
+                break;
+            }
+            NBTTagCompound data = new NBTTagCompound();
+            old.save(data);
+            data.setLong("Duration", old.duration);
+            migrated.put(entry.getKey(), new RecipeExecution(recipe, old.parallel, data, replacement.registry));
+        }
+        running.clear();
+        if (keep) running.putAll(migrated);
+        invalidateInventory();
+        book = replacement;
+        version = next.snapshotVersion;
+        return keep;
     }
 
     private RecipeInventory inventory(TileController tile) {
@@ -58,10 +101,18 @@ public class CompiledRecipeDriver implements RecipeDriver {
         caches.clear();
     }
 
+    protected long[] extraCandidates(int slot) { return null; }
+    protected com.shiver.mmceu.api.recipe.PreCheckHook preCheck(int slot, CompiledRecipe recipe) { return null; }
+    protected RecipeExecution execution(int slot) { return running.get(slot); }
+    @Override public boolean recipeEvents(ResourceLocation id) { return book != null && book.get(id) != null && book.get(id).recipeTick; }
+    @Override public boolean factoryEvents(ResourceLocation id) { return book != null && book.get(id) != null && book.get(id).factoryTick; }
+
     private RecipeQuery query(TileController tile) {
         MachineBehaviorSpec spec = tile.structure().definition.behavior;
-        return new RecipeQuery(inventory(tile), tile.mode(), tile.modeVersion(), tile.modifiers().resolved(),
+        RecipeQuery query = new RecipeQuery(inventory(tile), tile.mode(), tile.modeVersion(), tile.modifiers().resolved(),
                 spec.defaultParallelLimit, spec.ignoreOutputOverflow, environment.apply(tile));
+        query.machine = tile;
+        return query;
     }
 
     private static final class Input extends SearchProposal {
@@ -69,13 +120,15 @@ public class CompiledRecipeDriver implements RecipeDriver {
         final ResolvedModifiers modifiers;
         final int mode, cap, slot;
         final CompiledRecipe cached;
-        Input(SearchVersionSnapshot versions, RecipeQuery q, int slot, CompiledRecipe cached) {
+        final long[] extra;
+        Input(SearchVersionSnapshot versions, RecipeQuery q, int slot, CompiledRecipe cached, long[] extra) {
             super(versions);
             this.slot = slot;
             mode = q.mode;
             cap = q.cap;
             modifiers = q.modifiers;
             this.cached = cached;
+            this.extra = extra;
             groups = cached == null ? q.inventory.snapshot() : null;
         }
     }
@@ -90,37 +143,51 @@ public class CompiledRecipeDriver implements RecipeDriver {
 
     private static final class Launch extends Start {
         final RecipeExecution execution;
-        Launch(Pending pending, Match match) {
+        Launch(Pending pending, Match match, RecipeDriver driver) {
             super(pending.versions, pending.slotIndex, match.duration, match.recipe.id, match.parallel,
-                    match.recipe.hasPerTickRequirement, match.recipe.recipeTick, match.recipe.factoryTick);
+                    match.recipe.hasPerTickRequirement, driver.recipeEvents(match.recipe.id), driver.factoryEvents(match.recipe.id));
             execution = match.execution();
         }
     }
 
     @Override public SearchProposal prepare(TileController tile, int slot, SearchVersionSnapshot versions, long tick) {
-        if (!tile.machineId().equals(book.machineId)) return null;
+        if (book == null || !tile.machineId().equals(book.machineId)) return null;
         RecipeQuery q = query(tile);
         q.inventory.refresh();
         CompiledRecipeBook.Cache cache = caches.computeIfAbsent(slot, i -> new CompiledRecipeBook.Cache());
+        long[] extra = extraCandidates(slot);
+        if (extra != null) return new Input(versions, q, slot, null, extra);
         CompiledRecipe cached = book.cached(q, cache);
         if (cached == null && !book.dynamic(q.mode) && cache.valid(book, q)) return null;
-        return new Input(versions, q, slot, cached);
+        return new Input(versions, q, slot, cached, null);
     }
 
     @Override public Callable<CommitProposal> search(SearchProposal proposal) {
         Input input = (Input) proposal;
         CompiledRecipeBook index = book;
-        return () -> new Pending(input, input.cached != null ? null
-                : index.shortlist(input.groups, input.mode, input.modifiers, input.cap));
+        return () -> {
+            long[][] candidates = input.cached != null ? null
+                    : index.shortlist(input.groups, input.mode, input.modifiers, input.cap);
+            // A precheck may supply a missing input or reduce its cost to zero.
+            if (input.extra != null) for (long[] group : candidates) {
+                for (int i = 0; i < input.extra.length; i++) group[i] |= input.extra[i];
+            }
+            return new Pending(input, candidates);
+        };
     }
 
     @Override public CommitProposal resolve(TileController tile, CommitProposal result) {
         Pending pending = (Pending) result;
         RecipeQuery q = query(tile);
         CompiledRecipeBook.Cache cache = caches.get(result.slotIndex);
+        if (extraCandidates(result.slotIndex) != null)
+            q.hooks = (recipe, context) -> {
+                com.shiver.mmceu.api.recipe.PreCheckHook hook = preCheck(result.slotIndex, recipe);
+                if (hook != null) hook.check(context);
+            };
         Match match = pending.candidates == null ? book.find(q, cache) : book.choose(q, pending.candidates);
-        if (!book.dynamic(q.mode)) cache.record(book, q, match);
-        return match == null ? null : new Launch(pending, match);
+        if (q.hooks == null && !book.dynamic(q.mode)) cache.record(book, q, match);
+        return match == null ? null : new Launch(pending, match, this);
     }
 
     @Override public TickCost bindStart(TileController tile, Start proposal) {
@@ -141,6 +208,6 @@ public class CompiledRecipeDriver implements RecipeDriver {
     @Override public void release(int slot) { running.remove(slot); }
     @Override public void save(int slot, NBTTagCompound tag) { running.get(slot).save(tag); }
     @Override public void restore(int slot, ResourceLocation id, int parallel, NBTTagCompound tag) {
-        running.put(slot, new RecipeExecution(Objects.requireNonNull(book.get(id), "Missing recipe " + id), parallel, tag));
+        running.put(slot, new RecipeExecution(Objects.requireNonNull(book.get(id), "Missing recipe " + id), parallel, tag, book.registry));
     }
 }

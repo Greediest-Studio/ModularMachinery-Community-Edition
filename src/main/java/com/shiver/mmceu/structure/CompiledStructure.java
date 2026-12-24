@@ -152,7 +152,7 @@ public final class CompiledStructure {
             return;
         }
         IBlockState state = world.getBlockState(x, y, z);
-        MatchFailure failure = matcher.match(state, matcher.requiresTileNbt() ? world.getTileNbt(x, y, z) : null);
+        MatchFailure failure = matcher.match(world, x, y, z, state, matcher.requiresTileNbt() ? world.getTileNbt(x, y, z) : null);
         if (failure != null) {
             FaultKind kind;
             switch (failure) {

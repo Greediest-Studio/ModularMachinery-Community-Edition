@@ -4,9 +4,8 @@ import com.shiver.mmceu.api.machine.*;
 import com.shiver.mmceu.api.structure.FunctionalSlot;
 import com.shiver.mmceu.api.structure.StructureAccess;
 import com.shiver.mmceu.api.structure.StructureState;
-import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
+import com.shiver.mmceu.core.registry.*;
 import com.shiver.mmceu.machine.component.*;
-import com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason;
 import com.shiver.mmceu.machine.component.ExecutionSlotPool.SlotState;
 import com.shiver.mmceu.machine.mode.ModeState;
 import com.shiver.mmceu.runtime.MachineRuntimeScheduler;
@@ -24,7 +23,7 @@ import java.util.concurrent.Callable;
 
 import static com.shiver.mmceu.machine.component.DeltaSyncTracker.*;
 
-public final class TileController extends TileEntity implements ScheduledMachine, MachineHandle, StructureHandle.Listener {
+public final class TileController extends TileEntity implements ScheduledMachine, MachineHandle, StructureHandle.Listener, ReloadListener {
     private final DiagnosticMetrics metrics = new DiagnosticMetrics();
     private final DeltaSyncTracker sync = new DeltaSyncTracker();
     private StructureHandle structure;
@@ -35,6 +34,9 @@ public final class TileController extends TileEntity implements ScheduledMachine
     private MachineRuntimeScheduler scheduler;
     private WorldStructureIndex index;
     private RecipeDriver driver;
+    private RegistryHolder registry = RegistryHolder.GLOBAL;
+    private ReloadPolicy policy = ReloadPolicy.MIGRATE_IF_COMPATIBLE;
+    private long generation;
     private int color;
     private boolean disabled, processing, loading;
 
@@ -52,8 +54,11 @@ public final class TileController extends TileEntity implements ScheduledMachine
         modifiers = new ModifierLedger(types.size(), () -> changed(MODIFIERS));
         structure = new StructureHandle(definition, facing, hatches, modifiers, this);
         pool = new ExecutionSlotPool(this, driver, definition.meta.maxExecutionSlots);
+        driver.bound(this);
     }
 
+    public RecipeDriver driver() { return driver; }
+    public void refreshEvents() { pool.refreshEvents(scheduler); slotsChanged(); requestSearch(); }
     public StructureHandle structure() { return structure; }
     public HatchBusIndex hatches() { return hatches; }
     public ModifierLedger modifiers() { return modifiers; }
@@ -61,7 +66,7 @@ public final class TileController extends TileEntity implements ScheduledMachine
     public DeltaSyncTracker sync() { return sync; }
     public int color() { return color; }
     public long currentTick() { return scheduler == null ? 0 : scheduler.currentTick(); }
-    @Override public ResourceLocation machineId() { return structure.definition.meta.id; }
+    @Override public ResourceLocation machineId() { return structure.machineId; }
     @Override public EnumFacing facing() { return structure.facing; }
     @Override public MachineState state() { return metrics.state(); }
     @Override public int mode() { return modes.current().bitIndex; }
@@ -74,7 +79,7 @@ public final class TileController extends TileEntity implements ScheduledMachine
     @Override public long controllerModeVersion() { return modeVersion(); }
     @Override public long structureVersion() { return structure.version(); }
     @Override public long modifierVersion() { return modifiers.resolved().modifierVersion; }
-    @Override public long registrySnapshotVersion() { return driver.registryVersion(); }
+    @Override public long registrySnapshotVersion() { return Math.max(generation, driver.registryVersion()); }
     @Override public SearchVersionSnapshot.HatchVersions hatchVersions() { return hatches.versions(); }
 
     @Override public boolean matches(SearchVersionSnapshot snapshot) {
@@ -82,14 +87,54 @@ public final class TileController extends TileEntity implements ScheduledMachine
         return ScheduledMachine.super.matches(snapshot);
     }
 
+    public void reloadPolicy(ReloadPolicy value) { policy = java.util.Objects.requireNonNull(value); }
+    @Override public void onRegistryReloaded(RegistrySnapshot next) { onRegistryReloaded(next, policy); }
+    public void onRegistryReloaded(RegistrySnapshot next, ReloadPolicy requested) {
+        if (!next.report.valid()) throw new IllegalArgumentException("Invalid registry");
+        if (next.snapshotVersion <= generation) return;
+        MachineDefinition replacement = next.machines.get(machineId());
+        ResourceTypeRegistry types = replacement == null ? null : next.books.get(machineId()).resources();
+        boolean resize = types != null && !hatches.compatible(types);
+        boolean keep = !resize && requested == ReloadPolicy.MIGRATE_IF_COMPATIBLE && structure.compatible(replacement);
+        keep = driver.onRegistryReloaded(next, keep ? requested : ReloadPolicy.SAFE_CANCEL) && keep;
+        generation = next.snapshotVersion;
+        if (!keep) pool.cancelAll(scheduler);
+        if (resize) {
+            hatches.clear();
+            hatches = new HatchBusIndex(types, this::hatchChanged);
+            modifiers = new ModifierLedger(types.size(), () -> changed(MODIFIERS));
+            structure.replaceResources(hatches, modifiers);
+        }
+        structure.onRegistryReloaded(next, keep ? requested : ReloadPolicy.SAFE_CANCEL, index);
+        if (replacement != null) {
+            if (slots().size() != replacement.meta.maxExecutionSlots)
+                pool = new ExecutionSlotPool(this, driver, replacement.meta.maxExecutionSlots);
+            if (!keep) modes = new ModeState(replacement.meta.modes, () -> changed(MODE));
+            color = replacement.visual.displayColor;
+        }
+        topologyChanged(false);
+        dirty(ALL);
+    }
+
     public void attach(MachineRuntimeScheduler scheduler, WorldStructureIndex index, StructureAccess access) {
+        attach(scheduler, index, access, RegistryHolder.GLOBAL);
+    }
+    public void attach(MachineRuntimeScheduler scheduler, WorldStructureIndex index, StructureAccess access, RegistryHolder holder) {
         if (this.scheduler != null) throw new IllegalStateException("Controller already attached");
         this.scheduler = scheduler;
         this.index = index;
         structure.attach(pos, access);
         updateState();
         scheduler.register(this);
-        index.register(structure);
+        if (structure.definition != null) index.register(structure);
+        registry = holder;
+        registry.register(this);
+        RegistrySnapshot current = registry.current();
+        if (current != null && current.machines.get(machineId()) == structure.definition
+                && structure.definition != null && driver.usesBook(current.books.get(machineId()))) {
+            driver.onRegistryReloaded(current, ReloadPolicy.MIGRATE_IF_COMPATIBLE);
+            generation = current.snapshotVersion;
+        } else if (current != null) onRegistryReloaded(current);
     }
 
     @Override public void onLoad() {
@@ -101,6 +146,7 @@ public final class TileController extends TileEntity implements ScheduledMachine
 
     public void detach() {
         if (scheduler == null) return;
+        registry.unregister(this);
         pool.unbind();
         index.unregister(structure);
         scheduler.unregister(this);
@@ -141,13 +187,9 @@ public final class TileController extends TileEntity implements ScheduledMachine
         requestSearch();
     }
 
-    private void hatchChanged() {
-        if (!processing) requestSearch();
-    }
+    private void hatchChanged() { if (!processing) requestSearch(); }
 
-    public void requestSearch() {
-        if (scheduler != null) scheduler.notifyWakeup(this);
-    }
+    public void requestSearch() { if (scheduler != null) scheduler.notifyWakeup(this); }
 
     @Override public void topologyChanged(boolean broken) {
         if (scheduler == null) return;
@@ -159,40 +201,16 @@ public final class TileController extends TileEntity implements ScheduledMachine
         scheduler.notifyTopologyChanged(this);
         updateState();
         dirty(STRUCTURE | SLOTS);
+        driver.structureChanged(structure.structureState() == StructureState.FORMED);
     }
 
     @Override public void diagnosticChanged() { dirty(DIAGNOSTIC); }
     @Override public ModifierLedger.Factor modifier(FunctionalSlot slot, Object tile) { return driver.modifier(slot, tile); }
 
-    public void slotsChanged() {
-        updateState();
-        dirty(SLOTS);
-    }
+    public void slotsChanged() { updateState(); dirty(SLOTS); }
 
     private void updateState() {
-        MachineState next;
-        BlockingReason reason = BlockingReason.NONE;
-        if (structure.structureState() == StructureState.PARTIAL_UNLOADED) {
-            next = MachineState.PARTIAL_UNLOADED;
-            reason = BlockingReason.CHUNK_UNLOADED;
-        } else if (structure.structureState() == StructureState.UNFORMED) {
-            next = MachineState.UNFORMED;
-            reason = BlockingReason.UNFORMED;
-        } else if (disabled) {
-            next = MachineState.REDSTONE_DISABLED;
-            reason = BlockingReason.REDSTONE_DISABLED;
-        } else if (pool.has(SlotState.ACTIVE_TICK) || hasMachineTickEvent()) {
-            next = MachineState.ACTIVE_TICK;
-            reason = pool.stalled();
-        } else if (pool.has(SlotState.OUTPUT_BLOCKED)) {
-            next = MachineState.OUTPUT_BLOCKED;
-            reason = BlockingReason.OUTPUT_FULL;
-        } else if (pool.has(SlotState.TIMED_WAIT)) next = MachineState.TIMED_WAIT;
-        else {
-            next = MachineState.SLEEP;
-            reason = BlockingReason.MISSING_INPUT;
-        }
-        dirty(metrics.update(next, reason));
+        dirty(metrics.evaluate(structure.structureState(), disabled, pool, hasMachineTickEvent()));
     }
 
     @Override public boolean needsRecipeSearch() {
@@ -209,11 +227,14 @@ public final class TileController extends TileEntity implements ScheduledMachine
     }
 
     @Override public Callable<CommitProposal> buildAsyncSearch(SearchProposal input) { return driver.search(input); }
-    @Override public CommitProposal resolveProposal(CommitProposal proposal) { return driver.resolve(this, proposal); }
+    @Override public CommitProposal resolveProposal(CommitProposal proposal) {
+        return proposal.versions.registrySnapshotVersion == registrySnapshotVersion() ? driver.resolve(this, proposal) : null;
+    }
 
     @Override public boolean commitProposal(CommitProposal result, long tick) {
         processing = true;
-        try { return canRun() && result instanceof RecipeDriver.Start && pool.start((RecipeDriver.Start) result, tick); }
+        try { return result.versions.registrySnapshotVersion == registrySnapshotVersion() && canRun()
+                && result instanceof RecipeDriver.Start && pool.start((RecipeDriver.Start) result, tick); }
         finally { processing = false; }
     }
 
@@ -248,6 +269,7 @@ public final class TileController extends TileEntity implements ScheduledMachine
         modes.write(tag);
         structure.write(tag);
         modifiers.write(tag);
+        driver.saveController(tag);
         pool.write(tag);
         return tag;
     }
@@ -268,7 +290,9 @@ public final class TileController extends TileEntity implements ScheduledMachine
             modes.read(tag);
             structure.read(tag);
             modifiers.read(tag);
+            driver.restoreController(tag);
             pool.read(tag);
+            driver.restored();
             updateState();
         } finally { loading = false; }
     }

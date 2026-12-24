@@ -1,7 +1,6 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker.upgrade;
 
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.item.IItemStack;
 import crafttweaker.api.minecraft.CraftTweakerMC;
 import github.kasuminova.mmce.common.capability.CapabilityUpgrade;
@@ -15,7 +14,6 @@ import stanhebben.zenscript.annotations.ZenMethod;
 
 import javax.annotation.Nullable;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.MachineUpgradeHelper")
 public class MachineUpgradeHelper {
 

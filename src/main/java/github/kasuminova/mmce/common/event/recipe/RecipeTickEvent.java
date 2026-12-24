@@ -1,6 +1,5 @@
 package github.kasuminova.mmce.common.event.recipe;
 
-import crafttweaker.annotations.ZenRegister;
 import github.kasuminova.mmce.common.event.Phase;
 import hellfirepvp.modularmachinery.common.crafting.ActiveMachineRecipe;
 import hellfirepvp.modularmachinery.common.crafting.helper.CraftingStatus;
@@ -9,7 +8,6 @@ import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineContr
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenMethod;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.RecipeTickEvent")
 public class RecipeTickEvent extends RecipeEvent {
     public final  Phase        phase;

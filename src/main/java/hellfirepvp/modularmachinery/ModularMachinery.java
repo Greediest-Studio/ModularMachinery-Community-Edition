@@ -22,7 +22,13 @@ import hellfirepvp.modularmachinery.common.command.CommandGetBluePrint;
 import hellfirepvp.modularmachinery.common.command.CommandHand;
 import hellfirepvp.modularmachinery.common.command.CommandPerformanceReport;
 import hellfirepvp.modularmachinery.common.command.CommandSyntax;
-import hellfirepvp.modularmachinery.common.integration.crafttweaker.command.CommandCTReload;
+import com.shiver.mmceu.compat.adapter.BuiltinAdapterPlugin;
+import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
+import com.shiver.mmceu.core.command.CommandReload;
+import com.shiver.mmceu.core.registry.ReloadCoordinator;
+import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
+import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
+import hellfirepvp.modularmachinery.common.integration.ModIntegrationCrafttweaker;
 import kport.modularmagic.common.event.RegistrationEvent;
 import net.minecraft.launchwrapper.Launch;
 import net.minecraftforge.common.MinecraftForge;
@@ -82,6 +88,9 @@ public class ModularMachinery {
         FluidRegistry.enableUniversalBucket();
     }
 
+    private ReloadCoordinator reload;
+    private CommandReload reloadCommand;
+
     public ModularMachinery() {
         MinecraftForge.EVENT_BUS.register(RegistrationEvent.class);
     }
@@ -105,6 +114,14 @@ public class ModularMachinery {
         plugins.failures().forEach((id, cause) -> log.error("Failed to load compatibility plugin " + id, cause));
 
         CommonProxy.loadModData(event.getModConfigurationDirectory());
+        AdapterRegistry adapters = new AdapterRegistry();
+        new BuiltinAdapterPlugin().register(adapters, ResourceTypeRegistry.GLOBAL);
+        boolean craftTweaker = Mods.CRAFTTWEAKER.isPresent();
+        reload = ReloadCoordinator.forDirectories(ResourceTypeRegistry.GLOBAL, adapters,
+                () -> CommonProxy.dataHolder.getMachineryInputDirectory().toPath(),
+                () -> CommonProxy.dataHolder.getRecipeDirectory().toPath(),
+                craftTweaker ? CraftTweakerIRBridge.GLOBAL::snapshot : () -> new DefinitionIRBundle.Builder().build());
+        reloadCommand = craftTweaker ? ModIntegrationCrafttweaker.install(reload) : new CommandReload(sender -> reload.reload());
         proxy.preInit();
     }
 
@@ -131,9 +148,8 @@ public class ModularMachinery {
         event.registerServerCommand(new CommandGetBluePrint());
         event.registerServerCommand(new CommandPerformanceReport());
 
-        if (Mods.ZEN_UTILS.isPresent()) {
-            event.registerServerCommand(new CommandCTReload());
-        }
+        event.registerServerCommand(reloadCommand);
+        CommandReload.report(null, reload.reload());
     }
 
 }

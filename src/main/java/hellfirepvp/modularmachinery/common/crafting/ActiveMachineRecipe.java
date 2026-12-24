@@ -9,7 +9,6 @@
 package hellfirepvp.modularmachinery.common.crafting;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.data.IData;
 import crafttweaker.api.minecraft.CraftTweakerMC;
 import hellfirepvp.modularmachinery.common.crafting.helper.CraftingStatus;
@@ -40,7 +39,6 @@ import java.util.function.Supplier;
  * Created by HellFirePvP
  * Date: 29.06.2017 / 15:50
  */
-@ZenRegister
 @ZenClass("mods.modularmachinery.ActiveMachineRecipe")
 public class ActiveMachineRecipe {
     private final MachineRecipe  recipe;

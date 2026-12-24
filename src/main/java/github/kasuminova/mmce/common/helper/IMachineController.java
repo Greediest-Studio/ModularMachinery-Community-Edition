@@ -1,6 +1,5 @@
 package github.kasuminova.mmce.common.helper;
 
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.block.IBlockState;
 import crafttweaker.api.block.IBlockStateMatcher;
 import crafttweaker.api.data.IData;
@@ -23,7 +22,6 @@ import stanhebben.zenscript.annotations.ZenSetter;
 
 import javax.annotation.Nullable;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.IMachineController")
 public interface IMachineController {
 

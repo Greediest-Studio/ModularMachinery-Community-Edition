@@ -17,6 +17,8 @@ public final class WorldStructureAccess implements StructureAccess {
 
     public WorldStructureAccess(World world) { this.world = world; }
 
+    public World world() { return world; }
+
     @Override public boolean isChunkLoaded(int cx, int cz) {
         return world.getChunkProvider().getLoadedChunk(cx, cz) != null;
     }

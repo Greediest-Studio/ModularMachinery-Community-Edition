@@ -3,7 +3,6 @@ package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.google.gson.JsonParseException;
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.block.IBlockState;
 import crafttweaker.api.data.IData;
 import crafttweaker.api.item.IItemStack;
@@ -45,7 +44,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.MachineBuilder")
 public class MachineBuilder {
     public static final List<DynamicMachine>                  WAIT_FOR_LOAD     = new ArrayList<>();

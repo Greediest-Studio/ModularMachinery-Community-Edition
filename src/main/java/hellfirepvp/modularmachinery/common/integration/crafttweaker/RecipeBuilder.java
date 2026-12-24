@@ -10,7 +10,6 @@ package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import net.minecraft.util.ResourceLocation;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenMethod;
@@ -22,7 +21,6 @@ import stanhebben.zenscript.annotations.ZenMethod;
  * Created by HellFirePvP
  * Date: 02.01.2018 / 18:16
  */
-@ZenRegister
 @ZenClass("mods.modularmachinery.RecipeBuilder")
 public class RecipeBuilder {
     @ZenMethod

@@ -2,6 +2,9 @@ package com.shiver.mmceu.recipe;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.recipe.ConditionContext;
+import com.shiver.mmceu.api.recipe.RecipeRequirement;
+import com.shiver.mmceu.api.machine.MachineHandle;
+import net.minecraft.util.ResourceLocation;
 import com.shiver.mmceu.api.recipe.PreCheckContext;
 import com.shiver.mmceu.api.resource.ResourceType;
 
@@ -18,10 +21,33 @@ final class RecipeCheck implements PreCheckContext {
     private List<RecipeInventory.Source> added;
     private double[] inputs, outputs;
     double time = 1;
+    int limit = Integer.MAX_VALUE;
+    CostAdjustments adjustments;
+    @Override public void adjust(ResourceType<?, ?, ?> type, boolean input, double add, double chanceAdd, double chanceScale) {
+        ordinal(type);
+        if (adjustments == null) adjustments = new CostAdjustments();
+        adjustments.adjust(type, input, add, chanceAdd, chanceScale);
+    }
+
+    @Override public void limitParallelism(int value) { limit = Math.min(limit, Math.max(0, value)); }
 
     RecipeCheck(RecipeQuery query, RecipeInventory.Scope scope) {
         this.query = query;
         this.scope = scope;
+    }
+
+    @Override public MachineHandle machine() { return query.machine; }
+    @Override public ResourceType<?, ?, ?> resource(ResourceLocation id) {
+        return Objects.requireNonNull(scope.registry.getById(id), "Unknown resource " + id);
+    }
+    @SuppressWarnings("unchecked")
+    @Override public <H> List<H> inputs(ResourceType<?, ?, H> type, String tag) {
+        return (List<H>) (List<?>) scope.handlers(ordinal(type), true, tag);
+    }
+    @Override public void require(RecipeRequirement<?, ?, ?> line) {
+        if (line.perTick) throw new IllegalArgumentException("A tick cost must be known before scheduling");
+        if (adjustments == null) adjustments = new CostAdjustments();
+        adjustments.add(line, scope.registry);
     }
 
     @Override public ConditionContext conditions() { return query.context; }
@@ -29,7 +55,7 @@ final class RecipeCheck implements PreCheckContext {
     @Override public void cancel(String reason) { cancellation = Objects.requireNonNull(reason); }
     @Override public String cancellation() { return cancellation; }
     @Override public boolean inputsMutated() { return added != null; }
-    @Override public boolean modifiersMutated() { return inputs != null; }
+    @Override public boolean modifiersMutated() { return inputs != null || adjustments != null; }
 
     private int ordinal(ResourceType<?, ?, ?> type) {
         int index = scope.registry.ordinalOf(type);

@@ -1,6 +1,5 @@
 package hellfirepvp.modularmachinery.common.machine;
 
-import crafttweaker.annotations.ZenRegister;
 import github.kasuminova.mmce.common.concurrent.RecipeSearchTask;
 import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.crafting.ActiveMachineRecipe;
@@ -17,7 +16,6 @@ import stanhebben.zenscript.annotations.ZenClass;
 import java.util.HashMap;
 import java.util.Map;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.MachineRecipeThread")
 public class MachineRecipeThread extends RecipeThread {
     private final TileMachineController controller;

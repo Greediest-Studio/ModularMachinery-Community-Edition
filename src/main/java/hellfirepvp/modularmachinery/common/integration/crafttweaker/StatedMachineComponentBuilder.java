@@ -1,12 +1,10 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
-import crafttweaker.annotations.ZenRegister;
 import hellfirepvp.modularmachinery.common.block.BlockStatedMachineComponent;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenMethod;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.StatedMachineComponentBuilder")
 public class StatedMachineComponentBuilder {
     private final BlockStatedMachineComponent block;

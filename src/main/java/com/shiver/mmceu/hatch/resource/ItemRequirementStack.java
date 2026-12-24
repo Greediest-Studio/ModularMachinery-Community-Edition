@@ -76,6 +76,10 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
 
     boolean hasTag() { return tag != null; }
 
+    public boolean matches(ItemStack stack) {
+        return !stack.isEmpty() && matches(FlatItemStorage.key(stack.getItem(), stack.getMetadata()), stack.getTagCompound());
+    }
+
     boolean matches(int key, NBTTagCompound actualTag) {
         if (!alternatives.isEmpty()) {
             for (int i = 0; i < alternatives.size(); i++) if (alternatives.get(i).matches(key, actualTag)) return true;
@@ -96,7 +100,7 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
                 ? (key >>> 16) == Item.getIdFromItem(item) : key == FlatItemStorage.key(item, meta);
     }
 
-    ItemStack output(int count) {
+    public ItemStack output(int count) {
         if (!isExact()) throw new IllegalArgumentException("Output needs a concrete item and meta");
         ItemStack stack = new ItemStack(item, count, meta);
         stack.setTagCompound(tag());

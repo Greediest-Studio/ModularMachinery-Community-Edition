@@ -2,7 +2,6 @@ package hellfirepvp.modularmachinery.common.integration.crafttweaker.upgrade;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import github.kasuminova.mmce.common.event.Phase;
 import github.kasuminova.mmce.common.event.client.ControllerGUIRenderEvent;
 import github.kasuminova.mmce.common.event.machine.MachineEvent;
@@ -32,7 +31,6 @@ import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineContr
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenMethod;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.MachineUpgradeBuilder")
 public class MachineUpgradeBuilder {
     private final SimpleMachineUpgrade machineUpgrade;

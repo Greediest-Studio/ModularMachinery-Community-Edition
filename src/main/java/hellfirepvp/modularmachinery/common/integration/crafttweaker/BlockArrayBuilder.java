@@ -2,7 +2,6 @@ package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 
 import com.google.gson.JsonParseException;
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.block.IBlockState;
 import crafttweaker.api.data.IData;
 import crafttweaker.api.item.IItemStack;
@@ -25,7 +24,6 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.BlockArrayBuilder")
 public class BlockArrayBuilder {
     private final TaggedPositionBlockArray    blockArray;

@@ -1,7 +1,6 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 
 import crafttweaker.CraftTweakerAPI;
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.item.IIngredient;
 import crafttweaker.api.item.IItemStack;
 import crafttweaker.api.liquid.ILiquidStack;
@@ -30,7 +29,6 @@ import java.util.List;
  * 配方适配器的条件追加规则。多个输入、输出条件之间均为 AND，追加内容复用 RecipePrimer。
  * 物品种类数量条件同样与其他条件为 AND 关系。
  */
-@ZenRegister
 @ZenClass("mods.modularmachinery.RecipeAdapterRule")
 public class RecipeAdapterRule extends RecipePrimer {
 

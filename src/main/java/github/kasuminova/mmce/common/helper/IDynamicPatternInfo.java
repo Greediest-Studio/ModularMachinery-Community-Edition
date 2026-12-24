@@ -1,12 +1,10 @@
 package github.kasuminova.mmce.common.helper;
 
-import crafttweaker.annotations.ZenRegister;
 import github.kasuminova.mmce.common.util.DynamicPattern;
 import net.minecraft.util.EnumFacing;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenGetter;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.IDynamicPatternInfo")
 public interface IDynamicPatternInfo {
 

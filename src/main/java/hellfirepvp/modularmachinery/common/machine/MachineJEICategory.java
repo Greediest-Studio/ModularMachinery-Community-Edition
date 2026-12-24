@@ -1,6 +1,5 @@
 package hellfirepvp.modularmachinery.common.machine;
 
-import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.item.IItemStack;
 import crafttweaker.api.minecraft.CraftTweakerMC;
 import net.minecraft.item.ItemStack;
@@ -13,7 +12,6 @@ import javax.annotation.Nullable;
 /**
  * 机械在 JEI / HEI 中的子分类/标签页元数据定义。
  */
-@ZenRegister
 @ZenClass("mods.modularmachinery.MachineJEICategory")
 public class MachineJEICategory {
     private final String key;

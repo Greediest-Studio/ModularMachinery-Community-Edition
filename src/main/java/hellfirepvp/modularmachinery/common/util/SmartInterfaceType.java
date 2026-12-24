@@ -1,11 +1,9 @@
 package hellfirepvp.modularmachinery.common.util;
 
-import crafttweaker.annotations.ZenRegister;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenGetter;
 import stanhebben.zenscript.annotations.ZenMethod;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.SmartInterfaceType")
 public class SmartInterfaceType implements Comparable<SmartInterfaceType> {
     //智能数据接口的类型，在一个机械内应当是独一无二的

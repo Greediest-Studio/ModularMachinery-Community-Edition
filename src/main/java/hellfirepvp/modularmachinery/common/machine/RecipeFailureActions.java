@@ -1,6 +1,5 @@
 package hellfirepvp.modularmachinery.common.machine;
 
-import crafttweaker.annotations.ZenRegister;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.config.Configuration;
 import stanhebben.zenscript.annotations.ZenClass;
@@ -10,7 +9,6 @@ import stanhebben.zenscript.annotations.ZenMethod;
 import java.util.HashMap;
 import java.util.Map;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.RecipeFailureActions")
 public enum RecipeFailureActions {
     RESET("reset"),

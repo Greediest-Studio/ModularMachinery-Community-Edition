@@ -58,6 +58,26 @@ public final class ExecutionSlotPool {
         private long start, duration, elapsed, resumed;
         private boolean perTick, recipeEvent, factoryEvent;
         private TickCost cost;
+        private boolean skipProgress;
+
+        public void progress(long value, long total) {
+            if (!active() || total < 1 || value < 0 || state == SlotState.OUTPUT_BLOCKED) return;
+            duration = total;
+            elapsed = Math.min(value, total);
+            resumed = tile.currentTick();
+            if (timedWait()) tile.refreshEvents();
+            tile.slotsChanged();
+        }
+        public void preventProgress() { skipProgress = true; }
+        public void modifiersChanged() {
+            driver.invalidateInventory();
+            tile.requestSearch();
+        }
+        public void abort() {
+            clear();
+            tile.slotsChanged();
+            tile.requestSearch();
+        }
 
         private Slot(int index) {
             this.index = index;
@@ -136,6 +156,7 @@ public final class ExecutionSlotPool {
         slot.parallel = proposal.parallelism;
         if (proposal.timedWait()) startTimedSlot(slot);
         else startActiveSlot(slot, proposal, cost);
+        driver.started(slot);
         tile.slotsChanged();
         return true;
     }
@@ -150,6 +171,21 @@ public final class ExecutionSlotPool {
         slot.factoryEvent = proposal.hasFactoryRecipeTickEvent;
     }
 
+    /** Re-evaluate sleeping slots when listeners change, preserving progress and paid inputs. */
+    public void refreshEvents(MachineRuntimeScheduler scheduler) {
+        for (Slot s : slots) {
+            if (!s.active() || s.state == SlotState.OUTPUT_BLOCKED) continue;
+            long elapsed = s.elapsedTicks();
+            if (scheduler != null && s.timedWait()) scheduler.cancelTimedSlot(tile, s.index);
+            s.elapsed = elapsed;
+            s.resumed = tile.currentTick();
+            s.recipeEvent = driver.recipeEvents(s.recipe);
+            s.factoryEvent = driver.factoryEvents(s.recipe);
+            s.state = s.perTick || s.recipeEvent || s.factoryEvent ? SlotState.ACTIVE_TICK : SlotState.TIMED_WAIT;
+        }
+        if (scheduler != null) rebind(scheduler);
+    }
+
     public boolean tickActiveSlots(long tick) {
         stalled = BlockingReason.NONE;
         for (Slot slot : slots) {
@@ -158,11 +194,14 @@ public final class ExecutionSlotPool {
                 BlockingReason reason = slot.cost == null ? BlockingReason.MISSING_INPUT : slot.cost.debit();
                 if (reason != BlockingReason.NONE) {
                     stalled = reason;
+                    driver.stalled(slot, reason.name());
                     continue;
                 }
             }
+            slot.skipProgress = false;
             if (slot.recipeEvent) driver.recipeTick(tile, slot, tick);
-            if (slot.factoryEvent) driver.factoryTick(tile, slot, tick);
+            if (slot.active() && slot.factoryEvent) driver.factoryTick(tile, slot, tick);
+            if (slot.skipProgress) continue;
             if (slot.state == SlotState.ACTIVE_TICK && ++slot.elapsed >= slot.duration) completeSlot(slot.index);
         }
         return has(SlotState.ACTIVE_TICK);
@@ -214,11 +253,11 @@ public final class ExecutionSlotPool {
 
     public void cancelAll(MachineRuntimeScheduler scheduler) {
         for (Slot s : slots) {
-            if (s.timedWait()) scheduler.cancelTimedSlot(tile, s.index);
+            if (s.timedWait() && scheduler != null) scheduler.cancelTimedSlot(tile, s.index);
             s.clear();
         }
         stalled = BlockingReason.NONE;
-        scheduler.restoreSlots(tile, false, -1, 0);
+        if (scheduler != null) scheduler.restoreSlots(tile, false, -1, 0);
         tile.slotsChanged();
     }
 

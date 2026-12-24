@@ -66,7 +66,7 @@ public final class ParallelRecipeSolver {
     Match best(CompiledRecipe recipe, RecipeQuery query, long[][] candidates, int word, long bit) {
         Match best = null;
         RecipeInventory inventory = query.inventory;
-        for (int g = inventory.firstScope(recipe.hasPreCheckMutator); g < inventory.scopes.length; g++) {
+        for (int g = inventory.firstScope(recipe.hasPreCheckMutator || query.hooks != null); g < inventory.scopes.length; g++) {
             if (candidates != null && (candidates[g][word] & bit) == 0) continue;
             Match result = solve(recipe, query, inventory.scopes[g]);
             if (result == null) continue;
@@ -79,14 +79,16 @@ public final class ParallelRecipeSolver {
     Match solve(CompiledRecipe recipe, RecipeQuery q, RecipeInventory.Scope scope) {
         if ((recipe.requiredModeMask & (1 << q.mode)) == 0 || recipe.failure(q.context) != null) return null;
         RecipeCheck check = null;
-        if (recipe.hasPreCheckMutator) {
+        if (recipe.hasPreCheckMutator || q.hooks != null) {
             check = new RecipeCheck(q, scope);
-            recipe.preCheck.check(check);
+            if (recipe.preCheck != null) recipe.preCheck.check(check);
+            if (q.hooks != null && check.cancellation() == null) q.hooks.check(recipe, check);
             if (check.cancellation() != null) return null;
+            if (check.adjustments != null) recipe = check.adjustments.apply(recipe);
             check.refresh();
             scope = check.scope;
         }
-        int cap = inputs(recipe, q.modifiers, check, scope.balances, q.cap);
+        int cap = inputs(recipe, q.modifiers, check, scope.balances, check == null ? q.cap : Math.min(q.cap, check.limit));
         if (cap == 0) return null;
         for (int i = 0; i < recipe.inputCount() && cap > 0; i++) {
             Bucket b = recipe.input(i);
@@ -102,7 +104,9 @@ public final class ParallelRecipeSolver {
                 Bucket b = recipe.output(i);
                 double factor = factor(q.modifiers, check, b.ordinal, false);
                 if (factor <= 0) continue;
-                if (!b.get(0).selectorTag.isEmpty()) cap = tagged(b, scope, factor, cap, false);
+                boolean individual = !b.get(0).selectorTag.isEmpty();
+                for (int j = 0; j < b.size(); j++) individual |= b.get(j).fixedAmount;
+                if (individual) cap = tagged(b, scope, factor, cap, false);
                 else {
                     List<Object> outputs = new ArrayList<>(b.size());
                     for (int j = 0; j < b.size(); j++) {
@@ -129,7 +133,7 @@ public final class ParallelRecipeSolver {
             for (int j = 0; j < b.size(); j++) {
                 RecipeRequirement line = b.get(j);
                 Object cost = scaled(line, multiplier);
-                if (line.chance == 0) {
+                if (line.chance == 0 || line.fixedAmount) {
                     if (type.computeMaxInputParallel(cost, 1, ledger) < 1) return 0;
                 } else cap = type.computeMaxInputParallel(cost, cap, ledger);
                 if (cap == 0) return 0;
@@ -162,7 +166,7 @@ public final class ParallelRecipeSolver {
         src.copyResidualsTo(scratch);
         for (int k = 0; k < bucket.size(); k++) {
             RecipeRequirement r = bucket.get(k);
-            if (!scratch.tryDeduct(scaled(r, factor), r.chance == 0 ? 1 : p)) return false;
+            if (!scratch.tryDeduct(scaled(r, factor), r.chance == 0 || r.fixedAmount ? 1 : p)) return false;
         }
         return true;
     }
@@ -181,8 +185,8 @@ public final class ParallelRecipeSolver {
                     RecipeRequirement line = b.get(i);
                     Object stack = scaled(line, factor);
                     List handlers = scope.handlers(b.ordinal, input, line.selectorTag);
-                    fits = input ? type.reserveInput(stack, line.chance == 0 ? 1 : p, handlers, tx)
-                            : line.chance == 0 || type.reserveOutput(stack, p, handlers, tx);
+                    fits = input ? type.reserveInput(stack, line.chance == 0 || line.fixedAmount ? 1 : p, handlers, tx)
+                            : line.chance == 0 || type.reserveOutput(stack, line.fixedAmount ? 1 : p, handlers, tx);
                 }
             } finally { tx.clear(); }
             if (fits) low = p;

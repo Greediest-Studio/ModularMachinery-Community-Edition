@@ -1,6 +1,5 @@
 package github.kasuminova.mmce.common.upgrade.registry;
 
-import crafttweaker.annotations.ZenRegister;
 import github.kasuminova.mmce.common.upgrade.MachineUpgrade;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import net.minecraft.item.Item;
@@ -13,7 +12,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-@ZenRegister
 @ZenClass("mods.modularmachinery.RegistryUpgrade")
 public class RegistryUpgrade {
 

@@ -16,6 +16,21 @@ import java.util.concurrent.Callable;
 
 /** Per-controller strategy. Only search.call() runs on a worker, with detached inputs. */
 public interface RecipeDriver {
+    default void bound(TileController tile) {}
+    default void structureChanged(boolean formed) {}
+    default void started(ExecutionSlotView slot) {}
+    default void stalled(ExecutionSlotView slot, String reason) {}
+    default boolean recipeEvents(ResourceLocation recipe) { return false; }
+    default boolean factoryEvents(ResourceLocation recipe) { return false; }
+    default void saveController(NBTTagCompound tag) {}
+    default void restoreController(NBTTagCompound tag) {}
+    default void restored() {}
+    default boolean usesBook(com.shiver.mmceu.recipe.CompiledRecipeBook book) { return false; }
+    default boolean onRegistryReloaded(com.shiver.mmceu.core.registry.RegistrySnapshot next,
+                                       com.shiver.mmceu.core.registry.ReloadPolicy policy) {
+        invalidateInventory();
+        return false;
+    }
     default long registryVersion() { return 0; }
     default boolean machineTickEvent() { return false; }
     default void machineTick(TileController tile, long tick) {}
