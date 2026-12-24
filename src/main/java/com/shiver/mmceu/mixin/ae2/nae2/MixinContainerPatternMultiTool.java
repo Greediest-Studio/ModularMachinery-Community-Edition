@@ -1,9 +1,10 @@
 package com.shiver.mmceu.mixin.ae2.nae2;
 
+import com.shiver.mmceu.compat.ae2.PatternInterfaceHost;
+
 import appeng.helpers.IInterfaceHost;
 import co.neeve.nae2.common.containers.ContainerPatternMultiTool;
 import co.neeve.nae2.common.enums.PatternMultiToolInventories;
-import github.kasuminova.mmce.common.tile.MEPatternProvider;
 import net.minecraftforge.items.IItemHandler;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,14 +24,14 @@ public class MixinContainerPatternMultiTool {
 
     @Inject(method = "getPatternInventory", at = @At("HEAD"), cancellable = true)
     public void getPatternInventoryMixin(CallbackInfoReturnable<IItemHandler> cir) {
-        if (this.viewingInventory == PatternMultiToolInventories.INTERFACE && iface instanceof MEPatternProvider mep) {
-            cir.setReturnValue(mep.getPatterns());
+        if (this.viewingInventory == PatternMultiToolInventories.INTERFACE && iface instanceof PatternInterfaceHost mep) {
+            cir.setReturnValue(mep.patternInventory());
         }
     }
 
     @Inject(method = "getInstalledCapacityUpgrades", at = @At("HEAD"), cancellable = true)
     public void getInstalledCapacityUpgrades(CallbackInfoReturnable<Integer> cir) {
-        if (this.viewingInventory == PatternMultiToolInventories.INTERFACE && iface instanceof MEPatternProvider) {
+        if (this.viewingInventory == PatternMultiToolInventories.INTERFACE && iface instanceof PatternInterfaceHost) {
             cir.setReturnValue(3);
         }
     }

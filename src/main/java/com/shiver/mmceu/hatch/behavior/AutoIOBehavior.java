@@ -67,7 +67,7 @@ public final class AutoIOBehavior implements HatchBehavior {
     @Override
     public void onTick(HatchContext ctx) {
         if ((ctx.world() != null && ctx.world().isRemote) || ctx.currentTick() % interval != 0) return;
-        HatchRole role = direction == null ? ctx.spec().role() : direction;
+        HatchRole role = direction == null ? ctx.ioRole() : direction;
         if (role != HatchRole.INPUT && role != HatchRole.OUTPUT) return;
         RedstoneBehavior gate = ctx.behavior(RedstoneBehavior.class);
         if (gate != null && !gate.tryActivate()) return;
@@ -89,7 +89,7 @@ public final class AutoIOBehavior implements HatchBehavior {
                 IItemHandler other = neighbor.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, face);
                 for (int i = 0; other != null && !itemDone && i < items.size(); i++) {
                     IItemHandler local = items.get(i);
-                    itemDone = pull ? moveItems(other, local) : moveItems(local, other);
+                    itemDone = pull ? moveItems(other, local, ctx, true) : moveItems(local, other, ctx, false);
                 }
             }
             if (!fluidDone && CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY != null) {
@@ -109,22 +109,42 @@ public final class AutoIOBehavior implements HatchBehavior {
         }
     }
 
-    private static boolean moveItems(IItemHandler from, IItemHandler to) {
+    private static boolean moveItems(IItemHandler from, IItemHandler to, HatchContext ctx, boolean pull) {
         if (from == to) return false;
         for (int i = 0; i < from.getSlots(); i++) {
             ItemStack offer = from.extractItem(i, 64, true);
             if (offer.isEmpty()) continue;
-            int count = offer.getCount() - ItemHandlerHelper.insertItem(to, offer, true).getCount();
+            if (!pull) offer.setCount(Math.min(offer.getCount(), ctx.filterLimit(i, offer)));
+            if (offer.isEmpty()) continue;
+            int count = offer.getCount() - insert(to, offer, true, ctx, pull).getCount();
             if (count <= 0) continue;
             ItemStack taken = from.extractItem(i, count, false);
             if (taken.isEmpty()) continue;
-            ItemStack rest = ItemHandlerHelper.insertItem(to, taken, false);
+            ItemStack rest = insert(to, taken, false, ctx, pull);
             if (!rest.isEmpty() && !from.insertItem(i, rest, false).isEmpty()) {
                 throw new IllegalStateException("Item handler refused IO remainder");
             }
             return taken.getCount() > rest.getCount();
         }
         return false;
+    }
+
+    private static ItemStack insert(IItemHandler to, ItemStack offer, boolean simulate, HatchContext ctx, boolean pull) {
+        if (!pull) return ItemHandlerHelper.insertItem(to, offer, simulate);
+        ItemStack remaining = offer;
+        for (int i = 0; i < to.getSlots() && !remaining.isEmpty(); i++) {
+            int target = ctx.filterLimit(i, remaining);
+            if (target == Integer.MAX_VALUE) {
+                remaining = to.insertItem(i, remaining, simulate);
+            } else if (target > 0) {
+                int amount = Math.min(remaining.getCount(), target - to.getStackInSlot(i).getCount());
+                if (amount <= 0) continue;
+                ItemStack part = ItemHandlerHelper.copyStackWithSize(remaining, amount);
+                int inserted = amount - to.insertItem(i, part, simulate).getCount();
+                remaining = ItemHandlerHelper.copyStackWithSize(remaining, remaining.getCount() - inserted);
+            }
+        }
+        return remaining;
     }
 
     private static boolean moveFluid(IFluidHandler from, IFluidHandler to) {

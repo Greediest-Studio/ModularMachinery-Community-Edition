@@ -1,0 +1,125 @@
+package com.shiver.mmceu;
+
+import com.shiver.mmceu.core.network.PktAssemblyRequest;
+import com.shiver.mmceu.machine.ControllerWorld;
+import com.shiver.mmceu.structure.StructureEventHook;
+import net.minecraftforge.fluids.FluidRegistry;
+import net.minecraftforge.fml.common.SidedProxy;
+
+import com.shiver.mmceu.compat.CompatPluginManager;
+import com.shiver.mmceu.compat.adapter.BuiltinAdapterPlugin;
+import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
+import com.shiver.mmceu.compat.crafttweaker.ZenUtilsReloadBridge;
+import com.shiver.mmceu.core.MMCEUGuiHandler;
+import com.shiver.mmceu.core.block.ModContent;
+import com.shiver.mmceu.core.command.CommandReload;
+import com.shiver.mmceu.core.command.MMCEUCommands;
+import com.shiver.mmceu.core.config.MMCEUConfig;
+import com.shiver.mmceu.core.network.MMCEUNetwork;
+import com.shiver.mmceu.core.registry.*;
+import com.shiver.mmceu.hatch.HatchJsonLoader;
+import com.shiver.mmceu.hatch.HatchRegistry;
+import com.shiver.mmceu.hatch.builtin.BuiltinHatches;
+import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
+import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.fml.common.Loader;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.event.*;
+import net.minecraftforge.fml.common.network.NetworkRegistry;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+@Mod(modid = MMCEUConstants.MODID, name = MMCEUConstants.NAME, version = Tags.VERSION,
+        dependencies = "required-after:forge@[14.21.0.2371,);" +
+                "required-after:crafttweaker@[4.0.4,);" +
+                "after:zenutils@[1.12.8,);" +
+                "after:jei@[4.13.1.222,);" +
+                "after:gregtech@[2.7.4-beta,);" +
+                "after:appliedenergistics2@[rv6-stable-7,);" +
+                "after:fluxnetworks@[4.1.0,);" +
+                "after:tconstruct@[1.12.2-2.12.0.157,);" +
+                "after:enderio;" +
+                "after:endertweaker;" +
+                "after:thermalexpansion@[5.5.0,);",
+        acceptedMinecraftVersions = "[1.12, 1.13)",
+        acceptableRemoteVersions = "[2.1.0, 2.4.0)"
+)
+public final class MMCEUMod {
+    public static final Logger LOG = LogManager.getLogger(MMCEUConstants.MODID);
+    static { FluidRegistry.enableUniversalBucket(); }
+
+    @Mod.Instance(MMCEUConstants.MODID)
+    public static MMCEUMod instance;
+
+    @SidedProxy(clientSide = "com.shiver.mmceu.MMCEUClientProxy", serverSide = "com.shiver.mmceu.MMCEUCommonProxy")
+    public static MMCEUCommonProxy proxy;
+
+    private ReloadCoordinator reload;
+    private CommandReload command;
+
+    @Mod.EventHandler public void preInit(FMLPreInitializationEvent event) throws IOException {
+        event.getModMetadata().version = Tags.VERSION;
+        Path config = event.getModConfigurationDirectory().toPath();
+        Path root = config.resolve(MMCEUConstants.MODID);
+        boolean firstRun = !Files.exists(root);
+        Path configFile = Files.createDirectories(root).resolve("mmceu.cfg");
+        Path legacy = config.resolve("modularmachinery/modularmachinery.cfg");
+        if (firstRun && Files.isRegularFile(legacy)) Files.copy(legacy, configFile);
+        MMCEUConfig.current = new MMCEUConfig(configFile.toFile());
+        MMCEUConfig.current.save();
+        Path machines = Files.createDirectories(root.resolve("machinery"));
+        Path recipes = Files.createDirectories(root.resolve("recipes"));
+        ResourceTypeRegistry types = ResourceTypeRegistry.GLOBAL;
+        HatchRegistry hatches = HatchRegistry.GLOBAL;
+        BuiltinResources.registerAll(types);
+        BuiltinHatches.registerAll(hatches);
+        CompatPluginManager plugins = new CompatPluginManager().registerDefaults();
+        plugins.load(types, hatches);
+        plugins.failures().forEach((id, error) -> LOG.error("Cannot initialize " + id, error));
+        HatchJsonLoader.load(Files.createDirectories(root.resolve("hatches")), hatches);
+        MinecraftForge.EVENT_BUS.register(new ModContent());
+        MMCEUNetwork.register(Loader.isModLoaded("appliedenergistics2"), Loader.isModLoaded("astralsorcery"));
+        AdapterRegistry adapters = new AdapterRegistry();
+        new BuiltinAdapterPlugin().register(adapters, types);
+        boolean ct = Loader.isModLoaded("crafttweaker");
+        reload = ReloadCoordinator.forDirectories(types, adapters,
+                () -> MMCEUConfig.current.inputDirectory(machines),
+                () -> MMCEUConfig.current.inputDirectory(recipes),
+                ct ? CraftTweakerIRBridge.GLOBAL::snapshot : () -> new DefinitionIRBundle.Builder().build());
+        if (ct) {
+            ZenUtilsReloadBridge bridge = new ZenUtilsReloadBridge(CraftTweakerIRBridge.GLOBAL, reload);
+            bridge.install();
+            command = new CommandReload(bridge::reload);
+        } else command = new CommandReload(sender -> reload.reload());
+        proxy.preInit();
+    }
+
+    @Mod.EventHandler public void init(FMLInitializationEvent event) {
+        NetworkRegistry.INSTANCE.registerGuiHandler(this, new MMCEUGuiHandler());
+    }
+
+    @Mod.EventHandler public void postInit(FMLPostInitializationEvent event) {
+        proxy.postInit();
+    }
+
+    @Mod.EventHandler public void loadComplete(FMLLoadCompleteEvent event) {
+        if (event.getSide().isClient()) CommandReload.report(null, reload.reload());
+    }
+
+    @Mod.EventHandler public void serverStarting(FMLServerStartingEvent event) {
+        MMCEUCommands.register(event, command);
+        CommandReload.report(null, reload.reload());
+    }
+
+    @Mod.EventHandler public void serverStopping(FMLServerStoppingEvent event) {
+        // The three event subscribers own their tick hooks and normally release each world on unload.
+        PktAssemblyRequest.stopAll();
+        ControllerWorld.stopAll();
+        StructureEventHook.stopAll();
+    }
+}

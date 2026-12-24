@@ -154,4 +154,46 @@ public class CompiledStructureRotationTest {
             worker.shutdownNow();
         }
     }
+
+    @Test public void parallelPalettesInternLocallyPreservingOrderedCandidatesTagsAndPredicates() throws Exception {
+        IBlockState north = Blocks.FURNACE.getDefaultState().withProperty(BlockFurnace.FACING, NORTH);
+        IBlockState stone = Blocks.STONE.getDefaultState();
+        NBTTagCompound nbt = new NBTTagCompound();
+        nbt.setInteger("grade", 3);
+        BlockPredicate check = (state, tag) -> tag != null && tag.getBoolean("enabled");
+        ExecutorService workers = Executors.newFixedThreadPool(16);
+        try {
+            List<java.util.concurrent.Future<BlockMatcher>> results = new ArrayList<>();
+            for (int thread = 0; thread < 16; thread++) results.add(workers.submit(() -> {
+                StructureBlueprint.Builder build = StructureBlueprint.builder();
+                for (int i = 1; i <= 1000; i++)
+                    build.place(i % 32, 0, i / 32, BlockMatcher.of(north, stone, north).withNbt(nbt).withPredicate("on", check));
+                build.place(1, 1, 0, BlockMatcher.of(stone, north).withNbt(nbt).withPredicate("on", check));
+                CompiledStructure c = CompiledStructureSet.compile(build.build()).get(NORTH);
+                BlockMatcher first = c.matcherAt(1, 0, 0);
+                for (int i = 2; i <= 1000; i++) assertSame(first, c.matcherAt(i % 32, 0, i / 32));
+                assertEquals(java.util.Arrays.asList(north, stone), first.variants());
+                assertEquals(java.util.Arrays.asList(stone, north), c.matcherAt(1, 1, 0).variants());
+                return first;
+            }));
+            BlockMatcher original = results.get(0).get(10, TimeUnit.SECONDS);
+            for (int i = 1; i < results.size(); i++) {
+                BlockMatcher fresh = results.get(i).get(10, TimeUnit.SECONDS);
+                assertNotSame(original, fresh);
+                assertEquals(original, fresh);
+            }
+            BlockMatcher rotated = original;
+            EnumFacing direction = NORTH;
+            for (int i = 0; i < 4; i++) {
+                rotated = rotated.rotated(net.minecraft.util.Rotation.COUNTERCLOCKWISE_90);
+                direction = direction.rotateYCCW();
+                assertSame(direction, rotated.variants().get(0).getValue(BlockFurnace.FACING));
+                assertEquals(nbt, rotated.placementNbt());
+                assertEquals(MatchFailure.WRONG_STATE, rotated.match(stone, nbt));
+            }
+            assertTrue(original.samePaletteEntry(rotated));
+            BlockMatcher plain = BlockMatcher.of(stone);
+            assertSame(plain, plain.rotated(net.minecraft.util.Rotation.CLOCKWISE_90));
+        } finally { workers.shutdownNow(); }
+    }
 }

@@ -1,10 +1,11 @@
 package com.shiver.mmceu.compat.crafttweaker.builder;
 
+import com.shiver.mmceu.compat.crafttweaker.controller.IMachineController;
+
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import com.shiver.mmceu.machine.TileController;
 import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.item.IItemStack;
-import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineController;
 import java.util.*;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenGetter;
@@ -27,11 +28,12 @@ public class MultiBlockModifierReplacement {
 
     @ZenGetter("blockArray") public BlockArray getBlockArray() { return blocks; }
 
-    @ZenMethod public boolean matches(TileMultiblockMachineController ctrl) {
-        return blocks.matches(ctrl.getWorld(), ctrl.getPos(), ctrl.getControllerRotation());
+    @ZenMethod public boolean matches(IMachineController ctrl) {
+        return ctrl != null && matches(ctrl.getController());
     }
 
     public boolean matches(TileController ctrl) {
-        return blocks.matches(ctrl.structure().access(), ctrl.getPos(), ctrl.facing());
+        return ctrl != null && ctrl.structure() != null
+                && blocks.matches(ctrl.structure().access(), ctrl.getPos(), ctrl.facing());
     }
 }

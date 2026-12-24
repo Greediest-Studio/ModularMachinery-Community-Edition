@@ -1,9 +1,9 @@
 package com.shiver.mmceu.compat.crafttweaker.value;
 
+import com.shiver.mmceu.client.renderer.GeoModelRegistry;
+
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.annotations.ZenRegister;
-import github.kasuminova.mmce.client.model.DynamicMachineModelRegistry;
-import github.kasuminova.mmce.client.model.MachineControllerModel;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import stanhebben.zenscript.annotations.ZenClass;
@@ -15,17 +15,15 @@ public class GeoMachineModel {
 
     @ZenMethod
     public static void registerGeoMachineModel(String modelName, String modelLocation, String textureLocation, String animationFileLocation) {
-        if (FMLCommonHandler.instance().getSide().isServer()) {
+        if (FMLCommonHandler.instance().getSide().isServer() || !GeoModelRegistry.available()) {
             return;
         }
 
         ResourceLocation modelLocationRL = NamespaceAliases.parse(modelLocation);
         ResourceLocation textureLocationRL = NamespaceAliases.parse(textureLocation);
-        ResourceLocation animationFileLocationRL = NamespaceAliases.parse(animationFileLocation);
+        ResourceLocation animationFileLocationRL = animationFileLocation == null || animationFileLocation.isEmpty()
+                ? null : NamespaceAliases.parse(animationFileLocation);
 
-        MachineControllerModel model = new MachineControllerModel(modelName, modelLocationRL, textureLocationRL, animationFileLocationRL);
-        model.initializePool();
-        DynamicMachineModelRegistry.INSTANCE.registerMachineModel(modelName, model);
+        GeoModelRegistry.register(modelName, modelLocationRL, textureLocationRL, animationFileLocationRL);
     }
-
 }

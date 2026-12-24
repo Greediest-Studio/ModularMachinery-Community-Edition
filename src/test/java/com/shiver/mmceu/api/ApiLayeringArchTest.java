@@ -80,4 +80,46 @@ public class ApiLayeringArchTest {
         }
         assertTrue(String.join("\n", violations), violations.isEmpty());
     }
+
+    // Include class descriptors, reflective class names and resource paths, even outside the seven layers.
+    private static final java.util.regex.Pattern LEGACY = java.util.regex.Pattern.compile(
+            "\\bL?(?:hellfirepvp|github[./]kasuminova|kport|ink[./]ikx|youyihj|com[./]cleanroommc)[./]|mmceu_legacy");
+
+    @Test public void allSourcesUseTheModNamespaceAndProductionHasNoLegacyReferences() throws Exception {
+        List<String> failures = new ArrayList<>();
+        for (String set : Arrays.asList("main", "test")) {
+            Path javaRoot = Paths.get("src", set, "java");
+            Path mod = javaRoot.resolve("com/shiver/mmceu");
+            List<Path> paths;
+            try (Stream<Path> files = Files.walk(javaRoot)) {
+                paths = files.filter(p -> p.toString().endsWith(".java")).sorted().toList();
+            }
+            assertFalse("Empty source set " + set, paths.isEmpty());
+            JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+            try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
+                JavacTask task = (JavacTask) compiler.getTask(null, manager, null,
+                        Arrays.asList("-proc:none"), null, manager.getJavaFileObjectsFromPaths(paths));
+                for (CompilationUnitTree unit : task.parse()) {
+                    Path file = Paths.get(unit.getSourceFile().toUri()).toAbsolutePath().normalize();
+                    Path relative = javaRoot.toAbsolutePath().relativize(file);
+                    String expected = relative.getParent() == null ? "" :
+                            relative.getParent().toString().replace(java.io.File.separatorChar, '.');
+                    if (!file.startsWith(mod.toAbsolutePath()) || !expected.equals(String.valueOf(unit.getPackageName())))
+                        failures.add(file + " declares " + unit.getPackageName());
+                    if ("main".equals(set)) {
+                        // javac normalizes whitespace and unicode escapes in expressions and imports.
+                        java.util.regex.Matcher match = LEGACY.matcher(unit.toString());
+                        while (match.find()) failures.add(file + " references " + match.group());
+                        int line = 0;
+                        for (String text : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                            line++;
+                            if (LEGACY.matcher(text).find()) failures.add(file + ":" + line + " " + text.trim());
+                        }
+                    }
+                }
+            }
+            System.out.println(set + " Java sources scanned: " + paths.size());
+        }
+        assertTrue(String.join("\n", failures), failures.isEmpty());
+    }
 }

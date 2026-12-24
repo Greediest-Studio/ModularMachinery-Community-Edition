@@ -1,5 +1,7 @@
 package com.shiver.mmceu.compat.crafttweaker;
 
+import net.minecraftforge.fml.common.eventhandler.Event;
+
 import com.shiver.mmceu.core.command.CommandReload;
 import com.shiver.mmceu.core.registry.ReloadCoordinator;
 import com.shiver.mmceu.recipe.loader.LoadReport;
@@ -8,9 +10,6 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import youyihj.zenutils.ZenUtils;
-import youyihj.zenutils.api.reload.ScriptReloadEvent;
-import youyihj.zenutils.impl.reload.ReloadCommand;
 
 /** The optional event subscriber is linked only after the mod presence check. */
 public final class ZenUtilsReloadBridge {
@@ -25,8 +24,12 @@ public final class ZenUtilsReloadBridge {
 
     public void install() {
         if (events == null && Loader.isModLoaded("zenutils")) {
-            events = new Events(this);
-            MinecraftForge.EVENT_BUS.register(events);
+            try {
+                events = new Events(this);
+                MinecraftForge.EVENT_BUS.register(events);
+            } catch (ReflectiveOperationException | LinkageError error) {
+                com.shiver.mmceu.MMCEUMod.LOG.error("Cannot attach ZenUtils script reload listener", error);
+            }
         }
     }
 
@@ -55,17 +58,32 @@ public final class ZenUtilsReloadBridge {
         private boolean completed;
         private boolean successful;
 
-        Events(ZenUtilsReloadBridge bridge) { this.bridge = bridge; }
+        private final Class<?> preEvent, postEvent;
+        private final java.lang.reflect.Method reload, requester, hasError;
+        private final java.lang.reflect.Field logger;
+
+        Events(ZenUtilsReloadBridge bridge) throws ReflectiveOperationException {
+            this.bridge = bridge;
+            Class<?> mod = Loader.instance().getIndexedModList().get("zenutils").getMod().getClass();
+            String root = mod.getPackage().getName();
+            ClassLoader loader = mod.getClassLoader();
+            preEvent = loader.loadClass(root + ".api.reload.ScriptReloadEvent$Pre");
+            postEvent = loader.loadClass(root + ".api.reload.ScriptReloadEvent$Post");
+            requester = postEvent.getMethod("getRequester");
+            reload = loader.loadClass(root + ".impl.reload.ReloadCommand").getMethod("reloadScripts", ICommandSender.class);
+            logger = mod.getField("crafttweakerLogger");
+            hasError = logger.getType().getMethod("hasError");
+        }
 
         LoadReport run(ICommandSender sender) {
             if (commanded || bridge.scripts.reloading()) return ReloadCoordinator.failure("Script reload in progress");
             commanded = true;
             completed = false;
             try {
-                ReloadCommand.reloadScripts(sender);
+                reload.invoke(null, sender);
                 if (!completed) return ReloadCoordinator.failure("ZenUtils reload did not complete");
                 return bridge.afterScripts(successful);
-            } catch (RuntimeException | LinkageError e) {
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
                 return ReloadCoordinator.failure(e.toString());
             } finally {
                 bridge.scripts.abortReload();
@@ -74,16 +92,22 @@ public final class ZenUtilsReloadBridge {
         }
 
         @SubscribeEvent(priority = EventPriority.HIGHEST)
-        public void pre(ScriptReloadEvent.Pre event) {
-            bridge.beforeScripts();
+        public void pre(Event event) {
+            if (preEvent.isInstance(event)) bridge.beforeScripts();
         }
 
         @SubscribeEvent(priority = EventPriority.LOWEST)
-        public void post(ScriptReloadEvent.Post event) {
-            // Post also fires on a script error. For /mm-reload wait for all subscribers to return.
-            successful = !ZenUtils.crafttweakerLogger.hasError();
-            completed = true;
-            if (!commanded) CommandReload.report(event.getRequester(), bridge.afterScripts(successful));
+        public void post(Event event) {
+            if (!postEvent.isInstance(event)) return;
+            try {
+                successful = !Boolean.TRUE.equals(hasError.invoke(logger.get(null)));
+                completed = true;
+                if (!commanded) CommandReload.report((ICommandSender) requester.invoke(event), bridge.afterScripts(successful));
+            } catch (ReflectiveOperationException | RuntimeException error) {
+                bridge.scripts.abortReload();
+                completed = false;
+                com.shiver.mmceu.MMCEUMod.LOG.error("Cannot finish script reload", error);
+            }
         }
     }
 }

@@ -42,7 +42,7 @@ public class CompatPluginManagerTest {
     @Test public void failedInitAndMissingClassAreIsolatedAndSuccessfulPluginsLoadOnce() {
         ResourceTypeRegistry resources = new ResourceTypeRegistry();
         HatchRegistry hatches = new HatchRegistry();
-        CompatPluginManager manager = new CompatPluginManager(id -> true)
+        CompatPluginManager manager = new CompatPluginManager(id -> java.util.Arrays.asList("bad", "broken", "mekanism", "appliedenergistics2").contains(id))
                 .register("bad", "missing.MissingPlugin").register("broken", Broken.class.getName()).registerDefaults();
         manager.load(resources, hatches);
         manager.load(resources, hatches);

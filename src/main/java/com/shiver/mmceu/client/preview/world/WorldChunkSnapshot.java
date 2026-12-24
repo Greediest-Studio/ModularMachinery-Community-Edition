@@ -1,13 +1,15 @@
 package com.shiver.mmceu.client.preview.world;
 
+import com.shiver.mmceu.structure.MachineDefinition;
+
+import com.shiver.mmceu.api.structure.BlockMatcher;
+
+import com.shiver.mmceu.machine.TileController;
+
+import com.shiver.mmceu.machine.BlockController;
+
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
-import github.kasuminova.mmce.common.helper.AdvancedBlockChecker;
-import hellfirepvp.modularmachinery.common.block.BlockController;
-import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
-import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineController;
-import hellfirepvp.modularmachinery.common.util.BlockArray;
-import hellfirepvp.modularmachinery.common.util.IBlockStateDescriptor;
 import it.unimi.dsi.fastutil.ints.Int2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.block.Block;
@@ -129,7 +131,7 @@ public final class WorldChunkSnapshot {
     public static WorldChunkSnapshot capture(@Nonnull World world,
                                              @Nonnull PreviewVoxelGrid grid,
                                              @Nonnull PreviewSubChunk section,
-                                             @Nullable DynamicMachine machine,
+                                             @Nullable MachineDefinition machine,
                                              int renderOriginX,
                                              int renderOriginY,
                                              int renderOriginZ) {
@@ -186,7 +188,7 @@ public final class WorldChunkSnapshot {
 
                 if (isCtrl && machine != null
                     && worldState.getBlock() instanceof BlockController ctrlBlock
-                    && ctrlBlock.getParentMachine() == null) {
+                    && ctrlBlock.definition() == null) {
                     int rx = worldOriginX + lx;
                     int ry = worldOriginY + ly;
                     int rz = worldOriginZ + lz;
@@ -197,8 +199,8 @@ public final class WorldChunkSnapshot {
                     }
                 }
 
-                BlockArray.BlockInformation primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
-                List<BlockArray.BlockInformation> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
+                BlockMatcher primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
+                List<BlockMatcher> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
                 if (!requiresNbtOrAdvancedCheck(primary, modifiers)) {
                     continue;
                 }
@@ -257,7 +259,7 @@ public final class WorldChunkSnapshot {
                                                         int ly,
                                                         boolean includeBelowY,
                                                         boolean includeAboveY,
-                                                        @Nullable DynamicMachine machine,
+                                                        @Nullable MachineDefinition machine,
                                                         int renderOriginX,
                                                         int renderOriginY,
                                                         int renderOriginZ) {
@@ -313,7 +315,7 @@ public final class WorldChunkSnapshot {
 
                     if (isCtrl && machine != null
                         && worldState.getBlock() instanceof BlockController ctrlBlock
-                        && ctrlBlock.getParentMachine() == null) {
+                        && ctrlBlock.definition() == null) {
                         int rx = worldOriginX + lx;
                         int ry = worldOriginY + ly;
                         int rz = worldOriginZ + lz;
@@ -324,8 +326,8 @@ public final class WorldChunkSnapshot {
                         }
                     }
 
-                    BlockArray.BlockInformation primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
-                    List<BlockArray.BlockInformation> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
+                    BlockMatcher primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
+                    List<BlockMatcher> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
                     if (!requiresNbtOrAdvancedCheck(primary, modifiers)) {
                         continue;
                     }
@@ -407,7 +409,7 @@ public final class WorldChunkSnapshot {
 
                         if (isCtrl && machine != null
                             && worldState.getBlock() instanceof BlockController ctrlBlock
-                            && ctrlBlock.getParentMachine() == null) {
+                            && ctrlBlock.definition() == null) {
                             int rx = worldOriginX + lx;
                             int ry = worldOriginY + adjLyInCurrent;
                             int rz = worldOriginZ + lz;
@@ -418,8 +420,8 @@ public final class WorldChunkSnapshot {
                             }
                         }
 
-                        BlockArray.BlockInformation primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
-                        List<BlockArray.BlockInformation> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
+                        BlockMatcher primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
+                        List<BlockMatcher> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
                         if (!requiresNbtOrAdvancedCheck(primary, modifiers)) {
                             continue;
                         }
@@ -564,20 +566,16 @@ public final class WorldChunkSnapshot {
     @Nullable
     private static Boolean evaluateGenericControllerBlueprint(@Nonnull World world,
                                                               @Nonnull BlockPos pos,
-                                                              @Nonnull DynamicMachine machine) {
+                                                              @Nonnull MachineDefinition machine) {
         Chunk chunk = world.getChunkProvider().getLoadedChunk(pos.getX() >> 4, pos.getZ() >> 4);
         if (chunk == null) {
             return null;
         }
         TileEntity te = chunk.getTileEntity(pos, Chunk.EnumCreateEntityType.CHECK);
-        if (!(te instanceof TileMultiblockMachineController ctrlTe)) {
-            return null;
+        if (!(te instanceof TileController ctrlTe)) {
+            return false;
         }
-        DynamicMachine bp = ctrlTe.getBlueprintMachine();
-        if (machine.isRequiresBlueprint()) {
-            return bp != null && bp.equals(machine);
-        }
-        return bp == null || bp.equals(machine);
+        return ctrlTe.structure() != null && machine.meta.id.equals(ctrlTe.machineId());
     }
 
     /**
@@ -642,8 +640,8 @@ public final class WorldChunkSnapshot {
         );
     }
 
-    private static boolean requiresNbtOrAdvancedCheck(@Nullable BlockArray.BlockInformation primary,
-                                                      @Nullable List<BlockArray.BlockInformation> modifiers) {
+    private static boolean requiresNbtOrAdvancedCheck(@Nullable BlockMatcher primary,
+                                                      @Nullable List<BlockMatcher> modifiers) {
         if (infoNeedsNbt(primary)) {
             return true;
         }
@@ -657,73 +655,17 @@ public final class WorldChunkSnapshot {
         return false;
     }
 
-    private static boolean infoNeedsNbt(@Nullable BlockArray.BlockInformation info) {
-        if (info == null) {
-            return false;
-        }
-        if (info.getNBTChecker() != null) {
-            return true;
-        }
-        NBTTagCompound tag = info.getMatchingTag();
-        return tag != null && tag.getSize() > 0;
+    private static boolean infoNeedsNbt(@Nullable BlockMatcher info) {
+        return info != null && (info.requiresTileNbt() || info.hasPredicate());
     }
 
     @Nullable
-    private static Boolean evaluateAdvancedCheckersMainThread(World world,
-                                                              BlockPos.MutableBlockPos pos,
-                                                              IBlockState worldState,
-                                                              @Nullable NBTTagCompound teTag,
-                                                              @Nullable BlockArray.BlockInformation primary,
-                                                              @Nullable List<BlockArray.BlockInformation> modifiers) {
-        boolean anyChecker = false;
-        if (primary != null && primary.getNBTChecker() != null) {
-            anyChecker = true;
-            if (matchesAdvancedChecker(world, pos, worldState, teTag, primary)) {
-                return Boolean.TRUE;
-            }
-        }
-        if (modifiers != null) {
-            for (int i = 0, n = modifiers.size(); i < n; i++) {
-                BlockArray.BlockInformation mod = modifiers.get(i);
-                if (mod != null && mod.getNBTChecker() != null) {
-                    anyChecker = true;
-                    if (matchesAdvancedChecker(world, pos, worldState, teTag, mod)) {
-                        return Boolean.TRUE;
-                    }
-                }
-            }
-        }
-        return anyChecker ? Boolean.FALSE : null;
+    private static Boolean evaluateAdvancedCheckersMainThread(World world, BlockPos.MutableBlockPos pos,
+            IBlockState state, NBTTagCompound tag, BlockMatcher primary, List<BlockMatcher> modifiers) {
+        if (primary == null || !primary.hasPredicate()) return null;
+        return primary.match(new com.shiver.mmceu.structure.WorldStructureAccess(world), pos.getX(), pos.getY(),
+                pos.getZ(), state, tag) == null;
     }
-
-    private static boolean matchesAdvancedChecker(World world,
-                                                  BlockPos.MutableBlockPos pos,
-                                                  IBlockState worldState,
-                                                  @Nullable NBTTagCompound teTag,
-                                                  BlockArray.BlockInformation info) {
-        AdvancedBlockChecker checker = info.getNBTChecker();
-        if (checker == null || teTag == null) {
-            return false;
-        }
-        Block worldBlock = worldState.getBlock();
-        int worldMeta = worldBlock.getMetaFromState(worldState);
-        for (IBlockStateDescriptor desc : info.getMatchingStates()) {
-            for (IBlockState applicable : desc.getApplicable()) {
-                Block reqBlock = applicable.getBlock();
-                if (reqBlock.equals(worldBlock) && reqBlock.getMetaFromState(applicable) == worldMeta) {
-                    try {
-                        if (checker.isMatch(world, pos.toImmutable(), applicable, teTag)) {
-                            return true;
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    // ---- Read-only queries (thread-safe) ----
 
     public int getWorldOriginX() {
         return worldOriginX;

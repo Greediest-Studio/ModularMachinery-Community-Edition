@@ -83,6 +83,22 @@ public class MEHatchTransferBehaviorTest {
         return connect(new TileHatchStatic(SPECS.getById("mmceu:me_pattern_provider")));
     }
 
+    @Test public void ghostFilterAndRoleApplyWithoutAnotherNetworkEvent() {
+        TileHatchTickable tile = bus("item_input");
+        FlatItemStorage items = (FlatItemStorage) tile.behavior(StorageBehavior.class).handler();
+        tile.setFilter(0, new ItemStack(Items.APPLE), 17);
+        tile.update();
+        assertEquals(17, items.getStackInSlot(0).getCount());
+        tile.setIoRole(com.shiver.mmceu.api.hatch.HatchRole.OUTPUT);
+        tile.update();
+        assertEquals(17, network.itemsSent);
+        assertTrue(items.getStackInSlot(0).isEmpty());
+        tile.setFilter(0, ItemStack.EMPTY, 0);
+        tile.setIoRole(com.shiver.mmceu.api.hatch.HatchRole.INPUT);
+        tile.update();
+        assertEquals(2, network.queries);
+    }
+
     @Test public void itemInputSkipsOfflineUnconfiguredFullAndUnchanged() {
         TileHatchTickable tile = bus("item_input");
         MEGridNodeBehavior node = tile.behavior(MEGridNodeBehavior.class);

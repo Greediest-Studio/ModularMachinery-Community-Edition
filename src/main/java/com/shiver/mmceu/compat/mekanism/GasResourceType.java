@@ -15,6 +15,15 @@ import java.util.function.Consumer;
 public final class GasResourceType extends BaseResourceType<Gas, GasRequirementStack, FlatGasStorage> {
     public GasResourceType() { super("gas", FlatGasStorage.class); }
 
+    @Override public com.shiver.mmceu.api.resource.ResourceTopFormatter<FlatGasStorage> topFormatter() {
+        return (h, out) -> {
+            for (int i = 0; i < h.getTankCount(); i++) {
+                mekanism.api.gas.GasStack s = h.getTank(i);
+                out.accept((s == null ? "Gas 0" : s.getGas().getName() + " " + s.amount) + "/" + h.getCapacity());
+            }
+        };
+    }
+
     @Override protected long amount(GasRequirementStack stack) { return stack.amount(); }
     @Override public void collectIndexKeys(GasRequirementStack stack, Consumer<Gas> sink) { sink.accept(stack.gas()); }
     @Override public GasLedger createLedgerView() { return new GasLedger(); }

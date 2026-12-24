@@ -23,7 +23,7 @@ public class MMCEULateMixinLoader implements ILateMixinLoader {
         return switch (mixinConfig) {
             case "mixins.mmceu_jei.json" -> Loader.isModLoaded("jei");
             case "mixins.mmceu_ae2.json" -> Loader.isModLoaded("appliedenergistics2");
-            case "mixins.mmceu_nae2.json" -> Loader.isModLoaded("nae2");
+            case "mixins.mmceu_nae2.json" -> Loader.isModLoaded("appliedenergistics2") && Loader.isModLoaded("nae2");
             default -> true;
         };
     }

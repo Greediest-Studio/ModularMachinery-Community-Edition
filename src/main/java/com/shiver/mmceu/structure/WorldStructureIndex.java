@@ -138,6 +138,7 @@ public final class WorldStructureIndex {
         final DynamicLookup lookup;
         LongOpenHashSet missing;
         SlicedScanSession scan;
+        java.util.Map<java.util.UUID, java.util.function.Consumer<com.shiver.mmceu.api.structure.StructureDiagnostic>> requests;
         boolean queued, diagnostic, dirtyWhileSuspended;
         int delay = 1, backoff = 20;
 

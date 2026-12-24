@@ -11,9 +11,7 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -110,7 +108,7 @@ public final class StructureBlueprint {
         Cells(Placements<?> source) {
             positions = source.positions.toIntArray();
             indices = source.indices.toIntArray();
-            palette = source.palette.keySet().toArray(new BlockMatcher[0]);
+            palette = source.palette.freeze();
             slots = Collections.unmodifiableList(new ArrayList<>(source.slots));
         }
 
@@ -146,7 +144,7 @@ public final class StructureBlueprint {
     public abstract static class Placements<B extends Placements<B>> {
         private final IntArrayList positions = new IntArrayList();
         private final IntArrayList indices = new IntArrayList();
-        private final Map<BlockMatcher, Integer> palette = new LinkedHashMap<>();
+        private final MatcherPalette palette = new MatcherPalette();
         private final List<FunctionalSlot> slots = new ArrayList<>();
 
         abstract B self();
@@ -154,13 +152,9 @@ public final class StructureBlueprint {
         public B place(int x, int y, int z, BlockMatcher matcher) {
             int packed = ((coordinate(x) + MAX_EDGE) << 18) | ((coordinate(y) + MAX_EDGE) << 9)
                     | (coordinate(z) + MAX_EDGE);
-            Integer index = palette.get(Objects.requireNonNull(matcher));
-            if (index == null) {
-                index = palette.size();
-                palette.put(matcher, index);
-            }
+            int index = palette.index(matcher);
             positions.add(packed);
-            indices.add(index.intValue());
+            indices.add(index);
             return self();
         }
 

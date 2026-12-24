@@ -8,6 +8,7 @@ import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.structure.FunctionalSlot;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.TileHatch;
+import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -40,17 +41,27 @@ public final class HatchBusIndex {
     private final class Binding implements RevisionListener {
         final TileHatch tile;
         final String selector;
-        final int group;
-        int index;
+        final GroupInputBehavior selectedGroup;
+        int group, index;
+        HatchRole role;
 
         Binding(TileHatch tile, FunctionalSlot slot) {
             this.tile = tile;
+            role = tile.ioRole();
             selector = slot.selectorTag == null ? tile.spec().selectorTag() : slot.selectorTag;
-            group = slot.groupId == null ? tile.spec().defaultGroupId() : slot.groupId;
+            selectedGroup = slot.groupId == null ? tile.behavior(GroupInputBehavior.class) : null;
+            group = selectedGroup != null ? selectedGroup.groupId()
+                    : slot.groupId == null ? tile.spec().defaultGroupId() : slot.groupId;
         }
 
         @Override public void onHatchChanged(long revision, int mask) {
             if (index >= live.length || live[index] != this) return;
+            int nextGroup = selectedGroup == null ? group : selectedGroup.groupId();
+            if (role != tile.ioRole() || group != nextGroup) {
+                group = nextGroup;
+                role = tile.ioRole();
+                rebuildBuckets();
+            }
             versions.set(index, revision);
             wakeup.run();
         }
@@ -74,6 +85,7 @@ public final class HatchBusIndex {
     }
 
     public void clear() {
+        routingVersion++;
         for (Binding binding : live) binding.tile.unsubscribe(binding);
         bindings.clear();
         live = new Binding[0];
@@ -101,6 +113,14 @@ public final class HatchBusIndex {
             binding.tile.subscribe(binding);
         }
         syncLiveRevisions();
+        rebuildBuckets();
+    }
+
+    private long routingVersion;
+    public long routingVersion() { return routingVersion; }
+
+    private void rebuildBuckets() {
+        routingVersion++;
         mainThread = false;
         offsets = new int[registry.size() * ROLES + 1];
         List<Bucket> result = new ArrayList<>();
@@ -109,7 +129,7 @@ public final class HatchBusIndex {
             for (HatchRole role : HatchRole.values()) {
                 Map<String, Map<Integer, List<Object>>> selectors = new LinkedHashMap<>();
                 for (Binding binding : live) {
-                    if (binding.tile.spec().role() != role) continue;
+                    if (binding.role != role) continue;
                     List<Object> values = selectors.computeIfAbsent(binding.selector, k -> new LinkedHashMap<>())
                             .computeIfAbsent(binding.group, k -> new ArrayList<>());
                     collect(binding.tile, type, values);

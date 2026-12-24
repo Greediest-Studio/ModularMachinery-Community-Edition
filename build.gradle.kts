@@ -54,9 +54,14 @@ minecraft {
     groupsToExcludeFromAutoReobfMapping.addAll("com.diffplug", "com.diffplug.durian", "net.industrial-craft")
 }
 
-// Generates a class named rfg.examplemod.Tags with the mod version in it, you can find it at
+// Generate the version constant used by the mod entry point.
 tasks.injectTags.configure {
     outputClassName.set("${project.group}.Tags")
+}
+
+// Forge 1.12 scans every class in the mod JAR with ASM 5, including generated tags.
+tasks.named<JavaCompile>("compileInjectedTagsJava") {
+    options.release.set(8)
 }
 
 // Put the version from gradle into mcmod.info
@@ -241,6 +246,10 @@ dependencies {
     compileOnly(rfg.deobf("curse.maven:astral-sorcery-241721:3044416"))
     implementation(rfg.deobf("curse.maven:blood-magic-224791:2822288"))
     compileOnly(rfg.deobf("curse.maven:thaumcraft-223628:2629023"))
+    // Exercise the real aspect lists and energy interfaces without shipping optional mods.
+    testImplementation(rfg.deobf("curse.maven:thaumcraft-223628:2629023"))
+    testImplementation(rfg.deobf("curse.maven:gregtech-ce-unofficial-557242:5322654"))
+    testImplementation(rfg.deobf("curse.maven:flux-networks-248020:3178199"))
     compileOnly(rfg.deobf("curse.maven:extrautils2-225561:2678374"))
     compileOnly(rfg.deobf("curse.maven:naturesaura-306626:2882138"))
     compileOnly(rfg.deobf("curse.maven:botania-225643:3330934"))

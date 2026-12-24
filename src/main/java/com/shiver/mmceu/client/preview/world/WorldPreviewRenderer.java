@@ -1,5 +1,11 @@
 package com.shiver.mmceu.client.preview.world;
 
+import com.shiver.mmceu.machine.TileController;
+
+import com.shiver.mmceu.core.config.MMCEUConfig;
+
+import com.shiver.mmceu.MMCEUMod;
+
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
@@ -7,9 +13,6 @@ import com.shiver.mmceu.client.preview.render.PreviewFrustum;
 import com.shiver.mmceu.client.preview.render.SectionGpuMesh;
 import com.shiver.mmceu.client.preview.render.SectionMeshCompiler;
 import com.shiver.mmceu.client.preview.render.SectionMeshData;
-import hellfirepvp.modularmachinery.ModularMachinery;
-import hellfirepvp.modularmachinery.common.data.Config;
-import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineController;
 import it.unimi.dsi.fastutil.bytes.ByteArrayList;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
@@ -271,7 +274,7 @@ public final class WorldPreviewRenderer {
             SectionMeshData fb = SectionMeshCompiler.compileFallbackBatchMainThread(
                 fbAccess, blockData.getFallbackPositions(), data.getGeneration()
             );
-            WorldSectionCompiler.scaleTranslucentVertexAlpha(fb, MathHelper.clamp(Config.worldPreviewGhostAlpha, 0.15F, 1.0F));
+            WorldSectionCompiler.scaleTranslucentVertexAlpha(fb, MathHelper.clamp(MMCEUConfig.current.preview.worldPreviewGhostAlpha, 0.15F, 1.0F));
             blockData = SectionMeshData.merge(blockData, fb);
         }
 
@@ -334,7 +337,7 @@ public final class WorldPreviewRenderer {
             unique.addAll(list);
         }
         SectionMeshData fb = SectionMeshCompiler.compileFallbackBatchMainThread(blockAccess, unique, generation);
-        WorldSectionCompiler.scaleTranslucentVertexAlpha(fb, MathHelper.clamp(Config.worldPreviewGhostAlpha, 0.15F, 1.0F));
+        WorldSectionCompiler.scaleTranslucentVertexAlpha(fb, MathHelper.clamp(MMCEUConfig.current.preview.worldPreviewGhostAlpha, 0.15F, 1.0F));
         if (fallbackMesh == null) {
             BlockPos wMin = grid.getWorldMin();
             BlockPos wMax = grid.getWorldMax();
@@ -449,7 +452,7 @@ public final class WorldPreviewRenderer {
             // Lightmap setup: fake fullbright vs real-world ambient lightmap (restored unconditionally in finally)
             mc.entityRenderer.enableLightmap();
             enabledLightmap = true;
-            if (Config.worldPreviewFakeLighting) {
+            if (MMCEUConfig.current.preview.worldPreviewFakeLighting) {
                 OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
             } else {
                 int combined = sampleWorldAmbientLight(mc.world, placement.getOriginPos(), mc.player.getPosition());
@@ -607,7 +610,7 @@ public final class WorldPreviewRenderer {
             }
 
             // ---- PASS 1: Ghost Blocks (SOLID / CUTOUT_MIPPED / CUTOUT) ----
-            float ghostAlpha = MathHelper.clamp(Config.worldPreviewGhostAlpha, 0.15F, 1.0F);
+            float ghostAlpha = MathHelper.clamp(MMCEUConfig.current.preview.worldPreviewGhostAlpha, 0.15F, 1.0F);
             renderGhostOpaqueAndCutoutPass(
                 ghostAlpha, drawFallback, fallbackFlags,
                 topClipWithCapBlock, topClipNoCapBlock, bottomClipWithCapBlock, bottomClipNoCapBlock
@@ -623,7 +626,7 @@ public final class WorldPreviewRenderer {
             enabledLightmap = false;
 
             // ---- PASS 3: Verification Error Overlays ----
-            if (Config.worldPreviewShowErrorOverlays && placement.isPlaced()
+            if (MMCEUConfig.current.preview.worldPreviewShowErrorOverlays && placement.isPlaced()
                 && (!unclippedOverlaysScratch.isEmpty() || !clippedOverlaysScratch.isEmpty() || !capOverlaysScratch.isEmpty())) {
                 renderErrorOverlaysPass(
                     topClipWithCapOv, topClipNoCapOv, bottomClipWithCapOv, bottomClipNoCapOv
@@ -631,12 +634,12 @@ public final class WorldPreviewRenderer {
             }
 
             // ---- PASS 3b: Bounding Box & Controller Anchor Box ----
-            if (placement.isPlacing() || Config.worldPreviewShowBoundingBox) {
+            if (placement.isPlacing() || MMCEUConfig.current.preview.worldPreviewShowBoundingBox) {
                 renderStructureFrames(currentGrid, placement, minGridY, maxGridY);
             }
 
             // ---- PASS 4: Budgeted TESRs (MISSING blocks only) ----
-            if (!visibleTesrScratch.isEmpty() && Config.worldPreviewMaxTesrPerFrame > 0) {
+            if (!visibleTesrScratch.isEmpty() && MMCEUConfig.current.preview.worldPreviewMaxTesrPerFrame > 0) {
                 renderBudgetedTesrs(currentGrid, eyeLocalX, eyeLocalY, eyeLocalZ, skipFrustum, partialTicks);
             }
         } finally {
@@ -1087,7 +1090,7 @@ public final class WorldPreviewRenderer {
                                      float localCamZ,
                                      boolean skipFrustum,
                                      float partialTicks) {
-        final int maxTesrs = Math.max(0, Config.worldPreviewMaxTesrPerFrame);
+        final int maxTesrs = Math.max(0, MMCEUConfig.current.preview.worldPreviewMaxTesrPerFrame);
         if (maxTesrs == 0 || visibleTesrScratch.isEmpty()) {
             return;
         }
@@ -1142,7 +1145,7 @@ public final class WorldPreviewRenderer {
                 for (int i = 0; i < limit; i++) {
                     BlockPos pos = filtered.get(i);
                     TileEntity te = currentGrid.getTileEntity(pos.getX(), pos.getY(), pos.getZ());
-                    if (te == null || te instanceof TileMultiblockMachineController) {
+                    if (te == null || te instanceof TileController) {
                         continue;
                     }
                     if (!te.shouldRenderInPass(pass)) {
@@ -1152,7 +1155,7 @@ public final class WorldPreviewRenderer {
                         TileEntityRendererDispatcher.instance.render(te, pos.getX(), pos.getY(), pos.getZ(), partialTicks);
                     } catch (Throwable t) {
                         if (LOGGED_TESR_ERR.add(te.getClass())) {
-                            ModularMachinery.log.warn("[MMCE-WorldPreview] Isolated TESR exception for {} (logged once): {}",
+                            MMCEUMod.LOG.warn("[MMCE-WorldPreview] Isolated TESR exception for {} (logged once): {}",
                                 te.getClass().getName(), t.getMessage());
                         }
                     }
@@ -1178,7 +1181,7 @@ public final class WorldPreviewRenderer {
     }
 
     private static long getMaxVramBytes() {
-        return Math.max(64L, (long) Config.previewVramBudgetMB) * 1024L * 1024L;
+        return Math.max(64L, (long) MMCEUConfig.current.preview.previewVramBudgetMB) * 1024L * 1024L;
     }
 
     private void extractGlFrustum() {

@@ -66,7 +66,7 @@ public final class IncrementalStructureValidator {
                 continue;
             }
             BlockMatcher matcher = c.matcher(id);
-            MatchFailure failure = matcher.match(world.getBlockState(wx, wy, wz),
+            MatchFailure failure = matcher.match(world, wx, wy, wz, world.getBlockState(wx, wy, wz),
                     matcher.requiresTileNbt() ? world.getTileNbt(wx, wy, wz) : null);
             if (failure != null) {
                 broken(r, StructureDiagnostic.single(wx, wy, wz, failure, matcher));
@@ -82,11 +82,22 @@ public final class IncrementalStructureValidator {
         if (r != null) refresh(r, diagnostic);
     }
 
+    /** Reply once, after the complete diagnostic scan. Coalesce repeat requests from the same player. */
+    public boolean requestDiagnostic(StructureControllerHost<CompiledStructure> host, java.util.UUID player,
+                                     java.util.function.Consumer<StructureDiagnostic> result) {
+        Registration r = index.registration(host);
+        if (r == null || r.missing != null) return false;
+        if (r.requests == null) r.requests = new java.util.LinkedHashMap<>();
+        r.requests.put(player, Objects.requireNonNull(result));
+        if (!r.diagnostic) refresh(r, true);
+        return true;
+    }
+
     private void refresh(Registration r, boolean diagnostic) {
         r.scan = null;
         r.delay = 1;
         r.backoff = 20;
-        r.diagnostic = diagnostic;
+        r.diagnostic = diagnostic || r.requests != null;
         if (r.missing == null) index.enqueue(r);
         else r.dirtyWhileSuspended = true;
     }
@@ -164,6 +175,8 @@ public final class IncrementalStructureValidator {
             }
             r.scan = null;
             r.diagnostic = false;
+            java.util.Map<java.util.UUID, java.util.function.Consumer<StructureDiagnostic>> requests = r.requests;
+            r.requests = null;
             if (scan.failed()) {
                 broken(r, scan.diagnostic());
             } else {
@@ -171,14 +184,15 @@ public final class IncrementalStructureValidator {
                 r.host.onStructureFormed(scan.repeats());
                 r.host.onDiagnosticUpdated(scan.diagnostic());
             }
+            if (requests != null) requests.values().forEach(callback -> callback.accept(scan.diagnostic()));
         }
         return budget - remaining;
     }
 
     private void broken(Registration r, StructureDiagnostic diagnostic) {
         r.scan = null;
-        r.diagnostic = false;
-        r.delay = r.backoff;
+        r.diagnostic = r.requests != null;
+        r.delay = r.diagnostic ? 1 : r.backoff;
         r.backoff = Math.min(160, r.backoff * 2);
         if (r.host.structureState() == StructureState.FORMED) r.host.onStructureBroken(diagnostic);
         r.host.onDiagnosticUpdated(diagnostic);

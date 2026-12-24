@@ -178,6 +178,7 @@ public class BlockArrayBuilder {
     @ZenMethod
     public BlockArrayBuilder setPreviewNBT(IData data) {
         last().preview = ScriptData.write(data);
+        last().matcher = last().matcher.withPreviewNbt(last().preview);
         return this;
     }
 

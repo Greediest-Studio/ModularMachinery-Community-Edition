@@ -8,7 +8,6 @@ import com.shiver.mmceu.hatch.TileHatchStatic;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
-import github.kasuminova.mmce.common.util.InfItemFluidHandler;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
@@ -124,9 +123,16 @@ public class PatternSlotTableTest {
         assertEquals(0, restored.allocatedBuffers());
     }
 
-    // Conservative old layout: real handlers, a one-reference stand-in for each anonymous component.
+    // One wrapper per slot, as in the eager implementation.
     private static final class Wrapper {
-        final InfItemFluidHandler handler = new InfItemFluidHandler();
+        final EagerBuffer handler = new EagerBuffer();
+    }
+
+    // Conservative baseline: only the three eagerly allocated lists, excluding listener fields.
+    private static final class EagerBuffer {
+        final java.util.List<ItemStack> items = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
+        final java.util.List<FluidStack> fluids = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
+        final java.util.List<?> gases = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
     }
 
     private static void eagerBatch() {

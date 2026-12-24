@@ -1,7 +1,11 @@
 package com.shiver.mmceu.client.preview.world;
 
-import hellfirepvp.modularmachinery.common.data.Config;
-import hellfirepvp.modularmachinery.common.item.ItemBlueprint;
+import com.shiver.mmceu.core.item.ItemBlueprint;
+
+import com.shiver.mmceu.core.item.ItemMachineProjector;
+
+import com.shiver.mmceu.core.config.MMCEUConfig;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiScreen;
@@ -19,7 +23,6 @@ import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.InputEvent;
 import org.lwjgl.input.Keyboard;
-import youyihj.mmce.common.item.MachineProjector;
 
 import javax.annotation.Nonnull;
 
@@ -141,7 +144,7 @@ public final class WorldPreviewInputHandler {
             return;
         }
 
-        if (Config.worldPreviewRequireToolForScroll && !isHoldingPreviewTool(mc.player)) {
+        if (MMCEUConfig.current.preview.worldPreviewRequireToolForScroll && !isHoldingPreviewTool(mc.player)) {
             return;
         }
 
@@ -261,7 +264,7 @@ public final class WorldPreviewInputHandler {
         if (stack.isEmpty()) {
             return false;
         }
-        if (stack.getItem() instanceof MachineProjector) {
+        if (stack.getItem() instanceof ItemMachineProjector) {
             return true;
         }
         return stack.getItem() instanceof ItemBlueprint && ItemBlueprint.getAssociatedMachineKey(stack) != null;

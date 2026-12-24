@@ -37,6 +37,8 @@ public final class LongEnergyStorage implements ResourceHandler, IEnergyStorage,
 
     @Override public long getRevision() { return revision; }
     public long getEnergyLong() { return energy; }
+    public long maxReceiveLong() { return maxReceive; }
+    public long maxExtractLong() { return maxExtract; }
     public long getCapacityLong() { return capacity; }
 
     public long receiveEnergyLong(long requested, boolean simulate) {

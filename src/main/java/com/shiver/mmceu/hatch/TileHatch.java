@@ -3,6 +3,8 @@ package com.shiver.mmceu.hatch;
 import com.shiver.mmceu.api.hatch.HatchBehavior;
 import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.api.hatch.HatchSpec;
+import com.shiver.mmceu.api.hatch.HatchRole;
+import net.minecraft.item.ItemStack;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.api.hatch.RevisionListener;
 import com.shiver.mmceu.api.resource.ResourceType;
@@ -30,6 +32,52 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     private static final HatchBehavior[] EMPTY = new HatchBehavior[0];
     private final RevisionBus revisions = new RevisionBus();
     private HatchSpec spec;
+    private HatchRole ioOverride;
+    private NBTTagCompound filters;
+
+    @Override public HatchRole ioRole() { return ioOverride == null ? spec().role() : ioOverride; }
+
+    public void setIoRole(HatchRole role) {
+        if (role != HatchRole.INPUT && role != HatchRole.OUTPUT) throw new IllegalArgumentException("Invalid IO");
+        if (ioRole() == role) return;
+        ioOverride = role;
+        // A second direction change in this tick must invalidate the routing table too.
+        revisions.resetCoalescingWindow();
+        notifyContentChanged(ResourceMask.CONTROL);
+    }
+
+    public NBTTagCompound filterData() { return filters == null ? new NBTTagCompound() : filters.copy(); }
+
+    public void setFilter(int slot, ItemStack template, int target) {
+        int slots = spec().guiSchema().filterCount();
+        if (slot < 0 || slot >= slots) throw new IndexOutOfBoundsException();
+        if (filters == null) filters = new NBTTagCompound();
+        String key = Integer.toString(slot);
+        int amount = template.isEmpty() ? 0 : Math.max(0, Math.min(65535, target));
+        ItemStack ghost = amount == 0 ? ItemStack.EMPTY : template.copy();
+        if (amount == 0) filters.removeTag(key);
+        else {
+            ghost.setCount(1);
+            NBTTagCompound entry = ghost.writeToNBT(new NBTTagCompound());
+            entry.setInteger("Target", amount);
+            filters.setTag(key, entry);
+        }
+        batchChanges(() -> {
+            for (HatchBehavior behavior : behaviors) behavior.onFilterChanged(slot, ghost, amount);
+            notifyContentChanged(ResourceMask.CONTROL);
+        });
+    }
+
+    @Override public int filterLimit(int slot, ItemStack stack) {
+        if (filters == null || !filters.hasKey(Integer.toString(slot))) return Integer.MAX_VALUE;
+        return acceptsFilter(slot, stack) ? filters.getCompoundTag(Integer.toString(slot)).getInteger("Target") : 0;
+    }
+
+    public boolean acceptsFilter(int slot, ItemStack stack) {
+        if (filters == null || !filters.hasKey(Integer.toString(slot))) return true;
+        ItemStack ghost = new ItemStack(filters.getCompoundTag(Integer.toString(slot)));
+        return ItemStack.areItemsEqual(ghost, stack) && ItemStack.areItemStackTagsEqual(ghost, stack);
+    }
     private HatchBehavior[] behaviors = EMPTY;
     private HatchBehavior[] active = EMPTY;
     private boolean loading, loaded;
@@ -118,6 +166,10 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         for (HatchBehavior behavior : behaviors) behavior.onLoad(this);
     }
 
+    void placedBy(net.minecraft.entity.EntityLivingBase placer) {
+        for (HatchBehavior behavior : behaviors) behavior.onPlaced(this, placer);
+    }
+
     protected final void tickBehaviors() {
         if (!isInvalid() && (world == null || !world.isRemote)) {
             for (HatchBehavior behavior : active) behavior.onTick(this);
@@ -165,6 +217,8 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
             tag.setInteger("y", pos.getY());
             tag.setInteger("z", pos.getZ());
         }
+        if (filters != null) tag.setTag("Filters", filterData());
+        if (ioOverride != null) tag.setString("IoRole", ioOverride.name());
         tag.setString("Hatch", NamespaceAliases.normalize(spec().id()).toString());
         tag.setInteger("Color", color);
         tag.setLong("Revision", getRevision());
@@ -183,6 +237,9 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     @Override
     public void readFromNBT(NBTTagCompound tag) {
         super.readFromNBT(tag);
+        filters = tag.hasKey("Filters") ? tag.getCompoundTag("Filters").copy() : null;
+        String io = tag.getString("IoRole");
+        ioOverride = "INPUT".equals(io) ? HatchRole.INPUT : "OUTPUT".equals(io) ? HatchRole.OUTPUT : null;
         String id = tag.getString("Hatch");
         if (spec == null) {
             HatchSpec definition = HatchRegistry.GLOBAL.getById(id);

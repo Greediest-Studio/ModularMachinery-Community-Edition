@@ -14,7 +14,7 @@ import javax.annotation.Nullable;
 import java.util.Objects;
 
 /** Main-thread storage. Published stacks are never mutated or exposed to callers. */
-public final class FlatGasStorage implements ResourceHandler, ChangeSource, IGasHandler {
+public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Gauge, ChangeSource, IGasHandler {
     private GasStack[] tanks;
     private final int capacity;
     private final boolean oneGasOneSlot;
@@ -36,6 +36,16 @@ public final class FlatGasStorage implements ResourceHandler, ChangeSource, IGas
     private void changed() {
         revision++;
         if (listener != null) listener.run();
+    }
+
+    @Override public long amount() {
+        long total = 0;
+        for (GasStack stack : tanks) if (stack != null) total += stack.amount;
+        return total;
+    }
+    @Override public long capacity() { return (long) tanks.length * capacity; }
+    @Override public String unit() {
+        return tanks.length == 1 && tanks[0] != null ? tanks[0].getGas().getName() : "gas";
     }
 
     public int getTankCount() { return tanks.length; }

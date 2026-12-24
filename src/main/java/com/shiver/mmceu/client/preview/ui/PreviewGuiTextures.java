@@ -1,10 +1,10 @@
 package com.shiver.mmceu.client.preview.ui;
 
+import com.shiver.mmceu.client.jei.FlowJeiPlugin;
+
+import com.shiver.mmceu.MMCEUConstants;
+
 import com.shiver.mmceu.client.preview.state.PreviewCamera;
-import hellfirepvp.modularmachinery.ModularMachinery;
-import hellfirepvp.modularmachinery.client.ClientProxy;
-import hellfirepvp.modularmachinery.common.base.Mods;
-import hellfirepvp.modularmachinery.common.integration.ModIntegrationJEI;
 import mezz.jei.api.recipe.IFocus;
 import mezz.jei.config.KeyBindings;
 import net.minecraft.client.Minecraft;
@@ -29,7 +29,7 @@ import java.util.Locale;
  */
 public final class PreviewGuiTextures {
     public static final ResourceLocation ICONS_TEXTURE =
-        new ResourceLocation(ModularMachinery.MODID, "textures/gui/preview_icons.png");
+        new ResourceLocation(MMCEUConstants.MODID, "textures/gui/preview_icons.png");
     public static final int ICON_ATLAS_W = 128;
     public static final int ICON_ATLAS_H = 64;
 
@@ -359,14 +359,14 @@ public final class PreviewGuiTextures {
      * Handles JEI Show Recipe (R), Show Uses (U), and Bookmark (A) keys for a hovered ItemStack.
      */
     public static boolean handleJeiKeyTyped(@Nonnull ItemStack stack, int keyCode) {
-        if (stack.isEmpty() || !Mods.JEI.isPresent()) {
+        if (stack.isEmpty() || !net.minecraftforge.fml.common.Loader.isModLoaded("jei")) {
             return false;
         }
         return handleJeiKeyTypedInternal(stack, keyCode);
     }
 
     public static boolean showJeiFocus(@Nonnull ItemStack stack, boolean recipeOutputMode) {
-        if (stack.isEmpty() || !Mods.JEI.isPresent()) {
+        if (stack.isEmpty() || !net.minecraftforge.fml.common.Loader.isModLoaded("jei")) {
             return false;
         }
         return showJeiFocusInternal(stack, recipeOutputMode);
@@ -385,7 +385,7 @@ public final class PreviewGuiTextures {
             return showJeiFocusInternal(stack, false);
         }
         if (bookmarkKey > 0 && bookmarkKey <= 255 && bookmarkKey == keyCode) {
-            ModIntegrationJEI.addItemStackToBookmarkList(stack.copy());
+            FlowJeiPlugin.addItemStackToBookmarkList(stack.copy());
             return true;
         }
         return false;
@@ -393,16 +393,16 @@ public final class PreviewGuiTextures {
 
     @Optional.Method(modid = "jei")
     private static boolean showJeiFocusInternal(ItemStack stack, boolean recipeOutputMode) {
-        if (ModIntegrationJEI.recipeRegistry == null || ModIntegrationJEI.jeiRuntime == null) {
+        if (FlowJeiPlugin.recipeRegistry == null || FlowJeiPlugin.jeiRuntime == null) {
             return false;
         }
         ItemStack copy = stack.copy();
         copy.setCount(1);
         IFocus.Mode mode = recipeOutputMode ? IFocus.Mode.OUTPUT : IFocus.Mode.INPUT;
-        ClientProxy.clientScheduler.addRunnable(() -> {
-            IFocus<ItemStack> focus = ModIntegrationJEI.recipeRegistry.createFocus(mode, copy);
-            ModIntegrationJEI.jeiRuntime.getRecipesGui().show(focus);
-        }, 0);
+        Minecraft.getMinecraft().addScheduledTask(() -> {
+            IFocus<ItemStack> focus = FlowJeiPlugin.recipeRegistry.createFocus(mode, copy);
+            FlowJeiPlugin.jeiRuntime.getRecipesGui().show(focus);
+        });
         return true;
     }
 }

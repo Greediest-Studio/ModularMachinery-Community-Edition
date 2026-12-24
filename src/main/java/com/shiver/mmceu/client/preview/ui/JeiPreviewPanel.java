@@ -1,17 +1,14 @@
 package com.shiver.mmceu.client.preview.ui;
 
-import github.kasuminova.mmce.client.gui.util.MousePos;
-import github.kasuminova.mmce.client.gui.util.RenderPos;
-import github.kasuminova.mmce.client.gui.util.RenderSize;
-import github.kasuminova.mmce.client.gui.widget.base.DynamicWidget;
-import github.kasuminova.mmce.client.gui.widget.base.WidgetGui;
-import github.kasuminova.mmce.common.util.MaterialAggregator;
+import com.shiver.mmceu.structure.MachineDefinition;
+
+import com.shiver.mmceu.client.preview.data.PreviewUpgrade;
+
+import com.shiver.mmceu.client.preview.data.PreviewMaterials;
+
 import com.shiver.mmceu.client.preview.state.PreviewSceneCache;
 import com.shiver.mmceu.client.preview.state.PreviewSceneController;
 import com.shiver.mmceu.client.preview.state.PreviewViewMode;
-import github.kasuminova.mmce.client.util.UpgradeIngredient;
-import hellfirepvp.modularmachinery.client.gui.GuiScreenBlueprint;
-import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
@@ -39,7 +36,7 @@ import java.util.List;
  *     <li>Bottom (62px): classic 3-tab strip (Materials / Inspect / Upgrades) + 2x9 recessed slot grid & scrollbar.</li>
  * </ul>
  */
-public final class JeiPreviewPanel extends DynamicWidget {
+public final class JeiPreviewPanel {
     public static final int PANEL_WIDTH  = 184;
     public static final int PANEL_HEIGHT = 220;
 
@@ -61,7 +58,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
     private static final int GRID_X = 6, GRID_Y = 174, SLOT_SIZE = 18, GRID_COLS = 9, GRID_ROWS = 2;
     private static final int SCROLL_X = 170, SCROLL_Y = 174, SCROLL_W = 7, SCROLL_H = 36;
 
-    private final DynamicMachine         machine;
+    private final MachineDefinition         machine;
     private final PreviewSceneController controller;
     private final PreviewViewportWidget  viewport;
 
@@ -80,7 +77,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
     private int       dimBadgeW = 40;
     private ItemStack hoveredJeiStack = ItemStack.EMPTY;
 
-    public JeiPreviewPanel(@Nonnull DynamicMachine machine) {
+    public JeiPreviewPanel(@Nonnull MachineDefinition machine) {
         this.machine = machine;
         this.controller = PreviewSceneCache.getOrCreate(machine);
         this.viewport = new PreviewViewportWidget(controller, false);
@@ -91,7 +88,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
                 variantPage = 0;
             }
         });
-        setWidthHeight(PANEL_WIDTH, PANEL_HEIGHT);
+
     }
 
     @Nonnull
@@ -99,18 +96,16 @@ public final class JeiPreviewPanel extends DynamicWidget {
         return controller;
     }
 
-    @Override
-    public void update(WidgetGui gui) {
+    public void update() {
         // Tick cleanup of expired scenes periodically
         PreviewSceneCache.tickCleanup();
     }
 
-    @Override
-    public void render(WidgetGui gui, RenderSize renderSize, RenderPos renderPos, MousePos mousePos) {
+    public void render(int left, int top, int mx, int my) {
         Minecraft mc = Minecraft.getMinecraft();
         FontRenderer font = mc.fontRenderer;
-        int mx = mousePos.mouseX();
-        int my = mousePos.mouseY();
+
+
 
         // Advance render-frame uploads, smooth camera, cycling
         controller.tickRenderFrame();
@@ -125,8 +120,8 @@ public final class JeiPreviewPanel extends DynamicWidget {
         renderTopBar(mc, font, mx, my);
 
         // 3. 3D Blueprint Viewport
-        int absX = gui.getGuiLeft() + renderPos.posX() + VP_X;
-        int absY = gui.getGuiTop() + renderPos.posY() + VP_Y;
+        int absX = left + VP_X;
+        int absY = top + VP_Y;
         viewport.render(absX, absY, VP_X, VP_Y, font);
 
         // 4. Right Side Toolbar (5 icons + dynamic size +/-)
@@ -170,7 +165,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
         // Machine name (trimmed cleanly before dimension badge)
         int nameX = 22;
         int maxNameW = Math.max(20, dimBadgeX - nameX - 3);
-        String name = PreviewGuiTextures.trimWithEllipsis(font, machine.getLocalizedName(), maxNameW);
+        String name = PreviewGuiTextures.trimWithEllipsis(font, machine.meta.displayName, maxNameW);
         font.drawString(name, nameX, 6, PreviewGuiTextures.TEXT_DARK);
     }
 
@@ -325,12 +320,12 @@ public final class JeiPreviewPanel extends DynamicWidget {
     }
 
     private void renderMaterialsGrid(Minecraft mc, FontRenderer font, int mx, int my) {
-        List<MaterialAggregator.MaterialEntry> mats = controller.getMaterials();
+        List<PreviewMaterials.MaterialEntry> mats = controller.getMaterials();
         int totalRows = Math.max(GRID_ROWS, (mats.size() + GRID_COLS - 1) / GRID_COLS);
         int maxScroll = Math.max(0, totalRows - GRID_ROWS);
         materialScrollRow = Math.max(0, Math.min(materialScrollRow, maxScroll));
 
-        MaterialAggregator.ItemStackKey activeKey = controller.getHighlightedMaterialKey();
+        PreviewMaterials.ItemStackKey activeKey = controller.getHighlightedMaterialKey();
 
         for (int r = 0; r < GRID_ROWS; r++) {
             for (int c = 0; c < GRID_COLS; c++) {
@@ -340,7 +335,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
                 boolean hover = inRect(mx, my, sx, sy, SLOT_SIZE, SLOT_SIZE);
 
                 if (idx < mats.size()) {
-                    MaterialAggregator.MaterialEntry entry = mats.get(idx);
+                    PreviewMaterials.MaterialEntry entry = mats.get(idx);
                     boolean highlighted = controller.isMaterialEntryHighlighted(entry);
                     PreviewGuiTextures.drawSlot(sx, sy, SLOT_SIZE, hover,
                         highlighted ? PreviewGuiTextures.SLOT_HIGHLIGHT_GOLD : 0);
@@ -452,7 +447,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
     }
 
     private void renderUpgradesGrid(Minecraft mc, FontRenderer font, int mx, int my) {
-        List<UpgradeIngredient> upgrades = controller.getUpgrades();
+        List<PreviewUpgrade> upgrades = controller.getUpgrades();
         if (upgrades.isEmpty()) {
             String msg = I18n.format("gui.preview.upgrades.empty");
             float scale = 0.80f;
@@ -478,7 +473,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
                 boolean hover = inRect(mx, my, sx, sy, SLOT_SIZE, SLOT_SIZE);
 
                 if (idx < upgrades.size()) {
-                    UpgradeIngredient upg = upgrades.get(idx);
+                    PreviewUpgrade upg = upgrades.get(idx);
                     boolean active = controller.isUpgradeHighlighted(idx);
                     PreviewGuiTextures.drawSlot(sx, sy, SLOT_SIZE, hover,
                         active ? PreviewGuiTextures.SLOT_HIGHLIGHT_GREEN : 0);
@@ -508,15 +503,14 @@ public final class JeiPreviewPanel extends DynamicWidget {
 
     // ---- Input Handling ----
 
-    @Override
-    public boolean onMouseClick(MousePos mousePos, RenderPos renderPos, int mouseButton) {
-        int mx = mousePos.mouseX();
-        int my = mousePos.mouseY();
+    public boolean onMouseClick(int mx, int my, int mouseButton) {
+
+
 
         // 1. Expand to Fullscreen Blueprint Inspector
         if (mouseButton == 0 && inRect(mx, my, EXPAND_X, EXPAND_Y, EXPAND_W, EXPAND_H)) {
             GuiScreen parent = Minecraft.getMinecraft().currentScreen;
-            Minecraft.getMinecraft().displayGuiScreen(new GuiScreenBlueprint(machine, parent));
+            Minecraft.getMinecraft().displayGuiScreen(new GuiBlueprintInspector(machine, parent));
             return true;
         }
 
@@ -615,7 +609,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
 
     private boolean handleBottomSlotClick(int mx, int my, int mouseButton) {
         if (activeTab == TAB_MATERIALS) {
-            List<MaterialAggregator.MaterialEntry> mats = controller.getMaterials();
+            List<PreviewMaterials.MaterialEntry> mats = controller.getMaterials();
             for (int r = 0; r < GRID_ROWS; r++) {
                 for (int c = 0; c < GRID_COLS; c++) {
                     int sx = GRID_X + c * SLOT_SIZE;
@@ -625,7 +619,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
                     }
                     int idx = (materialScrollRow + r) * GRID_COLS + c;
                     if (idx < mats.size()) {
-                        MaterialAggregator.MaterialEntry entry = mats.get(idx);
+                        PreviewMaterials.MaterialEntry entry = mats.get(idx);
                         if (mouseButton == 0) {
                             controller.toggleMaterialHighlight(entry);
                         } else if (mouseButton == 1) {
@@ -671,7 +665,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
                 }
             }
         } else if (activeTab == TAB_UPGRADES) {
-            List<UpgradeIngredient> upgrades = controller.getUpgrades();
+            List<PreviewUpgrade> upgrades = controller.getUpgrades();
             for (int r = 0; r < GRID_ROWS; r++) {
                 for (int c = 0; c < GRID_COLS; c++) {
                     int sx = GRID_X + c * SLOT_SIZE;
@@ -694,8 +688,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
         return false;
     }
 
-    @Override
-    public boolean onMouseReleased(MousePos mousePos, RenderPos renderPos) {
+    public boolean onMouseReleased(int mx, int my) {
         boolean handled = false;
         if (draggingYSlider) {
             draggingYSlider = false;
@@ -706,16 +699,15 @@ public final class JeiPreviewPanel extends DynamicWidget {
             draggingScrollbar = false;
             handled = true;
         }
-        if (viewport.mouseReleased(mousePos.mouseX(), mousePos.mouseY())) {
+        if (viewport.mouseReleased(mx, my)) {
             handled = true;
         }
         return handled;
     }
 
-    @Override
-    public boolean onMouseDWheel(MousePos mousePos, RenderPos renderPos, int wheel) {
-        int mx = mousePos.mouseX();
-        int my = mousePos.mouseY();
+    public boolean onMouseDWheel(int mx, int my, int wheel) {
+
+
         if (viewport.mouseScrolled(mx, my, wheel)) {
             return true;
         }
@@ -745,7 +737,6 @@ public final class JeiPreviewPanel extends DynamicWidget {
         return false;
     }
 
-    @Override
     public boolean onKeyTyped(char typedChar, int keyCode) {
         if (!hoveredJeiStack.isEmpty()) {
             return PreviewGuiTextures.handleJeiKeyTyped(hoveredJeiStack, keyCode);
@@ -794,10 +785,9 @@ public final class JeiPreviewPanel extends DynamicWidget {
 
     // ---- Tooltips ----
 
-    @Override
-    public List<String> getHoverTooltips(WidgetGui widgetGui, MousePos mousePos) {
-        int mx = mousePos.mouseX();
-        int my = mousePos.mouseY();
+    public List<String> getHoverTooltips(int mx, int my) {
+
+
         Minecraft mc = Minecraft.getMinecraft();
 
         // Expand button
@@ -808,7 +798,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
         // Dimension badge & machine name -> full machine extra info
         if (inRect(mx, my, dimBadgeX, 4, dimBadgeW, 12) || inRect(mx, my, 22, 3, dimBadgeX - 22, 14)) {
             List<String> tips = new ArrayList<>();
-            tips.add(TextFormatting.GOLD + machine.getLocalizedName());
+            tips.add(TextFormatting.GOLD + machine.meta.displayName);
             tips.addAll(controller.getMachineExtraInfoTooltip());
             return tips;
         }
@@ -832,7 +822,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
 
         // Bottom content item tooltips
         if (activeTab == TAB_MATERIALS) {
-            List<MaterialAggregator.MaterialEntry> mats = controller.getMaterials();
+            List<PreviewMaterials.MaterialEntry> mats = controller.getMaterials();
             for (int r = 0; r < GRID_ROWS; r++) {
                 for (int c = 0; c < GRID_COLS; c++) {
                     int sx = GRID_X + c * SLOT_SIZE;
@@ -842,7 +832,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
                     }
                     int idx = (materialScrollRow + r) * GRID_COLS + c;
                     if (idx < mats.size()) {
-                        MaterialAggregator.MaterialEntry entry = mats.get(idx);
+                        PreviewMaterials.MaterialEntry entry = mats.get(idx);
                         List<String> tips = getItemTooltip(mc, entry.getStack());
                         tips.add(TextFormatting.AQUA + I18n.format("gui.preview.material.count", entry.getCount()));
                         if (entry.isReplaceable()) {
@@ -879,7 +869,7 @@ public final class JeiPreviewPanel extends DynamicWidget {
                 }
             }
         } else if (activeTab == TAB_UPGRADES) {
-            List<UpgradeIngredient> upgrades = controller.getUpgrades();
+            List<PreviewUpgrade> upgrades = controller.getUpgrades();
             for (int r = 0; r < GRID_ROWS; r++) {
                 for (int c = 0; c < GRID_COLS; c++) {
                     int sx = GRID_X + c * SLOT_SIZE;
@@ -889,8 +879,8 @@ public final class JeiPreviewPanel extends DynamicWidget {
                     }
                     int idx = (upgradeScrollRow + r) * GRID_COLS + c;
                     if (idx < upgrades.size()) {
-                        UpgradeIngredient upg = upgrades.get(idx);
-                        List<String> tips = new ArrayList<>(upg.replacement().getDescriptionLines());
+                        PreviewUpgrade upg = upgrades.get(idx);
+                        List<String> tips = new ArrayList<>(upg.description());
                         tips.add(I18n.format(controller.isUpgradeHighlighted(idx)
                             ? "gui.preview.button.toggle_upgrade_display.item.disable_overlay.tip"
                             : "gui.preview.button.toggle_upgrade_display.item.enable_overlay.tip"));

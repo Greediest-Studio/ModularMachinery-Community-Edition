@@ -16,5 +16,6 @@ public final class CustomDataCondition implements RecipeCondition {
         return value.equals(c.customData(key));
     }
 
+    @Override public String parameters() { return key + "=" + value; }
     @Override public String failureKey() { return "mmceu.condition.custom_data"; }
 }

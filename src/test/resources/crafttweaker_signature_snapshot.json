@@ -427,7 +427,7 @@
   "mods.modularmachinery.MultiBlockModifierReplacement": {
     "ZenClass": [
       "@ZenGetter(value=\"blockArray\") instance getBlockArray() -> mods.modularmachinery.BlockArray",
-      "@ZenMethod instance matches(hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineController) -> boolean"
+      "@ZenMethod instance matches(mods.modularmachinery.IMachineController) -> boolean"
     ]
   },
   "mods.modularmachinery.MultiblockModifierBuilder": {

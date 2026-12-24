@@ -1,0 +1,114 @@
+package com.shiver.mmceu.compat.magic;
+
+import com.shiver.mmceu.api.hatch.ChangeSource;
+import com.shiver.mmceu.api.resource.ResourceHandler;
+import com.shiver.mmceu.api.resource.TransactionLog;
+import com.shiver.mmceu.hatch.behavior.StorageBehavior;
+import net.minecraft.nbt.NBTTagCompound;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Per-variant balances. Detectors are sampled predicates and are never debited or persisted. */
+public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge, ChangeSource {
+    static final StorageBehavior.NbtCodec<MagicBuffer> CODEC = new StorageBehavior.NbtCodec<MagicBuffer>() {
+        public void write(MagicBuffer b, NBTTagCompound tag) {
+            if (b.type.detector) return;
+            NBTTagCompound data = new NBTTagCompound();
+            b.values.forEach(data::setLong);
+            tag.setTag("Balances", data);
+        }
+        public void read(MagicBuffer b, NBTTagCompound tag) {
+            NBTTagCompound data = tag.getCompoundTag("Balances");
+            b.values.clear();
+            if (!b.type.detector) for (String key : data.getKeySet()) b.fill(key, data.getLong(key), false);
+        }
+    };
+
+    final MagicResourceType type;
+    private final long limit;
+    private Map<String, Long> values = new HashMap<>();
+    private Runnable listener;
+    private long revision;
+
+    public MagicBuffer(MagicResourceType type, long capacity) {
+        if (capacity <= 0) throw new IllegalArgumentException("Invalid capacity");
+        this.type = type;
+        limit = capacity;
+    }
+    public Map<String, Long> balances() { return Collections.unmodifiableMap(values); }
+    public long stored(String variant) { return values.getOrDefault(type.normalize(variant), 0L); }
+    public long space() { return limit - amount(); }
+    @Override public long amount() { return sum(values); }
+    @Override public long capacity() { return limit; }
+    @Override public String unit() { return type.id().getPath() + (type.scale == 1 ? "" : " /" + type.scale); }
+    @Override public long getRevision() { return revision; }
+    @Override public void setChangeListener(Runnable callback) { listener = callback; }
+    private static long sum(Map<String, Long> data) {
+        long sum = 0;
+        for (long n : data.values()) sum += n;
+        return sum;
+    }
+    private void changed() {
+        revision++;
+        if (listener != null) listener.run();
+    }
+    private static void put(Map<String, Long> map, String key, long n) {
+        if (n == 0) map.remove(key);
+        else map.put(key, n);
+    }
+    public void detect(Iterable<String> keys) {
+        if (!type.detector) throw new IllegalStateException("Expected detector");
+        Map<String, Long> next = new HashMap<>();
+        for (String key : keys) next.put(type.normalize(key), 1L);
+        if (!values.equals(next)) { values = next; changed(); }
+    }
+    public long fill(String variant, long n, boolean simulate) { return move(variant, n, true, simulate); }
+    public long drain(String variant, long n, boolean simulate) { return move(variant, n, false, simulate); }
+    private long move(String key, long n, boolean fill, boolean simulate) {
+        if (n <= 0 || type.detector) return 0;
+        key = type.normalize(key);
+        long old = stored(key), moved = Math.min(n, fill ? space() : old);
+        if (!simulate && moved != 0) {
+            put(values, key, fill ? old + moved : old - moved);
+            changed();
+        }
+        return moved;
+    }
+
+    long reserve(MagicResourceType.Cost cost, long n, boolean output, TransactionLog tx) {
+        Pending p = tx.find(this, Pending.class);
+        if (p == null) tx.record(p = new Pending());
+        String k = cost.variant;
+        long old = p.next.getOrDefault(k, 0L);
+        if (type.detector) return !output && old > 0 ? n : 0;
+        long moved;
+        if (output) {
+            long ceiling = cost.max == Integer.MAX_VALUE ? limit : Math.min(limit, cost.max);
+            if (old >= ceiling) return 0;
+            moved = Math.min(n, Math.min(limit - sum(p.next), ceiling - old));
+            if (old + moved < cost.min) return 0;
+        } else {
+            moved = cost.debit(old, Math.min(n, p.inputs.getOrDefault(k, 0L)));
+        }
+        put(p.next, k, output ? old + moved : old - moved);
+        if (!output) put(p.inputs, k, p.inputs.getOrDefault(k, 0L) - moved);
+        return moved;
+    }
+
+    private final class Pending implements TransactionLog.Action {
+        final long expected = revision;
+        final Map<String, Long> before = values, next = new HashMap<>(values), inputs = new HashMap<>(values);
+        boolean installed;
+        public Object owner() { return MagicBuffer.this; }
+        public void validate() {
+            if (revision != expected) throw new IllegalStateException("Magic buffer changed during reservation");
+        }
+        public void commit() {
+            validate();
+            if (!before.equals(next)) { installed = true; values = next; changed(); }
+        }
+        public void rollback() { if (installed) { values = before; changed(); } }
+    }
+}

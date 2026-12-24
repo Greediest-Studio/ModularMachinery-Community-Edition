@@ -11,6 +11,8 @@ import java.util.List;
 
 public interface HatchContext {
     HatchSpec spec();
+    default int filterLimit(int slot, net.minecraft.item.ItemStack stack) { return Integer.MAX_VALUE; }
+    default HatchRole ioRole() { return spec().role(); }
     long getRevision();
     void notifyContentChanged(int resourceMask);
     /** Group the writes of a single logical operation into one revision, including all changed bits. */

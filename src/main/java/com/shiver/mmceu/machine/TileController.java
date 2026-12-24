@@ -14,7 +14,6 @@ import com.shiver.mmceu.structure.StructureEventHook;
 import com.shiver.mmceu.structure.WorldStructureAccess;
 import com.shiver.mmceu.structure.WorldStructureIndex;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 
@@ -23,7 +22,7 @@ import java.util.concurrent.Callable;
 
 import static com.shiver.mmceu.machine.component.DeltaSyncTracker.*;
 
-public final class TileController extends TileEntity implements ScheduledMachine, MachineHandle, StructureHandle.Listener, ReloadListener {
+public final class TileController extends ControllerSync implements ScheduledMachine, MachineHandle, StructureHandle.Listener, ReloadListener {
     private final DiagnosticMetrics metrics = new DiagnosticMetrics();
     private final DeltaSyncTracker sync = new DeltaSyncTracker();
     private StructureHandle structure;
@@ -35,18 +34,16 @@ public final class TileController extends TileEntity implements ScheduledMachine
     private WorldStructureIndex index;
     private RecipeDriver driver;
     private RegistryHolder registry = RegistryHolder.GLOBAL;
-    private ReloadPolicy policy = ReloadPolicy.MIGRATE_IF_COMPATIBLE;
+    private ReloadPolicy policy = com.shiver.mmceu.core.config.MMCEUConfig.current.runtime.reloadPolicy;
     private long generation;
     private int color;
     private boolean disabled, processing, loading;
-
     public TileController() {}
-
     public TileController(MachineDefinition definition, EnumFacing facing, ResourceTypeRegistry types, RecipeDriver driver) {
         bind(definition, facing, types, driver);
     }
 
-    private void bind(MachineDefinition definition, EnumFacing facing, ResourceTypeRegistry types, RecipeDriver driver) {
+    void bind(MachineDefinition definition, EnumFacing facing, ResourceTypeRegistry types, RecipeDriver driver) {
         this.driver = driver;
         color = definition.visual.displayColor;
         modes = new ModeState(definition.meta.modes, () -> changed(MODE));
@@ -56,7 +53,6 @@ public final class TileController extends TileEntity implements ScheduledMachine
         pool = new ExecutionSlotPool(this, driver, definition.meta.maxExecutionSlots);
         driver.bound(this);
     }
-
     public RecipeDriver driver() { return driver; }
     public void refreshEvents() { pool.refreshEvents(scheduler); slotsChanged(); requestSearch(); }
     public StructureHandle structure() { return structure; }
@@ -81,12 +77,10 @@ public final class TileController extends TileEntity implements ScheduledMachine
     @Override public long modifierVersion() { return modifiers.resolved().modifierVersion; }
     @Override public long registrySnapshotVersion() { return Math.max(generation, driver.registryVersion()); }
     @Override public SearchVersionSnapshot.HatchVersions hatchVersions() { return hatches.versions(); }
-
     @Override public boolean matches(SearchVersionSnapshot snapshot) {
         hatches.syncLiveRevisions();
         return ScheduledMachine.super.matches(snapshot);
     }
-
     public void reloadPolicy(ReloadPolicy value) { policy = java.util.Objects.requireNonNull(value); }
     @Override public void onRegistryReloaded(RegistrySnapshot next) { onRegistryReloaded(next, policy); }
     public void onRegistryReloaded(RegistrySnapshot next, ReloadPolicy requested) {
@@ -115,7 +109,6 @@ public final class TileController extends TileEntity implements ScheduledMachine
         topologyChanged(false);
         dirty(ALL);
     }
-
     public void attach(MachineRuntimeScheduler scheduler, WorldStructureIndex index, StructureAccess access) {
         attach(scheduler, index, access, RegistryHolder.GLOBAL);
     }
@@ -136,15 +129,15 @@ public final class TileController extends TileEntity implements ScheduledMachine
             generation = current.snapshotVersion;
         } else if (current != null) onRegistryReloaded(current);
     }
-
     @Override public void onLoad() {
         super.onLoad();
-        if (world == null || world.isRemote || scheduler != null) return;
+        visualChanged(true);
+        if (structure == null || world == null || world.isRemote || scheduler != null) return;
         disabled = world.isBlockPowered(pos);
         attach(ControllerWorld.scheduler(world), StructureEventHook.forWorld(world).index(), new WorldStructureAccess(world));
     }
-
     public void detach() {
+        visualChanged(false);
         if (scheduler == null) return;
         registry.unregister(this);
         pool.unbind();
@@ -155,7 +148,6 @@ public final class TileController extends TileEntity implements ScheduledMachine
         scheduler = null;
         index = null;
     }
-
     @Override public void onChunkUnload() { detach(); super.onChunkUnload(); }
     @Override public void invalidate() { detach(); super.invalidate(); }
 
@@ -190,7 +182,6 @@ public final class TileController extends TileEntity implements ScheduledMachine
     private void hatchChanged() { if (!processing) requestSearch(); }
 
     public void requestSearch() { if (scheduler != null) scheduler.notifyWakeup(this); }
-
     @Override public void topologyChanged(boolean broken) {
         if (scheduler == null) return;
         driver.invalidateInventory();
@@ -201,6 +192,7 @@ public final class TileController extends TileEntity implements ScheduledMachine
         scheduler.notifyTopologyChanged(this);
         updateState();
         dirty(STRUCTURE | SLOTS);
+        if (!loading) syncVisual();
         driver.structureChanged(structure.structureState() == StructureState.FORMED);
     }
 
@@ -210,7 +202,9 @@ public final class TileController extends TileEntity implements ScheduledMachine
     public void slotsChanged() { updateState(); dirty(SLOTS); }
 
     private void updateState() {
-        dirty(metrics.evaluate(structure.structureState(), disabled, pool, hasMachineTickEvent()));
+        int delta = metrics.evaluate(structure.structureState(), disabled, pool, hasMachineTickEvent());
+        dirty(delta);
+        if (!loading && (delta & STATE) != 0 && scheduler != null) syncVisual();
     }
 
     @Override public boolean needsRecipeSearch() {
@@ -256,16 +250,18 @@ public final class TileController extends TileEntity implements ScheduledMachine
     }
 
     @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
-        if (TileEntity.getKey(getClass()) != null) super.writeToNBT(tag);
+        if (getKey(getClass()) != null) super.writeToNBT(tag);
         else {
             tag.setInteger("x", pos.getX());
             tag.setInteger("y", pos.getY());
             tag.setInteger("z", pos.getZ());
         }
+        if (structure == null) return tag;
         tag.setString("Machine", machineId().toString());
         tag.setInteger("Facing", facing().getHorizontalIndex());
         tag.setInteger("Color", color);
         tag.setBoolean("Disabled", disabled);
+        writeVisual(tag);
         modes.write(tag);
         structure.write(tag);
         modifiers.write(tag);
@@ -277,16 +273,17 @@ public final class TileController extends TileEntity implements ScheduledMachine
     @Override public void readFromNBT(NBTTagCompound tag) {
         if (scheduler != null) throw new IllegalStateException("Detach before loading a controller");
         super.readFromNBT(tag);
-        ResourceLocation id = new ResourceLocation(tag.getString("Machine"));
+        if (!tag.hasKey("Machine")) return;
+        ResourceLocation id = NamespaceAliases.parse(tag.getString("Machine"));
         EnumFacing direction = EnumFacing.byHorizontalIndex(tag.getInteger("Facing"));
         if (structure == null) {
-            BlockController block = BlockController.lookup(id);
-            bind(block.definition, direction, block.types, block.drivers.get());
+            BlockController.bind(this, id, direction);
         } else if (!machineId().equals(id) || direction != facing()) throw new IllegalArgumentException("Wrong controller");
         loading = true;
         try {
             color = tag.getInteger("Color") & 0xffffff;
             disabled = tag.getBoolean("Disabled");
+            readVisual(tag);
             modes.read(tag);
             structure.read(tag);
             modifiers.read(tag);

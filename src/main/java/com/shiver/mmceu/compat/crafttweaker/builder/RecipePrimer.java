@@ -5,6 +5,7 @@ import com.shiver.mmceu.api.recipe.*;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
 import com.shiver.mmceu.compat.crafttweaker.ScriptData;
+import com.shiver.mmceu.compat.magic.MagicResourceType;
 import com.shiver.mmceu.compat.crafttweaker.callback.AdvancedItemCheckerCT;
 import com.shiver.mmceu.compat.crafttweaker.callback.AdvancedItemModifierCT;
 import com.shiver.mmceu.compat.crafttweaker.callback.DynamicOutputAdder;
@@ -98,7 +99,8 @@ public class RecipePrimer {
     public RecipePrimer preCheck(PreCheckHook hook) { hooks.add(hook); return this; }
 
     RecipePrimer magic(String kind, String variant, double value, int min, int max, HatchRole io, boolean tick) {
-        return line(MagicResource.INSTANCE, io, new MagicResource.Cost(kind, variant, value, min, max), tick);
+        MagicResourceType type = MagicResourceType.of(kind);
+        return line(type, io, type.cost(variant, value, min, max), tick);
     }
 
     private RecipePrimer catalyst(ItemRequirementStack item, String[] tips, RecipeModifier[] factors, boolean consume) {

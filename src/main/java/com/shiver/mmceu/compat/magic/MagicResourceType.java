@@ -1,0 +1,169 @@
+package com.shiver.mmceu.compat.magic;
+
+import com.google.gson.JsonObject;
+import com.shiver.mmceu.api.recipe.RecipeStack;
+import com.shiver.mmceu.api.resource.*;
+import com.shiver.mmceu.core.network.PacketBufUtil;
+import com.shiver.mmceu.hatch.resource.BaseLedger;
+import com.shiver.mmceu.hatch.resource.BaseResourceType;
+import com.shiver.mmceu.hatch.resource.ResourceAmounts;
+import io.netty.buffer.ByteBuf;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+
+/** Pure descriptors shared by scripts and plugins. No references to any optional API. */
+public final class MagicResourceType extends BaseResourceType<String, MagicResourceType.Cost, MagicBuffer> {
+    private static final Map<String, MagicResourceType> TYPES = new ConcurrentHashMap<>();
+    public static MagicResourceType of(String id) {
+        if (!id.matches("starlight|constellation|life_essence|will|mana|aura|grid_power|rainbow|impetus"))
+            throw new IllegalArgumentException("Unknown magic resource " + id);
+        return TYPES.computeIfAbsent(id, MagicResourceType::new);
+    }
+
+    public final boolean detector;
+    public final int scale;
+    private MagicResourceType(String id) {
+        super(id, MagicBuffer.class);
+        detector = id.equals("rainbow") || id.equals("constellation");
+        scale = id.equals("starlight") ? 1000000 : 1;
+    }
+
+    String normalize(String name) {
+        String key = name.trim().toLowerCase(Locale.ROOT);
+        if (id().getPath().equals("aura") && key.startsWith("naturesaura:")) return key.substring("naturesaura:".length());
+        if (id().getPath().equals("constellation")) return key.substring(key.lastIndexOf('.') + 1);
+        if (id().getPath().equals("will") && key.equals("raw")) return "default";
+        return key;
+    }
+    public String format(long units) {
+        return BigDecimal.valueOf(units).divide(BigDecimal.valueOf(scale)).stripTrailingZeros().toPlainString();
+    }
+    public Cost cost(String variant, double value, int min, int max) {
+        if (!Double.isFinite(value) || value < 0) throw new IllegalArgumentException("Invalid magic amount");
+        return cost(variant, BigDecimal.valueOf(value), min, max);
+    }
+    private Cost cost(String variant, BigDecimal value, int min, int max) {
+        if (value.signum() < 0) throw new IllegalArgumentException("Negative magic amount");
+        long units = value.multiply(BigDecimal.valueOf(scale)).setScale(0, RoundingMode.CEILING).longValueExact();
+        return new Cost(normalize(variant), detector ? 1 : units, min, max);
+    }
+    public final class Cost implements RecipeStack<Cost> {
+        public final String variant;
+        public final int min, max;
+        private final long units;
+        private Cost(String variant, long units, int min, int max) {
+            if (min > max || units < 0) throw new IllegalArgumentException("Invalid magic bounds");
+            this.variant = variant;
+            this.min = min;
+            this.max = max;
+            this.units = units;
+        }
+        // Bounds apply to each supplying hatch. The solver and the transaction use identical rounding.
+        long debit(long have, long requested) {
+            long moved = Math.min(requested, Math.max(0, have - Math.max(0, min)));
+            return max != Integer.MAX_VALUE && have - moved > max ? 0 : moved;
+        }
+        public String key() { return id() + "/" + variant + "/" + units + "/" + min + "/" + max; }
+        @Override public String displayKey() { return id().getPath() + (variant.isEmpty() ? "" : " " + variant); }
+        @Override public String displayAmount() { return format(units); }
+        @Override public long amount() { return units; }
+        @Override public Cost withAmount(long amount) { return new Cost(variant, amount, min, max); }
+        @Override public boolean sameKey(Cost other) {
+            return variant.equals(other.variant) && min == other.min && max == other.max;
+        }
+    }
+
+    private static final class Ledger extends BaseLedger<String, Cost> {
+        private final Map<String, LongArrayList> balances = new HashMap<>();
+        private final boolean detector;
+        Ledger(boolean detector) { this.detector = detector; }
+        void add(MagicBuffer handler) {
+            if (include(handler)) handler.balances().forEach((key, n) ->
+                    balances.computeIfAbsent(key, ignored -> new LongArrayList(1)).add(n.longValue()));
+        }
+        @Override public void clear() { super.clear(); balances.clear(); }
+        @Override public boolean isEmpty() { return balances.isEmpty(); }
+        @Override public long available(String key) {
+            LongArrayList slots = balances.get(key);
+            long total = 0;
+            if (slots != null) for (int i = 0; i < slots.size(); i++) total = ResourceAmounts.add(total, slots.getLong(i));
+            return total;
+        }
+        @Override public void copyResidualsTo(ResourceLedgerView<String, Cost> target) {
+            Ledger copy = (Ledger) target;
+            copySourcesTo(copy);
+            balances.forEach((key, slots) -> copy.balances.put(key, slots.clone()));
+        }
+        long spend(Cost cost, long requested, boolean apply) {
+            LongArrayList slots = balances.get(cost.variant);
+            if (slots == null) return 0;
+            if (detector) return requested;
+            long left = requested;
+            for (int i = 0; i < slots.size() && left > 0; i++) {
+                long have = slots.getLong(i);
+                long debit = cost.debit(have, left);
+                if (apply) slots.set(i, have - debit);
+                left -= debit;
+            }
+            return requested - left;
+        }
+        @Override public boolean tryDeduct(Cost cost, int parallel) {
+            long n = ResourceAmounts.required(cost.units, parallel);
+            if (n < 0 || spend(cost, n, false) != n) return false;
+            spend(cost, n, true);
+            return true;
+        }
+    }
+
+    @Override public void collectIndexKeys(Cost c, Consumer<String> sink) { sink.accept(c.variant); }
+    @Override public ResourceLedgerView<String, Cost> createLedgerView() { return new Ledger(detector); }
+    @Override public void accumulateIntoLedger(MagicBuffer h, ResourceLedgerView<String, Cost> view) {
+        if (h.type != this) throw new IllegalArgumentException("Mismatched magic resource");
+        ((Ledger) view).add(h);
+    }
+    @Override public int computeMaxInputParallel(Cost c, int cap, ResourceLedgerView<String, Cost> view) {
+        if (cap <= 0 || c.units == 0) return Math.max(cap, 0);
+        long requested = ResourceAmounts.required(c.units, cap);
+        long available = ((Ledger) view).spend(c, requested < 0 ? Long.MAX_VALUE : requested, false);
+        int possible = ResourceAmounts.parallel(available, c.units, cap);
+        // A fractional final operation may leave the source above its permitted maximum.
+        long debit = c.units * possible;
+        return ((Ledger) view).spend(c, debit, false) == debit ? possible : 0;
+    }
+    @Override protected long amount(Cost cost) { return cost.units; }
+    @Override protected long stage(MagicBuffer h, Cost cost, long n, boolean output, TransactionLog tx) {
+        return h.type == this ? h.reserve(cost, n, output, tx) : 0;
+    }
+    @Override public Cost deserializeFromJson(JsonObject json) {
+        return cost(json.has("variant") ? json.get("variant").getAsString() : "",
+                detector ? BigDecimal.ONE : json.get("amount").getAsBigDecimal(),
+                json.has("min") ? json.get("min").getAsInt() : Integer.MIN_VALUE,
+                json.has("max") ? json.get("max").getAsInt() : Integer.MAX_VALUE);
+    }
+    @Override public void writeStack(ByteBuf buf, Cost c) {
+        PacketBufUtil.writeUtf8(buf, c.variant);
+        PacketBufUtil.writeVarLong(buf, c.units);
+        buf.writeInt(c.min).writeInt(c.max);
+    }
+    @Override public Cost readStack(ByteBuf buf) {
+        return new Cost(normalize(PacketBufUtil.readUtf8(buf)), PacketBufUtil.readVarLong(buf), buf.readInt(), buf.readInt());
+    }
+    @Override public ResourceJeiRenderer<Cost> jeiRenderer() {
+        return (c, x, y, context) -> context.drawText(c.displayKey(), x, y, 0xffe2c4ff);
+    }
+    @Override public ResourceTopFormatter<MagicBuffer> topFormatter() {
+        return (buffer, out) -> {
+            String name = id().getPath();
+            if (buffer.balances().isEmpty()) out.accept(name + (detector ? " inactive" : " 0/" + format(buffer.capacity())));
+            buffer.balances().forEach((key, n) -> out.accept(name + " " + key
+                    + (detector ? " active" : " " + format(n) + "/" + format(buffer.capacity()))));
+        };
+    }
+}

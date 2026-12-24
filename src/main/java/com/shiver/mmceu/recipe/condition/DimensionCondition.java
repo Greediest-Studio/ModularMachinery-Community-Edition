@@ -14,5 +14,6 @@ public final class DimensionCondition implements RecipeCondition {
         return c.dimension() == dimension;
     }
 
+    @Override public String parameters() { return Integer.toString(dimension); }
     @Override public String failureKey() { return "mmceu.condition.dimension"; }
 }

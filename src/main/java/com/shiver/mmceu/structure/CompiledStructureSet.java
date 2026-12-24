@@ -4,9 +4,7 @@ import com.shiver.mmceu.api.structure.BlockMatcher;
 import net.minecraft.util.EnumFacing;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
@@ -48,7 +46,7 @@ public final class CompiledStructureSet {
 
         Plan(StructureBlueprint source, HorizontalRotation... rotations) {
             this.source = source;
-            Map<BlockMatcher, Integer> ids = new LinkedHashMap<>();
+            MatcherPalette ids = new MatcherPalette();
             for (HorizontalRotation rotation : rotations) {
                 int[][] tables = new int[source.patterns.size() + 1][];
                 for (int i = 0; i < tables.length; i++) {
@@ -56,12 +54,12 @@ public final class CompiledStructureSet {
                     tables[i] = new int[cells.paletteSize()];
                     for (int j = 0; j < tables[i].length; j++) {
                         BlockMatcher matcher = cells.matcher(j).rotated(rotation.rotation);
-                        tables[i][j] = ids.computeIfAbsent(matcher, key -> ids.size());
+                        tables[i][j] = ids.index(matcher);
                     }
                 }
                 remaps[rotation.ordinal()] = tables;
             }
-            palette = ids.keySet().toArray(new BlockMatcher[0]);
+            palette = ids.freeze();
         }
 
         CompiledStructure compile(HorizontalRotation rotation) {

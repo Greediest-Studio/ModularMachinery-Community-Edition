@@ -125,7 +125,13 @@ public class ReloadLeakAndConsistencyTest {
                 tiles[i].requestSearch();
             }
             step();
-            step();
+            // awaitIdle only joins workers. The main-thread budget may split this batch
+            // across ticks, but each nonempty drain commits at least one FIFO entry.
+            for (int i = 0; i < tiles.length; i++) {
+                long deferred = f.scheduler.stats().deferredCommits;
+                step();
+                if (f.scheduler.stats().deferredCommits == deferred) break;
+            }
             assertEquals(MachineState.SLEEP, tiles[0].state());
             assertEquals(MachineState.TIMED_WAIT, tiles[1].state());
             assertEquals(MachineState.ACTIVE_TICK, tiles[2].state());

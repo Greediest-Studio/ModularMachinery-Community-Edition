@@ -1,5 +1,17 @@
 package com.shiver.mmceu.client.preview.world;
 
+import com.shiver.mmceu.structure.MachineDefinition;
+
+import com.shiver.mmceu.machine.TileController;
+
+import com.shiver.mmceu.machine.BlockController;
+
+import com.shiver.mmceu.core.item.ItemMachineProjector;
+
+import com.shiver.mmceu.core.config.MMCEUConfig;
+
+import com.shiver.mmceu.client.preview.ClientClock;
+
 import com.shiver.mmceu.api.structure.StructureDiagnostic;
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
@@ -7,12 +19,6 @@ import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
 import com.shiver.mmceu.client.preview.render.PreviewFrustum;
 import com.shiver.mmceu.client.preview.render.SectionMeshCompiler;
-import hellfirepvp.modularmachinery.client.ClientScheduler;
-import hellfirepvp.modularmachinery.common.block.BlockController;
-import hellfirepvp.modularmachinery.common.block.BlockFactoryController;
-import hellfirepvp.modularmachinery.common.data.Config;
-import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
-import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineController;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntIterator;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
@@ -52,9 +58,9 @@ public final class WorldPreviewManager {
 
     // Per-frame main-thread budgets (shared across 3D sections and per-section layer tiles)
     private static final long MAX_UPLOAD_NANOS_PER_FRAME   = 2_000_000L;         // 2.0 ms
-    private static final long MAX_UPLOAD_BYTES_PER_FRAME   = 6L * 1024L * 1024L; // 6 MiB
+    private static final long MAX_UPLOAD_BYTES_PER_FRAME   = com.shiver.mmceu.core.config.MMCEUConfig.current.preview.uploadMiB * 1024L * 1024L;
     private static final long MAX_SNAPSHOT_NANOS_PER_FRAME = 1_200_000L;         // 1.2 ms
-    private static final int  MAX_SNAPSHOTS_PER_FRAME      = 12;
+    private static final int  MAX_SNAPSHOTS_PER_FRAME      = com.shiver.mmceu.core.config.MMCEUConfig.current.preview.snapshotsPerFrame;
     private static final int  MAX_PENDING_TILES_PER_FRAME  = 16;
 
     // Debounce & cycle timings
@@ -171,9 +177,9 @@ public final class WorldPreviewManager {
 
     /**
      * Enters {@code PLACING} mode for the given machine (from JEI / Blueprint "Project to World").
-     * Does NOT clone any {@link hellfirepvp.modularmachinery.common.util.BlockArray} on the main thread.
+     * Does NOT clone any legacy pattern on the main thread.
      */
-    public boolean startPreview(@Nonnull DynamicMachine machine, int dynamicPatternSize, long tickSnap) {
+    public boolean startPreview(@Nonnull MachineDefinition machine, int dynamicPatternSize, long tickSnap) {
         Minecraft mc = Minecraft.getMinecraft();
         EntityPlayer player = mc.player;
         World world = mc.world;
@@ -183,7 +189,7 @@ public final class WorldPreviewManager {
 
         clearInternal(false);
 
-        long effectiveTick = tickSnap >= 0 ? tickSnap : ClientScheduler.getClientTick();
+        long effectiveTick = tickSnap >= 0 ? tickSnap : ClientClock.ticks();
         BlockPos initialOrigin = player.getPosition();
         this.placement = new WorldPreviewPlacement(
             machine,
@@ -199,15 +205,15 @@ public final class WorldPreviewManager {
 
         submitAsyncStructureBuild(machine, dynamicPatternSize, effectiveTick, EnumFacing.NORTH);
         sendTransientActionBar("mmce.world_preview.action.placing_start",
-            machine.getLocalizedName(), WorldPreviewInputHandler.getRotateKeyDisplayName());
+            machine.meta.displayName, WorldPreviewInputHandler.getRotateKeyDisplayName());
         return true;
     }
 
     /**
-     * Immediately projects a machine snapped to a controller block (used by MachineProjector right-click),
+     * Immediately projects a machine snapped to a controller block (used by ItemMachineProjector right-click),
      * or re-snaps the active projection if unlocked and matching the same machine.
      */
-    public void projectOrSnapToController(@Nonnull DynamicMachine machine,
+    public void projectOrSnapToController(@Nonnull MachineDefinition machine,
                                           @Nonnull BlockPos controllerPos,
                                           @Nonnull EnumFacing controllerFacing) {
         Minecraft mc = Minecraft.getMinecraft();
@@ -231,7 +237,7 @@ public final class WorldPreviewManager {
         clearInternal(false);
 
         int dynSize = 0;
-        long tick = ClientScheduler.getClientTick();
+        long tick = ClientClock.ticks();
         this.placement = new WorldPreviewPlacement(
             machine,
             WorldPreviewPlacement.State.PLACED,
@@ -242,14 +248,14 @@ public final class WorldPreviewManager {
             world.provider.getDimension()
         );
         this.placement.setSnappedToController(true);
-        this.placement.setAutoFollowLayer(Config.worldPreviewAutoFollowLayer);
+        this.placement.setAutoFollowLayer(MMCEUConfig.current.preview.worldPreviewAutoFollowLayer);
         this.adaptDistanceOnFirstBuild = false;
         this.placedTimestampMs = System.currentTimeMillis();
         this.lastCycleMs = this.placedTimestampMs;
 
         submitAsyncStructureBuild(machine, dynSize, tick, facing);
         sendTransientActionBar("mmce.world_preview.action.snapped_controller",
-            machine.getLocalizedName(), controllerPos.getX(), controllerPos.getY(), controllerPos.getZ(), facingDisplay(facing));
+            machine.meta.displayName, controllerPos.getX(), controllerPos.getY(), controllerPos.getZ(), facingDisplay(facing));
     }
 
     /**
@@ -283,7 +289,7 @@ public final class WorldPreviewManager {
         }
 
         sendTransientActionBar("mmce.world_preview.action.snapped_controller",
-            placement.getMachine().getLocalizedName(),
+            placement.getMachine().meta.displayName,
             controllerPos.getX(), controllerPos.getY(), controllerPos.getZ(),
             facingDisplay(normFacing));
         return true;
@@ -317,7 +323,7 @@ public final class WorldPreviewManager {
         }
 
         placement.setState(WorldPreviewPlacement.State.PLACED);
-        placement.setAutoFollowLayer(Config.worldPreviewAutoFollowLayer);
+        placement.setAutoFollowLayer(MMCEUConfig.current.preview.worldPreviewAutoFollowLayer);
         if (activeGrid != null) {
             placement.clampLayerToGrid(activeGrid);
             if (!placement.isAutoFollowLayer()) {
@@ -647,7 +653,7 @@ public final class WorldPreviewManager {
             && inFlightLayerCompiles.get() == 0
             && now - lastCycleMs >= BLOCK_CYCLE_INTERVAL_MS) {
             lastCycleMs = now;
-            long tickSnap = ClientScheduler.getClientTick();
+            long tickSnap = ClientClock.ticks();
             placement.setTickSnap(tickSnap);
             int[] dirty = activeGrid.updateCyclingTick(tickSnap, activeBlockAccess, false, placement.getMachine());
             if (dirty.length > 0) {
@@ -672,7 +678,7 @@ public final class WorldPreviewManager {
             && inFlightCompiles.get() == 0
             && now - placedTimestampMs >= 250L
             && isEntireStructureVerifiedComplete()) {
-            String machineName = placement.getMachine().getLocalizedName();
+            String machineName = placement.getMachine().meta.displayName;
             clearInternal(true);
             sendActionBar("mmce.world_preview.action.completed", machineName);
             return;
@@ -911,7 +917,7 @@ public final class WorldPreviewManager {
 
         final int gen = compileGeneration.get();
         final boolean verifyAgainstWorld = placement.isPlaced();
-        final DynamicMachine machine = placement.getMachine();
+        final MachineDefinition machine = placement.getMachine();
         final int renderOriginX = placement.getRenderOriginX();
         final int renderOriginY = placement.getRenderOriginY(grid.getYOffset());
         final int renderOriginZ = placement.getRenderOriginZ();
@@ -1100,7 +1106,7 @@ public final class WorldPreviewManager {
 
         final int lGen = layerCacheGen.get();
         final boolean verifyAgainstWorld = placement.isPlaced();
-        final DynamicMachine machine = placement.getMachine();
+        final MachineDefinition machine = placement.getMachine();
         final int renderOriginX = placement.getRenderOriginX();
         final int renderOriginY = placement.getRenderOriginY(grid.getYOffset());
         final int renderOriginZ = placement.getRenderOriginZ();
@@ -1185,7 +1191,7 @@ public final class WorldPreviewManager {
                     init.getWx(), init.getWy(), init.getWz(),
                     new PreviewSubChunk.TileRecord(te, init.getPreviewTag(), init.isController())
                 );
-                if (!(te instanceof TileMultiblockMachineController) && hasTesrMainThread(te)) {
+                if (!(te instanceof TileController) && hasTesrMainThread(te)) {
                     int secIdx = grid.sectionGridIndex(
                         init.getWx() >> PreviewSubChunk.SECTION_SHIFT,
                         init.getWy() >> PreviewSubChunk.SECTION_SHIFT,
@@ -1244,7 +1250,7 @@ public final class WorldPreviewManager {
         }
     }
 
-    private void submitAsyncStructureBuild(@Nonnull DynamicMachine machine,
+    private void submitAsyncStructureBuild(@Nonnull MachineDefinition machine,
                                            int dynamicPatternSize,
                                            long tickSnap,
                                            @Nonnull EnumFacing rotation) {
@@ -1347,11 +1353,11 @@ public final class WorldPreviewManager {
         if (placement.isPlacing()) {
             if (placement.isSnappedToController()) {
                 sendActionBar("mmce.world_preview.action.placing_snapped_persistent",
-                    placement.getMachine().getLocalizedName(),
+                    placement.getMachine().meta.displayName,
                     o.getX(), o.getY(), o.getZ(), facingText);
             } else {
                 sendActionBar("mmce.world_preview.action.placing_persistent",
-                    placement.getMachine().getLocalizedName(),
+                    placement.getMachine().meta.displayName,
                     o.getX(), o.getY(), o.getZ(), facingText,
                     WorldPreviewInputHandler.getRotateKeyDisplayName());
             }
@@ -1408,37 +1414,20 @@ public final class WorldPreviewManager {
     public static boolean isCompatibleController(@Nonnull Block block,
                                                  @Nonnull World world,
                                                  @Nonnull BlockPos pos,
-                                                 @Nonnull DynamicMachine targetMachine) {
+                                                 @Nonnull MachineDefinition targetMachine) {
         if (!(block instanceof BlockController ctrlBlock)) {
             return false;
         }
-        boolean isFactoryBlock = (block instanceof BlockFactoryController);
-        if (targetMachine.isFactoryOnly() && !isFactoryBlock) {
-            return false;
-        }
-        if (isFactoryBlock && !targetMachine.isHasFactory() && !Config.enableFactoryControllerByDefault) {
-            return false;
-        }
-        DynamicMachine parent = ctrlBlock.getParentMachine();
-        if (parent != null) {
-            return parent.equals(targetMachine);
-        }
-        TileEntity te = world.getTileEntity(pos);
-        if (te instanceof TileMultiblockMachineController ctrlTe) {
-            DynamicMachine bp = ctrlTe.getBlueprintMachine();
-            if (targetMachine.isRequiresBlueprint()) {
-                return bp != null && bp.equals(targetMachine);
-            }
-            return bp == null || bp.equals(targetMachine);
-        }
-        return !targetMachine.isRequiresBlueprint();
+        if (ctrlBlock.definition() != null) return ctrlBlock.definition().meta.id.equals(targetMachine.meta.id);
+        if (!world.isBlockLoaded(pos)) return false;
+        return world.getTileEntity(pos) instanceof TileController tile && tile.structure() != null
+                && tile.machineId().equals(targetMachine.meta.id);
     }
 
-    @Nonnull
     public static EnumFacing resolveControllerFacing(@Nonnull World world, @Nonnull BlockPos pos, @Nonnull IBlockState state) {
         TileEntity te = world.getTileEntity(pos);
-        if (te instanceof TileMultiblockMachineController ctrl) {
-            EnumFacing rot = ctrl.getControllerRotation();
+        if (te instanceof TileController ctrl) {
+            EnumFacing rot = ctrl.facing();
             if (rot != null && rot.getAxis().isHorizontal()) {
                 return rot;
             }

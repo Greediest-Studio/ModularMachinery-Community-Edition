@@ -1,7 +1,9 @@
 package com.shiver.mmceu.client.preview.data;
 
-import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
-import hellfirepvp.modularmachinery.common.util.BlockArray;
+import com.shiver.mmceu.structure.MachineDefinition;
+
+import com.shiver.mmceu.api.structure.BlockMatcher;
+
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
@@ -62,7 +64,7 @@ public final class PreviewSubChunk {
     @Nullable
     private IntArrayList                                dynamicLocalIndices;
     @Nullable
-    private ObjectArrayList<BlockArray.BlockInformation> dynamicInfos;
+    private ObjectArrayList<BlockMatcher> dynamicInfos;
 
     @Nullable
     private Int2ObjectOpenHashMap<TileRecord> tileRecords;
@@ -264,7 +266,7 @@ public final class PreviewSubChunk {
         return hasNbtOrAdvancedCheck;
     }
 
-    public void addDynamicSlot(int lx, int ly, int lz, @Nonnull BlockArray.BlockInformation info) {
+    public void addDynamicSlot(int lx, int ly, int lz, @Nonnull BlockMatcher info) {
         if (dynamicLocalIndices == null) {
             dynamicLocalIndices = new IntArrayList(16);
             dynamicInfos = new ObjectArrayList<>(16);
@@ -308,7 +310,7 @@ public final class PreviewSubChunk {
     public int updateCyclingTickDetailed(long tickSnap,
                                          @Nullable PreviewBlockAccess access,
                                          boolean structureFormed,
-                                         @Nullable DynamicMachine machine) {
+                                         @Nullable MachineDefinition machine) {
         if (dynamicLocalIndices == null || dynamicInfos == null) {
             return 0;
         }
@@ -316,8 +318,8 @@ public final class PreviewSubChunk {
         int size = dynamicLocalIndices.size();
         for (int i = 0; i < size; i++) {
             int idx = dynamicLocalIndices.getInt(i);
-            BlockArray.BlockInformation info = dynamicInfos.get(i);
-            IBlockState nextState = info.getSampleState(tickSnap);
+            BlockMatcher info = dynamicInfos.get(i);
+            IBlockState nextState = PreviewMaterials.sample(info, tickSnap);
             if (nextState == null) {
                 nextState = AIR;
             }
@@ -353,10 +355,10 @@ public final class PreviewSubChunk {
 
     private void syncTileRecordOnCycle(int idx, int lx, int ly, int lz,
                                        IBlockState nextState,
-                                       BlockArray.BlockInformation info,
+                                       BlockMatcher info,
                                        PreviewBlockAccess access,
                                        boolean structureFormed,
-                                       @Nullable DynamicMachine machine) {
+                                       @Nullable MachineDefinition machine) {
         TileRecord prevRec = getTileRecordByIndex(idx);
         boolean isController = prevRec != null && prevRec.isController();
         boolean nextHasTe = false;
@@ -365,19 +367,20 @@ public final class PreviewSubChunk {
         } catch (Throwable ignored) {
         }
 
+        NBTTagCompound previewNbt = info.previewNbt();
         if (nextHasTe) {
             TileEntity te = PreviewStructureBuilder.createTileEntityOnMainThread(
                 access, originX + lx, originY + ly, originZ + lz,
-                nextState, info.getPreviewTag(), structureFormed, machine, isController
+                nextState, previewNbt, structureFormed, machine, isController
             );
-            if (te != null || info.getPreviewTag() != null || isController) {
-                putTileRecordByIndex(idx, new TileRecord(te, info.getPreviewTag(), isController));
+            if (te != null || previewNbt != null || isController) {
+                putTileRecordByIndex(idx, new TileRecord(te, previewNbt, isController));
             } else {
                 removeTileRecordByIndex(idx);
             }
         } else if (prevRec != null) {
-            if (isController || info.getPreviewTag() != null) {
-                putTileRecordByIndex(idx, new TileRecord(null, info.getPreviewTag(), isController));
+            if (isController || previewNbt != null) {
+                putTileRecordByIndex(idx, new TileRecord(null, previewNbt, isController));
             } else {
                 removeTileRecordByIndex(idx);
             }

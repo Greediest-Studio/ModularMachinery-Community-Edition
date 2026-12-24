@@ -76,6 +76,11 @@ public final class ModifierLedger {
         frozen = new ResolvedModifiers(size, layers.values(), 0);
     }
 
+    /** Read on the controller thread. Factors are immutable. */
+    public Map<Long, Factor> sources(Layer layer) {
+        return java.util.Collections.unmodifiableMap(layers.get(layer));
+    }
+
     public ResolvedModifiers resolved() { return frozen; }
 
     public void set(Layer layer, long key, Factor factor) {

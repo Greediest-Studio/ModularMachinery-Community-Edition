@@ -21,6 +21,8 @@ public final class HatchGuiSchema {
     public int columns() { return columns; }
     public int rows() { return rows; }
     public int count() { return count; }
+    public int filterCount() { return kind == Kind.GROUP ? 9 : count; }
+    public int groupTankCount() { return kind == Kind.GROUP ? 2 : 0; }
 
     public static HatchGuiSchema itemGrid(int cols, int rows) {
         return new HatchGuiSchema(Kind.ITEM_GRID, cols, rows, Math.multiplyExact(cols, rows));

@@ -377,4 +377,112 @@ public class ParallelSolverTransactionTest {
             assertEquals(1, f.scheduler.stats().committedCount);
         }
     }
+
+    @Test public void emptyItemsAndAlternativesDoNotGateFluidOnlyOrZeroCostRecipes() {
+        FlatItemStorage empty = new FlatItemStorage(27);
+        FlatFluidStorage fluid = tank(100);
+        RecipeInventory inv = inventory().add(ITEM, INPUT, "", 0, empty).add(FLUID, INPUT, "", 0, fluid).build();
+        CompiledRecipe plain = recipe("plain").add(item(Items.IRON_INGOT, 1)).build(TYPES::ordinalOf);
+        ItemRequirementStack choice = new ItemRequirementStack(Arrays.asList(
+                new ItemRequirementStack(Items.IRON_INGOT, 0, 1), new ItemRequirementStack(Items.GOLD_INGOT, 0, 1)), 1);
+        CompiledRecipe alternatives = recipe("array").add(new RecipeRequirement<>(ITEM, INPUT, choice)).build(TYPES::ordinalOf);
+        CompiledRecipe liquid = recipe("liquid").add(water(100)).build(TYPES::ordinalOf);
+        CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Arrays.asList(plain, alternatives, liquid));
+        long before = empty.getRevision();
+        assertNull(solver.solve(plain, query(inv)));
+        assertNull(solver.solve(alternatives, query(inv)));
+        assertSame(liquid, book.find(query(inv), null).recipe);
+        assertEquals(100, fluid.getTankDirect(0).amount);
+        assertEquals(before, empty.getRevision());
+        for (CompiledRecipe r : Arrays.asList(plain, alternatives, liquid)) {
+            modifiers.set(ModifierLedger.Layer.UPGRADE, 10, new ModifierLedger.Factor(r.input(0).ordinal, 0, 1, 1));
+            Match free = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(r))
+                    .find(query(inventory().build()), null);
+            assertNotNull(free);
+            assertTrue(free.execution().start());
+        }
+    }
+
+    @Test public void sharedFluidCompletesOneGroupWithoutPoolingIsolatedGroupsAndDrainsLocalFirst() {
+        FlatFluidStorage local = tank(40), shared = tank(70);
+        CompiledRecipe r = recipe("mix").add(water(100)).build(TYPES::ordinalOf);
+        RecipeInventory.Builder inv = inventory().add(FLUID, INPUT, "", 3, local);
+        assertNull(solver.solve(r, query(inv.build())));
+        assertNull(solver.solve(r, query(inv.add(FLUID, INPUT, "", 4, tank(60)).build())));
+        Match m = solver.solve(r, query(inventory().add(FLUID, INPUT, "", 0, shared)
+                .add(FLUID, INPUT, "", 3, local).build()));
+        assertEquals(3, m.group);
+        assertEquals(40, local.getTankDirect(0).amount);
+        assertEquals(70, shared.getTankDirect(0).amount);
+        assertTrue(m.execution().start());
+        assertNull(local.getTankDirect(0));
+        assertEquals(10, shared.getTankDirect(0).amount);
+    }
+
+    @Test public void liquidRequiresMatchingKindQuantityAndTagAndCachesStayInventoryLocal() {
+        NBTTagCompound data = new NBTTagCompound();
+        data.setInteger("grade", 3);
+        CompiledRecipe recipe = recipe("tagged").add(new RecipeRequirement<>(FLUID, INPUT,
+                new FluidRequirementStack(FluidRegistry.WATER, data, 100))).build(TYPES::ordinalOf);
+        CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(recipe));
+        CompiledRecipeBook.Cache cache = new CompiledRecipeBook.Cache();
+        for (FluidStack stack : Arrays.asList(new FluidStack(FluidRegistry.WATER, 100, data),
+                new FluidStack(FluidRegistry.LAVA, 100, data), new FluidStack(FluidRegistry.WATER, 99, data),
+                new FluidStack(FluidRegistry.WATER, 100), new FluidStack(FluidRegistry.WATER, 100, data))) {
+            FlatFluidStorage tank = new FlatFluidStorage(1, 1000);
+            tank.fill(stack, true);
+            RecipeQuery q = query(inventory().add(FLUID, INPUT, "", 0, tank).build());
+            boolean expected = stack.amount == 100 && stack.tag != null && stack.getFluid() == FluidRegistry.WATER;
+            assertEquals(expected, book.find(q, cache) != null);
+            assertEquals(expected, book.find(q, cache) != null);
+            assertEquals(stack.amount, tank.getTankDirect(0).amount);
+        }
+    }
+
+    @Test public void zeroRollSkipsEmptyInventoryButCustomRequirementStillUsesItsOwnCheck() {
+        CompiledRecipe rolled = com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder
+                .newBuilder("roll", MACHINE.toString(), 10)
+                .item(new ItemRequirementStack(Items.IRON_INGOT, 0, 1), INPUT).setMinMaxAmount(0, 0)
+                .definition().compile(TYPES);
+        RecipeQuery empty = query(inventory().build());
+        CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(rolled));
+        assertTrue(book.find(empty, null).execution().start());
+        CompiledRecipe custom = recipe("custom").add(new RecipeRequirement<>(ITEM, INPUT,
+                new ItemRequirementStack(Items.IRON_INGOT, 0, 1), false, 1, "", false, false))
+                .build(TYPES::ordinalOf);
+        assertNull(solver.solve(custom, empty));
+        assertNotNull(solver.solve(custom, query(inventory().add(ITEM, INPUT, "", 0, iron(1)).build())));
+    }
+
+    @Test public void emptyInputsReadOnceAndNeverProbeOutput() {
+        class ItemsProbe extends net.minecraftforge.items.ItemStackHandler implements com.shiver.mmceu.api.resource.ResourceHandler {
+            int reads;
+            ItemsProbe() { super(27); }
+            @Override public ItemStack getStackInSlot(int slot) { reads++; return super.getStackInSlot(slot); }
+        }
+        class TankProbe extends net.minecraftforge.fluids.FluidTank implements com.shiver.mmceu.api.resource.ResourceHandler {
+            int reads;
+            TankProbe() { super(1000); }
+            @Override public net.minecraftforge.fluids.capability.IFluidTankProperties[] getTankProperties() {
+                reads++;
+                return super.getTankProperties();
+            }
+        }
+        ItemsProbe items = new ItemsProbe();
+        TankProbe input = new TankProbe(), output = new TankProbe();
+        input.fill(new FluidStack(FluidRegistry.WATER, 99), true);
+        RecipeInventory inv = inventory().add(ITEM, INPUT, "", 1, items)
+                .add(FLUID, INPUT, "", 1, input).add(FLUID, OUTPUT, "", 1, output).build();
+        RecipeRequirement<?, ?, ?> result = new RecipeRequirement<>(FLUID, OUTPUT,
+                new FluidRequirementStack(FluidRegistry.LAVA, 1));
+        for (RecipeRequirement<?, ?, ?> missing : Arrays.asList(water(100), item(Items.IRON_INGOT, 1),
+                new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Collections.singletonList(
+                        new ItemRequirementStack(Items.IRON_INGOT, 0, 1)), 1)))) {
+            assertNull(solver.solve(recipe("empty").add(missing).add(result).build(TYPES::ordinalOf), query(inv)));
+        }
+        assertEquals(27, items.reads);
+        assertEquals(1, input.reads);
+        assertEquals(0, output.reads);
+        assertEquals(99, input.getFluidAmount());
+    }
 }

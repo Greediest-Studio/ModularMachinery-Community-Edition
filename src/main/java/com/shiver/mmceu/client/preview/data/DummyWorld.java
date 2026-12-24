@@ -1,8 +1,8 @@
 package com.shiver.mmceu.client.preview.data;
 
+import com.shiver.mmceu.MMCEUMod;
+
 import dev.redstudio.alfheim.lighting.LightingEngine;
-import hellfirepvp.modularmachinery.ModularMachinery;
-import hellfirepvp.modularmachinery.common.base.Mods;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.profiler.Profiler;
@@ -40,13 +40,13 @@ public class DummyWorld extends World {
         this.calculateInitialWeather();
         this.getWorldBorder().setSize(30000000);
         try {
-            ObfuscationReflectionHelper.setPrivateValue(World.class, this, null, ModularMachinery.isRunningInDevEnvironment() ? "lightUpdateBlockList" : "field_72994_J");
+            ObfuscationReflectionHelper.setPrivateValue(World.class, this, null, Boolean.TRUE.equals(net.minecraft.launchwrapper.Launch.blackboard.get("fml.deobfuscatedEnvironment")) ? "lightUpdateBlockList" : "field_72994_J");
             // De-allocate alfheim lighting engine
-            if (Mods.ALFHEIM.isPresent()) {
+            if (net.minecraftforge.fml.common.Loader.isModLoaded("alfheim")) {
                 ObfuscationReflectionHelper.setPrivateValue(World.class, this, null, "alfheim$lightingEngine");
             }
         } catch (Throwable e) {
-            ModularMachinery.log.warn("Failed to de-allocate lightUpdateBlockList!", e);
+            MMCEUMod.LOG.warn("Failed to de-allocate lightUpdateBlockList!", e);
         }
     }
 

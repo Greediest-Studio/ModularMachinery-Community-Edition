@@ -92,7 +92,7 @@ public final class SlicedScanSession {
     }
 
     private boolean accept(StructureAccess world, int x, int y, int z, BlockMatcher matcher) {
-        MatchFailure failure = matcher.match(world.getBlockState(x, y, z),
+        MatchFailure failure = matcher.match(world, x, y, z, world.getBlockState(x, y, z),
                 matcher.requiresTileNbt() ? world.getTileNbt(x, y, z) : null);
         if (failure == null) return true;
         if (optional) return false;

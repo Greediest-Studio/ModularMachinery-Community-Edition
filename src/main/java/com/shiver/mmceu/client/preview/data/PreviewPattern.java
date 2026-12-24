@@ -1,0 +1,63 @@
+package com.shiver.mmceu.client.preview.data;
+
+import com.shiver.mmceu.api.structure.BlockMatcher;
+import com.shiver.mmceu.structure.*;
+import net.minecraft.util.math.BlockPos;
+import java.util.function.BooleanSupplier;
+
+/** A view of one orientation and the selected repeat counts. No per-cell map. */
+public final class PreviewPattern {
+    public interface Visitor { void visit(int x, int y, int z, int palette); }
+    public final CompiledStructure structure;
+    public final int size;
+    private final int[] repeats;
+    public PreviewPattern(CompiledStructure structure, int requested) {
+        this.structure = structure;
+        repeats = new int[structure.dynamicPatternCount()];
+        int max = 0;
+        for (int i = 0; i < repeats.length; i++) {
+            CompiledDynamicPattern p = structure.dynamicPattern(i);
+            repeats[i] = Math.min(p.maxRepeats, Math.max(requested, p.minRepeats));
+            max = Math.max(max, repeats[i]);
+        }
+        size = max;
+    }
+    public PreviewPattern(CompiledStructure structure, int[] active) {
+        this.structure = structure;
+        repeats = active.clone();
+        size = java.util.Arrays.stream(repeats).max().orElse(0);
+    }
+    public BlockMatcher at(int x, int y, int z) {
+        int index = structure.paletteIndexAt(x, y, z);
+        for (int i = 0; index < 0 && i < repeats.length; i++)
+            index = structure.dynamicPattern(i).paletteIndexAt(x, y, z, repeats[i]);
+        return index < 0 ? null : structure.matcher(index);
+    }
+    public boolean visit(Visitor sink, BooleanSupplier cancelled) {
+        for (int s = 0; s < structure.sectionCount(); s++) {
+            if (cancelled.getAsBoolean()) return false;
+            StructureSection section = structure.section(s);
+            for (int i = section.nextIndex(0); i >= 0; i = section.nextIndex(i + 1))
+                sink.visit(section.offsetX + (i & 15), section.offsetY + (i >>> 8),
+                        section.offsetZ + (i >>> 4 & 15), section.paletteIndex(i));
+        }
+        for (int i = 0; i < repeats.length; i++) {
+            CompiledDynamicPattern p = structure.dynamicPattern(i);
+            for (int r = 0; r < repeats[i]; r++) {
+                if (cancelled.getAsBoolean()) return false;
+                for (int j = 0; j < p.slice.size(); j++)
+                    sink.visit(p.offsetX(r) + p.slice.x(j), p.offsetY(r) + p.slice.y(j),
+                            p.offsetZ(r) + p.slice.z(j), p.slice.paletteIndex(j));
+            }
+        }
+        return true;
+    }
+    public BlockPos[] bounds() {
+        int[] b = new int[6];
+        visit((x,y,z,id) -> {
+            b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.min(b[2], z);
+            b[3] = Math.max(b[3], x); b[4] = Math.max(b[4], y); b[5] = Math.max(b[5], z);
+        }, () -> false);
+        return new BlockPos[]{new BlockPos(b[0], b[1], b[2]), new BlockPos(b[3], b[4], b[5])};
+    }
+}

@@ -1,5 +1,9 @@
 package com.shiver.mmceu.compat.crafttweaker;
 
+import com.shiver.mmceu.compat.crafttweaker.builder.BlockArrayBuilder;
+import com.shiver.mmceu.compat.crafttweaker.builder.MultiBlockModifierBuilder;
+import com.shiver.mmceu.compat.crafttweaker.builder.MultiBlockModifierReplacement;
+
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
@@ -302,5 +306,80 @@ public class CraftTweakerRuntimeFacadeTest {
         tick(10);
         assertEquals(11, ticks.get());
         assertEquals(1, finishes.get());
+    }
+
+    @Test public void copiedUpgradeStacksOnlyOptedInFactorsAndTracksActualNbtEdits() {
+        SimpleMachineUpgrade base = new SimpleMachineUpgrade(new UpgradeType("fast", "Fast", 1, 4));
+        base.addStaticModifier(true, "speed", factor("duration", .5f));
+        base.addStaticModifier(false, "fixed", factor("duration", .5f));
+        SimpleMachineUpgrade installed = base.copy(ItemStack.EMPTY);
+        installed.incrementStackSize(2);
+        Map<String, RecipeModifier> factors = new HashMap<>();
+        installed.collectStaticModifiers(factors);
+        assertEquals(.125, factors.get("speed").value, .00001);
+        assertEquals(.5, factors.get("fixed").value, .00001);
+        assertEquals(1, base.getStackSize());
+        installed.readNBT(new NBTTagCompound());
+        installed.getCustomData();
+        assertFalse(installed.hasCustomDataModified());
+        installed.getCustomData().memberSet("name", new DataString("changed"));
+        assertTrue(installed.hasCustomDataModified());
+        installed.readNBT(installed.writeNBT());
+        installed.setCustomData(installed.getCustomData());
+        assertFalse(installed.hasCustomDataModified());
+        installed.setCustomData(ScriptData.empty());
+        assertTrue(installed.hasCustomDataModified());
+        installed.readNBT(installed.writeNBT());
+        installed.setCustomData(ScriptData.empty());
+        assertFalse(installed.hasCustomDataModified());
+    }
+
+    @Test public void factorySeesUpgradeAcrossSlotsAndAppliesBothFactors() {
+        attach(4, 0);
+        SimpleMachineUpgrade upgrade = new SimpleMachineUpgrade(new UpgradeType("speed", "Speed", 1, 1));
+        upgrade.addStaticModifier(false, "fast", factor("duration", .5f));
+        controller.install(upgrade);
+        assertTrue(controller.hasModifier("fast"));
+        assertFalse(controller.hasModifier("absent"));
+        controller.addModifier("another", factor("duration", .5f));
+        assertEquals(.25, tile.modifiers().resolved().duration, .00001);
+        controller.uninstall(upgrade);
+        assertFalse(controller.hasModifier("fast"));
+        assertEquals(.5, tile.modifiers().resolved().duration, .00001);
+    }
+
+    @Test public void zenModifierMatchesTheControllersLiveStructureAccess() {
+        attach(1, 0);
+        MultiBlockModifierReplacement replacement = MultiBlockModifierBuilder.newBuilder("speed")
+                .setBlockArray(BlockArrayBuilder.newBuilder().addBlock(2, 0, 0, "minecraft:stone").getBlockArray())
+                .build();
+        assertTrue(replacement.matches(controller));
+        assertTrue(replacement.matches(tile));
+        fixture.broken = true;
+        assertFalse(replacement.matches(controller));
+        assertFalse(replacement.matches(new TileController()));
+    }
+
+    @Test public void staticPreviewNbtStaysSeparateFromPlacementAndMatchingAcrossRotations() {
+        NBTTagCompound match = new NBTTagCompound(), preview = new NBTTagCompound();
+        match.setInteger("value", 1);
+        preview.setInteger("value", 2);
+        BlockArrayBuilder blocks = BlockArrayBuilder.newBuilder();
+        for (int x = 1; x <= 3; x++) {
+            preview.setInteger("value", x == 3 ? 3 : 2);
+            blocks.addBlock(x, 0, 0, "minecraft:furnace").setNBT(ScriptData.read(match))
+                    .setPreviewNBT(ScriptData.read(preview));
+        }
+        com.shiver.mmceu.structure.StructureBlueprint blueprint = blocks.getBlockArray().blueprint();
+        assertEquals(2, blueprint.core.paletteSize());
+        com.shiver.mmceu.api.structure.BlockMatcher matcher = blueprint.core.matcher(0);
+        for (int i = 0; i < 4; i++) {
+            matcher = matcher.rotated(net.minecraft.util.Rotation.CLOCKWISE_90);
+            assertEquals(1, matcher.placementNbt().getInteger("value"));
+            matcher.previewNbt().setInteger("value", -1);
+            assertEquals(2, matcher.previewNbt().getInteger("value"));
+            assertNull(matcher.match(matcher.representativeState(), match));
+            assertNotNull(matcher.match(matcher.representativeState(), preview));
+        }
     }
 }

@@ -1,6 +1,7 @@
 package com.shiver.mmceu.mixin.minecraft;
 
-import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineController;
+import com.shiver.mmceu.machine.TileController;
+
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
 import net.minecraft.tileentity.TileEntity;
@@ -26,7 +27,7 @@ public class MixinTileEntityRendererDispatcher {
         cancellable = true
     )
     private <T extends TileEntity> void injectGetRenderer(TileEntity te, CallbackInfoReturnable<TileEntitySpecialRenderer<T>> cir) {
-        if (te instanceof TileMultiblockMachineController) {
+        if (te instanceof TileController) {
             cir.setReturnValue(instance.getRenderer(te.getClass()));
         }
     }

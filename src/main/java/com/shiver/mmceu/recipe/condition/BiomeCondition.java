@@ -15,5 +15,6 @@ public final class BiomeCondition implements RecipeCondition {
         return biome.equals(c.biome());
     }
 
+    @Override public String parameters() { return biome.toString(); }
     @Override public String failureKey() { return "mmceu.condition.biome"; }
 }

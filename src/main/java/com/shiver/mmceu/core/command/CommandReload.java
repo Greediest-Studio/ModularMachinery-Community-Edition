@@ -16,7 +16,7 @@ public final class CommandReload extends CommandBase {
 
     @Override public String getName() { return "mm-reload"; }
     @Override public String getUsage(ICommandSender sender) { return "/mm-reload"; }
-    @Override public int getRequiredPermissionLevel() { return 2; }
+    @Override public int getRequiredPermissionLevel() { return com.shiver.mmceu.core.config.MMCEUConfig.current.server.commandPermission; }
 
     @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args) {
         report(sender, reload.apply(sender));

@@ -1,11 +1,12 @@
 package com.shiver.mmceu.client.preview.render;
 
-import github.kasuminova.mmce.common.util.MaterialAggregator;
+import com.shiver.mmceu.machine.TileController;
+
+import com.shiver.mmceu.client.preview.data.PreviewMaterials;
+
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
-import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineController;
-import ink.ikx.mmce.common.utils.StackUtils;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.block.Block;
@@ -258,7 +259,7 @@ public final class SectionMeshCompiler {
                             }
                             PreviewSubChunk.TileRecord rec = entry.getValue();
                             TileEntity te = rec.getTileEntity();
-                            if (te != null && !(te instanceof TileMultiblockMachineController) && hasTesrSafe(te)) {
+                            if (te != null && !(te instanceof TileController) && hasTesrSafe(te)) {
                                 if (tesrPositions == null) {
                                     tesrPositions = new ArrayList<>(4);
                                 }
@@ -364,7 +365,7 @@ public final class SectionMeshCompiler {
      */
     @Nonnull
     public static SectionMeshData.HighlightMeshData compileMaterialHighlight(@Nonnull PreviewVoxelGrid grid,
-                                                                             @Nonnull MaterialAggregator.ItemStackKey targetMaterial,
+                                                                             @Nonnull PreviewMaterials.ItemStackKey targetMaterial,
                                                                              int minVisibleY,
                                                                              int maxVisibleY,
                                                                              float r, float g, float b, float a) {
@@ -373,7 +374,7 @@ public final class SectionMeshCompiler {
 
     @Nonnull
     public static SectionMeshData.HighlightMeshData compileMaterialHighlight(@Nonnull PreviewVoxelGrid grid,
-                                                                             @Nonnull MaterialAggregator.ItemStackKey targetMaterial,
+                                                                             @Nonnull PreviewMaterials.ItemStackKey targetMaterial,
                                                                              @Nullable java.util.Set<IBlockState> exactTargetStates,
                                                                              int minVisibleY,
                                                                              int maxVisibleY,
@@ -386,7 +387,7 @@ public final class SectionMeshCompiler {
 
     @Nullable
     public static SectionMeshData.HighlightMeshData compileMaterialHighlight(@Nonnull PreviewVoxelGrid grid,
-                                                                             @Nonnull MaterialAggregator.ItemStackKey targetMaterial,
+                                                                             @Nonnull PreviewMaterials.ItemStackKey targetMaterial,
                                                                              @Nullable java.util.Set<IBlockState> exactTargetStates,
                                                                              int minVisibleY,
                                                                              int maxVisibleY,
@@ -434,8 +435,8 @@ public final class SectionMeshCompiler {
                 IBlockState state = section.getPaletteState(p);
                 boolean hit = exactTargetStates != null && exactTargetStates.contains(state);
                 if (!hit) {
-                    ItemStack stack = StackUtils.getStackFromBlockState(state);
-                    hit = !stack.isEmpty() && targetMaterial.equals(new MaterialAggregator.ItemStackKey(stack));
+                    ItemStack stack = PreviewMaterials.stack(state);
+                    hit = !stack.isEmpty() && targetMaterial.equals(new PreviewMaterials.ItemStackKey(stack));
                 }
                 if (hit) {
                     if (matches == null) {
@@ -1120,7 +1121,7 @@ public final class SectionMeshCompiler {
         for (Int2ObjectMap.Entry<PreviewSubChunk.TileRecord> entry : tiles.int2ObjectEntrySet()) {
             PreviewSubChunk.TileRecord record = entry.getValue();
             TileEntity te = record.getTileEntity();
-            if (te == null || te instanceof TileMultiblockMachineController) {
+            if (te == null || te instanceof TileController) {
                 continue;
             }
             if (hasTesrSafe(te)) {

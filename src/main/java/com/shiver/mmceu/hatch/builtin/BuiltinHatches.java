@@ -36,10 +36,12 @@ public final class BuiltinHatches {
                 .behavior(new UpgradeBehavior(4)).guiSchema(HatchGuiSchema.upgradeBus(4)).build());
         registry.register(HatchSpec.builder("smart_interface").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
                 .behavior(SmartInterfaceBehavior::new).guiSchema(HatchGuiSchema.smartInterface()).build());
+        HatchGuiSchema group = HatchGuiSchema.groupInput();
         registry.register(HatchSpec.builder("group_input").role(HatchRole.INPUT).tier(HatchTier.NORMAL)
                 .resource(BuiltinResources.ITEM).resource(BuiltinResources.FLUID)
-                .behavior(StorageBehaviors.items(9, 64)).behavior(StorageBehaviors.fluids(2, 1000, true))
-                .behavior(GroupInputBehavior::new).guiSchema(HatchGuiSchema.groupInput()).build());
+                .behavior(StorageBehaviors.items(group.filterCount(), 64))
+                .behavior(StorageBehaviors.fluids(group.groupTankCount(), 1000, true))
+                .behavior(GroupInputBehavior::new).guiSchema(group).build());
     }
 
     private static void family(HatchRegistry registry, HatchTier tier, int slots, int tank, long energy, long rate) {

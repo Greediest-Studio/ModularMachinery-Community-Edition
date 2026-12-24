@@ -64,7 +64,7 @@ public final class StructureMaterialAggregator {
         return size;
     }
 
-    @Nullable static Ingredient resolve(IBlockState state, @Nullable NBTTagCompound tile) {
+    @Nullable public static Ingredient resolve(IBlockState state, @Nullable NBTTagCompound tile) {
         Block block = state.getBlock();
         Fluid fluid = null;
         if (block == Blocks.WATER || block == Blocks.FLOWING_WATER) fluid = FluidRegistry.WATER;

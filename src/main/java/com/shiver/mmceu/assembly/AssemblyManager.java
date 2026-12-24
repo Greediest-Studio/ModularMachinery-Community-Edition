@@ -14,7 +14,7 @@ public final class AssemblyManager {
     private final long maxNanosPerTick;
     private final LongSupplier clock;
 
-    public AssemblyManager() { this(128, 1_000_000L); }
+    public AssemblyManager() { this(com.shiver.mmceu.core.config.MMCEUConfig.current.runtime.assemblyBlocksPerTick, 1_000_000L); }
     public AssemblyManager(int maxBlocksPerTick, long maxNanosPerTick) {
         this(maxBlocksPerTick, maxNanosPerTick, System::nanoTime);
     }

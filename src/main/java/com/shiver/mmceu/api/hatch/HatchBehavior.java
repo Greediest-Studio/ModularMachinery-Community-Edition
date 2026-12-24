@@ -1,6 +1,7 @@
 package com.shiver.mmceu.api.hatch;
 
 import com.shiver.mmceu.api.resource.ResourceType;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import net.minecraftforge.common.capabilities.Capability;
@@ -14,8 +15,11 @@ public interface HatchBehavior {
     default boolean requiresTick() { return false; }
     default void onAttach(HatchContext ctx) {}
     default void onLoad(HatchContext ctx) {}
+    default void onPlaced(HatchContext ctx, net.minecraft.entity.EntityLivingBase placer) {}
     default void onTick(HatchContext ctx) {}
     default void onUnload(HatchContext ctx) {}
+    /** A configuration template, never an item debit or credit. Empty clears the slot. */
+    default void onFilterChanged(int slot, ItemStack template, int target) {}
     default void readFromNbt(HatchContext ctx, NBTTagCompound tag) {}
     default void writeToNbt(HatchContext ctx, NBTTagCompound tag) {}
 

@@ -39,6 +39,8 @@ public class GasResourceTypeTest {
 
     @Test public void oneGasOneSlotAndSnapshotIsolation() {
         FlatGasStorage storage = new FlatGasStorage(2, 100, true);
+        assertEquals(200, storage.capacity());
+        assertEquals(0, storage.amount());
         AtomicInteger changes = new AtomicInteger();
         storage.setChangeListener(changes::incrementAndGet);
         GasStack offer = new GasStack(a, 200);

@@ -38,6 +38,7 @@ public final class MagicResource extends BaseResourceType<String, MagicResource.
             this.max = max;
             this.units = units;
         }
+        @Override public String displayKey() { return kind + " " + variant + " " + value; }
         public String key() { return kind + "/" + variant + "/" + value + "/" + min + "/" + max; }
         @Override public long amount() { return units; }
         @Override public Cost withAmount(long count) { return new Cost(kind, variant, value, min, max, count); }

@@ -1,6 +1,7 @@
 package com.shiver.mmceu.client.preview.render;
 
-import hellfirepvp.modularmachinery.common.data.Config;
+import com.shiver.mmceu.core.config.MMCEUConfig;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
@@ -42,7 +43,7 @@ public final class PreviewFboTarget {
     private int     savedVpX, savedVpY, savedVpW, savedVpH;
 
     public boolean isFboAvailable() {
-        return !Config.previewDisableFbo && OpenGlHelper.isFramebufferEnabled();
+        return !MMCEUConfig.current.preview.previewDisableFbo && OpenGlHelper.isFramebufferEnabled();
     }
 
     public void markDirty() {

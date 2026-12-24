@@ -27,20 +27,28 @@ public final class ControllerWorld {
         GameRegistry.registerTileEntity(TileController.class, new ResourceLocation(MMCEUConstants.MODID, "composite_controller"));
     }
 
+    public static MachineRuntimeScheduler existing(World world) { return SCHEDULERS.get(world); }
+
     static MachineRuntimeScheduler scheduler(World world) {
+        com.shiver.mmceu.core.config.MMCEUConfig.RuntimeConfig cfg = com.shiver.mmceu.core.config.MMCEUConfig.current.runtime;
         return SCHEDULERS.computeIfAbsent(world, key -> new MachineRuntimeScheduler(
-                Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1)), key.getTotalWorldTime()));
+                cfg.workers, 1024, cfg.commitBudgetNanos, System::nanoTime, key.getTotalWorldTime()));
     }
 
     @SubscribeEvent(priority = EventPriority.LOW)
-    public static void tick(TickEvent.WorldTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.world instanceof WorldServer)) return;
-        MachineRuntimeScheduler scheduler = SCHEDULERS.get(event.world);
-        if (scheduler != null) scheduler.tick(scheduler.currentTick() + 1);
+    public static void tick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        for (MachineRuntimeScheduler scheduler : new java.util.ArrayList<>(SCHEDULERS.values()))
+            scheduler.tick(scheduler.currentTick() + 1);
     }
 
     @SubscribeEvent public static void unload(WorldEvent.Unload event) {
         MachineRuntimeScheduler scheduler = SCHEDULERS.remove(event.getWorld());
         if (scheduler != null) scheduler.close();
+    }
+
+    public static void stopAll() {
+        for (MachineRuntimeScheduler scheduler : SCHEDULERS.values()) scheduler.close();
+        SCHEDULERS.clear();
     }
 }

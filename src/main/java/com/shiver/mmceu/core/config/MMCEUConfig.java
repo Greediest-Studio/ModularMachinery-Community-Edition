@@ -1,0 +1,143 @@
+package com.shiver.mmceu.core.config;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.io.IOException;
+
+import com.shiver.mmceu.core.registry.ReloadPolicy;
+import net.minecraftforge.common.config.Configuration;
+import net.minecraftforge.common.config.Property;
+
+import java.io.File;
+import java.util.Locale;
+
+/** Domain settings share Forge's existing mmceu.cfg. Only the mod bootstrap installs a global instance. */
+public final class MMCEUConfig {
+    public static volatile MMCEUConfig current = new MMCEUConfig();
+    public final ServerConfig server = new ServerConfig();
+    public final RuntimeConfig runtime = new RuntimeConfig();
+    public final ClientConfig client = new ClientConfig();
+    public final PreviewConfig preview = new PreviewConfig();
+    public final CompatConfig compat = new CompatConfig();
+    private Configuration file;
+
+    public static final class ServerConfig {
+        public int perfTopN = 10;
+        public int commandPermission = 2;
+    }
+    public static final class RuntimeConfig {
+        public int workers = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1));
+        public int commitBudgetNanos = 1500000, structureCellsPerTick = 2048, assemblyBlocksPerTick = 128;
+        public ReloadPolicy reloadPolicy = ReloadPolicy.MIGRATE_IF_COMPATIBLE;
+    }
+    public static final class ClientConfig {
+        public int lod0Distance = 48, lod1Distance = 112, lod1Hz = 20;
+        public boolean bloom = true, asyncControllerModelRender;
+    }
+    public static final class PreviewConfig {
+        public int snapshotsPerFrame = 12, uploadMiB = 6;
+        public float worldPreviewGhostAlpha = .6f;
+        public boolean previewDisableFbo = false;
+        public boolean worldPreviewFakeLighting = true;
+        public boolean worldPreviewShowErrorOverlays = true;
+        public boolean worldPreviewShowBoundingBox = true;
+        public boolean worldPreviewAutoFollowLayer = false;
+        public boolean worldPreviewRequireToolForScroll = false;
+        public int previewMaxTesrPerFrame = 256;
+        public int previewVramBudgetMB = 256;
+        public int worldPreviewMaxTesrPerFrame = 128;
+    }
+    public static final class CompatConfig {
+        public boolean readLegacyConfigDirectory = true;
+        public int fePerEu = 4;
+    }
+    private MMCEUConfig() {}
+    public MMCEUConfig(File path) { this(independent(path)); }
+
+    // Forge 1.12's File constructor reads the launcher's game directory before opening the file.
+    // Use the same Forge parser without injecting a fake game directory into global FML state.
+    private static Configuration independent(File path) {
+        Configuration config = new Configuration();
+        try {
+            java.lang.reflect.Field target = Configuration.class.getDeclaredField("file");
+            target.setAccessible(true);
+            target.set(config, path.getAbsoluteFile());
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Cannot bind Forge configuration to " + path, failure);
+        }
+        config.load();
+        return config;
+    }
+
+    public MMCEUConfig(Configuration config) {
+        file = config;
+        sync(true);
+    }
+    public Path inputDirectory(Path directory) {
+        Path legacy = directory.getParent().resolveSibling("modularmachinery").resolve(directory.getFileName());
+        if (!compat.readLegacyConfigDirectory || !Files.isDirectory(legacy)) return directory;
+        try (java.util.stream.Stream<Path> files = Files.walk(directory)) {
+            return files.anyMatch(p -> Files.isRegularFile(p) && p.toString().endsWith(".json")) ? directory : legacy;
+        } catch (IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
+    }
+
+    public void save() { sync(false); file.save(); }
+
+    private int number(boolean load, String group, String key, int value, int low, int high) {
+        Property property = file.get(group, key, value, "Range " + low + ".." + high);
+        long result = value;
+        if (load) {
+            try { result = Long.parseLong(property.getString().trim()); }
+            catch (NumberFormatException ignored) { /* use default */ }
+        }
+        int bounded = (int) Math.max(low, Math.min(high, result));
+        if (!Integer.toString(bounded).equals(property.getString())) property.set(bounded);
+        return bounded;
+    }
+    private boolean flag(boolean load, String group, String key, boolean value) {
+        Property p = file.get(group, key, value);
+        boolean next = load ? p.getBoolean(value) : value;
+        if (!Boolean.toString(next).equals(p.getString())) p.set(next);
+        return next;
+    }
+    private void sync(boolean load) {
+        server.perfTopN = number(load, "server", "perfTopN", server.perfTopN, 1, 100);
+        server.commandPermission = number(load, "server", "commandPermission", server.commandPermission, 0, 4);
+        runtime.workers = number(load, "runtime", "workers", runtime.workers, 1, 64);
+        runtime.commitBudgetNanos = number(load, "runtime", "commitBudgetNanos", runtime.commitBudgetNanos, 10000, 50000000);
+        runtime.structureCellsPerTick = number(load, "runtime", "structureCellsPerTick", runtime.structureCellsPerTick, 1, 1048576);
+        runtime.assemblyBlocksPerTick = number(load, "runtime", "assemblyBlocksPerTick", runtime.assemblyBlocksPerTick, 1, 4096);
+        Property policy = file.get("runtime", "reloadPolicy", runtime.reloadPolicy.name());
+        if (load) {
+            try { runtime.reloadPolicy = ReloadPolicy.valueOf(policy.getString().trim().toUpperCase(Locale.ROOT)); }
+            catch (IllegalArgumentException ignored) { runtime.reloadPolicy = ReloadPolicy.MIGRATE_IF_COMPATIBLE; }
+        }
+        if (!policy.getString().equals(runtime.reloadPolicy.name())) policy.set(runtime.reloadPolicy.name());
+        client.lod0Distance = number(load, "client", "lod0Distance", client.lod0Distance, 1, 511);
+        client.lod1Distance = number(load, "client", "lod1Distance", client.lod1Distance, client.lod0Distance + 1, 512);
+        client.lod1Hz = number(load, "client", "lod1Hz", client.lod1Hz, 1, 60);
+        client.bloom = flag(load, "client", "bloom", client.bloom);
+        preview.snapshotsPerFrame = number(load, "preview", "snapshotsPerFrame", preview.snapshotsPerFrame, 1, 256);
+        preview.uploadMiB = number(load, "preview", "uploadMiB", preview.uploadMiB, 1, 128);
+        client.asyncControllerModelRender = flag(load, "client", "async-controller-model-render", client.asyncControllerModelRender);
+        preview.previewDisableFbo = flag(load, "client", "preview-disable-fbo", preview.previewDisableFbo);
+        preview.worldPreviewFakeLighting = flag(load, "client", "world-preview-fake-lighting", preview.worldPreviewFakeLighting);
+        preview.worldPreviewShowErrorOverlays = flag(load, "client", "world-preview-show-error-overlays", preview.worldPreviewShowErrorOverlays);
+        preview.worldPreviewShowBoundingBox = flag(load, "client", "world-preview-show-bounding-box", preview.worldPreviewShowBoundingBox);
+        preview.worldPreviewAutoFollowLayer = flag(load, "client", "world-preview-auto-follow-layer", preview.worldPreviewAutoFollowLayer);
+        preview.worldPreviewRequireToolForScroll = flag(load, "client", "world-preview-require-tool-for-scroll", preview.worldPreviewRequireToolForScroll);
+        preview.previewMaxTesrPerFrame = number(load, "client", "preview-max-tesr-per-frame", preview.previewMaxTesrPerFrame, 16, 4096);
+        preview.previewVramBudgetMB = number(load, "client", "preview-vram-budget-mb", preview.previewVramBudgetMB, 32, 2048);
+        preview.worldPreviewMaxTesrPerFrame = number(load, "client", "world-preview-max-tesr-per-frame", preview.worldPreviewMaxTesrPerFrame, 0, 4096);
+        Property alpha = file.get("client", "world-preview-ghost-alpha", .6);
+        double opacity = load ? alpha.getDouble(.6) : preview.worldPreviewGhostAlpha;
+        preview.worldPreviewGhostAlpha = Double.isFinite(opacity) ? (float) Math.max(.15, Math.min(1, opacity)) : .6f;
+        alpha.set(Float.toString(preview.worldPreviewGhostAlpha));
+        boolean legacy = file.get("general", "read-legacy-config-directory", true).getBoolean(true);
+        compat.readLegacyConfigDirectory = flag(load, "compat", "readLegacyConfigDirectory",
+                load ? legacy : compat.readLegacyConfigDirectory);
+        compat.fePerEu = number(load, "compat", "fePerEu", compat.fePerEu, 1, 1000000);
+    }
+}

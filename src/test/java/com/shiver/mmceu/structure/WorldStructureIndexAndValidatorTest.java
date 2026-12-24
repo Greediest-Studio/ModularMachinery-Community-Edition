@@ -344,4 +344,27 @@ public class WorldStructureIndexAndValidatorTest {
             }
         }
     }
+
+    @Test public void fullAndIncrementalChecksPassWorldCoordinatesToTheSamePredicate() {
+        int[] calls = {0};
+        BlockMatcher checked = stone.withPredicate("world", new com.shiver.mmceu.api.structure.BlockPredicate() {
+            @Override public boolean test(net.minecraft.block.state.IBlockState state, NBTTagCompound data) {
+                throw new AssertionError("Lost world access");
+            }
+            @Override public boolean test(StructureAccess access, int x, int y, int z,
+                                          net.minecraft.block.state.IBlockState state, NBTTagCompound data) {
+                assertSame(world, access);
+                assertEquals(8, x);
+                assertEquals(13, y);
+                assertEquals(-5, z);
+                calls[0]++;
+                return true;
+            }
+        });
+        Host host = register(StructureBlueprint.builder().place(1, 0, 0, checked), UNFORMED);
+        assertEquals(1, validator.tick(world));
+        assertEquals(FORMED, host.structureState());
+        validator.onBlockChanged(world, 8, 13, -5);
+        assertEquals(2, calls[0]);
+    }
 }

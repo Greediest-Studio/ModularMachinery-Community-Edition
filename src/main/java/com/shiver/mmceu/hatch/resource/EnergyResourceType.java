@@ -17,6 +17,14 @@ public final class EnergyResourceType extends BaseResourceType<ResourceLocation,
     /** A separate recipe resource using the same long arithmetic and Forge energy transport. */
     public EnergyResourceType(ResourceLocation id) { super(id, IEnergyStorage.class); }
 
+    @Override public com.shiver.mmceu.api.resource.ResourceTopFormatter<IEnergyStorage> topFormatter() {
+        return (h, out) -> {
+            if (h instanceof com.shiver.mmceu.hatch.storage.LongEnergyStorage buffer)
+                out.accept(buffer.getEnergyLong() + "/" + buffer.getCapacityLong() + " FE");
+            else out.accept(h.getEnergyStored() + "/" + h.getMaxEnergyStored() + " FE");
+        };
+    }
+
     @Override protected long amount(EnergyRequirementStack stack) { return stack.amount(); }
 
     @Override

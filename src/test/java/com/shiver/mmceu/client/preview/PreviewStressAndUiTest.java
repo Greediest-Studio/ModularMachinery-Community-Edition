@@ -1,6 +1,9 @@
 package com.shiver.mmceu.client.preview;
 
-import github.kasuminova.mmce.common.util.MaterialAggregator;
+import com.shiver.mmceu.api.structure.BlockMatcher;
+
+import com.shiver.mmceu.client.preview.data.PreviewMaterials;
+
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
@@ -10,8 +13,6 @@ import com.shiver.mmceu.client.preview.render.VoxelRaycaster;
 import com.shiver.mmceu.client.preview.state.PreviewCamera;
 import com.shiver.mmceu.client.preview.state.PreviewViewMode;
 import com.shiver.mmceu.client.preview.ui.PreviewGuiTextures;
-import hellfirepvp.modularmachinery.common.util.BlockArray.BlockInformation;
-import hellfirepvp.modularmachinery.common.util.IBlockStateDescriptor;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
@@ -99,7 +100,7 @@ public class PreviewStressAndUiTest {
         // Highlighting ALL 4,096,000 iron blocks must only emit exposed outer faces and stay bounded cleanly
         long h0 = System.nanoTime();
         SectionMeshData.HighlightMeshData hl = SectionMeshCompiler.compileMaterialHighlight(
-            grid, new MaterialAggregator.ItemStackKey(new ItemStack(Blocks.IRON_BLOCK, 1)), 0, 159, 0.2f, 0.9f, 0.9f, 0.4f
+            grid, new PreviewMaterials.ItemStackKey(new ItemStack(Blocks.IRON_BLOCK, 1)), 0, 159, 0.2f, 0.9f, 0.9f, 0.4f
         );
         long hlMs = (System.nanoTime() - h0) / 1_000_000L;
         assertEquals(4_096_000, hl.getHighlightedBlockCount());
@@ -193,11 +194,11 @@ public class PreviewStressAndUiTest {
     @Test
     public void stress160CubedProfile4IncrementalDynamicCycling() {
         IBlockState stone = Blocks.STONE.getDefaultState();
-        BlockInformation cycling = new BlockInformation(Arrays.asList(
-            IBlockStateDescriptor.of(Blocks.GOLD_BLOCK.getDefaultState()),
-            IBlockStateDescriptor.of(Blocks.DIAMOND_BLOCK.getDefaultState()),
-            IBlockStateDescriptor.of(Blocks.EMERALD_BLOCK.getDefaultState())
-        )).canonicalize();
+        BlockMatcher cycling = BlockMatcher.of(
+            Blocks.GOLD_BLOCK.getDefaultState(),
+            Blocks.DIAMOND_BLOCK.getDefaultState(),
+            Blocks.EMERALD_BLOCK.getDefaultState()
+        );
 
         PreviewVoxelGrid grid = new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(159, 159, 159), 0, null, null, null);
         // 1,000 sections filled with static stone, ONLY 3 sections have dynamic cycling accents
@@ -213,7 +214,7 @@ public class PreviewStressAndUiTest {
         }
         int[][] dynamicCoords = {{0, 0, 0}, {80, 80, 80}, {159, 159, 159}};
         for (int[] c : dynamicCoords) {
-            grid.setBlockWorld(c[0], c[1], c[2], cycling.getSampleState(0));
+            grid.setBlockWorld(c[0], c[1], c[2], com.shiver.mmceu.client.preview.data.PreviewMaterials.sample(cycling, 0));
             grid.markDynamicWorld(c[0], c[1], c[2], cycling);
         }
         grid.finalizeGrid();
@@ -221,12 +222,12 @@ public class PreviewStressAndUiTest {
         assertEquals(3, grid.getDynamicSectionIndices().length);
 
         // Warm up classloading/JIT once before timing steady-state incremental cycling
-        int[] warmupDirty = grid.updateCyclingTick(BlockInformation.CYCLE_TICK_SPEED);
+        int[] warmupDirty = grid.updateCyclingTick(PreviewMaterials.CYCLE_TICKS);
         assertEquals("Only the 3 dynamic sections out of 1,000 must be dirtied", 3, warmupDirty.length);
         assertSame(Blocks.DIAMOND_BLOCK.getDefaultState(), grid.getBlockState(80, 80, 80));
 
         long c0 = System.nanoTime();
-        int[] dirty = grid.updateCyclingTick(BlockInformation.CYCLE_TICK_SPEED * 2L);
+        int[] dirty = grid.updateCyclingTick(PreviewMaterials.CYCLE_TICKS * 2L);
         double cycleUs = (System.nanoTime() - c0) / 1000.0;
 
         assertEquals("Only the 3 dynamic sections out of 1,000 must be dirtied", 3, dirty.length);
@@ -234,10 +235,10 @@ public class PreviewStressAndUiTest {
         assertTrue("Incremental cycling should take < 500 us, actual=" + cycleUs, cycleUs < 500.0);
 
         // O(U) material aggregation across 4,096,000 blocks
-        Reference2IntOpenHashMap<BlockInformation> counts = new Reference2IntOpenHashMap<>();
-        counts.put(new BlockInformation(Collections.singletonList(IBlockStateDescriptor.of(stone))).canonicalize(), 4_095_997);
+        Reference2IntOpenHashMap<BlockMatcher> counts = new Reference2IntOpenHashMap<>();
+        counts.put(BlockMatcher.of(stone), 4_095_997);
         counts.put(cycling, 3);
-        List<MaterialAggregator.MaterialEntry> mats = MaterialAggregator.aggregatePreviewMaterials(counts, 30, null, null, null);
+        List<PreviewMaterials.MaterialEntry> mats = PreviewMaterials.aggregatePreviewMaterials(counts, 30, null, null, null);
         assertEquals(2, mats.size());
         assertEquals(4_095_997, mats.get(0).getCount());
 

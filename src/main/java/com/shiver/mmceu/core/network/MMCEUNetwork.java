@@ -1,11 +1,13 @@
 package com.shiver.mmceu.core.network;
 
-import hellfirepvp.modularmachinery.ModularMachinery;
+import com.shiver.mmceu.MMCEUMod;
+import com.shiver.mmceu.MMCEUConstants;
+
 import net.minecraftforge.fml.common.network.NetworkRegistry;
 import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 
 public final class MMCEUNetwork {
-    public static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel(ModularMachinery.MODID);
+    public static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel(MMCEUConstants.MODID);
     private static PacketRegistry registry;
 
     private MMCEUNetwork() {}
@@ -17,7 +19,7 @@ public final class MMCEUNetwork {
         PacketRegistry plan = PacketRegistry.plan(ae2, astralSorcery);
         plan.bind(CHANNEL::registerMessage);
         registry = plan;
-        ModularMachinery.log.info("MMCEU network protocol {} ({} handlers, AE2={}, Astral Sorcery={})",
+        MMCEUMod.LOG.info("MMCEU network protocol {} ({} handlers, AE2={}, Astral Sorcery={})",
                 plan.getProtocolHash(), plan.entries().size(), ae2, astralSorcery);
     }
 

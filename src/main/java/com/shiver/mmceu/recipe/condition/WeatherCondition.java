@@ -15,5 +15,6 @@ public final class WeatherCondition implements RecipeCondition {
         return weather == (c.thundering() ? Weather.THUNDER : c.raining() ? Weather.RAIN : Weather.CLEAR);
     }
 
+    @Override public String parameters() { return weather.name(); }
     @Override public String failureKey() { return "mmceu.condition.weather"; }
 }

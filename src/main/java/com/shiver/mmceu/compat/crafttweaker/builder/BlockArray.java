@@ -7,11 +7,9 @@ import crafttweaker.annotations.ZenRegister;
 import java.util.*;
 import net.minecraft.nbt.NBTTagCompound;
 import com.shiver.mmceu.api.structure.StructureAccess;
-import com.shiver.mmceu.structure.WorldStructureAccess;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.Rotation;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
 import stanhebben.zenscript.annotations.ZenClass;
 
 @ZenRegister
@@ -54,10 +52,6 @@ public class BlockArray {
             else out.slot(x, y, z, matcher, kind, tag, null, data.isEmpty() ? null : data);
         });
         return out.build();
-    }
-
-    boolean matches(World world, BlockPos origin, EnumFacing facing) {
-        return world != null && matches(new WorldStructureAccess(world), origin, facing);
     }
 
     boolean matches(StructureAccess world, BlockPos origin, EnumFacing facing) {

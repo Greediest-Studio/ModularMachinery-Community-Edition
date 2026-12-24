@@ -20,6 +20,15 @@ import java.util.function.Consumer;
 public final class ItemResourceType extends BaseResourceType<Integer, ItemRequirementStack, IItemHandler> {
     public ItemResourceType() { super("item", IItemHandler.class); }
 
+    @Override public com.shiver.mmceu.api.resource.ResourceTopFormatter<IItemHandler> topFormatter() {
+        return (h, out) -> {
+            for (int i = 0; i < h.getSlots(); i++) {
+                net.minecraft.item.ItemStack s = h.getStackInSlot(i);
+                if (!s.isEmpty()) out.accept(s.getItem().getRegistryName() + ":" + s.getMetadata() + " ×" + s.getCount());
+            }
+        };
+    }
+
     @Override protected long amount(ItemRequirementStack stack) { return stack.amount(); }
 
     @Override

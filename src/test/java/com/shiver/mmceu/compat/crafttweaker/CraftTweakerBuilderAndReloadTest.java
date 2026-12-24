@@ -90,7 +90,9 @@ public class CraftTweakerBuilderAndReloadTest {
 
     private void setup() throws Exception {
         fixture = new ControllerFixture(1, 1, 0);
-        fixture.types.register(MagicResource.INSTANCE);
+        // Exercise script compilation with API-free descriptors and no mod classes.
+        for (String id : "aura constellation grid_power rainbow life_essence starlight will mana impetus".split(" "))
+            fixture.types.register(com.shiver.mmceu.compat.magic.MagicResourceType.of(id));
         AdapterRegistry adapters = new AdapterRegistry();
         adapters.register(new VanillaFurnaceAdapter());
         Path root = temporary.getRoot().toPath();
@@ -327,17 +329,20 @@ public class CraftTweakerBuilderAndReloadTest {
         assertEquals(20, lines.size());
         Set<String> keys = new HashSet<>();
         for (RecipeRequirement<?, ?, ?> line : lines) {
-            assertSame(MagicResource.INSTANCE, line.type);
-            keys.add(((MagicResource.Cost) line.stack).key());
+            assertSame(fixture.types.getById(line.type.id()), line.type);
+            keys.add(((com.shiver.mmceu.compat.magic.MagicResourceType.Cost) line.stack).key());
         }
         assertEquals(20, keys.size());
-        assertEquals(11.5, ((MagicResource.Cost) lines.get(10).stack).value, 0);
+        assertEquals("11.5", ((com.shiver.mmceu.compat.magic.MagicResourceType.Cost) lines.get(10).stack).displayAmount());
         assertTrue(lines.get(16).perTick);
         LoadReport report = reload.afterScripts(true);
         assertTrue(report.diagnostics.toString(), report.valid());
         CompiledRecipe magic = holder.current().books.get(MACHINE).get(new ResourceLocation("mmceu:magic"));
-        assertEquals(11, magic.input(0).size());
-        assertEquals(9, magic.output(0).size());
+        int inputs = 0, outputs = 0;
+        for (int i = 0; i < magic.inputCount(); i++) inputs += magic.input(i).size();
+        for (int i = 0; i < magic.outputCount(); i++) outputs += magic.output(i).size();
+        assertEquals(11, inputs);
+        assertEquals(9, outputs);
     }
 
     @Test public void plainReloadReusesFrozenCallbacksWithoutZenUtils() throws Exception {

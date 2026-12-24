@@ -1,18 +1,20 @@
 package com.shiver.mmceu.client.preview.world;
 
+import com.shiver.mmceu.structure.MachineDefinition;
+
+import com.shiver.mmceu.api.structure.BlockMatcher;
+
+import com.shiver.mmceu.machine.TileController;
+
+import com.shiver.mmceu.machine.BlockController;
+
+import com.shiver.mmceu.core.config.MMCEUConfig;
+
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
 import com.shiver.mmceu.client.preview.render.SectionMeshCompiler;
 import com.shiver.mmceu.client.preview.render.SectionMeshData;
-import hellfirepvp.modularmachinery.common.block.BlockController;
-import hellfirepvp.modularmachinery.common.block.BlockFactoryController;
-import hellfirepvp.modularmachinery.common.data.Config;
-import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
-import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineController;
-import hellfirepvp.modularmachinery.common.util.BlockArray;
-import hellfirepvp.modularmachinery.common.util.IBlockStateDescriptor;
-import hellfirepvp.modularmachinery.common.util.nbt.NBTMatchingHelper;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
@@ -153,13 +155,13 @@ public final class WorldSectionCompiler {
      * Classifies a single blueprint slot against real-world state and optional TE NBT / AdvancedBlockChecker result.
      */
     @Nonnull
-    public static BlockMatchStatus classifyBlock(@Nullable BlockArray.BlockInformation primaryInfo,
-                                                 @Nullable List<BlockArray.BlockInformation> modifierInfos,
+    public static BlockMatchStatus classifyBlock(@Nullable BlockMatcher primaryInfo,
+                                                 @Nullable List<BlockMatcher> modifierInfos,
                                                  @Nullable IBlockState worldState,
                                                  @Nullable NBTTagCompound worldTileNbt,
                                                  @Nullable Boolean advancedCheckResult,
                                                  boolean isControllerSlot,
-                                                 @Nullable DynamicMachine machine,
+                                                 @Nullable MachineDefinition machine,
                                                  @Nonnull EnumFacing expectedFacing) {
         return classifyBlock(
             primaryInfo, modifierInfos, worldState, worldTileNbt, advancedCheckResult,
@@ -172,13 +174,13 @@ public final class WorldSectionCompiler {
      * and optional generic-controller blueprint verification result.
      */
     @Nonnull
-    public static BlockMatchStatus classifyBlock(@Nullable BlockArray.BlockInformation primaryInfo,
-                                                 @Nullable List<BlockArray.BlockInformation> modifierInfos,
+    public static BlockMatchStatus classifyBlock(@Nullable BlockMatcher primaryInfo,
+                                                 @Nullable List<BlockMatcher> modifierInfos,
                                                  @Nullable IBlockState worldState,
                                                  @Nullable NBTTagCompound worldTileNbt,
                                                  @Nullable Boolean advancedCheckResult,
                                                  boolean isControllerSlot,
-                                                 @Nullable DynamicMachine machine,
+                                                 @Nullable MachineDefinition machine,
                                                  @Nonnull EnumFacing expectedFacing,
                                                  @Nullable Boolean controllerBlueprintMatches) {
         if (worldState == null) {
@@ -189,33 +191,18 @@ public final class WorldSectionCompiler {
         }
 
         Block worldBlock = worldState.getBlock();
-        int worldMeta = worldBlock.getMetaFromState(worldState);
 
         // Strict bidirectional controller validation: machine identity, factory eligibility, facing, and generic blueprint
         if (isControllerSlot && worldBlock instanceof BlockController ctrlBlock) {
-            DynamicMachine parent = ctrlBlock.getParentMachine();
-            boolean machineOk = (parent == null || machine == null || parent.equals(machine));
-            boolean isFactoryBlock = (worldBlock instanceof BlockFactoryController);
-            boolean factoryOk;
-            if (machine == null) {
-                factoryOk = true;
-            } else if (machine.isFactoryOnly()) {
-                factoryOk = isFactoryBlock;
-            } else if (isFactoryBlock) {
-                factoryOk = machine.isHasFactory() || Config.enableFactoryControllerByDefault;
-            } else {
-                factoryOk = true;
-            }
-
-            if (!machineOk || !factoryOk) {
+            MachineDefinition parent = ctrlBlock.definition();
+            if (parent != null && machine != null && !parent.meta.id.equals(machine.meta.id))
                 return BlockMatchStatus.WRONG_BLOCK;
-            }
 
             EnumFacing actualFacing = worldState.getValue(BlockController.FACING);
             if (actualFacing != expectedFacing) {
                 return BlockMatchStatus.WRONG_STATE;
             }
-            if (parent == null && Boolean.FALSE.equals(controllerBlueprintMatches)) {
+            if (Boolean.FALSE.equals(controllerBlueprintMatches)) {
                 return BlockMatchStatus.WRONG_NBT;
             }
             return BlockMatchStatus.CORRECT;
@@ -225,7 +212,7 @@ public final class WorldSectionCompiler {
         boolean anyBlockAndMetaMatched = false;
 
         if (primaryInfo != null) {
-            CandidateResult res = checkCandidate(primaryInfo, worldBlock, worldMeta, worldTileNbt, advancedCheckResult);
+            CandidateResult res = checkCandidate(primaryInfo, worldState, worldTileNbt, advancedCheckResult);
             if (res == CandidateResult.EXACT_MATCH) {
                 return BlockMatchStatus.CORRECT;
             }
@@ -239,11 +226,11 @@ public final class WorldSectionCompiler {
 
         if (modifierInfos != null) {
             for (int i = 0, n = modifierInfos.size(); i < n; i++) {
-                BlockArray.BlockInformation mod = modifierInfos.get(i);
+                BlockMatcher mod = modifierInfos.get(i);
                 if (mod == null) {
                     continue;
                 }
-                CandidateResult res = checkCandidate(mod, worldBlock, worldMeta, worldTileNbt, advancedCheckResult);
+                CandidateResult res = checkCandidate(mod, worldState, worldTileNbt, advancedCheckResult);
                 if (res == CandidateResult.EXACT_MATCH) {
                     return BlockMatchStatus.CORRECT;
                 }
@@ -284,50 +271,16 @@ public final class WorldSectionCompiler {
         EXACT_MATCH
     }
 
-    private static CandidateResult checkCandidate(BlockArray.BlockInformation info,
-                                                  Block worldBlock,
-                                                  int worldMeta,
-                                                  @Nullable NBTTagCompound worldTileNbt,
-                                                  @Nullable Boolean advancedCheckResult) {
-        boolean blockMatched = false;
-        boolean metaMatched = false;
-
-        for (IBlockStateDescriptor descriptor : info.getMatchingStates()) {
-            for (IBlockState applicable : descriptor.getApplicable()) {
-                Block reqBlock = applicable.getBlock();
-                if (!reqBlock.equals(worldBlock)) {
-                    continue;
-                }
-                blockMatched = true;
-                int reqMeta = reqBlock.getMetaFromState(applicable);
-                if (reqMeta != worldMeta) {
-                    continue;
-                }
-                metaMatched = true;
-
-                // Verify custom AdvancedBlockChecker (pre-evaluated on main thread)
-                if (info.getNBTChecker() != null && !Boolean.TRUE.equals(advancedCheckResult)) {
-                    continue;
-                }
-
-                // Verify declarative NBT matchingTag
-                NBTTagCompound matchingTag = info.getMatchingTag();
-                if (matchingTag != null && matchingTag.getSize() > 0) {
-                    if (worldTileNbt == null || !NBTMatchingHelper.matchNBTCompound(matchingTag, worldTileNbt)) {
-                        continue;
-                    }
-                }
-                return CandidateResult.EXACT_MATCH;
-            }
+    private static CandidateResult checkCandidate(BlockMatcher info, IBlockState state,
+                                                    NBTTagCompound tag, Boolean advanced) {
+        if (info.hasPredicate()) return Boolean.TRUE.equals(advanced) ? CandidateResult.EXACT_MATCH : CandidateResult.FAILED_NBT;
+        com.shiver.mmceu.api.structure.MatchFailure failure = info.match(state, tag);
+        if (failure == null) return CandidateResult.EXACT_MATCH;
+        switch (failure) {
+            case WRONG_NBT: return CandidateResult.FAILED_NBT;
+            case WRONG_STATE: return CandidateResult.FAILED_STATE;
+            default: return CandidateResult.NO_MATCH;
         }
-
-        if (metaMatched) {
-            return CandidateResult.FAILED_NBT;
-        }
-        if (blockMatched) {
-            return CandidateResult.FAILED_STATE;
-        }
-        return CandidateResult.NO_MATCH;
     }
 
     /**
@@ -338,7 +291,7 @@ public final class WorldSectionCompiler {
     @Nullable
     public static WorldSectionMeshData compileSection(@Nonnull PreviewVoxelGrid grid,
                                                       @Nonnull PreviewBlockAccess blockAccess,
-                                                      @Nullable DynamicMachine machine,
+                                                      @Nullable MachineDefinition machine,
                                                       @Nonnull WorldChunkSnapshot snapshot,
                                                       int sectionGridIndex,
                                                       boolean verifyAgainstWorld,
@@ -383,7 +336,7 @@ public final class WorldSectionCompiler {
         final int originZ = section.originZ;
         final BlockPos ctrlWorldPos = grid.getControllerWorldPos();
         final EnumFacing expectedFacing = grid.getRotation();
-        final float ghostAlpha = MathHelper.clamp(Config.worldPreviewGhostAlpha, 0.15F, 1.0F);
+        final float ghostAlpha = MathHelper.clamp(MMCEUConfig.current.preview.worldPreviewGhostAlpha, 0.15F, 1.0F);
         int checked = 0;
 
         try {
@@ -419,8 +372,8 @@ public final class WorldSectionCompiler {
                             status = BlockMatchStatus.UNLOADED;
                             hasUnloaded = true;
                         } else {
-                            BlockArray.BlockInformation primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
-                            List<BlockArray.BlockInformation> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
+                            BlockMatcher primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
+                            List<BlockMatcher> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
                             boolean isCtrl = (gx == ctrlWorldPos.getX() && gy == ctrlWorldPos.getY() && gz == ctrlWorldPos.getZ());
                             status = classifyBlock(
                                 primary,
@@ -475,7 +428,7 @@ public final class WorldSectionCompiler {
                     PreviewSubChunk.TileRecord tileRec = section.getTileRecordByIndex(idx);
                     if (tileRec != null) {
                         TileEntity te = tileRec.getTileEntity();
-                        if (te != null && !(te instanceof TileMultiblockMachineController) && hasTesrSafe(te)) {
+                        if (te != null && !(te instanceof TileController) && hasTesrSafe(te)) {
                             if (tesrPositions == null) {
                                 tesrPositions = new ArrayList<>(4);
                             }
@@ -552,7 +505,7 @@ public final class WorldSectionCompiler {
     @Nullable
     public static WorldSectionMeshData compileSectionLayerTile(@Nonnull PreviewVoxelGrid grid,
                                                                @Nonnull PreviewBlockAccess filteredAccess,
-                                                               @Nullable DynamicMachine machine,
+                                                               @Nullable MachineDefinition machine,
                                                                @Nonnull PreviewSubChunk section,
                                                                @Nonnull WorldChunkSnapshot snapshot,
                                                                int sectionGridIndex,
@@ -594,7 +547,7 @@ public final class WorldSectionCompiler {
         final int originZ = section.originZ;
         final BlockPos ctrlWorldPos = grid.getControllerWorldPos();
         final EnumFacing expectedFacing = grid.getRotation();
-        final float ghostAlpha = MathHelper.clamp(Config.worldPreviewGhostAlpha, 0.15F, 1.0F);
+        final float ghostAlpha = MathHelper.clamp(MMCEUConfig.current.preview.worldPreviewGhostAlpha, 0.15F, 1.0F);
         int checked = 0;
 
         try {
@@ -628,8 +581,8 @@ public final class WorldSectionCompiler {
                             status = BlockMatchStatus.UNLOADED;
                             hasUnloaded = true;
                         } else {
-                            BlockArray.BlockInformation primary = grid.getPrimaryBlockInformationAtGridPos(gx, targetGridY, gz, lookupPos);
-                            List<BlockArray.BlockInformation> modifiers = grid.getModifierReplacementsAtGridPos(gx, targetGridY, gz, lookupPos);
+                            BlockMatcher primary = grid.getPrimaryBlockInformationAtGridPos(gx, targetGridY, gz, lookupPos);
+                            List<BlockMatcher> modifiers = grid.getModifierReplacementsAtGridPos(gx, targetGridY, gz, lookupPos);
                             boolean isCtrl = (gx == ctrlWorldPos.getX() && targetGridY == ctrlWorldPos.getY() && gz == ctrlWorldPos.getZ());
                             status = classifyBlock(
                                 primary, modifiers, worldState,
@@ -670,7 +623,7 @@ public final class WorldSectionCompiler {
                     PreviewSubChunk.TileRecord tileRec = section.getTileRecordByIndex(idx);
                     if (tileRec != null) {
                         TileEntity te = tileRec.getTileEntity();
-                        if (te != null && !(te instanceof TileMultiblockMachineController) && hasTesrSafe(te)) {
+                        if (te != null && !(te instanceof TileController) && hasTesrSafe(te)) {
                             if (tesrPositions == null) {
                                 tesrPositions = new ArrayList<>(4);
                             }
@@ -747,7 +700,7 @@ public final class WorldSectionCompiler {
 
     @Nullable
     private static byte[] computeAdjacentSliceOverlay(@Nonnull PreviewVoxelGrid grid,
-                                                      @Nullable DynamicMachine machine,
+                                                      @Nullable MachineDefinition machine,
                                                       @Nonnull WorldChunkSnapshot snapshot,
                                                       int originX,
                                                       int adjGridY,
@@ -788,8 +741,8 @@ public final class WorldSectionCompiler {
                 }
                 int gx = originX + lx;
                 int gz = originZ + lz;
-                BlockArray.BlockInformation primary = grid.getPrimaryBlockInformationAtGridPos(gx, adjGridY, gz, lookupPos);
-                List<BlockArray.BlockInformation> modifiers = grid.getModifierReplacementsAtGridPos(gx, adjGridY, gz, lookupPos);
+                BlockMatcher primary = grid.getPrimaryBlockInformationAtGridPos(gx, adjGridY, gz, lookupPos);
+                List<BlockMatcher> modifiers = grid.getModifierReplacementsAtGridPos(gx, adjGridY, gz, lookupPos);
                 boolean isCtrl = (gx == ctrlWorldPos.getX() && adjGridY == ctrlWorldPos.getY() && gz == ctrlWorldPos.getZ());
                 BlockMatchStatus st = classifyBlock(
                     primary, modifiers, worldState,

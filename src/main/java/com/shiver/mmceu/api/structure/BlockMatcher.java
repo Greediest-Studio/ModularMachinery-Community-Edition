@@ -10,7 +10,6 @@ import net.minecraft.util.Rotation;
 import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 
@@ -18,7 +17,7 @@ import java.util.Set;
 public final class BlockMatcher {
     private final Set<IBlockState> states;
     private final Block wildcard;
-    private final NBTTagCompound subset;
+    private final NBTTagCompound subset, preview;
     private final BlockPredicate predicate;
     private final String description;
     private final int hash;
@@ -27,23 +26,24 @@ public final class BlockMatcher {
 
     private BlockMatcher(Set<IBlockState> states, Block wildcard, NBTTagCompound subset,
                          BlockPredicate predicate, String description) {
-        this(states, wildcard, subset, predicate, description, null);
+        this(states, wildcard, subset, predicate, description, null, null);
     }
 
     private BlockMatcher(Set<IBlockState> states, Block wildcard, NBTTagCompound subset,
-                         BlockPredicate predicate, String description, BlockMatcher alternative) {
+                         BlockPredicate predicate, String description, BlockMatcher alternative, NBTTagCompound preview) {
+        this.preview = preview;
         this.alternative = alternative;
         this.states = states;
         this.wildcard = wildcard;
         this.subset = subset;
         this.predicate = predicate;
         this.description = description;
-        hash = Objects.hash(states, wildcard, subset, System.identityHashCode(predicate), description, alternative);
+        hash = Objects.hash(states, wildcard, subset, System.identityHashCode(predicate), description, alternative, preview);
     }
 
     public static BlockMatcher of(IBlockState... allowed) {
         if (allowed.length == 0) throw new IllegalArgumentException("Empty state set");
-        Set<IBlockState> states = new HashSet<>(Arrays.asList(allowed));
+        Set<IBlockState> states = new java.util.LinkedHashSet<>(Arrays.asList(allowed));
         if (states.contains(null)) throw new IllegalArgumentException("Null block state");
         return new BlockMatcher(Collections.unmodifiableSet(states), null, null, null, null);
     }
@@ -54,15 +54,23 @@ public final class BlockMatcher {
 
     public BlockMatcher or(BlockMatcher other) {
         return new BlockMatcher(states, wildcard, subset, predicate, description,
-                alternative == null ? Objects.requireNonNull(other) : alternative.or(other));
+                alternative == null ? Objects.requireNonNull(other) : alternative.or(other), preview);
     }
 
     public BlockMatcher withNbt(NBTTagCompound required) {
-        return new BlockMatcher(states, wildcard, required.copy(), predicate, description, alternative);
+        return new BlockMatcher(states, wildcard, required.copy(), predicate, description, alternative, preview);
+    }
+
+    public BlockMatcher withPreviewNbt(NBTTagCompound tag) {
+        return new BlockMatcher(states, wildcard, subset, predicate, description, alternative, tag.copy());
+    }
+
+    @Nullable public NBTTagCompound previewNbt() {
+        return preview == null ? placementNbt() : preview.copy();
     }
 
     public BlockMatcher withPredicate(String summary, BlockPredicate rule) {
-        return new BlockMatcher(states, wildcard, subset, Objects.requireNonNull(rule), Objects.requireNonNull(summary), alternative);
+        return new BlockMatcher(states, wildcard, subset, Objects.requireNonNull(rule), Objects.requireNonNull(summary), alternative, preview);
     }
 
     /** Stable across hash iteration order, including after rotation. */
@@ -77,6 +85,28 @@ public final class BlockMatcher {
 
     @Nullable public NBTTagCompound placementNbt() {
         return subset == null ? null : subset.copy();
+    }
+
+    /** Stable palette order for clients cycling equivalent alternatives. */
+    public void forEachState(java.util.function.Consumer<IBlockState> sink) {
+        if (wildcard != null) sink.accept(wildcard.getDefaultState());
+        else states.forEach(sink);
+        if (alternative != null) alternative.forEachState(sink);
+    }
+
+    private volatile java.util.List<IBlockState> variants;
+    public java.util.List<IBlockState> variants() {
+        java.util.List<IBlockState> cached = variants;
+        if (cached == null) {
+            java.util.List<IBlockState> values = new java.util.ArrayList<>();
+            forEachState(values::add);
+            variants = cached = java.util.Collections.unmodifiableList(values);
+        }
+        return cached;
+    }
+
+    public boolean hasPredicate() {
+        return predicate != null || alternative != null && alternative.hasPredicate();
     }
 
     public boolean requiresTileNbt() {
@@ -128,10 +158,10 @@ public final class BlockMatcher {
     public BlockMatcher rotated(Rotation rotation) {
         if (rotation == Rotation.NONE) return this;
         BlockMatcher alt = alternative == null ? null : alternative.rotated(rotation);
-        Set<IBlockState> rotated = new HashSet<>();
+        Set<IBlockState> rotated = new java.util.LinkedHashSet<>();
         for (IBlockState state : states) rotated.add(state.withRotation(rotation));
-        return rotated.equals(states) && alt == alternative ? this :
-                new BlockMatcher(Collections.unmodifiableSet(rotated), wildcard, subset, predicate, description, alt);
+        return sameOrder(states, rotated) && alt == alternative ? this :
+                new BlockMatcher(Collections.unmodifiableSet(rotated), wildcard, subset, predicate, description, alt, preview);
     }
 
     @Override public int hashCode() { return hash; }
@@ -141,6 +171,20 @@ public final class BlockMatcher {
         if (!(other instanceof BlockMatcher)) return false;
         BlockMatcher that = (BlockMatcher) other;
         return Objects.equals(alternative, that.alternative) && wildcard == that.wildcard && predicate == that.predicate && states.equals(that.states)
-                && Objects.equals(subset, that.subset) && Objects.equals(description, that.description);
+                && Objects.equals(preview, that.preview) && Objects.equals(subset, that.subset) && Objects.equals(description, that.description);
+    }
+
+    private static boolean sameOrder(Set<IBlockState> a, Set<IBlockState> b) {
+        if (a == b) return true;
+        if (a.size() != b.size()) return false;
+        java.util.Iterator<IBlockState> it = b.iterator();
+        for (IBlockState state : a) if (!state.equals(it.next())) return false;
+        return true;
+    }
+
+    /** Matching ignores order, but a palette entry also determines preview cycling. */
+    public boolean samePaletteEntry(BlockMatcher other) {
+        return this == other || equals(other) && sameOrder(states, other.states)
+                && (alternative == null || alternative.samePaletteEntry(other.alternative));
     }
 }

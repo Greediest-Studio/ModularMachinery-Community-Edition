@@ -1,9 +1,11 @@
 package com.shiver.mmceu.client.preview.data;
 
-import github.kasuminova.mmce.common.util.MaterialAggregator;
-import hellfirepvp.modularmachinery.common.util.BlockArray;
-import hellfirepvp.modularmachinery.common.util.BlockArray.BlockInformation;
-import hellfirepvp.modularmachinery.common.util.IBlockStateDescriptor;
+import com.shiver.mmceu.structure.CompiledStructure;
+
+import com.shiver.mmceu.structure.StructureBlueprint;
+
+import com.shiver.mmceu.api.structure.BlockMatcher;
+
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
@@ -114,10 +116,10 @@ public class PreviewDataPipelineTest {
         }
 
         // Add one dynamic cycling block in section (0,0,0) at (0,0,0)
-        BlockInformation cyclingInfo = new BlockInformation(Arrays.asList(
-            IBlockStateDescriptor.of(Blocks.STONE.getDefaultState()),
-            IBlockStateDescriptor.of(Blocks.IRON_BLOCK.getDefaultState())
-        ));
+        BlockMatcher cyclingInfo = BlockMatcher.of(
+            Blocks.STONE.getDefaultState(),
+            Blocks.IRON_BLOCK.getDefaultState()
+        );
         grid.markDynamicWorld(0, 0, 0, cyclingInfo);
         grid.finalizeGrid();
 
@@ -130,7 +132,7 @@ public class PreviewDataPipelineTest {
         // Cycling tick 0 -> STONE (same as current), no dirty sections
         assertEquals(0, grid.updateCyclingTick(0).length);
         // Cycling tick 30 -> IRON_BLOCK, only section (0,0,0) becomes dirty
-        int[] dirty = grid.updateCyclingTick(BlockInformation.CYCLE_TICK_SPEED);
+        int[] dirty = grid.updateCyclingTick(PreviewMaterials.CYCLE_TICKS);
         assertEquals(1, dirty.length);
         assertEquals(grid.sectionGridIndex(0, 0, 0), dirty[0]);
         assertSame(Blocks.IRON_BLOCK.getDefaultState(), grid.getBlockState(0, 0, 0));
@@ -165,25 +167,25 @@ public class PreviewDataPipelineTest {
 
     @Test
     public void materialAggregatorMatchesCountsAndSortsCorrectly() {
-        BlockArray array = new BlockArray();
-        BlockInformation stone = new BlockInformation(Collections.singletonList(IBlockStateDescriptor.of(Blocks.STONE.getDefaultState()))).canonicalize();
-        BlockInformation glass = new BlockInformation(Collections.singletonList(IBlockStateDescriptor.of(Blocks.GLASS.getDefaultState()))).canonicalize();
-        BlockInformation iron = new BlockInformation(Collections.singletonList(IBlockStateDescriptor.of(Blocks.IRON_BLOCK.getDefaultState()))).canonicalize();
+        StructureBlueprint.Builder array = StructureBlueprint.builder();
+        BlockMatcher stone = BlockMatcher.of(Blocks.STONE.getDefaultState());
+        BlockMatcher glass = BlockMatcher.of(Blocks.GLASS.getDefaultState());
+        BlockMatcher iron = BlockMatcher.of(Blocks.IRON_BLOCK.getDefaultState());
 
         for (int i = 0; i < 100; i++) {
-            array.addBlock(i, 0, 0, stone);
+            array.place(i + 1, 0, 0, stone);
         }
         for (int i = 0; i < 25; i++) {
-            array.addBlock(i, 1, 0, glass);
+            array.place(i + 1, 1, 0, glass);
         }
-        array.addBlock(0, 2, 0, iron);
+        array.place(1, 2, 0, iron);
 
-        List<ItemStack> descriptive = array.getDescriptiveStackList(0);
+        Map<com.shiver.mmceu.assembly.StructureMaterialAggregator.Ingredient, Long> descriptive =
+                com.shiver.mmceu.assembly.StructureMaterialAggregator.aggregate(CompiledStructure.compile(
+                        array.build(), net.minecraft.util.EnumFacing.NORTH));
         assertEquals(3, descriptive.size());
         Map<String, Integer> counts = new HashMap<>();
-        for (ItemStack s : descriptive) {
-            counts.put(s.getItem().getRegistryName().toString(), s.getCount());
-        }
+        descriptive.forEach((ingredient, count) -> counts.put(ingredient.item().getItem().getRegistryName().toString(), count.intValue()));
         assertEquals(Integer.valueOf(100), counts.get("minecraft:stone"));
         assertEquals(Integer.valueOf(25), counts.get("minecraft:glass"));
         assertEquals(Integer.valueOf(1), counts.get("minecraft:iron_block"));
@@ -194,14 +196,14 @@ public class PreviewDataPipelineTest {
         NBTTagCompound nbt = new NBTTagCompound();
         nbt.setString("custom", "a");
         tagged.setTagCompound(nbt);
-        assertNotEquals(new MaterialAggregator.ItemStackKey(plain), new MaterialAggregator.ItemStackKey(tagged));
+        assertNotEquals(new PreviewMaterials.ItemStackKey(plain), new PreviewMaterials.ItemStackKey(tagged));
 
         // Verify preview sorting puts controller first and sorts remaining descending
-        Reference2IntOpenHashMap<BlockInformation> refCounts = new Reference2IntOpenHashMap<>();
+        Reference2IntOpenHashMap<BlockMatcher> refCounts = new Reference2IntOpenHashMap<>();
         refCounts.put(stone, 100);
         refCounts.put(glass, 25);
         refCounts.put(iron, 1);
-        List<MaterialAggregator.MaterialEntry> sorted = MaterialAggregator.aggregatePreviewMaterials(refCounts, 0, null, null, iron);
+        List<PreviewMaterials.MaterialEntry> sorted = PreviewMaterials.aggregatePreviewMaterials(refCounts, 0, null, null, iron);
         assertEquals(3, sorted.size());
         assertTrue(sorted.get(0).isController());
         assertEquals(1, sorted.get(0).getCount());
@@ -210,15 +212,15 @@ public class PreviewDataPipelineTest {
         assertFalse(sorted.get(1).isReplaceable());
 
         // Verify replaceable metadata & live tick re-aggregation
-        BlockInformation replaceable = new BlockInformation(Arrays.asList(
-            IBlockStateDescriptor.of(Blocks.GOLD_BLOCK.getDefaultState()),
-            IBlockStateDescriptor.of(Blocks.DIAMOND_BLOCK.getDefaultState()),
-            IBlockStateDescriptor.of(Blocks.EMERALD_BLOCK.getDefaultState())
-        )).canonicalize();
-        Reference2IntOpenHashMap<BlockInformation> dynCounts = new Reference2IntOpenHashMap<>();
+        BlockMatcher replaceable = BlockMatcher.of(
+            Blocks.GOLD_BLOCK.getDefaultState(),
+            Blocks.DIAMOND_BLOCK.getDefaultState(),
+            Blocks.EMERALD_BLOCK.getDefaultState()
+        );
+        Reference2IntOpenHashMap<BlockMatcher> dynCounts = new Reference2IntOpenHashMap<>();
         dynCounts.put(replaceable, 8);
-        List<MaterialAggregator.MaterialEntry> tick0 = MaterialAggregator.aggregatePreviewMaterials(dynCounts, 0, null, null, null);
-        List<MaterialAggregator.MaterialEntry> tick1 = MaterialAggregator.aggregatePreviewMaterials(dynCounts, BlockInformation.CYCLE_TICK_SPEED, null, null, null);
+        List<PreviewMaterials.MaterialEntry> tick0 = PreviewMaterials.aggregatePreviewMaterials(dynCounts, 0, null, null, null);
+        List<PreviewMaterials.MaterialEntry> tick1 = PreviewMaterials.aggregatePreviewMaterials(dynCounts, PreviewMaterials.CYCLE_TICKS, null, null, null);
         assertEquals(1, tick0.size());
         assertTrue(tick0.get(0).isReplaceable());
         assertEquals(3, tick0.get(0).getVariantCount());
@@ -277,14 +279,14 @@ public class PreviewDataPipelineTest {
             estimatedBytes < 30L * 1024L * 1024L);
 
         // Verify O(U) material aggregation for 4,096,000 blocks completes well under 20 ms
-        BlockInformation stoneInfo = new BlockInformation(Collections.singletonList(IBlockStateDescriptor.of(stone))).canonicalize();
-        BlockInformation glassInfo = new BlockInformation(Collections.singletonList(IBlockStateDescriptor.of(glass))).canonicalize();
-        Reference2IntOpenHashMap<BlockInformation> counts = new Reference2IntOpenHashMap<>();
+        BlockMatcher stoneInfo = BlockMatcher.of(stone);
+        BlockMatcher glassInfo = BlockMatcher.of(glass);
+        Reference2IntOpenHashMap<BlockMatcher> counts = new Reference2IntOpenHashMap<>();
         counts.put(stoneInfo, 512 * 4096);
         counts.put(glassInfo, 488 * 4096);
 
         long m0 = System.nanoTime();
-        List<MaterialAggregator.MaterialEntry> materials = MaterialAggregator.aggregatePreviewMaterials(counts, 0, null, null, null);
+        List<PreviewMaterials.MaterialEntry> materials = PreviewMaterials.aggregatePreviewMaterials(counts, 0, null, null, null);
         long matMs = (System.nanoTime() - m0) / 1_000_000L;
 
         assertEquals(2, materials.size());
@@ -299,10 +301,10 @@ public class PreviewDataPipelineTest {
     public void boundaryOpacityCycleDirtiesAdjacentSection() {
         IBlockState stone = Blocks.STONE.getDefaultState();
         IBlockState glass = Blocks.GLASS.getDefaultState();
-        BlockInformation opaqueToGlass = new BlockInformation(Arrays.asList(
-            IBlockStateDescriptor.of(stone),
-            IBlockStateDescriptor.of(glass)
-        )).canonicalize();
+        BlockMatcher opaqueToGlass = BlockMatcher.of(
+            stone,
+            glass
+        );
 
         // Two adjacent sections along X: secX=0 (x=0..15) and secX=1 (x=16..31)
         PreviewVoxelGrid grid = new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(31, 0, 0), 0, null, null, null);
@@ -311,7 +313,7 @@ public class PreviewDataPipelineTest {
         grid.setBlockWorld(16, 0, 0, stone);
         grid.finalizeGrid();
 
-        int[] dirty = grid.updateCyclingTick(BlockInformation.CYCLE_TICK_SPEED);
+        int[] dirty = grid.updateCyclingTick(PreviewMaterials.CYCLE_TICKS);
         assertEquals("Opacity transition at lx=15 must dirty both secX=0 and neighbor secX=1", 2, dirty.length);
     }
 

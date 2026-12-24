@@ -43,7 +43,7 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
         this(workerCount, capacity, budgetNanos, clock, 0);
     }
 
-    private MachineRuntimeScheduler(int workerCount, int capacity, long budgetNanos, LongSupplier clock, long initialTick) {
+    public MachineRuntimeScheduler(int workerCount, int capacity, long budgetNanos, LongSupplier clock, long initialTick) {
         tick = initialTick;
         wheel = new HashedTimingWheel(tick);
         this.capacity = capacity;

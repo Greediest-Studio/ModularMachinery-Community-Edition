@@ -1,11 +1,14 @@
 package com.shiver.mmceu.client.preview.ui;
 
-import github.kasuminova.mmce.common.util.MaterialAggregator;
+import com.shiver.mmceu.structure.MachineDefinition;
+
+import com.shiver.mmceu.client.preview.data.PreviewUpgrade;
+
+import com.shiver.mmceu.client.preview.data.PreviewMaterials;
+
 import com.shiver.mmceu.client.preview.state.PreviewSceneCache;
 import com.shiver.mmceu.client.preview.state.PreviewSceneController;
 import com.shiver.mmceu.client.preview.state.PreviewViewMode;
-import github.kasuminova.mmce.client.util.UpgradeIngredient;
-import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
@@ -37,7 +40,7 @@ public class GuiBlueprintInspector extends GuiScreen {
     private static final int PAD      = 6;
     private static final int SLOT_SZ  = 18;
 
-    protected final DynamicMachine         machine;
+    protected final MachineDefinition         machine;
     @Nullable
     protected final GuiScreen              parentScreen;
     protected final PreviewSceneController controller;
@@ -78,11 +81,11 @@ public class GuiBlueprintInspector extends GuiScreen {
     private ItemStack    hoveredJeiStack = ItemStack.EMPTY;
     private List<String> pendingTooltip  = Collections.emptyList();
 
-    public GuiBlueprintInspector(@Nonnull DynamicMachine machine) {
+    public GuiBlueprintInspector(@Nonnull MachineDefinition machine) {
         this(machine, null);
     }
 
-    public GuiBlueprintInspector(@Nonnull DynamicMachine machine, @Nullable GuiScreen parentScreen) {
+    public GuiBlueprintInspector(@Nonnull MachineDefinition machine, @Nullable GuiScreen parentScreen) {
         this.machine = machine;
         this.parentScreen = parentScreen;
         this.controller = PreviewSceneCache.getOrCreate(machine);
@@ -217,7 +220,7 @@ public class GuiBlueprintInspector extends GuiScreen {
         }
 
         // Title: MULTIBLOCK BLUEPRINT INSPECTOR - MachineName (WxHxD)
-        String title = I18n.format("gui.preview.inspector.title") + " - " + machine.getLocalizedName()
+        String title = I18n.format("gui.preview.inspector.title") + " - " + machine.meta.displayName
             + " (" + controller.getDimensionBadgeText() + ")";
         int maxTitleW = Math.max(40, closeX - (hx + 24) - 6);
         String trimmed = PreviewGuiTextures.trimWithEllipsis(fontRenderer, title, maxTitleW);
@@ -227,7 +230,7 @@ public class GuiBlueprintInspector extends GuiScreen {
 
         if (inRect(mx, my, hx + 22, hy + 2, maxTitleW, 16)) {
             List<String> tips = new ArrayList<>();
-            tips.add(TextFormatting.GOLD + machine.getLocalizedName());
+            tips.add(TextFormatting.GOLD + machine.meta.displayName);
             tips.addAll(controller.getMachineExtraInfoTooltip());
             pendingTooltip = tips;
         }
@@ -475,11 +478,11 @@ public class GuiBlueprintInspector extends GuiScreen {
         }
 
         if (!showUpgradesList) {
-            List<MaterialAggregator.MaterialEntry> mats = controller.getMaterials();
+            List<PreviewMaterials.MaterialEntry> mats = controller.getMaterials();
             int totalRows = Math.max(gridRows, (mats.size() + gridCols - 1) / gridCols);
             int maxScroll = Math.max(0, totalRows - gridRows);
             listScrollRow = Math.max(0, Math.min(listScrollRow, maxScroll));
-            MaterialAggregator.ItemStackKey activeKey = controller.getHighlightedMaterialKey();
+            PreviewMaterials.ItemStackKey activeKey = controller.getHighlightedMaterialKey();
 
             for (int r = 0; r < gridRows; r++) {
                 for (int c = 0; c < gridCols; c++) {
@@ -489,7 +492,7 @@ public class GuiBlueprintInspector extends GuiScreen {
                     boolean hover = inRect(mx, my, sx, sy, SLOT_SZ, SLOT_SZ);
 
                     if (idx < mats.size()) {
-                        MaterialAggregator.MaterialEntry entry = mats.get(idx);
+                        PreviewMaterials.MaterialEntry entry = mats.get(idx);
                         boolean active = controller.isMaterialEntryHighlighted(entry);
                         PreviewGuiTextures.drawSlot(sx, sy, SLOT_SZ, hover,
                             active ? PreviewGuiTextures.SLOT_HIGHLIGHT_GOLD : 0);
@@ -515,7 +518,7 @@ public class GuiBlueprintInspector extends GuiScreen {
             }
             renderSidebarScrollbar(maxScroll, mx, my);
         } else {
-            List<UpgradeIngredient> upgrades = controller.getUpgrades();
+            List<PreviewUpgrade> upgrades = controller.getUpgrades();
             int totalRows = Math.max(gridRows, (upgrades.size() + gridCols - 1) / gridCols);
             int maxScroll = Math.max(0, totalRows - gridRows);
             listScrollRow = Math.max(0, Math.min(listScrollRow, maxScroll));
@@ -528,14 +531,14 @@ public class GuiBlueprintInspector extends GuiScreen {
                     boolean hover = inRect(mx, my, sx, sy, SLOT_SZ, SLOT_SZ);
 
                     if (idx < upgrades.size()) {
-                        UpgradeIngredient upg = upgrades.get(idx);
+                        PreviewUpgrade upg = upgrades.get(idx);
                         boolean active = controller.isUpgradeHighlighted(idx);
                         PreviewGuiTextures.drawSlot(sx, sy, SLOT_SZ, hover,
                             active ? PreviewGuiTextures.SLOT_HIGHLIGHT_GREEN : 0);
                         PreviewGuiTextures.drawItemInSlot(mc, upg.descStack(), sx, sy, SLOT_SZ, 1);
                         if (hover) {
                             hoveredJeiStack = upg.descStack();
-                            List<String> tips = new ArrayList<>(upg.replacement().getDescriptionLines());
+                            List<String> tips = new ArrayList<>(upg.description());
                             tips.add(I18n.format(active
                                 ? "gui.preview.button.toggle_upgrade_display.item.disable_overlay.tip"
                                 : "gui.preview.button.toggle_upgrade_display.item.enable_overlay.tip"));
@@ -683,7 +686,7 @@ public class GuiBlueprintInspector extends GuiScreen {
                 }
                 int idx = (listScrollRow + r) * gridCols + c;
                 if (!showUpgradesList) {
-                    List<MaterialAggregator.MaterialEntry> mats = controller.getMaterials();
+                    List<PreviewMaterials.MaterialEntry> mats = controller.getMaterials();
                     if (idx < mats.size()) {
                         if (mouseButton == 0) {
                             controller.toggleMaterialHighlight(mats.get(idx));
@@ -693,7 +696,7 @@ public class GuiBlueprintInspector extends GuiScreen {
                         return;
                     }
                 } else {
-                    List<UpgradeIngredient> upgs = controller.getUpgrades();
+                    List<PreviewUpgrade> upgs = controller.getUpgrades();
                     if (idx < upgs.size()) {
                         if (mouseButton == 0) {
                             controller.toggleUpgradeHighlight(idx);

@@ -1,7 +1,9 @@
 package com.shiver.mmceu.client.preview.data;
 
-import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
-import hellfirepvp.modularmachinery.common.util.BlockArray;
+import com.shiver.mmceu.structure.MachineDefinition;
+
+import com.shiver.mmceu.api.structure.BlockMatcher;
+
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.minecraft.block.state.IBlockState;
@@ -48,34 +50,34 @@ public final class PreviewVoxelGrid {
     private int   totalTileEntities      = 0;
 
     @Nullable
-    private final BlockArray.BlockInformation                    controllerInfo;
+    private final BlockMatcher                    controllerInfo;
     @Nullable
-    private final Map<BlockPos, BlockArray.BlockInformation>     overrideInfos;
+    private final Map<BlockPos, BlockMatcher>     overrideInfos;
     @Nullable
-    private final Map<BlockPos, BlockArray.BlockInformation>     basePatternRef;
+    private final Map<BlockPos, BlockMatcher>     basePatternRef;
     @Nullable
-    private final Map<BlockPos, BlockArray.BlockInformation>     dynamicPatternInfos;
+    private final Map<BlockPos, BlockMatcher>     dynamicPatternInfos;
     @Nullable
-    private final Map<BlockPos, List<BlockArray.BlockInformation>> modifierReplacements;
+    private final Map<BlockPos, List<BlockMatcher>> modifierReplacements;
     private final EnumFacing                                     rotation;
 
     public PreviewVoxelGrid(@Nonnull BlockPos patternMin,
                             @Nonnull BlockPos patternMax,
                             int yOffset,
-                            @Nullable BlockArray.BlockInformation controllerInfo,
-                            @Nullable Map<BlockPos, BlockArray.BlockInformation> overrideInfos,
-                            @Nullable Map<BlockPos, BlockArray.BlockInformation> basePatternRef) {
+                            @Nullable BlockMatcher controllerInfo,
+                            @Nullable Map<BlockPos, BlockMatcher> overrideInfos,
+                            @Nullable Map<BlockPos, BlockMatcher> basePatternRef) {
         this(patternMin, patternMax, yOffset, controllerInfo, overrideInfos, basePatternRef, null, null, EnumFacing.NORTH);
     }
 
     public PreviewVoxelGrid(@Nonnull BlockPos patternMin,
                             @Nonnull BlockPos patternMax,
                             int yOffset,
-                            @Nullable BlockArray.BlockInformation controllerInfo,
-                            @Nullable Map<BlockPos, BlockArray.BlockInformation> overrideInfos,
-                            @Nullable Map<BlockPos, BlockArray.BlockInformation> basePatternRef,
-                            @Nullable Map<BlockPos, BlockArray.BlockInformation> dynamicPatternInfos,
-                            @Nullable Map<BlockPos, List<BlockArray.BlockInformation>> modifierReplacements,
+                            @Nullable BlockMatcher controllerInfo,
+                            @Nullable Map<BlockPos, BlockMatcher> overrideInfos,
+                            @Nullable Map<BlockPos, BlockMatcher> basePatternRef,
+                            @Nullable Map<BlockPos, BlockMatcher> dynamicPatternInfos,
+                            @Nullable Map<BlockPos, List<BlockMatcher>> modifierReplacements,
                             @Nonnull EnumFacing rotation) {
         this.patternMin = patternMin;
         this.patternMax = patternMax;
@@ -109,6 +111,8 @@ public final class PreviewVoxelGrid {
         this.rotation = rotation.getAxis().isHorizontal() ? rotation : EnumFacing.NORTH;
     }
 
+    private PreviewPattern pattern;
+    void attachPattern(PreviewPattern pattern) { this.pattern = pattern; }
     public int sectionGridIndex(int sx, int sy, int sz) {
         int rx = sx - secMinX;
         int ry = sy - secMinY;
@@ -159,7 +163,7 @@ public final class PreviewVoxelGrid {
         section.setBlock(wx & PreviewSubChunk.SECTION_MASK, wy & PreviewSubChunk.SECTION_MASK, wz & PreviewSubChunk.SECTION_MASK, state);
     }
 
-    public void markDynamicWorld(int wx, int wy, int wz, @Nonnull BlockArray.BlockInformation info) {
+    public void markDynamicWorld(int wx, int wy, int wz, @Nonnull BlockMatcher info) {
         int sx = wx >> PreviewSubChunk.SECTION_SHIFT;
         int sy = wy >> PreviewSubChunk.SECTION_SHIFT;
         int sz = wz >> PreviewSubChunk.SECTION_SHIFT;
@@ -296,29 +300,22 @@ public final class PreviewVoxelGrid {
     }
 
     @Nullable
-    public BlockArray.BlockInformation getBlockInformationAtWorldPos(@Nonnull BlockPos worldPos) {
+    public BlockMatcher getBlockInformationAtWorldPos(@Nonnull BlockPos worldPos) {
         int px = worldPos.getX();
         int py = worldPos.getY() - yOffset;
         int pz = worldPos.getZ();
         if (px == 0 && py == 0 && pz == 0 && controllerInfo != null) {
             return controllerInfo;
         }
-        BlockPos patternPos = new BlockPos(px, py, pz);
-        if (overrideInfos != null) {
-            BlockArray.BlockInformation override = overrideInfos.get(patternPos);
-            if (override != null) {
-                return override;
-            }
-        }
-        return basePatternRef == null ? null : basePatternRef.get(patternPos);
+        return getPrimaryBlockInformationAtGridPos(px, worldPos.getY(), pz);
     }
 
     /**
-     * Returns the exact primary {@link BlockArray.BlockInformation} (controller, dynamic pattern, or base pattern)
+     * Returns the exact primary {@link BlockMatcher} (controller, dynamic pattern, or base pattern)
      * at the given grid-local voxel coordinates, without merging modifier replacements into it.
      */
     @Nullable
-    public BlockArray.BlockInformation getPrimaryBlockInformationAtGridPos(int wx, int wy, int wz) {
+    public BlockMatcher getPrimaryBlockInformationAtGridPos(int wx, int wy, int wz) {
         return getPrimaryBlockInformationAtGridPos(wx, wy, wz, new BlockPos.MutableBlockPos());
     }
 
@@ -326,7 +323,7 @@ public final class PreviewVoxelGrid {
      * Allocation-free overload using a caller-owned {@link BlockPos.MutableBlockPos} scratch key.
      */
     @Nullable
-    public BlockArray.BlockInformation getPrimaryBlockInformationAtGridPos(int wx,
+    public BlockMatcher getPrimaryBlockInformationAtGridPos(int wx,
                                                                            int wy,
                                                                            int wz,
                                                                            @Nonnull BlockPos.MutableBlockPos reusablePos) {
@@ -334,15 +331,16 @@ public final class PreviewVoxelGrid {
         if (wx == 0 && py == 0 && wz == 0 && controllerInfo != null) {
             return controllerInfo;
         }
+        if (pattern != null) return pattern.at(wx, py, wz);
         reusablePos.setPos(wx, py, wz);
         if (dynamicPatternInfos != null) {
-            BlockArray.BlockInformation dyn = dynamicPatternInfos.get(reusablePos);
+            BlockMatcher dyn = dynamicPatternInfos.get(reusablePos);
             if (dyn != null) {
                 return dyn;
             }
         }
         if (basePatternRef != null) {
-            BlockArray.BlockInformation base = basePatternRef.get(reusablePos);
+            BlockMatcher base = basePatternRef.get(reusablePos);
             if (base != null) {
                 return base;
             }
@@ -351,11 +349,11 @@ public final class PreviewVoxelGrid {
     }
 
     /**
-     * Returns optional modifier replacement {@link BlockArray.BlockInformation} alternatives at the given
+     * Returns optional modifier replacement {@link BlockMatcher} alternatives at the given
      * grid-local voxel coordinates (already rotated to {@link #getRotation()}).
      */
     @Nullable
-    public List<BlockArray.BlockInformation> getModifierReplacementsAtGridPos(int wx, int wy, int wz) {
+    public List<BlockMatcher> getModifierReplacementsAtGridPos(int wx, int wy, int wz) {
         if (modifierReplacements == null || modifierReplacements.isEmpty()) {
             return null;
         }
@@ -366,7 +364,7 @@ public final class PreviewVoxelGrid {
      * Allocation-free overload using a caller-owned {@link BlockPos.MutableBlockPos} scratch key.
      */
     @Nullable
-    public List<BlockArray.BlockInformation> getModifierReplacementsAtGridPos(int wx,
+    public List<BlockMatcher> getModifierReplacementsAtGridPos(int wx,
                                                                               int wy,
                                                                               int wz,
                                                                               @Nonnull BlockPos.MutableBlockPos reusablePos) {
@@ -396,7 +394,7 @@ public final class PreviewVoxelGrid {
     public int[] updateCyclingTick(long tickSnap,
                                    @Nullable PreviewBlockAccess access,
                                    boolean structureFormed,
-                                   @Nullable DynamicMachine machine) {
+                                   @Nullable MachineDefinition machine) {
         if (dynamicSectionIndices.length == 0) {
             return new int[0];
         }

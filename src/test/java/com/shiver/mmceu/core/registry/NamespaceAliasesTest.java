@@ -1,10 +1,12 @@
 package com.shiver.mmceu.core.registry;
 
+import com.shiver.mmceu.compat.crafttweaker.builder.*;
+import com.shiver.mmceu.recipe.loader.*;
+import java.nio.file.*;
+import org.junit.Rule;
+import org.junit.rules.TemporaryFolder;
+
 import com.google.gson.JsonObject;
-import hellfirepvp.modularmachinery.common.crafting.adapter.RecipeAdapterAccessor;
-import hellfirepvp.modularmachinery.common.integration.crafttweaker.RecipeAdapterBuilder;
-import hellfirepvp.modularmachinery.common.integration.crafttweaker.RecipeBuilder;
-import hellfirepvp.modularmachinery.common.integration.crafttweaker.RecipePrimer;
 import net.minecraft.util.ResourceLocation;
 import org.junit.Test;
 
@@ -33,24 +35,29 @@ public class NamespaceAliasesTest {
 
     @Test
     public void scriptBuildersResolveBothSidesIndependently() {
-        RecipePrimer recipe = RecipeBuilder.newBuilder("modularmagic:smelt", "modularmachinery:kiln", 20);
-        assertEquals("mmceu:smelt", recipe.getRecipeRegistryName().toString());
-        assertEquals("mmceu:kiln", recipe.getAssociatedMachineName().toString());
-        RecipeAdapterBuilder adapter = RecipeAdapterBuilder.create("kiln", "minecraft:furnace");
-        assertEquals(recipe.getAssociatedMachineName(), adapter.getAssociatedMachineName());
-        assertEquals("minecraft:furnace", adapter.getAdapterParentMachineName().toString());
+        RecipeDefinitionIR recipe = RecipeBuilder.newBuilder("modularmagic:smelt", "modularmachinery:kiln", 20).definition();
+        assertEquals("mmceu:smelt", recipe.id.toString());
+        assertEquals("mmceu:kiln", recipe.machineId.toString());
+        RecipeDefinitionIR adapter = RecipeAdapterBuilder.create("kiln", "minecraft:furnace").definition();
+        assertEquals(recipe.machineId, adapter.machineId);
+        assertEquals("minecraft:furnace", adapter.id.toString());
     }
 
-    @Test
-    public void jsonAdaptersAcceptLegacyAndUnqualifiedNames() {
+    @Rule public final TemporaryFolder folder = new TemporaryFolder();
+
+    @Test public void jsonAdaptersAcceptLegacyAndUnqualifiedNames() throws Exception {
         JsonObject json = new JsonObject();
         json.addProperty("machine", "modularmachinery:kiln");
-        json.addProperty("adapter", "modularmagic:source");
-        RecipeAdapterAccessor.Deserializer parser = new RecipeAdapterAccessor.Deserializer();
-        RecipeAdapterAccessor adapter = parser.deserialize(json, RecipeAdapterAccessor.class, null);
-        assertEquals("mmceu:kiln", adapter.getOwningMachine().toString());
-        assertEquals("mmceu:source", adapter.getAdapterKey().toString());
-        json.addProperty("adapter", "source");
-        assertEquals(adapter.getAdapterKey(), parser.deserialize(json, RecipeAdapterAccessor.class, null).getAdapterKey());
+        Path root = folder.getRoot().toPath();
+        Path file = Files.createDirectories(root.resolve("recipes")).resolve("adapter.json");
+        for (String source : new String[]{"modularmagic:source", "source"}) {
+            json.addProperty("adapter", source);
+            Files.write(file, json.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            DefinitionIRBundle parsed = new ParallelJsonDefinitionLoader(new ResourceTypeRegistry(), 1).load(root);
+            assertEquals(1, parsed.adapters.size());
+            AdapterBindingIR binding = parsed.adapters.get(0);
+            assertEquals("mmceu:kiln", binding.machineId.toString());
+            assertEquals("mmceu:source", binding.sourceId.toString());
+        }
     }
 }

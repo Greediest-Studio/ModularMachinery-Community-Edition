@@ -1,8 +1,10 @@
 package com.shiver.mmceu.client.preview.state;
 
+import com.shiver.mmceu.structure.MachineDefinition;
+
+import com.shiver.mmceu.core.config.MMCEUConfig;
+
 import com.shiver.mmceu.client.preview.render.SectionMeshCompiler;
-import hellfirepvp.modularmachinery.common.data.Config;
-import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
 import net.minecraft.client.Minecraft;
 
 import javax.annotation.Nonnull;
@@ -22,7 +24,7 @@ public final class PreviewSceneCache {
     public static final int  MAX_ACTIVE_SCENES = 4;
     public static final long IDLE_EXPIRE_MS    = 60_000L;
 
-    private static final LinkedHashMap<DynamicMachine, PreviewSceneController> CACHE =
+    private static final LinkedHashMap<MachineDefinition, PreviewSceneController> CACHE =
         new LinkedHashMap<>(8, 0.75f, true);
 
     private static long lastCleanupMs = 0L;
@@ -31,7 +33,7 @@ public final class PreviewSceneCache {
     }
 
     @Nonnull
-    public static synchronized PreviewSceneController getOrCreate(@Nonnull DynamicMachine machine) {
+    public static synchronized PreviewSceneController getOrCreate(@Nonnull MachineDefinition machine) {
         PreviewSceneController existing = CACHE.get(machine);
         if (existing != null && !existing.isDisposed()) {
             existing.touch();
@@ -44,7 +46,7 @@ public final class PreviewSceneCache {
     }
 
     @Nullable
-    public static synchronized PreviewSceneController getIfPresent(@Nonnull DynamicMachine machine) {
+    public static synchronized PreviewSceneController getIfPresent(@Nonnull MachineDefinition machine) {
         PreviewSceneController existing = CACHE.get(machine);
         if (existing != null && !existing.isDisposed()) {
             return existing;
@@ -62,9 +64,9 @@ public final class PreviewSceneCache {
         }
         lastCleanupMs = now;
 
-        Iterator<Map.Entry<DynamicMachine, PreviewSceneController>> it = CACHE.entrySet().iterator();
+        Iterator<Map.Entry<MachineDefinition, PreviewSceneController>> it = CACHE.entrySet().iterator();
         while (it.hasNext()) {
-            Map.Entry<DynamicMachine, PreviewSceneController> entry = it.next();
+            Map.Entry<MachineDefinition, PreviewSceneController> entry = it.next();
             PreviewSceneController ctrl = entry.getValue();
             if (ctrl.isDisposed() || (now - ctrl.getLastAccessMs() >= IDLE_EXPIRE_MS)) {
                 disposeOnRenderThread(ctrl);
@@ -74,16 +76,16 @@ public final class PreviewSceneCache {
         enforceBudget(null);
     }
 
-    public static synchronized void enforceBudget(@Nullable DynamicMachine protectedMachine) {
+    public static synchronized void enforceBudget(@Nullable MachineDefinition protectedMachine) {
         if (CACHE.size() <= 1) {
             return;
         }
-        long budgetBytes = Math.max(32L, (long) Config.previewVramBudgetMB) * 1024L * 1024L;
+        long budgetBytes = Math.max(32L, (long) MMCEUConfig.current.preview.previewVramBudgetMB) * 1024L * 1024L;
         long totalBytes = computeTotalGpuBytes();
 
-        Iterator<Map.Entry<DynamicMachine, PreviewSceneController>> it = CACHE.entrySet().iterator();
+        Iterator<Map.Entry<MachineDefinition, PreviewSceneController>> it = CACHE.entrySet().iterator();
         while (it.hasNext() && (CACHE.size() > MAX_ACTIVE_SCENES || (totalBytes > budgetBytes && CACHE.size() > 1))) {
-            Map.Entry<DynamicMachine, PreviewSceneController> oldest = it.next();
+            Map.Entry<MachineDefinition, PreviewSceneController> oldest = it.next();
             if (oldest.getKey() == protectedMachine) {
                 continue;
             }

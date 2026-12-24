@@ -1,6 +1,7 @@
 package com.shiver.mmceu.client.preview.render;
 
-import github.kasuminova.mmce.common.util.MaterialAggregator;
+import com.shiver.mmceu.client.preview.data.PreviewMaterials;
+
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
 import com.shiver.mmceu.client.preview.state.PreviewCamera;
@@ -139,7 +140,7 @@ public class PreviewRenderMathTest {
         }
         grid.finalizeGrid();
 
-        MaterialAggregator.ItemStackKey stoneKey = new MaterialAggregator.ItemStackKey(new ItemStack(Blocks.STONE, 1));
+        PreviewMaterials.ItemStackKey stoneKey = new PreviewMaterials.ItemStackKey(new ItemStack(Blocks.STONE, 1));
         SectionMeshData.HighlightMeshData mesh = SectionMeshCompiler.compileMaterialHighlight(
             grid, stoneKey, 0, 2, 0.2f, 0.9f, 0.9f, 0.4f
         );

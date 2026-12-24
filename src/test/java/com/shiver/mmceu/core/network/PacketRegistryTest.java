@@ -1,10 +1,5 @@
 package com.shiver.mmceu.core.network;
 
-import github.kasuminova.mmce.common.network.PktMEInputBusRecipeTransfer;
-import github.kasuminova.mmce.common.network.PktMEOutputBusStackSizeChange;
-import hellfirepvp.modularmachinery.common.network.PktAssemblyReport;
-import hellfirepvp.modularmachinery.common.network.PktCopyToClipboard;
-import kport.modularmagic.common.network.StarlightMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.relauncher.Side;
@@ -23,24 +18,20 @@ public class PacketRegistryTest {
     // Wire compatibility pins. Changing the plan requires reviewing all four combinations.
     @Test
     public void optionalPacketsDoNotShiftOtherIds() {
-        WireTable full = checkPlan(true, true, 21, "d4d92191cf98771d");
-        WireTable core = checkPlan(false, false, 13, "b928c56da3900718");
-        WireTable ae2 = checkPlan(true, false, 19, "05ef9a24f04193a6");
-        WireTable astral = checkPlan(false, true, 15, "5cb80591e6a400d9");
+        WireTable full = checkPlan(true, true, 10, "f51f26f3714909da");
+        WireTable core = checkPlan(false, false, 8, "e04d3758e9192a3c");
+        WireTable ae2 = checkPlan(true, false, 9, "5720d1ad5903a6db");
+        WireTable astral = checkPlan(false, true, 9, "c6080ad38283aab7");
         for (WireTable subset : new WireTable[]{core, ae2, astral}) {
             assertTrue(full.rows.containsAll(subset.rows));
             assertTrue(subset.rows.containsAll(core.rows));
         }
-        assertEquals(20, full.encoders.size());
-        assertEquals(Integer.valueOf(19), core.encoders.get(PktStructureDiagnostic.class));
-        assertTrue(core.rows.contains("CLIENT/19/" + PktStructureDiagnostic.class.getName()));
-        assertEquals(2, full.rows.size() - ae2.rows.size());
-        assertFalse(ae2.encoders.containsKey(StarlightMessage.class));
-        assertFalse(astral.encoders.containsKey(PktMEInputBusRecipeTransfer.class));
-        assertNotEquals(ae2.encoders.get(PktMEInputBusRecipeTransfer.class),
-                ae2.encoders.get(PktMEOutputBusStackSizeChange.class));
-        assertEquals(Integer.valueOf(14), ae2.encoders.get(PktMEInputBusRecipeTransfer.class));
-        assertEquals(Integer.valueOf(16), ae2.encoders.get(PktMEOutputBusStackSizeChange.class));
+        assertEquals(10, full.encoders.size());
+        assertEquals(Integer.valueOf(6), core.encoders.get(com.shiver.mmceu.client.gui.PanelSnapshot.class));
+        assertEquals(Integer.valueOf(7), core.encoders.get(com.shiver.mmceu.client.gui.HatchAction.class));
+        assertEquals(Integer.valueOf(5), core.encoders.get(PktStructureDiagnostic.class));
+        assertEquals(Integer.valueOf(8), ae2.encoders.get(com.shiver.mmceu.compat.ae2.PktPatternAction.class));
+        assertEquals(Integer.valueOf(9), astral.encoders.get(com.shiver.mmceu.compat.magic.PktStarlight.class));
     }
 
     private static WireTable checkPlan(boolean ae2, boolean astral, int count, String hash) {
@@ -71,7 +62,8 @@ public class PacketRegistryTest {
             assertTrue(rows.add(side + "/" + id + "/" + message.getName()));
             assertEquals(Integer.valueOf(id), encoders.computeIfAbsent(message, key -> id));
             assertSame(message, decoders.computeIfAbsent(id, key -> message));
-            assertSame(message == StarlightMessage.class ? StarlightMessage.StarlightMessageHandler.class : message, handler);
+            assertTrue(message.getName().startsWith("com.shiver.mmceu."));
+            assertSame(message, handler);
         }
     }
 

@@ -1,23 +1,30 @@
 package com.shiver.mmceu.client.preview.state;
 
-import github.kasuminova.mmce.common.util.MaterialAggregator;
+import com.shiver.mmceu.structure.DynamicPatternSpec;
+
+import com.shiver.mmceu.structure.CompiledStructure;
+
+import com.shiver.mmceu.structure.MachineDefinition;
+
+import com.shiver.mmceu.api.structure.BlockMatcher;
+
+import com.shiver.mmceu.machine.BlockController;
+
+import com.shiver.mmceu.core.block.ModContent;
+
+import com.shiver.mmceu.MMCEUMod;
+
+import com.shiver.mmceu.client.preview.ClientClock;
+
+import com.shiver.mmceu.client.preview.data.PreviewUpgrade;
+
+import com.shiver.mmceu.client.preview.data.PreviewMaterials;
+
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
 import com.shiver.mmceu.client.preview.render.PreviewRenderEngine;
 import com.shiver.mmceu.client.preview.render.VoxelRaycaster;
-import github.kasuminova.mmce.client.util.UpgradeIngredient;
-import github.kasuminova.mmce.common.util.DynamicPattern;
-import hellfirepvp.modularmachinery.client.ClientProxy;
-import hellfirepvp.modularmachinery.client.ClientScheduler;
-import hellfirepvp.modularmachinery.common.block.BlockController;
-import hellfirepvp.modularmachinery.common.block.BlockFactoryController;
-import hellfirepvp.modularmachinery.common.data.Config;
-import hellfirepvp.modularmachinery.common.lib.BlocksMM;
-import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
-import hellfirepvp.modularmachinery.common.util.BlockArray;
-import hellfirepvp.modularmachinery.common.util.ItemUtils;
-import ink.ikx.mmce.common.utils.StackUtils;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
@@ -39,7 +46,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 /**
- * Shared state and lifecycle controller for a single {@link DynamicMachine} structure preview.
+ * Shared state and lifecycle controller for a single {@link MachineDefinition} structure preview.
  * <p>
  * Shared seamlessly between the compact JEI embedded panel and the fullscreen Blueprint Inspector
  * so toggling fullscreen preserves camera, slice layer, highlights, and GPU meshes with zero recompilation.
@@ -74,7 +81,7 @@ public final class PreviewSceneController {
         @Nonnull public List<ItemStack> getReplaceableVariants() { return replaceableVariants; }
     }
 
-    private final DynamicMachine      machine;
+    private final MachineDefinition      machine;
     private final PreviewCamera       camera = new PreviewCamera();
     private final PreviewRenderEngine engine = new PreviewRenderEngine();
     private final AtomicInteger       buildGeneration = new AtomicInteger(0);
@@ -94,28 +101,28 @@ public final class PreviewSceneController {
     private boolean structureFormed     = false;
     private boolean cycleBlocks         = true;
     private int     dynamicPatternSize  = 0;
-    private long    tickSnap            = ClientScheduler.getClientTick();
+    private long    tickSnap            = ClientClock.ticks();
     private long    lastCycleMs         = System.currentTimeMillis();
     private boolean resetCameraOnNextBuild = true;
 
     @Nullable
     private SelectedBlockInfo selectedBlock;
-    private List<MaterialAggregator.MaterialEntry> currentMaterials = Collections.emptyList();
+    private List<PreviewMaterials.MaterialEntry> currentMaterials = Collections.emptyList();
     @Nullable
-    private MaterialAggregator.ItemStackKey highlightedMaterialKey;
+    private PreviewMaterials.ItemStackKey highlightedMaterialKey;
     @Nullable
-    private Set<BlockArray.BlockInformation> highlightedMaterialSourceInfos;
+    private Set<BlockMatcher> highlightedMaterialSourceInfos;
     private final IntOpenHashSet activeUpgradeIndices = new IntOpenHashSet();
 
     private ItemStack controllerIconStack = ItemStack.EMPTY;
     private long lastAccessMs = System.currentTimeMillis();
     private boolean disposed = false;
 
-    public PreviewSceneController(@Nonnull DynamicMachine machine) {
+    public PreviewSceneController(@Nonnull MachineDefinition machine) {
         this.machine = machine;
         this.controllerIconStack = resolveControllerIcon(machine);
-        for (DynamicPattern dp : machine.getDynamicPatterns().values()) {
-            this.dynamicPatternSize = Math.max(this.dynamicPatternSize, dp.getMinSize());
+        for (DynamicPatternSpec dp : machine.blueprint.patterns) {
+            this.dynamicPatternSize = Math.max(this.dynamicPatternSize, dp.minRepeats);
         }
         triggerAsyncRebuild(true);
     }
@@ -186,7 +193,7 @@ public final class PreviewSceneController {
             lastCycleMs = nowMs;
             PreviewVoxelGrid grid = activeBuild.getGrid();
             if (grid.hasDynamicSections()) {
-                tickSnap = ClientScheduler.getClientTick();
+                tickSnap = ClientClock.ticks();
                 int[] dirty = grid.updateCyclingTick(tickSnap, activeBuild.getBlockAccess(), structureFormed, machine);
                 if (dirty.length > 0) {
                     engine.recompileSections(dirty);
@@ -284,7 +291,7 @@ public final class PreviewSceneController {
 
         if (PreviewRenderEngine.PROFILE_ENABLED) {
             double us = (System.nanoTime() - t0) / 1000.0;
-            hellfirepvp.modularmachinery.ModularMachinery.log.info("[MMCE-PreviewProfile] CPU 3D-DDA raycast: {} us -> {}",
+            MMCEUMod.LOG.info("[MMCE-PreviewProfile] CPU 3D-DDA raycast: {} us -> {}",
                 String.format("%.1f", us), hit == null ? "MISS" : hit.getBlockPos());
         }
 
@@ -328,16 +335,16 @@ public final class PreviewSceneController {
         } catch (Throwable ignored) {
         }
         if (mainStack == null || mainStack.isEmpty()) {
-            mainStack = StackUtils.getStackFromBlockState(state);
+            mainStack = PreviewMaterials.stack(state);
         }
 
         List<ItemStack> variants = Collections.emptyList();
-        BlockArray.BlockInformation info = grid.getBlockInformationAtWorldPos(worldPos);
+        BlockMatcher info = grid.getBlockInformationAtWorldPos(worldPos);
         if (info != null) {
             try {
                 final ItemStack mainFinal = mainStack;
-                variants = info.getIngredientList().stream()
-                               .filter(s -> !s.isEmpty() && !ItemUtils.matchStacks(mainFinal, s))
+                variants = PreviewMaterials.variants(info).stream().map(PreviewMaterials::stack)
+                               .filter(s -> !s.isEmpty() && !ItemStack.areItemsEqual(mainFinal, s))
                                .collect(Collectors.toList());
             } catch (Throwable ignored) {
             }
@@ -417,14 +424,14 @@ public final class PreviewSceneController {
         if (activeBuild != null) {
             return activeBuild.getGrid().getPatternMin().getY();
         }
-        return machine.getPattern().isEmpty() ? 0 : machine.getPattern().getMin().getY();
+        return machine.compiled.get(net.minecraft.util.EnumFacing.NORTH).minY;
     }
 
     public int getMaxPatternY() {
         if (activeBuild != null) {
             return activeBuild.getGrid().getPatternMax().getY();
         }
-        return machine.getPattern().isEmpty() ? 0 : machine.getPattern().getMax().getY();
+        return machine.compiled.get(net.minecraft.util.EnumFacing.NORTH).maxY;
     }
 
     public void setCurrentLayerPatternY(int patternY, boolean fromDragging) {
@@ -513,7 +520,7 @@ public final class PreviewSceneController {
     }
 
     public boolean hasDynamicPatterns() {
-        return !machine.getDynamicPatterns().isEmpty();
+        return !machine.blueprint.patterns.isEmpty();
     }
 
     public int getDynamicPatternSize() {
@@ -522,18 +529,18 @@ public final class PreviewSceneController {
 
     public int getDynamicPatternMinSize() {
         int min = 0;
-        for (DynamicPattern dp : machine.getDynamicPatterns().values()) {
-            min = Math.max(min, dp.getMinSize());
+        for (DynamicPatternSpec dp : machine.blueprint.patterns) {
+            min = Math.max(min, dp.minRepeats);
         }
         return min;
     }
 
     public int getDynamicPatternMaxSize() {
-        int max = Integer.MAX_VALUE;
-        for (DynamicPattern dp : machine.getDynamicPatterns().values()) {
-            max = Math.min(max, dp.getMaxSize());
+        int max = 0;
+        for (DynamicPatternSpec dp : machine.blueprint.patterns) {
+            max = Math.max(max, dp.maxRepeats);
         }
-        return max == Integer.MAX_VALUE ? 0 : max;
+        return max;
     }
 
     public void adjustDynamicPatternSize(int delta) {
@@ -553,18 +560,18 @@ public final class PreviewSceneController {
     }
 
     public void projectToWorld() {
-        ClientProxy.renderHelper.startPreview(machine, dynamicPatternSize, tickSnap);
+        com.shiver.mmceu.client.preview.world.WorldPreviewManager.INSTANCE.startPreview(machine, dynamicPatternSize, tickSnap);
         Minecraft.getMinecraft().displayGuiScreen(null);
     }
 
     // ---- Material & Upgrade Highlighting ----
 
     @Nullable
-    public MaterialAggregator.ItemStackKey getHighlightedMaterialKey() {
+    public PreviewMaterials.ItemStackKey getHighlightedMaterialKey() {
         return highlightedMaterialKey;
     }
 
-    public void toggleMaterialHighlight(@Nonnull MaterialAggregator.MaterialEntry entry) {
+    public void toggleMaterialHighlight(@Nonnull PreviewMaterials.MaterialEntry entry) {
         if (isMaterialEntryHighlighted(entry)) {
             highlightedMaterialKey = null;
             highlightedMaterialSourceInfos = null;
@@ -576,12 +583,12 @@ public final class PreviewSceneController {
         rebuildMaterialHighlight();
     }
 
-    public boolean isMaterialEntryHighlighted(@Nonnull MaterialAggregator.MaterialEntry entry) {
+    public boolean isMaterialEntryHighlighted(@Nonnull PreviewMaterials.MaterialEntry entry) {
         if (highlightedMaterialKey != null && entry.getKey().equals(highlightedMaterialKey)) {
             return true;
         }
         if (highlightedMaterialSourceInfos != null && !entry.getSourceInfos().isEmpty()) {
-            for (BlockArray.BlockInformation info : entry.getSourceInfos()) {
+            for (BlockMatcher info : entry.getSourceInfos()) {
                 if (highlightedMaterialSourceInfos.contains(info)) {
                     return true;
                 }
@@ -602,7 +609,7 @@ public final class PreviewSceneController {
         if (activeBuild == null) {
             return;
         }
-        this.currentMaterials = MaterialAggregator.aggregatePreviewMaterials(
+        this.currentMaterials = PreviewMaterials.aggregatePreviewMaterials(
             activeBuild.getMaterialCounts(),
             tickSnap,
             null,
@@ -615,8 +622,8 @@ public final class PreviewSceneController {
         if (highlightedMaterialSourceInfos == null || highlightedMaterialSourceInfos.isEmpty()) {
             return;
         }
-        for (MaterialAggregator.MaterialEntry entry : currentMaterials) {
-            for (BlockArray.BlockInformation info : entry.getSourceInfos()) {
+        for (PreviewMaterials.MaterialEntry entry : currentMaterials) {
+            for (BlockMatcher info : entry.getSourceInfos()) {
                 if (highlightedMaterialSourceInfos.contains(info)) {
                     highlightedMaterialKey = entry.getKey();
                     return;
@@ -653,9 +660,9 @@ public final class PreviewSceneController {
         Set<IBlockState> targetStates = null;
         if (highlightedMaterialSourceInfos != null && !highlightedMaterialSourceInfos.isEmpty()) {
             targetStates = new HashSet<>();
-            for (BlockArray.BlockInformation info : highlightedMaterialSourceInfos) {
+            for (BlockMatcher info : highlightedMaterialSourceInfos) {
                 try {
-                    IBlockState s = info.getSampleState(tickSnap);
+                    IBlockState s = PreviewMaterials.sample(info, tickSnap);
                     if (s != null) {
                         targetStates.add(s);
                     }
@@ -663,7 +670,7 @@ public final class PreviewSceneController {
                 }
             }
         } else if (highlightedMaterialKey != null) {
-            for (MaterialAggregator.MaterialEntry entry : currentMaterials) {
+            for (PreviewMaterials.MaterialEntry entry : currentMaterials) {
                 if (entry.getKey().equals(highlightedMaterialKey)) {
                     targetStates = entry.getCurrentStates();
                     break;
@@ -678,7 +685,7 @@ public final class PreviewSceneController {
             return;
         }
         PreviewVoxelGrid grid = activeBuild.getGrid();
-        List<UpgradeIngredient> upgrades = activeBuild.getUpgrades();
+        List<PreviewUpgrade> upgrades = activeBuild.getUpgrades();
         int minY = viewMode == PreviewViewMode.SINGLE_SLICE ? getCurrentWorldY() : Integer.MIN_VALUE;
         int maxY = (viewMode == PreviewViewMode.SINGLE_SLICE || viewMode == PreviewViewMode.BUILD_UP)
             ? getCurrentWorldY() : Integer.MAX_VALUE;
@@ -690,7 +697,7 @@ public final class PreviewSceneController {
         int yOff = grid.getYOffset();
         for (int idx : activeUpgradeIndices) {
             if (idx >= 0 && idx < upgrades.size()) {
-                for (BlockPos pPos : upgrades.get(idx).replacementPattern().keySet()) {
+                for (BlockPos pPos : Collections.singleton(upgrades.get(idx).position)) {
                     if (pPos != null) {
                         worldPositions.add(new BlockPos(pPos.getX(), pPos.getY() + yOff, pPos.getZ()));
                     }
@@ -714,7 +721,7 @@ public final class PreviewSceneController {
     // ---- Info & Getters ----
 
     @Nonnull
-    public DynamicMachine getMachine() {
+    public MachineDefinition getMachine() {
         return machine;
     }
 
@@ -738,7 +745,8 @@ public final class PreviewSceneController {
         if (activeBuild != null) {
             return activeBuild.getGrid().getSize();
         }
-        BlockPos s = machine.getPattern().getSize();
+        com.shiver.mmceu.structure.CompiledStructure c = machine.compiled.get(net.minecraft.util.EnumFacing.NORTH);
+        BlockPos s = new BlockPos(c.maxX-c.minX+1, c.maxY-c.minY+1, c.maxZ-c.minZ+1);
         return (s.getX() <= 0 || s.getY() <= 0 || s.getZ() <= 0) ? new BlockPos(1, 1, 1) : s;
     }
 
@@ -749,17 +757,17 @@ public final class PreviewSceneController {
     }
 
     @Nonnull
-    public List<MaterialAggregator.MaterialEntry> getMaterials() {
+    public List<PreviewMaterials.MaterialEntry> getMaterials() {
         return currentMaterials;
     }
 
     @Nonnull
-    public List<UpgradeIngredient> getUpgrades() {
+    public List<PreviewUpgrade> getUpgrades() {
         return activeBuild == null ? Collections.emptyList() : activeBuild.getUpgrades();
     }
 
     public boolean hasUpgrades() {
-        return !machine.getModifiers().isEmpty() || !machine.getMultiBlockModifiers().isEmpty();
+        return !getUpgrades().isEmpty();
     }
 
     @Nullable
@@ -801,22 +809,12 @@ public final class PreviewSceneController {
         if (activeBuild != null) {
             tips.add(I18n.format("gui.preview.info.total_blocks", activeBuild.getGrid().getTotalNonEmptyBlocks()));
         }
-        if (machine.getInternalParallelism() > 0) {
-            tips.add(I18n.format("gui.preview.button.machine_info.internal_parallelism", machine.getInternalParallelism()));
-        }
-        if (machine.getMaxParallelism() != Config.maxMachineParallelism) {
-            tips.add(I18n.format("gui.preview.button.machine_info.max_parallelism", machine.getMaxParallelism()));
-        }
-        if (machine.isHasFactory()) {
-            tips.add(I18n.format("gui.preview.button.machine_info.max_threads", machine.getMaxThreads()));
-        }
-        if (!machine.getCoreThreadPreset().isEmpty()) {
-            tips.add(I18n.format("gui.preview.button.machine_info.core_threads", machine.getCoreThreadPreset().size()));
-        }
+        tips.add(I18n.format("gui.preview.button.machine_info.max_parallelism", machine.behavior.defaultParallelLimit));
+        tips.add(I18n.format("gui.preview.button.machine_info.max_threads", machine.meta.maxExecutionSlots));
         if (hasDynamicPatterns()) {
             tips.add(I18n.format("gui.preview.button.machine_info.dynamic_pattern"));
         }
-        if (machine.isRequiresBlueprint()) {
+        if (machine.meta.requiresBlueprint) {
             tips.add(I18n.format("gui.preview.button.machine_info.requires_blueprint"));
         }
         return tips;
@@ -837,26 +835,10 @@ public final class PreviewSceneController {
         return disposed;
     }
 
-    private static ItemStack resolveControllerIcon(DynamicMachine machine) {
-        if (machine.isHasFactory() && machine.isFactoryOnly()) {
-            BlockFactoryController f = BlockFactoryController.getControllerWithMachine(machine);
-            return new ItemStack(f != null ? f : BlocksMM.blockFactoryController);
-        }
-        BlockController ctrl = BlockController.getControllerWithMachine(machine);
-        if (ctrl != null) {
-            return new ItemStack(ctrl);
-        }
-        BlockController moc = BlockController.getMocControllerWithMachine(machine);
-        if (moc != null) {
-            return new ItemStack(moc);
-        }
-        BlockFactoryController f = BlockFactoryController.getControllerWithMachine(machine);
-        if (f != null) {
-            return new ItemStack(f);
-        }
-        return new ItemStack(BlocksMM.blockController);
+    private static ItemStack resolveControllerIcon(MachineDefinition machine) {
+        net.minecraft.block.Block block = net.minecraft.block.Block.REGISTRY.getObject(machine.meta.id);
+        return new ItemStack(block instanceof BlockController ? block : com.shiver.mmceu.core.block.ModContent.CONTROLLER);
     }
-
     private static int clamp(int val, int min, int max) {
         return val < min ? min : Math.min(val, max);
     }

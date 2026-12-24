@@ -1,24 +1,5 @@
 package com.shiver.mmceu.core.network;
 
-import github.kasuminova.mmce.common.network.PktAutoAssemblyRequest;
-import github.kasuminova.mmce.common.network.PktMEInputBusInvAction;
-import github.kasuminova.mmce.common.network.PktMEInputBusRecipeTransfer;
-import github.kasuminova.mmce.common.network.PktMEOutputBusStackSizeChange;
-import github.kasuminova.mmce.common.network.PktMEPatternProviderAction;
-import github.kasuminova.mmce.common.network.PktMEPatternProviderHandlerItems;
-import github.kasuminova.mmce.common.network.PktPerformanceReport;
-import github.kasuminova.mmce.common.network.PktSwitchGuiMEOutputBus;
-import hellfirepvp.modularmachinery.common.network.PktAssemblyReport;
-import hellfirepvp.modularmachinery.common.network.PktControllerGeoModelToggle;
-import hellfirepvp.modularmachinery.common.network.PktControllerModeSelect;
-import hellfirepvp.modularmachinery.common.network.PktControllerStructureRefresh;
-import hellfirepvp.modularmachinery.common.network.PktCopyToClipboard;
-import hellfirepvp.modularmachinery.common.network.PktGroupInputConfig;
-import hellfirepvp.modularmachinery.common.network.PktInteractFluidTankGui;
-import hellfirepvp.modularmachinery.common.network.PktParallelControllerUpdate;
-import hellfirepvp.modularmachinery.common.network.PktSmartInterfaceUpdate;
-import hellfirepvp.modularmachinery.common.network.PktSyncSelection;
-import kport.modularmagic.common.network.StarlightMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.relauncher.Side;
@@ -47,30 +28,15 @@ public final class PacketRegistry {
     public static PacketRegistry plan(boolean ae2, boolean astralSorcery) {
         Builder plan = new Builder();
         plan.add(CLIENT, PktCopyToClipboard.class);
-        plan.add(CLIENT, PktSyncSelection.class);
         plan.add(CLIENT, PktPerformanceReport.class);
         plan.add(CLIENT, PktAssemblyReport.class);
-
-        plan.add(SERVER, PktGroupInputConfig.class);
-        plan.add(SERVER, PktInteractFluidTankGui.class);
-        plan.add(SERVER, PktSmartInterfaceUpdate.class);
-        plan.add(SERVER, PktParallelControllerUpdate.class);
-        plan.add(SERVER, PktControllerModeSelect.class);
-        plan.add(SERVER, PktControllerStructureRefresh.class);
-        plan.add(SERVER, PktControllerGeoModelToggle.class);
-        plan.add(SERVER, PktAutoAssemblyRequest.class);
-
-        // Reserve disabled slots without resolving optional packet classes.
-        plan.optional(ae2, CLIENT, () -> PktMEPatternProviderHandlerItems.class);
-        plan.optional(ae2, SERVER, () -> PktMEInputBusInvAction.class);
-        plan.optional(ae2, SERVER, () -> PktMEInputBusRecipeTransfer.class);
-        plan.optional(ae2, SERVER, () -> PktMEPatternProviderAction.class);
-        plan.optional(ae2, SERVER, () -> PktMEOutputBusStackSizeChange.class);
-        plan.optional(ae2, SERVER, () -> PktSwitchGuiMEOutputBus.class);
-
-        // Forge shares one class -> byte encoder across both channels.
-        plan.optionalBidirectional(astralSorcery, () -> StarlightMessage.class, () -> StarlightMessage.StarlightMessageHandler.class);
+        plan.add(SERVER, PktAssemblyRequest.class);
+        plan.add(SERVER, PktControllerAction.class);
         plan.add(CLIENT, PktStructureDiagnostic.class);
+        plan.add(CLIENT, com.shiver.mmceu.client.gui.PanelSnapshot.class);
+        plan.add(SERVER, com.shiver.mmceu.client.gui.HatchAction.class);
+        plan.optional(ae2, SERVER, () -> com.shiver.mmceu.compat.ae2.PktPatternAction.class);
+        plan.optional(astralSorcery, CLIENT, () -> com.shiver.mmceu.compat.magic.PktStarlight.class);
         return new PacketRegistry(plan.entries);
     }
 
@@ -133,17 +99,6 @@ public final class PacketRegistry {
             } else {
                 nextId++;
             }
-        }
-
-        <M extends IMessage> void optionalBidirectional(boolean enabled, Supplier<Class<M>> message,
-                Supplier<Class<? extends IMessageHandler<M, IMessage>>> handler) {
-            if (enabled) {
-                Class<M> type = message.get();
-                Class<? extends IMessageHandler<M, IMessage>> receiver = handler.get();
-                register(nextId, CLIENT, type, receiver);
-                register(nextId, SERVER, type, receiver);
-            }
-            nextId++;
         }
 
         <M extends IMessage> void register(int id, Side side, Class<M> message,

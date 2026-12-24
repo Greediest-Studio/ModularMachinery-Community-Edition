@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-/** Infusion input only. The mutable aspect list belongs to the supplying hatch. */
+/** Infusion and hatch input/output. The mutable aspect list belongs to the supplying hatch. */
 public final class AspectResourceType extends BaseResourceType<Aspect, AspectResourceType.Cost, AspectList> {
     public static final AspectResourceType INSTANCE = new AspectResourceType();
     private AspectResourceType() { super("aspect", AspectList.class); }
@@ -29,6 +29,7 @@ public final class AspectResourceType extends BaseResourceType<Aspect, AspectRes
             this.aspect = Objects.requireNonNull(aspect);
             this.amount = ResourceAmounts.nonNegative(amount);
         }
+        @Override public String displayKey() { return aspect.getTag(); }
         @Override public long amount() { return amount; }
         @Override public Cost withAmount(long value) { return new Cost(aspect, value); }
         @Override public boolean sameKey(Cost other) { return aspect == other.aspect; }
@@ -68,32 +69,64 @@ public final class AspectResourceType extends BaseResourceType<Aspect, AspectRes
     }
 
     @Override protected long stage(AspectList h, Cost cost, long requested, boolean output, TransactionLog tx) {
-        if (output) return 0;
-        Debit debit = tx.find(h, Debit.class);
-        if (debit == null) tx.record(debit = new Debit(h));
-        int left = h.getAmount(cost.aspect) - debit.reserved.getOrDefault(cost.aspect, 0);
-        int n = (int) Math.min(requested, Math.max(0, left));
-        if (n > 0) debit.reserved.merge(cost.aspect, n, Integer::sum);
+        Transfer t = tx.find(h, Transfer.class);
+        if (t == null) tx.record(t = new Transfer(h));
+        Aspect key = cost.aspect;
+        int old = t.after.getOrDefault(key, 0);
+        long room = Integer.MAX_VALUE - (long) old;
+        if (h instanceof com.shiver.mmceu.api.resource.ResourceHandler.Gauge gauge)
+            room = Math.min(room, gauge.capacity() - t.total);
+        long limit = output ? room : t.inputs.getOrDefault(key, 0);
+        int n = (int) Math.min(requested, Math.max(0, limit));
+        if (n > 0) {
+            if (!output) t.inputs.put(key, t.inputs.get(key) - n);
+            t.after.put(key, output ? old + n : old - n);
+            t.total += output ? n : -n;
+        }
         return n;
     }
 
-    private static final class Debit implements TransactionLog.Action {
+    private static final class Transfer implements TransactionLog.Action {
         final AspectList list;
-        final Map<Aspect, Integer> reserved = new HashMap<>(), spent = new HashMap<>();
-        Debit(AspectList list) { this.list = list; }
-        @Override public Object owner() { return list; }
-        @Override public void validate() {
-            reserved.forEach((a, n) -> {
-                if (list.getAmount(a) < n) throw new IllegalStateException("Aspect supply changed");
+        final Map<Aspect, Integer> before, after, inputs;
+        boolean changed;
+        long total;
+        Transfer(AspectList list) {
+            this.list = list;
+            before = new HashMap<>(list.aspects);
+            after = new HashMap<>(before);
+            inputs = new HashMap<>(before);
+            for (int n : before.values()) total += n;
+        }
+        public Object owner() { return list; }
+        public void validate() {
+            if (!list.aspects.equals(before)) throw new IllegalStateException("Aspect supply changed");
+        }
+        public void commit() {
+            validate();
+            changed = true;
+            after.forEach((a, n) -> {
+                int delta = n - list.getAmount(a);
+                if (delta > 0) list.add(a, delta);
+                if (delta < 0 && !list.reduce(a, -delta)) throw new IllegalStateException("Aspect debit failed");
             });
         }
-        @Override public void commit() {
-            reserved.forEach((a, n) -> {
-                if (!list.reduce(a, n)) throw new IllegalStateException("Aspect debit failed");
-                spent.put(a, n);
-            });
+        public void rollback() {
+            if (changed) {
+                list.aspects.clear();
+                list.aspects.putAll(before);
+            }
         }
-        @Override public void rollback() { spent.forEach(list::add); }
+    }
+
+    @Override public com.shiver.mmceu.api.resource.ResourceTopFormatter<AspectList> topFormatter() {
+        return (list, out) -> {
+            if (list.visSize() == 0) out.accept("aspect 0");
+            list.aspects.forEach((a, n) -> { if (n > 0) out.accept(a.getTag() + " ×" + n); });
+        };
+    }
+    @Override public com.shiver.mmceu.api.resource.ResourceJeiRenderer<Cost> jeiRenderer() {
+        return (c, x, y, ctx) -> ctx.drawText(c.aspect.getTag(), x, y, 0xff000000 | c.aspect.getColor());
     }
 
     @Override public Cost deserializeFromJson(JsonObject json) {

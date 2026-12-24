@@ -18,5 +18,6 @@ public final class TimeOfDayCondition implements RecipeCondition {
         return start <= end ? t >= start && t <= end : t >= start || t <= end;
     }
 
+    @Override public String parameters() { return start + ".." + end; }
     @Override public String failureKey() { return "mmceu.condition.time_of_day"; }
 }

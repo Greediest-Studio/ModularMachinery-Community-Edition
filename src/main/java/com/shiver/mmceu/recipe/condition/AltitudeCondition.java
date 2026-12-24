@@ -17,5 +17,6 @@ public final class AltitudeCondition implements RecipeCondition {
         return c.altitude() >= min && c.altitude() <= max;
     }
 
+    @Override public String parameters() { return min + ".." + max; }
     @Override public String failureKey() { return "mmceu.condition.altitude"; }
 }

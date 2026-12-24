@@ -27,7 +27,8 @@ public final class StructureEventHook implements IWorldEventListener {
     private static final Map<World, StructureEventHook> WORLDS = new IdentityHashMap<>();
     private final WorldStructureAccess access;
     private final WorldStructureIndex index = new WorldStructureIndex();
-    private final IncrementalStructureValidator validator = new IncrementalStructureValidator(index);
+    private final IncrementalStructureValidator validator = new IncrementalStructureValidator(index,
+            com.shiver.mmceu.core.config.MMCEUConfig.current.runtime.structureCellsPerTick);
 
     private StructureEventHook(World world) {
         access = new WorldStructureAccess(world);
@@ -75,6 +76,14 @@ public final class StructureEventHook implements IWorldEventListener {
         World world = event.getWorld();
         if (!(world instanceof WorldServer)) return;
         checkThread(world);
+        release(world);
+    }
+
+    public static void stopAll() {
+        for (World world : new java.util.ArrayList<>(WORLDS.keySet())) release(world);
+    }
+
+    private static void release(World world) {
         StructureEventHook hook = WORLDS.remove(world);
         if (hook != null) {
             world.removeEventListener(hook);

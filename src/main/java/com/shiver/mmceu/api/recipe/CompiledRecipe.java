@@ -61,6 +61,9 @@ public final class CompiledRecipe {
     public int outputCount() { return outputs.length; }
     public Bucket input(int index) { return inputs[index]; }
     public Bucket output(int index) { return outputs[index]; }
+    public List<RecipeCondition> conditions() {
+        return java.util.Collections.unmodifiableList(java.util.Arrays.asList(conditions));
+    }
     public boolean conditional() { return conditions.length != 0; }
     public String failure(ConditionContext context) {
         for (RecipeCondition condition : conditions) if (!condition.test(context)) return condition.failureKey();

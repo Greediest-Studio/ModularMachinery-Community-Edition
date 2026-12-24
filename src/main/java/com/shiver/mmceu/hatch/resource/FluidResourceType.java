@@ -17,6 +17,15 @@ import java.util.function.Consumer;
 public final class FluidResourceType extends BaseResourceType<Fluid, FluidRequirementStack, IFluidHandler> {
     public FluidResourceType() { super("fluid", IFluidHandler.class); }
 
+    @Override public com.shiver.mmceu.api.resource.ResourceTopFormatter<IFluidHandler> topFormatter() {
+        return (h, out) -> {
+            for (net.minecraftforge.fluids.capability.IFluidTankProperties tank : h.getTankProperties()) {
+                net.minecraftforge.fluids.FluidStack s = tank.getContents();
+                out.accept((s == null ? "Empty 0" : s.getFluid().getName() + " " + s.amount) + "/" + tank.getCapacity() + " mB");
+            }
+        };
+    }
+
     @Override protected long amount(FluidRequirementStack stack) { return stack.amount(); }
 
     @Override

@@ -1,17 +1,29 @@
 package com.shiver.mmceu.client.preview.world;
 
+import com.shiver.mmceu.structure.CompiledStructure;
+
+import com.shiver.mmceu.structure.MachineMeta;
+
+import com.shiver.mmceu.structure.MachineBehaviorSpec;
+
+import com.shiver.mmceu.structure.MachineVisualSpec;
+
+import com.shiver.mmceu.structure.MachineDefinition;
+
+import com.shiver.mmceu.structure.StructureBlueprint;
+
+import com.shiver.mmceu.structure.HorizontalRotation;
+
+import com.shiver.mmceu.api.structure.FunctionalSlotKind;
+
+import com.shiver.mmceu.api.structure.BlockMatcher;
+
+import com.shiver.mmceu.machine.BlockController;
+
 import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
 import com.shiver.mmceu.client.preview.render.SectionMeshData;
-import hellfirepvp.modularmachinery.common.block.BlockController;
-import hellfirepvp.modularmachinery.common.block.BlockFactoryController;
-import hellfirepvp.modularmachinery.common.data.Config;
-import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
-import hellfirepvp.modularmachinery.common.util.BlockArray;
-import hellfirepvp.modularmachinery.common.util.BlockArray.BlockInformation;
-import hellfirepvp.modularmachinery.common.util.IBlockStateDescriptor;
-import hellfirepvp.modularmachinery.common.util.MiscUtils;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.minecraft.block.BlockStairs;
 import net.minecraft.block.state.IBlockState;
@@ -40,24 +52,20 @@ public class WorldPreviewPipelineTest {
 
     @Test
     public void rotationEquivalenceAcrossAllHorizontalFacings() {
-        BlockArray base = new BlockArray();
-        IBlockState northStairs = Blocks.OAK_STAIRS.getDefaultState().withProperty(BlockStairs.FACING, EnumFacing.NORTH);
-        BlockInformation stairInfo = new BlockInformation(Collections.singletonList(IBlockStateDescriptor.of(northStairs)));
-        BlockInformation ironInfo = new BlockInformation(Collections.singletonList(IBlockStateDescriptor.of(Blocks.IRON_BLOCK.getDefaultState())));
-        base.addBlock(new BlockPos(2, 1, -3), stairInfo);
-        base.addBlock(new BlockPos(-1, 0, 4), ironInfo);
-
-        DynamicMachine.ModifierReplacementMap modMap = new DynamicMachine.ModifierReplacementMap();
-        modMap.put(new BlockPos(2, 1, -3), Collections.singletonList(ironInfo));
-
+        IBlockState north = Blocks.OAK_STAIRS.getDefaultState().withProperty(BlockStairs.FACING, EnumFacing.NORTH);
+        StructureBlueprint core = StructureBlueprint.builder().slot(2, 1, -3,
+                BlockMatcher.of(north).or(BlockMatcher.wildcard(Blocks.IRON_BLOCK)), FunctionalSlotKind.MODIFIER)
+                .place(-1, 0, 4, BlockMatcher.wildcard(Blocks.IRON_BLOCK)).build();
+        MachineDefinition definition = machine("rotated", core, 1);
         for (EnumFacing target : EnumFacing.HORIZONTALS) {
-            BlockArray rotatedArray = MiscUtils.rotateYCCWNorthUntil(base, target);
-            DynamicMachine.ModifierReplacementMap rotatedMods = PreviewStructureBuilder.rotateModifiers(modMap, target);
-
-            BlockPos expectedPos = MiscUtils.rotateYCCWNorthUntil(new BlockPos(2, 1, -3), target);
-            assertTrue("Rotated BlockArray missing expected pos for " + target, rotatedArray.getPattern().containsKey(expectedPos));
-            assertTrue("Rotated ModifierReplacementMap missing expected pos for " + target, rotatedMods.containsKey(expectedPos));
-            assertEquals("Rotated BlockArray size mismatch", base.getPattern().size(), rotatedArray.getPattern().size());
+            BlockPos expected = new BlockPos(2, 1, -3).rotate(HorizontalRotation.of(target).rotation);
+            CompiledStructure compiled = definition.compiled.get(target);
+            BlockMatcher rotated = compiled.matcherAt(expected.getX(), 1, expected.getZ());
+            assertNotNull(rotated);
+            assertNull(rotated.match(north.withProperty(BlockStairs.FACING, target), null));
+            assertNull(rotated.match(Blocks.IRON_BLOCK.getDefaultState(), null));
+            assertNotNull(compiled.functionalSlots.at(expected.getX(), 1, expected.getZ()));
+            assertEquals(2, compiled.totalBlockCount);
         }
 
         // Verify clockwise quarter-turn deltas match rotateY()
@@ -76,9 +84,9 @@ public class WorldPreviewPipelineTest {
         IBlockState air = Blocks.AIR.getDefaultState();
         IBlockState water = Blocks.WATER.getDefaultState();
 
-        BlockInformation stairInfo = new BlockInformation(Collections.singletonList(IBlockStateDescriptor.of(northStairs)));
-        BlockInformation goldModifier = new BlockInformation(Collections.singletonList(IBlockStateDescriptor.of(gold)));
-        List<BlockInformation> modifiers = Collections.singletonList(goldModifier);
+        BlockMatcher stairInfo = BlockMatcher.of(northStairs);
+        BlockMatcher goldModifier = BlockMatcher.of(gold);
+        List<BlockMatcher> modifiers = Collections.singletonList(goldModifier);
 
         // UNLOADED
         assertEquals(WorldSectionCompiler.BlockMatchStatus.UNLOADED,
@@ -107,10 +115,10 @@ public class WorldPreviewPipelineTest {
             WorldSectionCompiler.classifyBlock(stairInfo, modifiers, southStairs, null, null, false, null, EnumFacing.NORTH));
 
         // WRONG_NBT & CORRECT with matchingTag
-        BlockInformation nbtInfo = new BlockInformation(Collections.singletonList(IBlockStateDescriptor.of(Blocks.CHEST.getDefaultState())));
+        BlockMatcher nbtInfo = BlockMatcher.of(Blocks.CHEST.getDefaultState());
         NBTTagCompound required = new NBTTagCompound();
         required.setString("Lock", "MMCE");
-        nbtInfo.setMatchingTag(required);
+        nbtInfo = nbtInfo.withNbt(required);
 
         NBTTagCompound wrongTag = new NBTTagCompound();
         wrongTag.setString("Lock", "OTHER");
@@ -329,8 +337,8 @@ public class WorldPreviewPipelineTest {
         BlockPos targetBase = new BlockPos(100, 64, 200);
 
         for (EnumFacing target : EnumFacing.HORIZONTALS) {
-            BlockPos c1 = MiscUtils.rotateYCCWNorthUntil(pMin, target);
-            BlockPos c2 = MiscUtils.rotateYCCWNorthUntil(pMax, target);
+            BlockPos c1 = pMin.rotate(HorizontalRotation.of(target).rotation);
+            BlockPos c2 = pMax.rotate(HorizontalRotation.of(target).rotation);
             BlockPos rotMin = new BlockPos(Math.min(c1.getX(), c2.getX()), Math.min(c1.getY(), c2.getY()), Math.min(c1.getZ(), c2.getZ()));
             BlockPos rotMax = new BlockPos(Math.max(c1.getX(), c2.getX()), Math.max(c1.getY(), c2.getY()), Math.max(c1.getZ(), c2.getZ()));
             PreviewVoxelGrid actualRotatedGrid = new PreviewVoxelGrid(rotMin, rotMax, 2, null, null, null, null, null, target);
@@ -359,12 +367,12 @@ public class WorldPreviewPipelineTest {
         assertNull(topCap.getState(0, 6, 0));
 
         // PreviewSubChunk hasNbtOrAdvancedCheck flag + MutableBlockPos zero-alloc lookup
-        Map<BlockPos, BlockInformation> pattern = new HashMap<>();
-        BlockInformation plainStone = new BlockInformation(Collections.singletonList(IBlockStateDescriptor.of(Blocks.STONE.getDefaultState())));
-        BlockInformation nbtChest = new BlockInformation(Collections.singletonList(IBlockStateDescriptor.of(Blocks.CHEST.getDefaultState())));
+        Map<BlockPos, BlockMatcher> pattern = new HashMap<>();
+        BlockMatcher plainStone = BlockMatcher.of(Blocks.STONE.getDefaultState());
+        BlockMatcher nbtChest = BlockMatcher.of(Blocks.CHEST.getDefaultState());
         NBTTagCompound tag = new NBTTagCompound();
         tag.setString("Lock", "KEY");
-        nbtChest.setMatchingTag(tag);
+        nbtChest = nbtChest.withNbt(tag);
 
         pattern.put(new BlockPos(1, 0, 1), plainStone);    // section (0,0,0) -> NO NBT
         pattern.put(new BlockPos(20, 0, 1), nbtChest);     // section (1,0,0) -> HAS NBT
@@ -383,23 +391,17 @@ public class WorldPreviewPipelineTest {
     }
 
     @Test
-    public void controllerClassificationValidatesFactoryBidirectionallyAndGenericBlueprint() {
-        DynamicMachine regularMachine = new DynamicMachine("test_regular");
-        DynamicMachine factoryOnlyMachine = new DynamicMachine("test_factory_only");
-        factoryOnlyMachine.setHasFactory(true);
-        factoryOnlyMachine.setFactoryOnly(true);
-
-        BlockController genericNormal = new BlockController();
-        BlockFactoryController genericFactory = new BlockFactoryController();
-
+    public void controllerClassificationValidatesMachineIdentityAndBlueprint() {
+        StructureBlueprint core = StructureBlueprint.builder().place(1, 0, 0, BlockMatcher.wildcard(Blocks.STONE)).build();
+        MachineDefinition regularMachine = machine("test_regular", core, 1);
+        MachineDefinition factoryOnlyMachine = machine("test_factory", core, 4);
+        BlockController genericNormal = new BlockController(regularMachine, new com.shiver.mmceu.core.registry.ResourceTypeRegistry(), () -> null);
+        BlockController genericFactory = new BlockController(factoryOnlyMachine, new com.shiver.mmceu.core.registry.ResourceTypeRegistry(), () -> null);
         IBlockState normalNorth = genericNormal.getDefaultState().withProperty(BlockController.FACING, EnumFacing.NORTH);
         IBlockState normalSouth = genericNormal.getDefaultState().withProperty(BlockController.FACING, EnumFacing.SOUTH);
         IBlockState factoryNorth = genericFactory.getDefaultState().withProperty(BlockController.FACING, EnumFacing.NORTH);
 
-        BlockInformation ctrlInfo = new BlockInformation(Collections.singletonList(IBlockStateDescriptor.of(normalNorth)));
-        boolean savedDefaultFactory = Config.enableFactoryControllerByDefault;
-        Config.enableFactoryControllerByDefault = false;
-        try {
+        BlockMatcher ctrlInfo = BlockMatcher.of(normalNorth);
             // Non-factory machine rejects BlockFactoryController
             assertEquals(WorldSectionCompiler.BlockMatchStatus.WRONG_BLOCK,
                 WorldSectionCompiler.classifyBlock(ctrlInfo, null, factoryNorth, null, null, true, regularMachine, EnumFacing.NORTH, Boolean.TRUE));
@@ -419,8 +421,12 @@ public class WorldPreviewPipelineTest {
             // Generic controller with wrong/missing blueprint -> WRONG_NBT
             assertEquals(WorldSectionCompiler.BlockMatchStatus.WRONG_NBT,
                 WorldSectionCompiler.classifyBlock(ctrlInfo, null, normalNorth, null, null, true, regularMachine, EnumFacing.NORTH, Boolean.FALSE));
-        } finally {
-            Config.enableFactoryControllerByDefault = savedDefaultFactory;
-        }
+    }
+
+    private static MachineDefinition machine(String id, StructureBlueprint core, int slots) {
+        return new MachineDefinition(new MachineMeta(new net.minecraft.util.ResourceLocation("mmceu", id), id, id, 0,
+                Collections.singletonList("normal"), slots, false), core,
+                new MachineBehaviorSpec(16, MachineBehaviorSpec.FailurePolicy.STILL, Collections.emptyList(), false),
+                new MachineVisualSpec(null, false, null, 0));
     }
 }

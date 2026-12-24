@@ -17,6 +17,13 @@ import net.minecraft.world.World;
 
 public final class BlockHatch extends BlockHorizontal {
     private final HatchSpec spec;
+    private static final java.util.Map<net.minecraft.util.ResourceLocation, java.util.function.Function<HatchSpec, TileHatch>>
+            FACTORIES = new java.util.HashMap<>();
+
+    public static void registerFactory(net.minecraft.util.ResourceLocation id,
+                                       java.util.function.Function<HatchSpec, TileHatch> factory) {
+        if (FACTORIES.putIfAbsent(id, factory) != null) throw new IllegalStateException("Duplicate hatch factory " + id);
+    }
 
     public BlockHatch(HatchSpec spec) {
         super(Material.IRON);
@@ -39,10 +46,18 @@ public final class BlockHatch extends BlockHorizontal {
         return getDefaultState().withProperty(FACING, placer.getHorizontalFacing().getOpposite());
     }
 
+    @Override public void onBlockPlacedBy(World world, BlockPos pos, IBlockState state, EntityLivingBase placer,
+                                          net.minecraft.item.ItemStack stack) {
+        super.onBlockPlacedBy(world, pos, state, placer, stack);
+        if (!world.isRemote && world.getTileEntity(pos) instanceof TileHatch hatch) hatch.placedBy(placer);
+    }
+
     @Override public boolean hasTileEntity(IBlockState state) { return true; }
 
     @Override
     public TileHatch createTileEntity(World world, IBlockState state) {
+        java.util.function.Function<HatchSpec, TileHatch> factory = FACTORIES.get(spec.id());
+        if (factory != null) return factory.apply(spec);
         return spec.requiresTick() ? new TileHatchTickable(spec) : new TileHatchStatic(spec);
     }
 

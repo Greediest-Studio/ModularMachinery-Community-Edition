@@ -1,20 +1,25 @@
 package com.shiver.mmceu.client.preview.render;
 
-import github.kasuminova.mmce.client.model.DynamicMachineModelRegistry;
-import github.kasuminova.mmce.client.model.MachineControllerModel;
-import github.kasuminova.mmce.common.util.MaterialAggregator;
+import com.shiver.mmceu.structure.MachineDefinition;
+
+import com.shiver.mmceu.machine.TileController;
+
+import com.shiver.mmceu.client.renderer.GeckoControllerPipeline;
+
+import com.shiver.mmceu.client.renderer.GeoModelRegistry;
+
+import com.shiver.mmceu.core.config.MMCEUConfig;
+
+import com.shiver.mmceu.MMCEUMod;
+
+import com.shiver.mmceu.client.preview.data.PreviewMaterials;
+
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
 import com.shiver.mmceu.client.preview.state.PreviewCamera;
 import com.shiver.mmceu.client.preview.state.PreviewViewMode;
-import github.kasuminova.mmce.client.renderer.MachineControllerRenderer;
-import hellfirepvp.modularmachinery.ModularMachinery;
-import hellfirepvp.modularmachinery.common.base.Mods;
-import hellfirepvp.modularmachinery.common.data.Config;
-import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
-import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineController;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ScaledResolution;
@@ -99,7 +104,7 @@ public final class PreviewRenderEngine {
     @Nullable
     private PreviewBlockAccess blockAccess;
     @Nullable
-    private DynamicMachine     machine;
+    private MachineDefinition     machine;
     private boolean            structureFormed = false;
 
     @Nullable
@@ -149,7 +154,7 @@ public final class PreviewRenderEngine {
     private long compileStartNanos = 0L;
     private boolean loggedCompileComplete = false;
 
-    public void loadScene(@Nonnull DynamicMachine machine,
+    public void loadScene(@Nonnull MachineDefinition machine,
                           @Nonnull PreviewVoxelGrid newGrid,
                           @Nonnull PreviewBlockAccess newAccess,
                           boolean structureFormed,
@@ -157,7 +162,7 @@ public final class PreviewRenderEngine {
         loadScene(machine, newGrid, newAccess, structureFormed, camera, Collections.emptyList());
     }
 
-    public void loadScene(@Nonnull DynamicMachine machine,
+    public void loadScene(@Nonnull MachineDefinition machine,
                           @Nonnull PreviewVoxelGrid newGrid,
                           @Nonnull PreviewBlockAccess newAccess,
                           boolean structureFormed,
@@ -332,7 +337,7 @@ public final class PreviewRenderEngine {
         }
     }
 
-    public void rebuildMaterialHighlight(@Nullable MaterialAggregator.ItemStackKey key,
+    public void rebuildMaterialHighlight(@Nullable PreviewMaterials.ItemStackKey key,
                                          @Nullable Set<net.minecraft.block.state.IBlockState> exactTargetStates,
                                          int minVisibleY, int maxVisibleY) {
         int hGen = materialHighlightGeneration.incrementAndGet();
@@ -343,7 +348,7 @@ public final class PreviewRenderEngine {
             fboTarget.markDirty();
             return;
         }
-        MaterialAggregator.ItemStackKey safeKey = key != null ? key : new MaterialAggregator.ItemStackKey(net.minecraft.item.ItemStack.EMPTY);
+        PreviewMaterials.ItemStackKey safeKey = key != null ? key : new PreviewMaterials.ItemStackKey(net.minecraft.item.ItemStack.EMPTY);
         Set<net.minecraft.block.state.IBlockState> statesSnapshot = exactTargetStates == null
             ? null : new HashSet<>(exactTargetStates);
         int gen = compileGeneration.get();
@@ -399,7 +404,7 @@ public final class PreviewRenderEngine {
         int curGen = compileGeneration.get();
         long startNanos = System.nanoTime();
         long uploadedBytes = 0L;
-        long maxSceneVramBytes = Math.max(64L, (long) Config.previewVramBudgetMB) * 1024L * 1024L;
+        long maxSceneVramBytes = Math.max(64L, (long) MMCEUConfig.current.preview.previewVramBudgetMB) * 1024L * 1024L;
 
         // 1. Upload completed sections within 2.5 ms / 8 MiB frame budget
         SectionMeshData secData;
@@ -577,7 +582,7 @@ public final class PreviewRenderEngine {
                         init.getWx(), init.getWy(), init.getWz(),
                         new PreviewSubChunk.TileRecord(te, init.getPreviewTag(), init.isController())
                     );
-                    if (!(te instanceof TileMultiblockMachineController) && hasTesrMainThread(te)) {
+                    if (!(te instanceof TileController) && hasTesrMainThread(te)) {
                         BlockPos pos = new BlockPos(init.getWx(), init.getWy(), init.getWz());
                         int secIdx = grid.sectionGridIndex(
                             init.getWx() >> PreviewSubChunk.SECTION_SHIFT,
@@ -631,7 +636,7 @@ public final class PreviewRenderEngine {
         if (PROFILE_ENABLED && !loggedCompileComplete && totalScheduledSections > 0 && completedSections >= totalScheduledSections) {
             loggedCompileComplete = true;
             double totalMs = (System.nanoTime() - compileStartNanos) / 1_000_000.0;
-            ModularMachinery.log.info(
+            MMCEUMod.LOG.info(
                 "[MMCE-PreviewProfile] Compiled {} sections in {} ms (VRAM={} MiB, activeVBOs={})",
                 totalScheduledSections,
                 String.format("%.1f", totalMs),
@@ -671,8 +676,8 @@ public final class PreviewRenderEngine {
         camera.computeMatrices(pixelW, pixelH, projMatrix, modelViewMatrix);
 
         boolean hasAnimatedContent = forceDynamicRedraw
-            || (structureFormed && machine != null && Mods.GECKOLIB.isPresent()
-                && DynamicMachineModelRegistry.INSTANCE.getMachineDefaultModel(machine) != null)
+            || (structureFormed && machine != null && GeoModelRegistry.available()
+                && GeoModelRegistry.model(machine) != null)
             || lastRenderedTesrCount > 0;
 
         if (hasAnimatedContent) {
@@ -757,7 +762,7 @@ public final class PreviewRenderEngine {
             }
 
             // Formed GeckoLib custom controller model
-            if (structureFormed && machine != null && Mods.GECKOLIB.isPresent()) {
+            if (structureFormed && machine != null && GeoModelRegistry.available()) {
                 renderFormedGeoController(viewMode, currentWorldY);
             }
 
@@ -938,7 +943,7 @@ public final class PreviewRenderEngine {
             return;
         }
 
-        final int maxTesrs = Math.max(16, Config.previewMaxTesrPerFrame);
+        final int maxTesrs = Math.max(16, MMCEUConfig.current.preview.previewMaxTesrPerFrame);
         final float ex = camera.getEyeX();
         final float ey = camera.getEyeY();
         final float ez = camera.getEyeZ();
@@ -977,7 +982,7 @@ public final class PreviewRenderEngine {
             for (int i = 0; i < limit; i++) {
                 BlockPos pos = visibleTesrScratch.get(i);
                 TileEntity te = grid.getTileEntity(pos.getX(), pos.getY(), pos.getZ());
-                if (te == null || te instanceof TileMultiblockMachineController) {
+                if (te == null || te instanceof TileController) {
                     continue;
                 }
                 if (!te.shouldRenderInPass(pass)) {
@@ -987,7 +992,7 @@ public final class PreviewRenderEngine {
                     TileEntityRendererDispatcher.instance.render(te, pos.getX(), pos.getY(), pos.getZ(), partialTicks);
                 } catch (Throwable t) {
                     if (LOGGED_TESR_ERRORS.add(te.getClass())) {
-                        ModularMachinery.log.warn("[MMCE-Preview] Isolated TESR exception for {} (logged once): {}",
+                        MMCEUMod.LOG.warn("[MMCE-Preview] Isolated TESR exception for {} (logged once): {}",
                             te.getClass().getName(), t.getMessage());
                     }
                 }
@@ -1012,10 +1017,10 @@ public final class PreviewRenderEngine {
             return;
         }
         TileEntity te = grid.getTileEntity(ctrlPos.getX(), ctrlPos.getY(), ctrlPos.getZ());
-        if (!(te instanceof TileMultiblockMachineController ctrl)) {
+        if (!(te instanceof TileController ctrl)) {
             return;
         }
-        MachineControllerModel model = DynamicMachineModelRegistry.INSTANCE.getMachineDefaultModel(machine);
+        GeoModelRegistry.Model model = GeoModelRegistry.model(machine);
         if (model == null) {
             return;
         }
@@ -1023,12 +1028,12 @@ public final class PreviewRenderEngine {
             RenderHelper.enableStandardItemLighting();
             GlStateManager.pushMatrix();
             GlStateManager.translate(ctrlPos.getX(), ctrlPos.getY(), ctrlPos.getZ());
-            MachineControllerRenderer.INSTANCE.renderDummy(ctrl, model);
+            GeckoControllerPipeline.INSTANCE.renderDummy(ctrl, model);
             GlStateManager.popMatrix();
             RenderHelper.disableStandardItemLighting();
         } catch (Throwable t) {
-            if (LOGGED_TESR_ERRORS.add(MachineControllerRenderer.class)) {
-                ModularMachinery.log.warn("[MMCE-Preview] Failed to render formed controller GeoModel: {}", t.getMessage());
+            if (LOGGED_TESR_ERRORS.add(GeckoControllerPipeline.class)) {
+                MMCEUMod.LOG.warn("[MMCE-Preview] Failed to render formed controller GeoModel: {}", t.getMessage());
             }
         }
     }

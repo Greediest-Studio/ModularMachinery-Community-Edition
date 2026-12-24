@@ -91,8 +91,14 @@ public class CompiledRecipeDriver implements RecipeDriver {
         return keep;
     }
 
+    private long routingVersion;
+
     private RecipeInventory inventory(TileController tile) {
-        if (inventory == null) inventory = RecipeInventory.from(book.registry, tile.hatches());
+        if (inventory == null || routingVersion != tile.hatches().routingVersion()) {
+            if (inventory != null) caches.clear();
+            inventory = RecipeInventory.from(book.registry, tile.hatches());
+            routingVersion = tile.hatches().routingVersion();
+        }
         return inventory;
     }
 

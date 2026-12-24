@@ -3,6 +3,9 @@ package com.shiver.mmceu.api.recipe;
 /** Immutable amount-bearing stacks opt into static merging and modifier scaling. */
 public interface RecipeStack<S> {
     long amount();
+    default String displayAmount() { return Long.toString(amount()); }
+    /** Optional stable discriminator for stacks sharing the same resource type. */
+    default String displayKey() { return ""; }
     S withAmount(long amount);
     boolean sameKey(S other);
     /** Exact requirements precede wildcard and dictionary matches when spending a shared balance. */

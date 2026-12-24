@@ -47,4 +47,17 @@ public class FlatFluidStorageTest {
         assertEquals(160, tanks.getTankDirect(1).amount);
         assertEquals(2, tanks.getRevision());
     }
+
+    @Test public void transactionForksIsolateDebitsAndRetainOneFluidPerSlot() {
+        FlatFluidStorage live = new FlatFluidStorage(2, 1000, true);
+        live.fill(new FluidStack(WATER, 1000), true);
+        FlatFluidStorage working = live.fork();
+        assertEquals(100, working.drain(new FluidStack(WATER, 100), true).amount);
+        FlatFluidStorage independent = working.fork();
+        assertEquals(100, working.fill(new FluidStack(WATER, 200), true));
+        assertNull(working.getTankDirect(1));
+        assertEquals(900, independent.getTankDirect(0).amount);
+        assertEquals(1000, live.getTankDirect(0).amount);
+        assertEquals(100, independent.fill(new FluidStack(WATER, 101), false));
+    }
 }

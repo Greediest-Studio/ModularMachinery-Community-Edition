@@ -23,6 +23,7 @@ public final class MEHatchTransferBehavior implements HatchBehavior {
     private FlatItemStorage items, itemFilters;
     private FlatFluidStorage fluids, fluidFilters;
     private long lastNetwork = -1, lastLocal = -1;
+    private HatchRole lastRole;
     private boolean configured, dirty = true, busy;
 
     public MEHatchTransferBehavior() { this(false); }
@@ -42,6 +43,15 @@ public final class MEHatchTransferBehavior implements HatchBehavior {
         } else {
             fluids = (FlatFluidStorage) storage;
             fluidFilters = new FlatFluidStorage(fluids.getTankCount(), Integer.MAX_VALUE);
+        }
+    }
+
+    @Override public void onFilterChanged(int slot, ItemStack template, int target) {
+        if (itemFilters != null && slot < itemFilters.getSlots()) {
+            setItemFilter(slot, ItemHandlerHelper.copyStackWithSize(template, target));
+        } else if (fluidFilters != null && slot < fluidFilters.getTankCount()) {
+            FluidStack fluid = template.isEmpty() ? null : net.minecraftforge.fluids.FluidUtil.getFluidContained(template.copy());
+            setFluidFilter(slot, fluid == null ? null : new FluidStack(fluid, target));
         }
     }
 
@@ -94,14 +104,15 @@ public final class MEHatchTransferBehavior implements HatchBehavior {
     @Override
     public void onTick(HatchContext ctx) {
         if (busy || providerOnly || !configured || !node.online()) return;
-        if (!dirty && lastNetwork == node.version() && lastLocal == localRevision()) return;
+        if (!dirty && lastRole == ctx.ioRole() && lastNetwork == node.version() && lastLocal == localRevision()) return;
         busy = true;
         try {
             MENetworkTransferEndpoint endpoint = node.endpoint();
             dirty = false;
             lastNetwork = node.version();
+            lastRole = ctx.ioRole();
             ctx.batchChanges(() -> {
-                if (ctx.spec().role() == HatchRole.INPUT) pull(endpoint);
+                if (lastRole == HatchRole.INPUT) pull(endpoint);
                 else push(endpoint, items, fluids, true);
                 lastLocal = localRevision();
             });

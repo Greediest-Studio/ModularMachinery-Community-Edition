@@ -1,7 +1,8 @@
 package com.shiver.mmceu.client.preview.world;
 
+import com.shiver.mmceu.structure.MachineDefinition;
+
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
-import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
@@ -47,7 +48,7 @@ public final class WorldPreviewPlacement {
     public static final double MIN_PLACING_DISTANCE = 4.0;
     public static final double MAX_PLACING_DISTANCE = 128.0;
 
-    private final DynamicMachine machine;
+    private final MachineDefinition machine;
     private       State          state;
     private       BlockPos       originPos;
     private       EnumFacing     facing;
@@ -65,7 +66,7 @@ public final class WorldPreviewPlacement {
     private double  placingDistance     = 20.0;
     private boolean snappedToController = false;
 
-    public WorldPreviewPlacement(@Nonnull DynamicMachine machine,
+    public WorldPreviewPlacement(@Nonnull MachineDefinition machine,
                                  @Nonnull State initialState,
                                  @Nonnull BlockPos originPos,
                                  @Nonnull EnumFacing facing,
@@ -82,7 +83,7 @@ public final class WorldPreviewPlacement {
     }
 
     @Nonnull
-    public DynamicMachine getMachine() {
+    public MachineDefinition getMachine() {
         return machine;
     }
 
