@@ -23,6 +23,10 @@ import java.util.Objects;
 
 /** Main-thread composition host. Passive subclasses never enter the world's tick list. */
 public abstract class TileHatch extends TileEntity implements HatchContext {
+    private static final java.util.concurrent.atomic.AtomicLong NEXT_ID = new java.util.concurrent.atomic.AtomicLong();
+    private final long physicalId = NEXT_ID.incrementAndGet();
+    /** Stable within this tile lifetime. Mirrored buses may supply their underlying provider's identity. */
+    public long physicalHatchId() { return physicalId; }
     private static final HatchBehavior[] EMPTY = new HatchBehavior[0];
     private final RevisionBus revisions = new RevisionBus();
     private HatchSpec spec;

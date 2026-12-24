@@ -1,0 +1,150 @@
+package com.shiver.mmceu.machine.component;
+
+import com.shiver.mmceu.api.hatch.HatchRole;
+import com.shiver.mmceu.api.hatch.RevisionListener;
+import com.shiver.mmceu.api.machine.SearchVersionSnapshot.HatchVersions;
+import com.shiver.mmceu.api.resource.ResourceHandler;
+import com.shiver.mmceu.api.resource.ResourceType;
+import com.shiver.mmceu.api.structure.FunctionalSlot;
+import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
+import com.shiver.mmceu.hatch.TileHatch;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Bind on the server thread. Cache bucket indices when compiling a selector or binding an execution. */
+public final class HatchBusIndex {
+    private static final int ROLES = HatchRole.values().length;
+    private final ResourceTypeRegistry registry;
+    private final Runnable wakeup;
+    private final Map<Long, Binding> bindings = new LinkedHashMap<>();
+    private Binding[] live = new Binding[0];
+    private long[] ids = new long[0];
+    private HatchVersions versions = new HatchVersions();
+    private Bucket[] buckets = new Bucket[0];
+    private int[] offsets;
+    private boolean mainThread;
+
+    public HatchBusIndex(ResourceTypeRegistry registry, Runnable wakeup) {
+        this.registry = registry;
+        this.wakeup = wakeup;
+        offsets = new int[registry.size() * ROLES + 1];
+    }
+
+    private final class Binding implements RevisionListener {
+        final TileHatch tile;
+        final String selector;
+        final int group;
+        int index;
+
+        Binding(TileHatch tile, FunctionalSlot slot) {
+            this.tile = tile;
+            selector = slot.selectorTag == null ? tile.spec().selectorTag() : slot.selectorTag;
+            group = slot.groupId == null ? tile.spec().defaultGroupId() : slot.groupId;
+        }
+
+        @Override public void onHatchChanged(long revision, int mask) {
+            if (index >= live.length || live[index] != this) return;
+            versions.set(index, revision);
+            wakeup.run();
+        }
+    }
+
+    private static final class Bucket {
+        final String selector;
+        final int group;
+        final Object[] handlers;
+        Bucket(String selector, int group, List<Object> values) {
+            this.selector = selector;
+            this.group = group;
+            handlers = values.toArray();
+        }
+    }
+
+    void bind(long position, FunctionalSlot slot, Object value) {
+        Binding old = bindings.remove(position);
+        if (old != null) old.tile.unsubscribe(old);
+        if (value instanceof TileHatch) bindings.put(position, new Binding((TileHatch) value, slot));
+    }
+
+    public void clear() {
+        for (Binding binding : live) binding.tile.unsubscribe(binding);
+        bindings.clear();
+        live = new Binding[0];
+        ids = new long[0];
+        versions = new HatchVersions();
+        buckets = new Bucket[0];
+        offsets = new int[registry.size() * ROLES + 1];
+        mainThread = false;
+    }
+
+    private static <H> void collect(TileHatch tile, ResourceType<?, ?, H> type, List<Object> values) {
+        List<H> handlers = new ArrayList<>();
+        tile.collectResourceHandlers(type, handlers);
+        values.addAll(handlers);
+    }
+
+    void freeze() {
+        live = bindings.values().toArray(new Binding[0]);
+        ids = new long[live.length];
+        versions = new HatchVersions(new long[live.length]);
+        for (int i = 0; i < live.length; i++) {
+            Binding binding = live[i];
+            binding.index = i;
+            ids[i] = binding.tile.physicalHatchId();
+            binding.tile.subscribe(binding);
+        }
+        syncLiveRevisions();
+        mainThread = false;
+        offsets = new int[registry.size() * ROLES + 1];
+        List<Bucket> result = new ArrayList<>();
+        int axis = 0;
+        for (ResourceType<?, ?, ?> type : registry.all()) {
+            for (HatchRole role : HatchRole.values()) {
+                Map<String, Map<Integer, List<Object>>> selectors = new LinkedHashMap<>();
+                for (Binding binding : live) {
+                    if (binding.tile.spec().role() != role) continue;
+                    List<Object> values = selectors.computeIfAbsent(binding.selector, k -> new LinkedHashMap<>())
+                            .computeIfAbsent(binding.group, k -> new ArrayList<>());
+                    collect(binding.tile, type, values);
+                }
+                for (Map.Entry<String, Map<Integer, List<Object>>> selector : selectors.entrySet()) {
+                    for (Map.Entry<Integer, List<Object>> group : selector.getValue().entrySet()) {
+                        if (group.getValue().isEmpty()) continue;
+                        for (Object value : group.getValue()) {
+                            if (!(value instanceof ResourceHandler) || !((ResourceHandler) value).isNativeThreadSafe()) {
+                                mainThread = true;
+                            }
+                        }
+                        result.add(new Bucket(selector.getKey(), group.getKey(), group.getValue()));
+                    }
+                }
+                offsets[++axis] = result.size();
+            }
+        }
+        buckets = result.toArray(new Bucket[0]);
+    }
+
+    public int first(int ordinal, HatchRole role) { return offsets[ordinal * ROLES + role.ordinal()]; }
+    public int end(int ordinal, HatchRole role) { return offsets[ordinal * ROLES + role.ordinal() + 1]; }
+    public int bucket(int ordinal, HatchRole role, String selector, int group) {
+        for (int i = first(ordinal, role); i < end(ordinal, role); i++) {
+            if (buckets[i].group == group && buckets[i].selector.equals(selector)) return i;
+        }
+        return -1;
+    }
+
+    public int size(int bucket) { return buckets[bucket].handlers.length; }
+    public Object handler(int bucket, int index) { return buckets[bucket].handlers[index]; }
+    public int ordinal(ResourceType<?, ?, ?> type) { return registry.ordinalOf(type); }
+    public boolean mainThreadSnapshotRequired() { return mainThread; }
+    public long[] sharedHatchIds() { return ids; }
+    public HatchVersions versions() { return versions; }
+
+    /** The bus coalesces masks within a tick. The physical revisions still change on every write. */
+    public void syncLiveRevisions() {
+        for (int i = 0; i < live.length; i++) versions.set(i, live[i].tile.getRevision());
+    }
+}

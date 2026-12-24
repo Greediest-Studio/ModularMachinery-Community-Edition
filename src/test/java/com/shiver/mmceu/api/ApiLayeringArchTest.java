@@ -37,7 +37,7 @@ public class ApiLayeringArchTest {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         List<String> violations = new ArrayList<>();
         try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
-            for (String layer : Arrays.asList("api", "hatch", "structure", "assembly")) {
+            for (String layer : Arrays.asList("api", "hatch", "structure", "assembly", "runtime", "machine")) {
                 List<Path> files;
                 try (Stream<Path> stream = Files.walk(root.resolve(layer))) {
                     files = stream.filter(p -> p.toString().endsWith(".java")).sorted().toList();

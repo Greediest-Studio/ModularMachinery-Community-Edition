@@ -1,0 +1,187 @@
+package com.shiver.mmceu.machine.component;
+
+import com.shiver.mmceu.api.structure.FunctionalSlot;
+import com.shiver.mmceu.api.structure.FunctionalSlotKind;
+import com.shiver.mmceu.api.structure.StructureAccess;
+import com.shiver.mmceu.api.structure.StructureControllerHost;
+import com.shiver.mmceu.api.structure.StructureDiagnostic;
+import com.shiver.mmceu.api.structure.StructureState;
+import com.shiver.mmceu.structure.CompiledDynamicPattern;
+import com.shiver.mmceu.structure.CompiledStructure;
+import com.shiver.mmceu.structure.FunctionalSlotTable;
+import com.shiver.mmceu.structure.MachineDefinition;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.BlockPos;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public final class StructureHandle implements StructureControllerHost<CompiledStructure> {
+    public interface Listener {
+        void topologyChanged(boolean broken);
+        void diagnosticChanged();
+        ModifierLedger.Factor modifier(FunctionalSlot slot, Object tile);
+    }
+
+    public final MachineDefinition definition;
+    public final EnumFacing facing;
+    private final CompiledStructure compiled;
+    private final HatchBusIndex hatches;
+    private final ModifierLedger modifiers;
+    private final Listener listener;
+    private StructureState state = StructureState.UNFORMED, beforeUnload = StructureState.UNFORMED;
+    private StructureDiagnostic diagnostic = new StructureDiagnostic.Builder().build();
+    private long version;
+    private int[] repeats;
+    private BlockPos origin = BlockPos.ORIGIN;
+    private StructureAccess world;
+
+    public StructureHandle(MachineDefinition definition, EnumFacing facing, HatchBusIndex hatches,
+                           ModifierLedger modifiers, Listener listener) {
+        this.definition = definition;
+        this.facing = facing;
+        this.hatches = hatches;
+        this.modifiers = modifiers;
+        this.listener = listener;
+        compiled = definition.compiled.get(facing);
+        repeats = new int[compiled.dynamicPatternCount()];
+    }
+
+    public void attach(BlockPos origin, StructureAccess world) {
+        this.origin = origin.toImmutable();
+        this.world = world;
+        // Revalidate before resuming a persisted job. A saved formation never authorizes world access.
+        state = StructureState.UNFORMED;
+    }
+
+    public void detach() {
+        hatches.clear();
+        world = null;
+    }
+
+    @Override public int originX() { return origin.getX(); }
+    @Override public int originY() { return origin.getY(); }
+    @Override public int originZ() { return origin.getZ(); }
+    @Override public CompiledStructure compiledStructure() { return compiled; }
+    @Override public StructureState structureState() { return state; }
+    @Override public int[] activeDynamicRepeats() { return repeats; }
+    public long version() { return version; }
+    public StructureDiagnostic diagnostic() { return diagnostic; }
+
+    private void collect(FunctionalSlotTable slots, int x, int y, int z, Map<Long, ModifierLedger.Factor> factors) {
+        for (int i = 0; i < slots.size(); i++) {
+            FunctionalSlot slot = slots.get(i);
+            bind(slot, x + slot.rx, y + slot.ry, z + slot.rz, factors);
+        }
+    }
+
+    private void bind(FunctionalSlot slot, int x, int y, int z, Map<Long, ModifierLedger.Factor> factors) {
+        if (!world.isChunkLoaded(x >> 4, z >> 4)) throw new IllegalStateException("Unloaded functional slot");
+        long key = new BlockPos(x, y, z).toLong();
+        Object tile = world.getTileEntity(x, y, z);
+        if (slot.kind == FunctionalSlotKind.HATCH) hatches.bind(key, slot, tile);
+        if (slot.kind == FunctionalSlotKind.MODIFIER) {
+            ModifierLedger.Factor factor = listener.modifier(slot, tile);
+            if (factors == null) modifiers.set(ModifierLedger.Layer.STRUCTURE, key, factor);
+            else if (factor != null) factors.put(key, factor);
+        }
+    }
+
+    private void rebuild() {
+        hatches.clear();
+        Map<Long, ModifierLedger.Factor> factors = new LinkedHashMap<>();
+        collect(compiled.functionalSlots, originX(), originY(), originZ(), factors);
+        for (int i = 0; i < repeats.length; i++) {
+            CompiledDynamicPattern p = compiled.dynamicPattern(i);
+            for (int r = 0; r < repeats[i]; r++) {
+                collect(p.slice.functionalSlots, originX() + p.offsetX(r), originY() + p.offsetY(r),
+                        originZ() + p.offsetZ(r), factors);
+            }
+        }
+        hatches.freeze();
+        modifiers.replaceStructure(factors);
+    }
+
+    @Override public void onStructureFormed(int[] counts) {
+        if (counts.length != compiled.dynamicPatternCount()) throw new IllegalArgumentException("Repeat count");
+        for (int i = 0; i < counts.length; i++) compiled.dynamicPattern(i).checkRepeats(counts[i]);
+        repeats = counts.clone();
+        version++;
+        state = StructureState.FORMED;
+        rebuild();
+        listener.topologyChanged(false);
+    }
+
+    @Override public void onStructureBroken(StructureDiagnostic faults) {
+        version++;
+        state = StructureState.UNFORMED;
+        repeats = new int[compiled.dynamicPatternCount()];
+        hatches.clear();
+        modifiers.replaceStructure(java.util.Collections.emptyMap());
+        onDiagnosticUpdated(faults);
+        listener.topologyChanged(true);
+    }
+
+    @Override public void onFunctionalSlotChanged(FunctionalSlot slot, int x, int y, int z) {
+        version++;
+        bind(slot, x, y, z, null);
+        if (slot.kind == FunctionalSlotKind.HATCH) hatches.freeze();
+        listener.topologyChanged(false);
+    }
+
+    @Override public void onPartialUnloaded() {
+        if (state == StructureState.PARTIAL_UNLOADED) return;
+        beforeUnload = state;
+        state = StructureState.PARTIAL_UNLOADED;
+        version++;
+        hatches.clear();
+        listener.topologyChanged(false);
+    }
+
+    @Override public void onChunksRestored() {
+        if (state != StructureState.PARTIAL_UNLOADED) return;
+        state = beforeUnload;
+        version++;
+        if (state == StructureState.FORMED) rebuild();
+        listener.topologyChanged(false);
+    }
+
+    @Override public void onDiagnosticUpdated(StructureDiagnostic faults) {
+        if (diagnostic.equals(faults)) return;
+        diagnostic = faults;
+        listener.diagnosticChanged();
+    }
+
+    public void write(NBTTagCompound tag) {
+        tag.setLong("StructureVersion", version);
+        tag.setString("Formation", state.name());
+        tag.setString("BeforeUnload", beforeUnload.name());
+        tag.setIntArray("Repeats", repeats.clone());
+        tag.setInteger("Faults", diagnostic.totalFaults);
+        int i = 0;
+        for (StructureDiagnostic.Fault fault : diagnostic.faults) {
+            NBTTagCompound data = new NBTTagCompound();
+            data.setLong("Pos", new BlockPos(fault.x, fault.y, fault.z).toLong());
+            data.setString("Kind", fault.kind.name());
+            data.setString("Expected", fault.expectedSummary);
+            tag.setTag("Fault" + i++, data);
+        }
+    }
+
+    public void read(NBTTagCompound tag) {
+        version = Math.max(version, tag.getLong("StructureVersion"));
+        state = StructureState.valueOf(tag.getString("Formation"));
+        beforeUnload = StructureState.valueOf(tag.getString("BeforeUnload"));
+        repeats = tag.getIntArray("Repeats").clone();
+        int count = tag.getInteger("Faults");
+        java.util.List<StructureDiagnostic.Fault> faults = new java.util.ArrayList<>();
+        for (int i = 0; i < Math.min(count, StructureDiagnostic.LIMIT); i++) {
+            NBTTagCompound data = tag.getCompoundTag("Fault" + i);
+            BlockPos pos = BlockPos.fromLong(data.getLong("Pos"));
+            faults.add(new StructureDiagnostic.Fault(pos.getX(), pos.getY(), pos.getZ(),
+                    StructureDiagnostic.FaultKind.valueOf(data.getString("Kind")), data.getString("Expected")));
+        }
+        diagnostic = new StructureDiagnostic(count, faults);
+    }
+}

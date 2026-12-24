@@ -1,0 +1,6 @@
+package com.shiver.mmceu.api.event;
+
+public enum MachineEventType {
+    STRUCTURE_FORMED, STRUCTURE_BROKEN, MACHINE_TICK, RECIPE_CHECK, RECIPE_START,
+    RECIPE_TICK, RECIPE_FINISH, FACTORY_RECIPE_TICK, MODE_CHANGED
+}

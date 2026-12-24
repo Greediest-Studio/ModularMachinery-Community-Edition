@@ -48,9 +48,13 @@ public final class StructureEventHook implements IWorldEventListener {
     public WorldStructureIndex index() { return index; }
     public IncrementalStructureValidator validator() { return validator; }
 
-    public static void register(World world, StructureControllerHost<CompiledStructure> host) {
+    public static StructureEventHook forWorld(World world) {
         checkThread(world);
-        StructureEventHook hook = WORLDS.computeIfAbsent(world, StructureEventHook::new);
+        return WORLDS.computeIfAbsent(world, StructureEventHook::new);
+    }
+
+    public static void register(World world, StructureControllerHost<CompiledStructure> host) {
+        StructureEventHook hook = forWorld(world);
         hook.index.register(host);
         hook.validator.checkAvailability(hook.access, host);
     }

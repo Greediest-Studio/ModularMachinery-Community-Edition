@@ -13,7 +13,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Main-thread storage. Tank contents are immutable by convention and replaced on write. */
+/** Main-thread storage. Transaction forks own their contents so bound consumers can debit in place. */
 public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, ChangeSource {
     private Runnable listener;
 
@@ -51,11 +51,12 @@ public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, C
 
     private FlatFluidStorage(FlatFluidStorage source) {
         tanks = source.tanks.clone();
+        for (int i = 0; i < tanks.length; i++) if (tanks[i] != null) tanks[i] = tanks[i].copy();
         capacities = source.capacities;
         oneFluidOneSlot = source.oneFluidOneSlot;
     }
 
-    /** Share untouched stacks with a transaction-local working copy. */
+    /** Isolate a transaction-local working copy from in-place per-tick debits. */
     public FlatFluidStorage fork() { return new FlatFluidStorage(this); }
 
     /** Restore exact tank positions, including empty slots before partially filled tanks. */
@@ -96,6 +97,18 @@ public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, C
 
     /** Borrowed reference for main-thread reads only. */
     @Nullable public FluidStack getTankDirect(int tank) { return tanks[tank]; }
+
+    /** Main-thread, single-tank exact debit. No returned stack or temporary wrapper. */
+    public boolean consumeExact(int tank, FluidStack template, int amount, boolean simulate) {
+        FluidStack stored = tanks[tank];
+        if (amount <= 0 || stored == null || stored.amount < amount || !stored.isFluidEqual(template)) return false;
+        if (!simulate) {
+            if (stored.amount == amount) tanks[tank] = null;
+            else stored.amount -= amount;
+            changed();
+        }
+        return true;
+    }
 
     @Override
     public IFluidTankProperties[] getTankProperties() {

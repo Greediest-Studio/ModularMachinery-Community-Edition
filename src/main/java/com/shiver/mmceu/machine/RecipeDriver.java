@@ -1,0 +1,48 @@
+package com.shiver.mmceu.machine;
+
+import com.shiver.mmceu.api.machine.CommitProposal;
+import com.shiver.mmceu.api.machine.ExecutionSlotView;
+import com.shiver.mmceu.api.machine.SearchProposal;
+import com.shiver.mmceu.api.machine.SearchVersionSnapshot;
+import com.shiver.mmceu.api.structure.FunctionalSlot;
+import com.shiver.mmceu.machine.component.ExecutionSlotPool.TickCost;
+import com.shiver.mmceu.machine.component.ModifierLedger.Factor;
+import net.minecraft.util.ResourceLocation;
+
+import javax.annotation.Nullable;
+import java.util.Objects;
+import java.util.concurrent.Callable;
+
+/** Per-controller strategy. Only search.call() runs on a worker, with detached inputs. */
+public interface RecipeDriver {
+    default long registryVersion() { return 0; }
+    default boolean machineTickEvent() { return false; }
+    default void machineTick(TileController tile, long tick) {}
+    default void recipeTick(TileController tile, ExecutionSlotView slot, long tick) {}
+    default void factoryTick(TileController tile, ExecutionSlotView slot, long tick) {}
+    @Nullable default Factor modifier(FunctionalSlot slot, Object tile) { return null; }
+    /** Stable for this controller's lifetime. Unassigned slots accept dynamic recipes. */
+    @Nullable default ResourceLocation presetRecipe(int slot) { return null; }
+
+    /** Snapshot non-thread-safe resources here on the main thread. Null means no suitable input. */
+    @Nullable SearchProposal prepare(TileController tile, int slot, SearchVersionSnapshot versions, long tick);
+    Callable<CommitProposal> search(SearchProposal input);
+    /** Commit startup inputs atomically. */
+    boolean commit(TileController tile, Start proposal);
+    /** Resolve cost handles at startup and after restore or hot replacement. Null stalls the slot. */
+    default TickCost bind(TileController tile, ResourceLocation recipe, int slot, int parallelism) { return null; }
+    /** False keeps the completed slot blocked until an output wakeup. */
+    boolean finish(TileController tile, ExecutionSlotView slot);
+
+    class Start extends CommitProposal {
+        public final ResourceLocation recipe;
+        public final int parallelism;
+        public Start(SearchVersionSnapshot versions, int slot, long duration, ResourceLocation recipe,
+                     int parallelism, boolean tickCost, boolean recipeEvent, boolean factoryEvent) {
+            super(versions, slot, duration, tickCost, recipeEvent, factoryEvent);
+            this.recipe = Objects.requireNonNull(recipe);
+            if (parallelism <= 0) throw new IllegalArgumentException("Invalid parallelism");
+            this.parallelism = parallelism;
+        }
+    }
+}

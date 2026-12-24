@@ -1,0 +1,268 @@
+package com.shiver.mmceu.machine.component;
+
+import com.shiver.mmceu.api.machine.ExecutionSlotView;
+import com.shiver.mmceu.api.machine.SearchProposal;
+import com.shiver.mmceu.api.machine.SearchVersionSnapshot;
+import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
+import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
+import com.shiver.mmceu.machine.RecipeDriver;
+import com.shiver.mmceu.machine.TileController;
+import com.shiver.mmceu.runtime.MachineRuntimeScheduler;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.fluids.FluidStack;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import static com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason;
+
+public final class ExecutionSlotPool {
+    public enum SlotState { IDLE, TIMED_WAIT, ACTIVE_TICK, OUTPUT_BLOCKED }
+
+    public static final class TickCost {
+        private final LongEnergyStorage energy;
+        private final long fe;
+        private final FlatFluidStorage fluid;
+        private final int tank, amount;
+        private final FluidStack template;
+
+        public TickCost(LongEnergyStorage energy, long fe, FlatFluidStorage fluid, int tank, FluidStack cost) {
+            if (fe < 0 || (fe > 0 && energy == null) || (cost != null && (cost.amount <= 0 || fluid == null
+                    || tank < 0 || tank >= fluid.getTankCount()))) throw new IllegalArgumentException("Invalid cost");
+            this.energy = energy;
+            this.fe = fe;
+            this.fluid = fluid;
+            this.tank = tank;
+            template = cost == null ? null : cost.copy();
+            amount = cost == null ? 0 : cost.amount;
+        }
+
+        public BlockingReason debit() {
+            if (fe > 0 && energy.extractEnergyLong(fe, true) != fe) return BlockingReason.ENERGY_INSUFFICIENT;
+            if (amount > 0 && !fluid.consumeExact(tank, template, amount, true)) return BlockingReason.MISSING_INPUT;
+            if (fe > 0) energy.extractEnergyLong(fe, false);
+            if (amount > 0) fluid.consumeExact(tank, template, amount, false);
+            return BlockingReason.NONE;
+        }
+    }
+
+    public final class Slot implements ExecutionSlotView {
+        private final int index;
+        private final ResourceLocation preset;
+        private SlotState state = SlotState.IDLE;
+        private ResourceLocation recipe, last;
+        private int parallel;
+        private long start, duration, elapsed, resumed;
+        private boolean perTick, recipeEvent, factoryEvent;
+        private TickCost cost;
+
+        private Slot(int index) {
+            this.index = index;
+            preset = driver.presetRecipe(index);
+        }
+        public ResourceLocation presetRecipe() { return preset; }
+        public SlotState state() { return state; }
+        public ResourceLocation lastRecipe() { return last; }
+        @Override public int slotIndex() { return index; }
+        @Override public boolean active() { return state != SlotState.IDLE; }
+        @Override public int parallelism() { return parallel; }
+        @Override public long startTick() { return start; }
+        @Override public long durationTicks() { return duration; }
+        @Override public long elapsedTicks() {
+            return timedWait() && !paused ? Math.min(duration, elapsed + Math.max(0, tile.currentTick() - resumed)) : elapsed;
+        }
+        @Override public ResourceLocation recipeId() { return recipe; }
+        @Override public boolean timedWait() { return state == SlotState.TIMED_WAIT; }
+
+        private void clear() {
+            state = SlotState.IDLE;
+            recipe = null;
+            cost = null;
+            parallel = 0;
+            start = duration = elapsed = resumed = 0;
+            perTick = recipeEvent = factoryEvent = false;
+        }
+    }
+
+    private final TileController tile;
+    private final RecipeDriver driver;
+    private final Slot[] slots;
+    private final List<Slot> view;
+    private boolean paused = true;
+    private BlockingReason stalled = BlockingReason.NONE;
+
+    public ExecutionSlotPool(TileController tile, RecipeDriver driver, int capacity) {
+        this.tile = tile;
+        this.driver = driver;
+        slots = new Slot[capacity];
+        for (int i = 0; i < capacity; i++) slots[i] = new Slot(i);
+        view = Collections.unmodifiableList(Arrays.asList(slots));
+    }
+
+    public List<Slot> view() { return view; }
+    public BlockingReason stalled() { return stalled; }
+    public int freeSlot() {
+        for (Slot s : slots) if (!s.active()) return s.index;
+        return -1;
+    }
+    public boolean has(SlotState state) {
+        for (Slot slot : slots) if (slot.state == state) return true;
+        return false;
+    }
+
+    public SearchProposal prepare(SearchVersionSnapshot versions, long tick) {
+        for (Slot slot : slots) {
+            if (slot.active()) continue;
+            SearchProposal input = driver.prepare(tile, slot.index, versions, tick);
+            if (input != null) return input;
+        }
+        return null;
+    }
+
+    public boolean start(RecipeDriver.Start proposal, long tick) {
+        if (proposal.slotIndex >= slots.length || slots[proposal.slotIndex].active()) return false;
+        Slot slot = slots[proposal.slotIndex];
+        if (slot.preset != null && !slot.preset.equals(proposal.recipe)) return false;
+        TickCost cost = proposal.hasPerTickRequirement
+                ? driver.bind(tile, proposal.recipe, proposal.slotIndex, proposal.parallelism) : null;
+        if ((proposal.hasPerTickRequirement && cost == null) || !driver.commit(tile, proposal)) return false;
+        slot.recipe = slot.last = proposal.recipe;
+        slot.start = slot.resumed = tick;
+        slot.duration = proposal.durationTicks;
+        slot.parallel = proposal.parallelism;
+        if (proposal.timedWait()) startTimedSlot(slot);
+        else startActiveSlot(slot, proposal, cost);
+        tile.slotsChanged();
+        return true;
+    }
+
+    private void startTimedSlot(Slot slot) { slot.state = SlotState.TIMED_WAIT; }
+
+    private void startActiveSlot(Slot slot, RecipeDriver.Start proposal, TickCost cost) {
+        slot.state = SlotState.ACTIVE_TICK;
+        slot.cost = cost;
+        slot.perTick = proposal.hasPerTickRequirement;
+        slot.recipeEvent = proposal.hasRecipeTickEvent;
+        slot.factoryEvent = proposal.hasFactoryRecipeTickEvent;
+    }
+
+    public boolean tickActiveSlots(long tick) {
+        stalled = BlockingReason.NONE;
+        for (Slot slot : slots) {
+            if (slot.state != SlotState.ACTIVE_TICK || slot.start == tick) continue;
+            if (slot.perTick) {
+                BlockingReason reason = slot.cost == null ? BlockingReason.MISSING_INPUT : slot.cost.debit();
+                if (reason != BlockingReason.NONE) {
+                    stalled = reason;
+                    continue;
+                }
+            }
+            if (slot.recipeEvent) driver.recipeTick(tile, slot, tick);
+            if (slot.factoryEvent) driver.factoryTick(tile, slot, tick);
+            if (slot.state == SlotState.ACTIVE_TICK && ++slot.elapsed >= slot.duration) completeSlot(slot.index);
+        }
+        return has(SlotState.ACTIVE_TICK);
+    }
+
+    public void completeSlot(int index) {
+        Slot slot = slots[index];
+        if (!slot.active()) return;
+        boolean wasActive = slot.state == SlotState.ACTIVE_TICK;
+        slot.elapsed = slot.duration;
+        boolean blocked = slot.state == SlotState.OUTPUT_BLOCKED;
+        if (driver.finish(tile, slot)) slot.clear();
+        else {
+            slot.state = SlotState.OUTPUT_BLOCKED;
+            slot.cost = null;
+            if (blocked) return;
+        }
+        tile.slotsChanged();
+        if (wasActive && has(SlotState.ACTIVE_TICK)) tile.requestSearch();
+    }
+
+    public void retryOutputs() {
+        for (Slot slot : slots) if (slot.state == SlotState.OUTPUT_BLOCKED) completeSlot(slot.index);
+    }
+
+    public void pause(boolean value) {
+        if (paused == value) return;
+        for (Slot s : slots) {
+            if (!s.timedWait()) continue;
+            if (value) s.elapsed = s.elapsedTicks();
+            else s.resumed = tile.currentTick();
+        }
+        paused = value;
+    }
+
+    public void unbind() {
+        pause(true);
+        for (Slot slot : slots) slot.cost = null;
+    }
+
+    public void rebind(MachineRuntimeScheduler scheduler) {
+        boolean active = has(SlotState.ACTIVE_TICK);
+        scheduler.restoreSlots(tile, active, -1, 0);
+        for (Slot s : slots) {
+            if (s.timedWait()) scheduler.restoreSlots(tile, active, s.index, s.duration - s.elapsedTicks());
+            if (s.state == SlotState.ACTIVE_TICK && s.perTick) s.cost = driver.bind(tile, s.recipe, s.index, s.parallel);
+        }
+    }
+
+    public void cancelAll(MachineRuntimeScheduler scheduler) {
+        for (Slot s : slots) {
+            if (s.timedWait()) scheduler.cancelTimedSlot(tile, s.index);
+            s.clear();
+        }
+        stalled = BlockingReason.NONE;
+        scheduler.restoreSlots(tile, false, -1, 0);
+        tile.slotsChanged();
+    }
+
+    public void write(NBTTagCompound tag) {
+        NBTTagList list = new NBTTagList();
+        for (Slot s : slots) {
+            NBTTagCompound data = new NBTTagCompound();
+            if (s.last != null) data.setString("Last", s.last.toString());
+            if (s.active()) {
+                data.setString("State", s.state.name());
+                data.setString("Recipe", s.recipe.toString());
+                data.setInteger("Parallel", s.parallel);
+                data.setLong("Start", s.start);
+                data.setLong("Duration", s.duration);
+                data.setLong("Elapsed", s.elapsedTicks());
+                data.setBoolean("Cost", s.perTick);
+                data.setBoolean("RecipeEvent", s.recipeEvent);
+                data.setBoolean("FactoryEvent", s.factoryEvent);
+            }
+            list.appendTag(data);
+        }
+        tag.setTag("Slots", list);
+    }
+
+    public void read(NBTTagCompound tag) {
+        paused = true;
+        NBTTagList list = tag.getTagList("Slots", 10);
+        if (list.tagCount() != slots.length) throw new IllegalArgumentException("Slot count mismatch");
+        for (Slot s : slots) {
+            s.clear();
+            NBTTagCompound data = list.getCompoundTagAt(s.index);
+            s.last = data.hasKey("Last") ? new ResourceLocation(data.getString("Last")) : null;
+            if (!data.hasKey("Recipe")) continue;
+            s.state = SlotState.valueOf(data.getString("State"));
+            s.recipe = new ResourceLocation(data.getString("Recipe"));
+            s.parallel = data.getInteger("Parallel");
+            s.start = data.getLong("Start");
+            s.duration = data.getLong("Duration");
+            s.elapsed = data.getLong("Elapsed");
+            if (s.parallel <= 0 || s.duration < 1 || s.elapsed < 0 || s.elapsed > s.duration) {
+                throw new IllegalArgumentException("Invalid saved slot");
+            }
+            s.perTick = data.getBoolean("Cost");
+            s.recipeEvent = data.getBoolean("RecipeEvent");
+            s.factoryEvent = data.getBoolean("FactoryEvent");
+        }
+    }
+}
