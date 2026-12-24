@@ -1,5 +1,6 @@
 package hellfirepvp.modularmachinery.common.crafting.requirement.type;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -25,7 +26,7 @@ public class RequirementTypeIngredientArray extends RequirementType<ItemStack, R
      * Example:
      * {@code
      * {
-     * "type": "modularmachinery:ingredient_array_input",
+     * "type": "mmceu:ingredient_array_input",
      * "io-type": "input",
      * "items": [
      * {
@@ -64,7 +65,7 @@ public class RequirementTypeIngredientArray extends RequirementType<ItemStack, R
                 throw new JsonParseException("The ComponentType 'item' expects an 'item'-entry that defines the item!");
             }
 
-            ResourceLocation res = new ResourceLocation(itemDefinition);
+            ResourceLocation res = NamespaceAliases.parse(itemDefinition);
 
             int meta = 0;
             int indexMeta = itemDefinition.indexOf('@');

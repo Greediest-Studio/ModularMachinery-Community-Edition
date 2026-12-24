@@ -8,7 +8,7 @@
 
 package hellfirepvp.modularmachinery.client.gui;
 
-import github.kasuminova.mmce.client.preview.ui.GuiBlueprintInspector;
+import com.shiver.mmceu.client.preview.ui.GuiBlueprintInspector;
 import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
 import net.minecraft.client.gui.GuiScreen;

@@ -1,6 +1,0 @@
-{
-  "variants": {
-    "type=number": { "model":"modularmachinery:blocksmartinterface_number" },
-    "type=string": { "model":"modularmachinery:blocksmartinterface_string" }
-  }
-}

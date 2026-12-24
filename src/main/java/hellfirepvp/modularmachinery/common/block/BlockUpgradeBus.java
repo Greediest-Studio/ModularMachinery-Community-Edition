@@ -50,7 +50,7 @@ public class BlockUpgradeBus extends BlockMachineComponent implements BlockCusto
     public void addInformation(@Nonnull ItemStack stack, @Nullable World worldIn, @Nonnull List<String> tooltip, @Nonnull ITooltipFlag flagIn) {
         super.addInformation(stack, worldIn, tooltip, flagIn);
         UpgradeBusData data = UpgradeBusData.values()[MathHelper.clamp(stack.getMetadata(), 0, UpgradeBusData.values().length - 1)];
-        tooltip.add(I18n.format("tile.modularmachinery.blockupgradebus.tip", data.getMaxUpgradeSlot()));
+        tooltip.add(I18n.format("tile.mmceu.blockupgradebus.tip", data.getMaxUpgradeSlot()));
     }
 
     @Override

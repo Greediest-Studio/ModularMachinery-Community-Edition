@@ -8,6 +8,7 @@
 
 package hellfirepvp.modularmachinery.common.crafting;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.data.IData;
 import crafttweaker.api.minecraft.CraftTweakerMC;
@@ -22,7 +23,6 @@ import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineContr
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
-import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.util.Constants;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenGetter;
@@ -81,7 +81,7 @@ public class ActiveMachineRecipe {
     }
 
     public ActiveMachineRecipe(NBTTagCompound serialized) {
-        this.recipe = RecipeRegistry.getRecipe(new ResourceLocation(serialized.getString("recipeName")));
+        this.recipe = RecipeRegistry.getRecipe(NamespaceAliases.parse(serialized.getString("recipeName")));
         this.tick = serialized.getInteger("tick");
         this.totalTick = serialized.getInteger("totalTick");
         if (serialized.hasKey("data", Constants.NBT.TAG_COMPOUND)) {

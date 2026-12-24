@@ -1,10 +1,10 @@
 package hellfirepvp.modularmachinery.common.machine.factory;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.CraftTweakerAPI;
 import crafttweaker.annotations.ZenRegister;
 import github.kasuminova.mmce.common.concurrent.FactoryRecipeSearchTask;
 import github.kasuminova.mmce.common.util.concurrent.Action;
-import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.crafting.ActiveMachineRecipe;
 import hellfirepvp.modularmachinery.common.crafting.MachineRecipe;
 import hellfirepvp.modularmachinery.common.crafting.RecipeRegistry;
@@ -16,7 +16,6 @@ import hellfirepvp.modularmachinery.common.tiles.TileFactoryController;
 import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineController;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
-import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.util.Constants;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenGetter;
@@ -247,7 +246,7 @@ public class FactoryRecipeThread extends RecipeThread {
     @ZenMethod
     public FactoryRecipeThread addRecipe(String recipeName) {
         if (factory != null) {
-            MachineRecipe recipe = RecipeRegistry.getRecipe(new ResourceLocation(ModularMachinery.MODID, recipeName));
+            MachineRecipe recipe = RecipeRegistry.getRecipe(NamespaceAliases.parse(recipeName));
             if (recipe != null) {
                 addRecipe(recipe);
             } else {
@@ -255,7 +254,7 @@ public class FactoryRecipeThread extends RecipeThread {
             }
         } else {
             WAIT_FOR_ADD.add(() -> {
-                MachineRecipe recipe = RecipeRegistry.getRecipe(new ResourceLocation(ModularMachinery.MODID, recipeName));
+                MachineRecipe recipe = RecipeRegistry.getRecipe(NamespaceAliases.parse(recipeName));
                 if (recipe != null) {
                     addRecipe(recipe);
                 } else {

@@ -31,7 +31,7 @@ import java.util.List;
 
 public class BlockMEPatternMirrorImage extends BlockMachineComponent {
 
-    final String mep = "tile.modularmachinery.blockmepatternprovider";
+    final String mep = "tile.mmceu.blockmepatternprovider";
 
     public BlockMEPatternMirrorImage() {
         super(Material.IRON);

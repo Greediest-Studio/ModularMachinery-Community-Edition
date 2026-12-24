@@ -57,7 +57,7 @@ public class BlockStatedMachineComponent extends BlockMachineComponent implement
     @SideOnly(Side.CLIENT)
     public String getLocalizedName() {
         String prefix = isColoured ? "tile" : "block";
-        return I18n.format(prefix + ".modularmachinery." + getRegistryName().getPath() + ".name");
+        return I18n.format(prefix + ".mmceu." + getRegistryName().getPath() + ".name");
     }
 
     @Nonnull

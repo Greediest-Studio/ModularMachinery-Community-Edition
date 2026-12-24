@@ -1,7 +1,7 @@
 package github.kasuminova.mmce.common.handler;
 
-import github.kasuminova.mmce.client.preview.render.SectionGpuMesh;
-import github.kasuminova.mmce.client.preview.state.PreviewSceneCache;
+import com.shiver.mmceu.client.preview.render.SectionGpuMesh;
+import com.shiver.mmceu.client.preview.state.PreviewSceneCache;
 import github.kasuminova.mmce.client.util.BufferBuilderPool;
 import hellfirepvp.modularmachinery.common.item.ItemBlockController;
 import hellfirepvp.modularmachinery.common.lib.ItemsMM;

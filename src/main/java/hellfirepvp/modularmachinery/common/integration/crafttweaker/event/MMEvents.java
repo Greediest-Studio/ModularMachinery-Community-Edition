@@ -1,5 +1,6 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker.event;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.CraftTweakerAPI;
 import crafttweaker.annotations.ZenRegister;
 import crafttweaker.util.IEventHandler;
@@ -22,10 +23,8 @@ import github.kasuminova.mmce.common.event.recipe.RecipeFinishEvent;
 import github.kasuminova.mmce.common.event.recipe.RecipeStartEvent;
 import github.kasuminova.mmce.common.event.recipe.RecipeTickEvent;
 import github.kasuminova.mmce.common.util.concurrent.Action;
-import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
 import hellfirepvp.modularmachinery.common.machine.MachineRegistry;
-import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.Optional;
 import stanhebben.zenscript.annotations.ZenClass;
@@ -42,7 +41,7 @@ public class MMEvents {
     @ZenMethod
     public static void onStructureFormed(String machineRegistryName, IEventHandler<MachineStructureFormedEvent> function) {
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineRegistryName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineRegistryName));
             if (machine != null) {
                 machine.addMachineEventHandler(MachineStructureFormedEvent.class, function);
             } else {
@@ -54,7 +53,7 @@ public class MMEvents {
     @ZenMethod
     public static void onStructureUpdate(String machineRegistryName, IEventHandler<MachineStructureUpdateEvent> function) {
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineRegistryName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineRegistryName));
             if (machine != null) {
                 machine.addMachineEventHandler(MachineStructureUpdateEvent.class, function);
             } else {
@@ -66,7 +65,7 @@ public class MMEvents {
     @ZenMethod
     public static void onMachinePreTick(String machineRegistryName, IEventHandler<MachineTickEvent> function) {
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineRegistryName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineRegistryName));
             if (machine != null) {
                 machine.addMachineEventHandler(MachineTickEvent.class, event -> {
                     if (event.phase != Phase.START) {
@@ -83,7 +82,7 @@ public class MMEvents {
     @ZenMethod
     public static void onMachinePostTick(String machineRegistryName, IEventHandler<MachineTickEvent> function) {
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineRegistryName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineRegistryName));
             if (machine != null) {
                 machine.addMachineEventHandler(MachineTickEvent.class, event -> {
                     if (event.phase != Phase.END) {
@@ -110,7 +109,7 @@ public class MMEvents {
             return;
         }
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineRegistryName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineRegistryName));
             if (machine != null) {
                 machine.addMachineEventHandler(ControllerGUIRenderEvent.class, function);
             } else {
@@ -126,7 +125,7 @@ public class MMEvents {
             return;
         }
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineRegistryName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineRegistryName));
             if (machine != null) {
                 machine.addMachineEventHandler(ControllerModelAnimationEvent.class, function);
             } else {
@@ -142,7 +141,7 @@ public class MMEvents {
             return;
         }
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineRegistryName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineRegistryName));
             if (machine != null) {
                 machine.addMachineEventHandler(ControllerModelGetEvent.class, function);
             } else {
@@ -154,7 +153,7 @@ public class MMEvents {
     @ZenMethod
     public static void onSmartInterfaceUpdate(String machineRegistryName, IEventHandler<SmartInterfaceUpdateEvent> function) {
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineRegistryName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineRegistryName));
             if (machine != null) {
                 machine.addMachineEventHandler(SmartInterfaceUpdateEvent.class, function);
             } else {

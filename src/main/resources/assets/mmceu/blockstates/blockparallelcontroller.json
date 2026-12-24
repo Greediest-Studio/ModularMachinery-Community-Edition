@@ -1,0 +1,9 @@
+{
+  "variants": {
+    "type=normal": { "model":"mmceu:blockparallelcontroller_normal" },
+    "type=reinforced": { "model":"mmceu:blockparallelcontroller_reinforced" },
+    "type=elite": { "model":"mmceu:blockparallelcontroller_elite" },
+    "type=super": { "model":"mmceu:blockparallelcontroller_super" },
+    "type=ultimate": { "model":"mmceu:blockparallelcontroller_ultimate" }
+  }
+}

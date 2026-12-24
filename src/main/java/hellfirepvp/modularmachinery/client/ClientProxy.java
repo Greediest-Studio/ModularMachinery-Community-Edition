@@ -9,9 +9,9 @@
 package hellfirepvp.modularmachinery.client;
 
 import github.kasuminova.mmce.client.gui.*;
-import github.kasuminova.mmce.client.preview.state.PreviewSceneCache;
-import github.kasuminova.mmce.client.preview.world.WorldPreviewInputHandler;
-import github.kasuminova.mmce.client.preview.world.WorldPreviewManager;
+import com.shiver.mmceu.client.preview.state.PreviewSceneCache;
+import com.shiver.mmceu.client.preview.world.WorldPreviewInputHandler;
+import com.shiver.mmceu.client.preview.world.WorldPreviewManager;
 import github.kasuminova.mmce.client.renderer.MachineControllerRenderer;
 import github.kasuminova.mmce.client.resource.GeoModelExternalLoader;
 import github.kasuminova.mmce.common.handler.ClientHandler;

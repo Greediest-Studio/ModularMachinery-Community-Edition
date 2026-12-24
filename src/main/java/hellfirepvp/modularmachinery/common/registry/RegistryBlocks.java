@@ -534,7 +534,7 @@ public class RegistryBlocks {
         IResource blockStateResource = resourceManager.getResource(
             new ResourceLocation(ModularMachinery.MODID, "blockstates/block_machine_controller.json"));
 
-        File blockStateFile = new File("resources/modularmachinery/blockstates/" + controller.getRegistryName().getPath() + ".json");
+        File blockStateFile = new File("resources/" + ModularMachinery.MODID + "/blockstates/" + controller.getRegistryName().getPath() + ".json");
         if (blockStateFile.exists()) {
             return;
         }
@@ -549,7 +549,7 @@ public class RegistryBlocks {
         IResource blockStateResource = resourceManager.getResource(
             new ResourceLocation(ModularMachinery.MODID, "blockstates/block_factory_controller.json"));
 
-        File blockStateFile = new File("resources/modularmachinery/blockstates/" + controller.getRegistryName().getPath() + ".json");
+        File blockStateFile = new File("resources/" + ModularMachinery.MODID + "/blockstates/" + controller.getRegistryName().getPath() + ".json");
         if (blockStateFile.exists()) {
             return;
         }

@@ -1,5 +1,6 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.CraftTweakerAPI;
 import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.item.IItemStack;
@@ -7,7 +8,6 @@ import crafttweaker.api.minecraft.CraftTweakerMC;
 import github.kasuminova.mmce.client.model.DynamicMachineModelRegistry;
 import github.kasuminova.mmce.client.model.MachineControllerModel;
 import github.kasuminova.mmce.common.util.concurrent.Action;
-import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
 import hellfirepvp.modularmachinery.common.machine.MachineJEICategory;
 import hellfirepvp.modularmachinery.common.machine.MachineRegistry;
@@ -51,11 +51,8 @@ public class MachineModifier {
     @ZenMethod
     public static void addJEICategory(String machineName, String key, String displayName, IItemStack icon, int priority) {
         WAIT_FOR_MODIFY.add(() -> {
-            ResourceLocation machineLoc = new ResourceLocation(machineName);
-            if (machineLoc.getNamespace().equals("minecraft")) {
-                machineLoc = new ResourceLocation(ModularMachinery.MODID, machineLoc.getPath());
-            }
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(machineLoc);
+            ResourceLocation machineLoc = NamespaceAliases.parse(machineName);
+        DynamicMachine machine = MachineRegistry.getRegistry().getMachine(machineLoc);
             if (machine == null) {
                 CraftTweakerAPI.logError("Could not find machine `" + machineName + "`!");
                 return;
@@ -68,11 +65,8 @@ public class MachineModifier {
     @ZenMethod
     public static void addJEICategory(String machineName, MachineJEICategory category) {
         WAIT_FOR_MODIFY.add(() -> {
-            ResourceLocation machineLoc = new ResourceLocation(machineName);
-            if (machineLoc.getNamespace().equals("minecraft")) {
-                machineLoc = new ResourceLocation(ModularMachinery.MODID, machineLoc.getPath());
-            }
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(machineLoc);
+            ResourceLocation machineLoc = NamespaceAliases.parse(machineName);
+        DynamicMachine machine = MachineRegistry.getRegistry().getMachine(machineLoc);
             if (machine == null) {
                 CraftTweakerAPI.logError("Could not find machine `" + machineName + "`!");
                 return;
@@ -84,7 +78,7 @@ public class MachineModifier {
     @ZenMethod
     public static void addControllerMode(String machineName, ControllerMode mode) {
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineName));
             if (machine == null) {
                 CraftTweakerAPI.logError("Could not find machine `" + machineName + "`!");
                 return;
@@ -105,7 +99,7 @@ public class MachineModifier {
     @ZenMethod
     public static void addSmartInterfaceType(String machineName, SmartInterfaceType type) {
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineName));
             if (machine == null) {
                 CraftTweakerAPI.logError("Could not find machine `" + machineName + "`!");
                 return;
@@ -124,7 +118,7 @@ public class MachineModifier {
             CraftTweakerAPI.logError("Max Parallelism must larger than 1!");
         }
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineName));
             if (machine == null) {
                 CraftTweakerAPI.logError("Could not find machine `" + machineName + "`!");
                 return;
@@ -139,7 +133,7 @@ public class MachineModifier {
             CraftTweakerAPI.logError("Max Parallelism must larger than 0!");
         }
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineName));
             if (machine == null) {
                 CraftTweakerAPI.logError("Could not find machine `" + machineName + "`!");
                 return;
@@ -155,7 +149,7 @@ public class MachineModifier {
             CraftTweakerAPI.logError("Max Threads must larger than or equal 0!");
         }
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineName));
             if (machine == null) {
                 CraftTweakerAPI.logError("Could not find machine `" + machineName + "`!");
                 return;
@@ -167,7 +161,7 @@ public class MachineModifier {
     @ZenMethod
     public static void addCoreThread(String machineName, FactoryRecipeThread thread) {
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineName));
             if (machine == null) {
                 CraftTweakerAPI.logError("Could not find machine `" + machineName + "`!");
                 return;
@@ -183,7 +177,7 @@ public class MachineModifier {
         }
 
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineName));
             if (machine == null) {
                 CraftTweakerAPI.logError("Could not find machine `" + machineName + "`!");
                 return;
@@ -206,7 +200,7 @@ public class MachineModifier {
         }
 
         WAIT_FOR_MODIFY.add(() -> {
-            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineName));
+            DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineName));
             if (machine == null) {
                 CraftTweakerAPI.logError("Could not find machine `" + machineName + "`!");
                 return;

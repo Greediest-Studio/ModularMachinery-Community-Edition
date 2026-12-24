@@ -1,5 +1,6 @@
 package hellfirepvp.modularmachinery.common.tiles;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import github.kasuminova.mmce.common.capability.CapabilityUpgrade;
 import github.kasuminova.mmce.common.upgrade.DynamicMachineUpgrade;
 import github.kasuminova.mmce.common.upgrade.MachineUpgrade;
@@ -24,7 +25,6 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.util.Constants;
@@ -214,7 +214,7 @@ public class TileUpgradeBus extends TileEntityRestrictedTick implements MachineC
             NBTTagList tagList = compound.getTagList("boundedMachine", Constants.NBT.TAG_COMPOUND);
             IntStream.range(0, tagList.tagCount()).mapToObj(tagList::getCompoundTagAt).forEach(tagCompound -> {
                 BlockPos pos = BlockPos.fromLong(tagCompound.getLong("pos"));
-                DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(tagCompound.getString("machine")));
+                DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(tagCompound.getString("machine")));
                 if (machine == null) {
                     return;
                 }

@@ -1,6 +1,6 @@
 package youyihj.mmce.common.preview;
 
-import github.kasuminova.mmce.client.preview.world.WorldPreviewManager;
+import com.shiver.mmceu.client.preview.world.WorldPreviewManager;
 import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;

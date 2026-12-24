@@ -8,6 +8,7 @@
 
 package hellfirepvp.modularmachinery.common.crafting;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.gson.JsonArray;
@@ -94,8 +95,8 @@ public class MachineRecipe implements Comparable<MachineRecipe> {
         this.sortId = counter;
         counter++;
         this.recipeFilePath = path;
-        this.registryName = registryName;
-        this.owningMachine = owningMachine;
+        this.registryName = NamespaceAliases.normalize(registryName);
+        this.owningMachine = NamespaceAliases.normalize(owningMachine);
         this.tickTime = tickTime;
         this.configuredPriority = configuredPriority;
         this.voidPerTickFailure = voidPerTickFailure;
@@ -114,8 +115,8 @@ public class MachineRecipe implements Comparable<MachineRecipe> {
         this.sortId = counter;
         counter++;
         this.recipeFilePath = path;
-        this.registryName = registryName;
-        this.owningMachine = owningMachine;
+        this.registryName = NamespaceAliases.normalize(registryName);
+        this.owningMachine = NamespaceAliases.normalize(owningMachine);
         this.tickTime = tickTime;
         this.configuredPriority = configuredPriority;
         this.voidPerTickFailure = voidPerTickFailure;
@@ -131,8 +132,8 @@ public class MachineRecipe implements Comparable<MachineRecipe> {
         this.sortId = counter;
         counter++;
         this.recipeFilePath = preparedRecipe.getFilePath();
-        this.registryName = preparedRecipe.getRecipeRegistryName();
-        this.owningMachine = preparedRecipe.getAssociatedMachineName();
+        this.registryName = NamespaceAliases.normalize(preparedRecipe.getRecipeRegistryName());
+        this.owningMachine = NamespaceAliases.normalize(preparedRecipe.getAssociatedMachineName());
         this.tickTime = preparedRecipe.getTotalProcessingTickTime();
         this.configuredPriority = preparedRecipe.getPriority();
         this.voidPerTickFailure = preparedRecipe.voidPerTickFailure();
@@ -481,7 +482,7 @@ public class MachineRecipe implements Comparable<MachineRecipe> {
                 JsonArray jar = elementMachine.getAsJsonArray();
                 for (JsonElement je : jar) {
                     if (je.isJsonPrimitive() && je.getAsJsonPrimitive().isString()) {
-                        qualifiedMachineNames.add(new ResourceLocation(ModularMachinery.MODID, je.getAsJsonPrimitive().getAsString()));
+                        qualifiedMachineNames.add(NamespaceAliases.parse(je.getAsJsonPrimitive().getAsString()));
                         continue;
                     }
                     throw new JsonParseException("Found an element in the array specified in 'machine' that is not a string! " + je);
@@ -491,7 +492,7 @@ public class MachineRecipe implements Comparable<MachineRecipe> {
                     throw new JsonParseException("'machine' is an array, but it's empty! Provide at least 1 owning-machine name!");
                 }
             } else if (elementMachine.isJsonPrimitive() && elementMachine.getAsJsonPrimitive().isString()) {
-                qualifiedMachineNames.add(new ResourceLocation(ModularMachinery.MODID, elementMachine.getAsJsonPrimitive().getAsString()));
+                qualifiedMachineNames.add(NamespaceAliases.parse(elementMachine.getAsJsonPrimitive().getAsString()));
             } else {
                 throw new JsonParseException("'machine' has to be either an array of strings or just a string! - Found " + elementMachine + " instead!");
             }
@@ -533,7 +534,7 @@ public class MachineRecipe implements Comparable<MachineRecipe> {
             String registryName = elementRegistryName.getAsJsonPrimitive().getAsString();
             int recipeTime = elementTime.getAsJsonPrimitive().getAsInt();
             MachineRecipe recipe = new MachineRecipe(RecipeLoader.CURRENTLY_READING_PATH.get(),
-                new ResourceLocation(ModularMachinery.MODID, registryName),
+                NamespaceAliases.parse(registryName),
                 parentName, recipeTime, priority, voidPerTickFailure, Config.recipeParallelizeEnabledByDefault);
 
             MachineRecipeContainer outContainer = new MachineRecipeContainer(recipe);
@@ -600,7 +601,7 @@ public class MachineRecipe implements Comparable<MachineRecipe> {
             }
             String ioType = requirement.getAsJsonPrimitive("io-type").getAsString();
 
-            RequirementType<?, ?> requirementType = RegistriesMM.REQUIREMENT_TYPE_REGISTRY.getValue(new ResourceLocation(type));
+            RequirementType<?, ?> requirementType = RegistriesMM.REQUIREMENT_TYPE_REGISTRY.getValue(NamespaceAliases.parse(type));
             if (requirementType == null) {
                 requirementType = IntegrationTypeHelper.searchRequirementType(type);
                 if (requirementType != null) {

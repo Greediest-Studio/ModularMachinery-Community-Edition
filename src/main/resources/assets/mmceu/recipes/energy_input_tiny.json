@@ -1,0 +1,29 @@
+{
+    "result": {
+        "item": "mmceu:blockenergyinputhatch",
+        "data": 0
+    },
+    "pattern": [
+        " d ",
+        "dmd",
+        "ere"
+    ],
+    "type": "forge:ore_shaped",
+    "key": {
+        "r": {
+            "type": "forge:ore_dict",
+            "ore" : "blockRedstone"
+        },
+        "e": {
+            "item": "minecraft:repeater"
+        },
+        "d": {
+            "type": "forge:ore_dict",
+            "ore" : "dustRedstone"
+        },
+        "m": {
+            "item": "mmceu:blockcasing",
+            "data": 0
+        }
+    }
+}

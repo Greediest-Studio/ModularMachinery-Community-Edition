@@ -1,0 +1,12 @@
+{
+  "package": "com.shiver.mmceu.mixin.ae2.nae2",
+  "refmap": "mixins.mmceu.refmap.json",
+  "target": "@env(DEFAULT)",
+  "minVersion": "0.8",
+  "compatibilityLevel": "JAVA_8",
+  "client": [
+  ],
+  "mixins": [
+    "MixinContainerPatternMultiTool"
+  ]
+}

@@ -8,6 +8,7 @@
 
 package hellfirepvp.modularmachinery.common.crafting.adapter;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.google.common.collect.ImmutableList;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonDeserializationContext;
@@ -17,7 +18,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import crafttweaker.util.IEventHandler;
 import github.kasuminova.mmce.common.event.recipe.RecipeEvent;
-import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.crafting.MachineRecipe;
 import hellfirepvp.modularmachinery.common.crafting.helper.ComponentRequirement;
 import hellfirepvp.modularmachinery.common.integration.crafttweaker.RecipeAdapterBuilder;
@@ -52,8 +52,8 @@ public class RecipeAdapterAccessor {
     private final List<MachineRecipe> cacheLoaded = new LinkedList<>();
 
     public RecipeAdapterAccessor(ResourceLocation owningMachine, ResourceLocation adapterKey) {
-        this.owningMachine = owningMachine;
-        this.adapterKey = adapterKey;
+        this.owningMachine = NamespaceAliases.normalize(owningMachine);
+        this.adapterKey = NamespaceAliases.normalize(adapterKey);
         this.modifiers = new LinkedList<>();
         this.additionalRecipeRequirements = new ArrayList<>();
         this.recipeEventHandlers = new HashMap<>();
@@ -149,8 +149,8 @@ public class RecipeAdapterAccessor {
             if (!elementAdapter.isJsonPrimitive() || !elementAdapter.getAsJsonPrimitive().isString()) {
                 throw new JsonParseException("'adapter' has to have as value only a String that defines the name of the adapter!");
             }
-            ResourceLocation owningMachineKey = new ResourceLocation(ModularMachinery.MODID, elementMachine.getAsJsonPrimitive().getAsString());
-            ResourceLocation adapterKey = new ResourceLocation(elementAdapter.getAsJsonPrimitive().getAsString());
+            ResourceLocation owningMachineKey = NamespaceAliases.parse(elementMachine.getAsJsonPrimitive().getAsString());
+            ResourceLocation adapterKey = NamespaceAliases.parse(elementAdapter.getAsJsonPrimitive().getAsString());
             RecipeAdapterAccessor adapterAccessor = new RecipeAdapterAccessor(owningMachineKey, adapterKey);
 
             if (root.has("modifiers")) {

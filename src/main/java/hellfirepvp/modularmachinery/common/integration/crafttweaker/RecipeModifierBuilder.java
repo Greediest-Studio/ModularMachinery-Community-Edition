@@ -1,12 +1,12 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.CraftTweakerAPI;
 import crafttweaker.annotations.ZenRegister;
 import hellfirepvp.modularmachinery.common.crafting.requirement.type.RequirementType;
 import hellfirepvp.modularmachinery.common.lib.RegistriesMM;
 import hellfirepvp.modularmachinery.common.machine.IOType;
 import hellfirepvp.modularmachinery.common.modifier.RecipeModifier;
-import net.minecraft.util.ResourceLocation;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenMethod;
 
@@ -67,7 +67,7 @@ public class RecipeModifierBuilder {
 
     @ZenMethod
     public RecipeModifier build() {
-        RequirementType<?, ?> target = RegistriesMM.REQUIREMENT_TYPE_REGISTRY.getValue(new ResourceLocation(type));
+        RequirementType<?, ?> target = RegistriesMM.REQUIREMENT_TYPE_REGISTRY.getValue(NamespaceAliases.parse(type));
         if (target == null) {
             CraftTweakerAPI.logError("Could not find requirementType " + type + "!");
             return null;

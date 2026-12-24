@@ -1,0 +1,26 @@
+{
+    "casings_all": [
+        "mmceu:blockcasing",
+        "mmceu:blockinputbus",
+        "mmceu:blockenergyinputhatch",
+        "mmceu:blockfluidinputhatch",
+        "mmceu:blockoutputbus",
+        "mmceu:blockenergyoutputhatch",
+        "mmceu:blockfluidoutputhatch"
+    ],
+    "casings_decorative": [
+        "mmceu:blockcasing"
+    ],
+    "casings_fluid": [
+        "mmceu:blockfluidinputhatch",
+        "mmceu:blockfluidoutputhatch"
+    ],
+    "casings_energy": [
+        "mmceu:blockenergyinputhatch",
+        "mmceu:blockenergyoutputhatch"
+    ],
+    "casings_item": [
+        "mmceu:blockinputbus",
+        "mmceu:blockoutputbus"
+    ]
+}

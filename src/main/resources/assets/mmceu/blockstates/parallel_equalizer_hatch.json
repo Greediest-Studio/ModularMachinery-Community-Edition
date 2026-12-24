@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "normal": {
+      "model": "mmceu:parallel_equalizer_hatch"
+    }
+  }
+}

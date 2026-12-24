@@ -1,7 +1,7 @@
 [
     {
-        "modid": "modularmachinery",
-        "name": "Modular Machinery: Community Edition",
+        "modid": "mmceu",
+        "name": "MMCEU",
         "description": "A modpack-maker toolset to create custom, massive, unique and complex machines and recipes from scratch with JSON.\n\nWiki: https://github.com/HellFirePvP/ModularMachinery/wiki",
         "version": "${version}",
         "mcversion": "${mcversion}",
@@ -9,7 +9,7 @@
         "updateUrl": "",
         "authorList": [ "HellFirePvP", "wiiv", "KasumiNova", "youyihj", "ikexing"],
         "credits": "HellFirePvP code, wiiv ALL THE TEXTURES :3, and KasumiNova Improvements! And more community edition contributors!",
-        "logoFile": "assets/modularmachinery/textures/logo.png",
+        "logoFile": "assets/mmceu/textures/logo.png",
         "screenshots": [],
         "dependencies": []
     }

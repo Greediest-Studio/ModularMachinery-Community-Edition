@@ -1,0 +1,17 @@
+{
+    "package": "com.shiver.mmceu.mixin.ae2",
+    "refmap": "mixins.mmceu.refmap.json",
+    "target": "@env(DEFAULT)",
+    "minVersion": "0.8",
+    "compatibilityLevel": "JAVA_8",
+    "injectors": {
+        "maxShiftBy": 2
+    },
+    "client": [
+    ],
+    "mixins": [
+        "MixinContainerInterfaceTerminal",
+        "MixinContainerInterfaceTerminal$AccessorInvTracker",
+        "MixinDualityInterface"
+    ]
+}

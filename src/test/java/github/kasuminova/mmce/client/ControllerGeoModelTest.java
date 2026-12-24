@@ -101,7 +101,7 @@ public class ControllerGeoModelTest {
     }
 
     private static MachineControllerModel model(String name) {
-        ResourceLocation resource = new ResourceLocation("modularmachinery", name);
+        ResourceLocation resource = new ResourceLocation("mmceu", name);
         return new MachineControllerModel(name, resource, resource, resource);
     }
 

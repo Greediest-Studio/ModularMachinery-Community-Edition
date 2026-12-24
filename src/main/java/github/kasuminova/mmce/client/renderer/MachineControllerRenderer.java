@@ -1,6 +1,6 @@
 package github.kasuminova.mmce.client.renderer;
 
-import com.cleanroommc.client.shader.ShaderManager;
+import com.shiver.mmceu.client.renderer.ShaderCompat;
 import github.kasuminova.mmce.client.model.MachineControllerModel;
 import github.kasuminova.mmce.client.model.StaticModelBones;
 import github.kasuminova.mmce.client.util.BufferProvider;
@@ -140,7 +140,7 @@ public class MachineControllerRenderer extends TileEntitySpecialRenderer<TileMul
             task.computeSync(modelProvider);
         }
 
-        if (MachineControllerRenderer.shouldUseBloom() && !ShaderManager.isOptifineShaderPackLoaded()) {
+        if (MachineControllerRenderer.shouldUseBloom() && !ShaderCompat.isOptifineShaderPackLoaded()) {
             task.setAvailable(true);
             task.renderDefault(modelProvider, true);
         } else {

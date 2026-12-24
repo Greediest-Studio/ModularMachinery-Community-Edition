@@ -1,6 +1,6 @@
 package hellfirepvp.modularmachinery.common.command;
 
-import hellfirepvp.modularmachinery.ModularMachinery;
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import hellfirepvp.modularmachinery.common.item.ItemBlueprint;
 import hellfirepvp.modularmachinery.common.lib.ItemsMM;
 import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
@@ -10,7 +10,6 @@ import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.text.TextComponentTranslation;
 
 public class CommandGetBluePrint extends CommandBase {
@@ -42,7 +41,7 @@ public class CommandGetBluePrint extends CommandBase {
 
         String machineName = args[0];
 
-        DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineName));
+        DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineName));
         if (machine == null) {
             sender.sendMessage(new TextComponentTranslation(
                 "command.modularmachinery.get_blueprint.not_found", machineName));

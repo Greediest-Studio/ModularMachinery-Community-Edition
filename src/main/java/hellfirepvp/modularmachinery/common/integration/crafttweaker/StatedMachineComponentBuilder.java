@@ -1,9 +1,8 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.annotations.ZenRegister;
-import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.block.BlockStatedMachineComponent;
-import net.minecraft.util.ResourceLocation;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenMethod;
 
@@ -15,7 +14,7 @@ public class StatedMachineComponentBuilder {
     public StatedMachineComponentBuilder(final String registryName) {
         this.block = new BlockStatedMachineComponent();
         this.block.setRegistryName(
-            new ResourceLocation(ModularMachinery.MODID, registryName));
+            NamespaceAliases.parse(registryName));
     }
 
     @ZenMethod

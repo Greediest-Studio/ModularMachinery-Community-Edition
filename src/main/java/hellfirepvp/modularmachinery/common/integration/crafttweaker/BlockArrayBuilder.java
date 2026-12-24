@@ -209,7 +209,7 @@ public class BlockArrayBuilder {
      * @param x          X
      * @param y          Y
      * @param z          Z
-     * @param blockNames 名称，例如：modularmachinery:blockinputbus@1
+     * @param blockNames 名称，例如：mmceu:blockinputbus@1
      */
     @ZenMethod
     public BlockArrayBuilder addBlock(int x, int y, int z, String... blockNames) {

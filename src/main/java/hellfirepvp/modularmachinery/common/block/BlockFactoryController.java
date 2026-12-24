@@ -56,9 +56,9 @@ public class BlockFactoryController extends BlockController {
     @SideOnly(Side.CLIENT)
     public String getLocalizedName() {
         if (parentMachine != null) {
-            return I18n.format("tile.modularmachinery.machinefactorycontroller.name", parentMachine.getLocalizedName());
+            return I18n.format("tile.mmceu.machinefactorycontroller.name", parentMachine.getLocalizedName());
         }
-        return I18n.format("tile.modularmachinery.blockfactorycontroller.name");
+        return I18n.format("tile.mmceu.blockfactorycontroller.name");
     }
 
     @Nonnull

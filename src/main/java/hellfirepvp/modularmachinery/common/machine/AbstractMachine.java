@@ -1,6 +1,6 @@
 package hellfirepvp.modularmachinery.common.machine;
 
-import hellfirepvp.modularmachinery.ModularMachinery;
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import hellfirepvp.modularmachinery.common.data.Config;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.ResourceLocation;
@@ -30,7 +30,7 @@ public abstract class AbstractMachine {
     protected RecipeFailureActions failureAction     = RecipeFailureActions.getDefaultAction();
 
     public AbstractMachine(String registryName) {
-        this.registryName = new ResourceLocation(ModularMachinery.MODID, registryName);
+        this.registryName = NamespaceAliases.parse(registryName);
     }
 
     public RecipeFailureActions getFailureAction() {

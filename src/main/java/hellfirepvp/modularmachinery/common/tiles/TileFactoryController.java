@@ -1,5 +1,6 @@
 package hellfirepvp.modularmachinery.common.tiles;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import github.kasuminova.mmce.common.concurrent.FactoryRecipeSearchTask;
 import github.kasuminova.mmce.common.concurrent.RecipeCraftingContextPool;
 import github.kasuminova.mmce.common.concurrent.RecipeSearchTask;
@@ -744,7 +745,7 @@ public class TileFactoryController extends TileMultiblockMachineController {
     @Override
     protected void readMachineNBT(NBTTagCompound compound) {
         if (compound.hasKey("parentMachine")) {
-            ResourceLocation rl = new ResourceLocation(compound.getString("parentMachine"));
+            ResourceLocation rl = NamespaceAliases.parse(compound.getString("parentMachine"));
             parentMachine = MachineRegistry.getRegistry().getMachine(rl);
             if (parentMachine != null) {
                 parentController = BlockFactoryController.FACTORY_CONTROLLERS.get(parentMachine);

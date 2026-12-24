@@ -1,5 +1,6 @@
 package github.kasuminova.mmce.common.container.handler;
 
+import hellfirepvp.modularmachinery.common.integration.ModIntegrationJEI;
 import github.kasuminova.mmce.common.container.ContainerMEItemInputBus;
 import github.kasuminova.mmce.common.network.PktMEInputBusRecipeTransfer;
 import hellfirepvp.modularmachinery.ModularMachinery;
@@ -30,7 +31,7 @@ public class MEInputRecipeTransferHandler implements IRecipeTransferHandler<Cont
         final String recipeType = recipeLayout.getRecipeCategory().getUid();
 
         // MM recipes are identified by this prefix
-        if (!recipeType.contains("modularmachinery.recipe")) {
+        if (!recipeType.startsWith(ModIntegrationJEI.RECIPE_UID_PREFIX)) {
             return RecipeTransferErrorInternal.INSTANCE;
         }
 

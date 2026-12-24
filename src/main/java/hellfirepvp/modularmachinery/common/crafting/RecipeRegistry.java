@@ -8,6 +8,7 @@
 
 package hellfirepvp.modularmachinery.common.crafting;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import hellfirepvp.modularmachinery.ModularMachinery;
@@ -70,7 +71,7 @@ public class RecipeRegistry {
 
     @Nullable
     public static MachineRecipe getRecipe(ResourceLocation key) {
-        return RECIPE_REGISTRY.get(key);
+        return key == null ? null : RECIPE_REGISTRY.get(NamespaceAliases.normalize(key));
     }
 
     private static Map<DynamicMachine, List<MachineRecipe>> loadAdapters(@Nullable ICommandSender sender,

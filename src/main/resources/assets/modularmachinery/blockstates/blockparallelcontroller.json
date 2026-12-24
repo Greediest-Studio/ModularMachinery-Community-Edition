@@ -1,9 +1,0 @@
-{
-  "variants": {
-    "type=normal": { "model":"modularmachinery:blockparallelcontroller_normal" },
-    "type=reinforced": { "model":"modularmachinery:blockparallelcontroller_reinforced" },
-    "type=elite": { "model":"modularmachinery:blockparallelcontroller_elite" },
-    "type=super": { "model":"modularmachinery:blockparallelcontroller_super" },
-    "type=ultimate": { "model":"modularmachinery:blockparallelcontroller_ultimate" }
-  }
-}

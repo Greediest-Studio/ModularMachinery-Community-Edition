@@ -539,7 +539,7 @@ public class MMInfoProvider implements IProbeInfoProvider {
 
     @Override
     public String getID() {
-        return "modularmachinery:dynamic_machine_info_provider";
+        return "mmceu:dynamic_machine_info_provider";
     }
 
     @Override

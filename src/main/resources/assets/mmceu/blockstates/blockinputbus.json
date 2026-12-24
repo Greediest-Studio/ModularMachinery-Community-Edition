@@ -1,0 +1,11 @@
+{
+    "variants": {
+        "size=tiny": { "model":"mmceu:blockinputbus_tiny" },
+        "size=small": { "model":"mmceu:blockinputbus_small" },
+        "size=normal": { "model":"mmceu:blockinputbus_normal" },
+        "size=reinforced": { "model":"mmceu:blockinputbus_reinforced" },
+        "size=big": { "model":"mmceu:blockinputbus_big" },
+        "size=huge": { "model":"mmceu:blockinputbus_huge" },
+        "size=ludicrous": { "model":"mmceu:blockinputbus_ludicrous" }
+    }
+}

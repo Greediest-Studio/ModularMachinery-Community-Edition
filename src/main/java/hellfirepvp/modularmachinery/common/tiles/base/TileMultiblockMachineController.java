@@ -1,5 +1,6 @@
 package hellfirepvp.modularmachinery.common.tiles.base;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.mojang.authlib.GameProfile;
 import crafttweaker.api.block.IBlockDefinition;
 import crafttweaker.api.block.IBlockStateMatcher;
@@ -2046,7 +2047,7 @@ public abstract class TileMultiblockMachineController extends TileEntityRestrict
             return;
         }
 
-        ResourceLocation rl = new ResourceLocation(compound.getString("machine"));
+        ResourceLocation rl = NamespaceAliases.parse(compound.getString("machine"));
         DynamicMachine machine = MachineRegistry.getRegistry().getMachine(rl);
         if (machine == null) {
             ModularMachinery.log.info("Couldn't find machine named {} for controller at {}", rl, getPos());
@@ -2056,7 +2057,7 @@ public abstract class TileMultiblockMachineController extends TileEntityRestrict
         this.foundMachine = machine;
 
         if (compound.hasKey("prevMachine")) {
-            this.prevMachine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(compound.getString("prevMachine")));
+            this.prevMachine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(compound.getString("prevMachine")));
         }
 
         TaggedPositionBlockArray pattern = BlockArrayCache.getBlockArrayCache(machine.getPattern(), this.controllerRotation);

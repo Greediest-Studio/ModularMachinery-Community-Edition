@@ -1,0 +1,9 @@
+{
+  "defaults": {
+    "model": "mmceu:blockmefluidinputbus"
+  },
+  "variants": {
+    "inventory": { "model": "mmceu:blockmefluidinputbus" },
+    "normal": { "model": "mmceu:blockmefluidinputbus"}
+  }
+}

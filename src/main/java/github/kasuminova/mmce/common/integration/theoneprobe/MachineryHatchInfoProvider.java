@@ -15,7 +15,7 @@ import net.minecraft.world.World;
 public class MachineryHatchInfoProvider implements IProbeInfoProvider {
     @Override
     public String getID() {
-        return "modularmachinery:machinery_hatch_info_provider";
+        return "mmceu:machinery_hatch_info_provider";
     }
 
     @Override

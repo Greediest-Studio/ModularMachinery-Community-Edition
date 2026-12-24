@@ -1,0 +1,12 @@
+{
+    "variants": {
+        "size=tiny":       { "model":"mmceu:blockfluidinputhatch_tiny" },
+        "size=small":      { "model":"mmceu:blockfluidinputhatch_small" },
+        "size=normal":     { "model":"mmceu:blockfluidinputhatch_normal" },
+        "size=reinforced": { "model":"mmceu:blockfluidinputhatch_reinforced" },
+        "size=big":        { "model":"mmceu:blockfluidinputhatch_big" },
+        "size=huge":       { "model":"mmceu:blockfluidinputhatch_huge" },
+        "size=ludicrous":  { "model":"mmceu:blockfluidinputhatch_ludicrous" },
+        "size=vacuum":     { "model":"mmceu:blockfluidinputhatch_vacuum" }
+    }
+}

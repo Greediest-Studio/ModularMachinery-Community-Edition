@@ -8,6 +8,7 @@
 
 package hellfirepvp.modularmachinery.common.util;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonParseException;
 import crafttweaker.annotations.ZenRegister;
@@ -411,7 +412,7 @@ public class BlockArray {
                 }
                 strElement = strElement.substring(0, indexMeta);
             }
-            ResourceLocation res = new ResourceLocation(strElement);
+            ResourceLocation res = NamespaceAliases.parse(strElement);
             // 仅可变方块候选检查注册名，避免未知方块回退为空气，同时保留普通结构的兼容行为。
             if (requireRegistered && !ForgeRegistries.BLOCKS.containsKey(res)) {
                 throw new JsonParseException("Couldn't find block with registryName '" + res + "' !");

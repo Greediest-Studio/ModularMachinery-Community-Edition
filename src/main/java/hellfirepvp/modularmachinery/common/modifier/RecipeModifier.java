@@ -8,6 +8,7 @@
 
 package hellfirepvp.modularmachinery.common.modifier;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.google.gson.JsonDeserializationContext;
 import com.google.gson.JsonDeserializer;
 import com.google.gson.JsonElement;
@@ -23,7 +24,6 @@ import hellfirepvp.modularmachinery.common.integration.crafttweaker.RecipeModifi
 import hellfirepvp.modularmachinery.common.lib.RegistriesMM;
 import hellfirepvp.modularmachinery.common.machine.IOType;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.ResourceLocation;
 import stanhebben.zenscript.annotations.ZenClass;
 
 import javax.annotation.Nullable;
@@ -236,7 +236,7 @@ public class RecipeModifier {
                 throw new JsonParseException("'target' string-tag not found when deserializing recipemodifier!");
             }
             String targetStr = part.getAsJsonPrimitive("target").getAsString();
-            RequirementType<?, ?> target = RegistriesMM.REQUIREMENT_TYPE_REGISTRY.getValue(new ResourceLocation(targetStr));
+            RequirementType<?, ?> target = RegistriesMM.REQUIREMENT_TYPE_REGISTRY.getValue(NamespaceAliases.parse(targetStr));
             if (target == null) {
                 target = IntegrationTypeHelper.searchRequirementType(targetStr);
                 if (target != null) {

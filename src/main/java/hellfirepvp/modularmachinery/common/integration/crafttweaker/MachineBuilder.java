@@ -1,5 +1,6 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.google.gson.JsonParseException;
 import crafttweaker.CraftTweakerAPI;
 import crafttweaker.annotations.ZenRegister;
@@ -16,7 +17,6 @@ import github.kasuminova.mmce.common.event.machine.MachineStructureFormedEvent;
 import github.kasuminova.mmce.common.event.machine.MachineStructureUpdateEvent;
 import github.kasuminova.mmce.common.event.machine.MachineTickEvent;
 import github.kasuminova.mmce.common.event.machine.SmartInterfaceUpdateEvent;
-import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.integration.crafttweaker.helper.AdvancedBlockCheckerCT;
 import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
 import hellfirepvp.modularmachinery.common.machine.RecipeFailureActions;
@@ -120,7 +120,7 @@ public class MachineBuilder {
      */
     @ZenMethod
     public static void registerMachine(String registryName, String localizedName, boolean hasFactory, boolean factoryOnly) {
-        if (PRE_LOAD_MACHINES.containsKey(new ResourceLocation(ModularMachinery.MODID, registryName))) {
+        if (PRE_LOAD_MACHINES.containsKey(NamespaceAliases.parse(registryName))) {
             return;
         }
         MachineBuilder builder = new MachineBuilder(registryName, localizedName, hasFactory, factoryOnly);
@@ -136,7 +136,7 @@ public class MachineBuilder {
      */
     @ZenMethod
     public static void registerMachine(String registryName, String localizedName) {
-        if (PRE_LOAD_MACHINES.containsKey(new ResourceLocation(ModularMachinery.MODID, registryName))) {
+        if (PRE_LOAD_MACHINES.containsKey(NamespaceAliases.parse(registryName))) {
             return;
         }
         MachineBuilder builder = new MachineBuilder(registryName, localizedName);
@@ -164,7 +164,7 @@ public class MachineBuilder {
         int color,
         boolean hasFactory,
         boolean factoryOnly) {
-        if (PRE_LOAD_MACHINES.containsKey(new ResourceLocation(ModularMachinery.MODID, registryName))) {
+        if (PRE_LOAD_MACHINES.containsKey(NamespaceAliases.parse(registryName))) {
             return;
         }
         MachineBuilder builder = new MachineBuilder(
@@ -184,7 +184,7 @@ public class MachineBuilder {
      */
     @ZenMethod
     public static void registerMachine(String registryName, String localizedName, boolean requiresBlueprint, RecipeFailureActions failureAction, int color) {
-        if (PRE_LOAD_MACHINES.containsKey(new ResourceLocation(ModularMachinery.MODID, registryName))) {
+        if (PRE_LOAD_MACHINES.containsKey(NamespaceAliases.parse(registryName))) {
             return;
         }
         MachineBuilder builder = new MachineBuilder(registryName, localizedName, requiresBlueprint, failureAction, color);
@@ -199,7 +199,7 @@ public class MachineBuilder {
      */
     @ZenMethod
     public static MachineBuilder getBuilder(String registryName) {
-        return PRE_LOAD_MACHINES.get(new ResourceLocation(ModularMachinery.MODID, registryName));
+        return PRE_LOAD_MACHINES.get(NamespaceAliases.parse(registryName));
     }
 
     /**
@@ -306,7 +306,7 @@ public class MachineBuilder {
      * @param x           X
      * @param y           Y
      * @param z           Z
-     * @param blockName   名称，例如：modularmachinery:blockinputbus@1
+     * @param blockName   名称，例如：mmceu:blockinputbus@1
      * @param description 描述
      * @param modifiers   修改器列表
      */

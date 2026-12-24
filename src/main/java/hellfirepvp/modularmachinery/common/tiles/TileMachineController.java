@@ -8,6 +8,7 @@
 
 package hellfirepvp.modularmachinery.common.tiles;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import github.kasuminova.mmce.common.event.Phase;
 import github.kasuminova.mmce.common.event.recipe.RecipeFailureEvent;
 import github.kasuminova.mmce.common.event.recipe.RecipeFinishEvent;
@@ -427,7 +428,7 @@ public class TileMachineController extends TileMultiblockMachineController {
     @Override
     protected void readMachineNBT(NBTTagCompound compound) {
         if (compound.hasKey("parentMachine")) {
-            ResourceLocation rl = new ResourceLocation(compound.getString("parentMachine"));
+            ResourceLocation rl = NamespaceAliases.parse(compound.getString("parentMachine"));
             parentMachine = MachineRegistry.getRegistry().getMachine(rl);
             if (parentMachine != null) {
                 parentController = BlockController.MACHINE_CONTROLLERS.get(parentMachine);

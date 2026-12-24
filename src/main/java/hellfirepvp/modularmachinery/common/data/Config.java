@@ -32,6 +32,7 @@ import java.io.File;
  * Date: 26.06.2017 / 22:34
  */
 public class Config {
+    public static boolean readLegacyConfigDirectory          = true;
     public static boolean mocCompatibleMode                  = false;
     public static boolean onlyOneMachineController           = false;
     public static boolean disableMocDeprecatedTip            = false;
@@ -71,6 +72,8 @@ public class Config {
     }
 
     private static void load() {
+        readLegacyConfigDirectory = lastReadConfig.getBoolean("read-legacy-config-directory", "general", true,
+                "Read machinery or recipes from config/modularmachinery when the corresponding mmceu folder has no JSON files. Restart to apply.");
         FluidHatchSize.loadFromConfig(lastReadConfig);
         EnergyHatchData.loadFromConfig(lastReadConfig);
         ParallelControllerData.loadFromConfig(lastReadConfig);

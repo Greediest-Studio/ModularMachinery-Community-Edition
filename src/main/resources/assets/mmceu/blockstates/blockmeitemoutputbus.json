@@ -1,0 +1,9 @@
+{
+  "defaults": {
+    "model": "mmceu:blockmeitemoutputbus"
+  },
+  "variants": {
+    "inventory": { "model": "mmceu:blockmeitemoutputbus" },
+    "normal": { "model": "mmceu:blockmeitemoutputbus"}
+  }
+}

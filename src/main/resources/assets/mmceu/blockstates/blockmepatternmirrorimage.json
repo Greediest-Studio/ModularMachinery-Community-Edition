@@ -1,0 +1,9 @@
+{
+  "defaults": {
+    "model": "mmceu:blockmepatternmirrorimage"
+  },
+  "variants": {
+    "inventory": { "model": "mmceu:blockmepatternmirrorimage" },
+    "normal": { "model": "mmceu:blockmepatternmirrorimage"}
+  }
+}

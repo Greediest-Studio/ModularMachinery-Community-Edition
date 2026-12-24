@@ -1,5 +1,6 @@
 package hellfirepvp.modularmachinery.common.util;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.minecraft.CraftTweakerMC;
 import crafttweaker.api.world.IBlockPos;
@@ -34,7 +35,7 @@ public class SmartInterfaceData {
     public static SmartInterfaceData deserialize(NBTTagCompound compound) {
         return new SmartInterfaceData(
             BlockPos.fromLong(compound.getLong("pos")),
-            new ResourceLocation(compound.getString("parent")),
+            NamespaceAliases.parse(compound.getString("parent")),
             compound.getString("type"),
             compound.getFloat("value"));
     }

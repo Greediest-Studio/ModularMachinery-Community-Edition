@@ -1,5 +1,6 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker.upgrade;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.CraftTweakerAPI;
 import crafttweaker.annotations.ZenRegister;
 import github.kasuminova.mmce.common.event.Phase;
@@ -21,7 +22,6 @@ import github.kasuminova.mmce.common.event.recipe.RecipeTickEvent;
 import github.kasuminova.mmce.common.upgrade.SimpleMachineUpgrade;
 import github.kasuminova.mmce.common.upgrade.UpgradeType;
 import github.kasuminova.mmce.common.upgrade.registry.RegistryUpgrade;
-import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.integration.crafttweaker.MachineModifier;
 import hellfirepvp.modularmachinery.common.integration.crafttweaker.helper.IFunction;
 import hellfirepvp.modularmachinery.common.integration.crafttweaker.helper.UpgradeEventHandlerCT;
@@ -29,7 +29,6 @@ import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
 import hellfirepvp.modularmachinery.common.machine.MachineRegistry;
 import hellfirepvp.modularmachinery.common.modifier.RecipeModifier;
 import hellfirepvp.modularmachinery.common.tiles.base.TileMultiblockMachineController;
-import net.minecraft.util.ResourceLocation;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenMethod;
 
@@ -93,7 +92,7 @@ public class MachineUpgradeBuilder {
     public MachineUpgradeBuilder addCompatibleMachines(String... machineNames) {
         MachineModifier.WAIT_FOR_MODIFY.add(() -> {
             for (final String machineName : machineNames) {
-                DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineName));
+                DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineName));
                 if (machine == null) {
                     CraftTweakerAPI.logError("Cloud not found machine " + machineName);
                     continue;
@@ -113,7 +112,7 @@ public class MachineUpgradeBuilder {
     public MachineUpgradeBuilder addIncompatibleMachines(String... machineNames) {
         MachineModifier.WAIT_FOR_MODIFY.add(() -> {
             for (final String machineName : machineNames) {
-                DynamicMachine machine = MachineRegistry.getRegistry().getMachine(new ResourceLocation(ModularMachinery.MODID, machineName));
+                DynamicMachine machine = MachineRegistry.getRegistry().getMachine(NamespaceAliases.parse(machineName));
                 if (machine == null) {
                     CraftTweakerAPI.logError("Cloud not found machine " + machineName);
                     continue;

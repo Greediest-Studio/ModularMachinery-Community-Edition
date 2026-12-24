@@ -1,0 +1,12 @@
+{
+    "variants": {
+        "size=tiny":       { "model":"mmceu:blockenergyinputhatch_tiny" },
+        "size=small":      { "model":"mmceu:blockenergyinputhatch_small" },
+        "size=normal":     { "model":"mmceu:blockenergyinputhatch_normal" },
+        "size=reinforced": { "model":"mmceu:blockenergyinputhatch_reinforced" },
+        "size=big":        { "model":"mmceu:blockenergyinputhatch_big" },
+        "size=huge":       { "model":"mmceu:blockenergyinputhatch_huge" },
+        "size=ludicrous":  { "model":"mmceu:blockenergyinputhatch_ludicrous" },
+        "size=ultimate":   { "model":"mmceu:blockenergyinputhatch_ultimate" }
+    }
+}

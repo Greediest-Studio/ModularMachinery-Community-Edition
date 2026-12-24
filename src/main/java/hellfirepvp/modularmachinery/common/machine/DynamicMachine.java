@@ -8,6 +8,7 @@
 
 package hellfirepvp.modularmachinery.common.machine;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.google.common.collect.Lists;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonDeserializationContext;
@@ -650,7 +651,7 @@ public class DynamicMachine extends AbstractMachine {
         @Nullable
         private static ResourceLocation getGuiBackground(JsonObject root, String key) {
             String texture = JsonUtils.getString(root, key, "").trim();
-            return texture.isEmpty() ? null : new ResourceLocation(texture);
+            return texture.isEmpty() ? null : NamespaceAliases.parse(texture);
         }
 
         private static void setControllerBoundingBox(final JsonObject jsonPattern, DynamicMachine machine) {

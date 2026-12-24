@@ -1,0 +1,9 @@
+{
+    "parent": "mmceu:block/blockmodel_overlay_orientable_all",
+    "textures": {
+        "bg_all": "mmceu:blocks/blockcasing_plain",
+        "ov_top": "mmceu:blocks/overlay_transparent",
+        "ov_side": "mmceu:blocks/overlay_transparent",
+        "ov_front": "mmceu:blocks/overlay_factory_controller"
+    }
+}

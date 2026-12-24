@@ -8,6 +8,7 @@
 
 package hellfirepvp.modularmachinery.common.item;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.CommonProxy;
 import hellfirepvp.modularmachinery.common.machine.DynamicMachine;
@@ -63,7 +64,7 @@ public class ItemBlueprint extends Item {
         if (!stack.getTagCompound().hasKey(DYNAMIC_MACHINE_NBT_KEY)) {
             return null;
         }
-        return new ResourceLocation(stack.getTagCompound().getString(DYNAMIC_MACHINE_NBT_KEY));
+        return NamespaceAliases.parse(stack.getTagCompound().getString(DYNAMIC_MACHINE_NBT_KEY));
     }
 
     public static void setAssociatedMachine(ItemStack stack, DynamicMachine machine) {

@@ -1,0 +1,12 @@
+{
+    "variants": {
+        "facing=north,formed=false": { "model": "mmceu:blockcontroller" },
+        "facing=south,formed=false": { "model": "mmceu:blockcontroller", "y": 180 },
+        "facing=west,formed=false": { "model": "mmceu:blockcontroller", "y": 270 },
+        "facing=east,formed=false": { "model": "mmceu:blockcontroller", "y": 90 },
+        "facing=north,formed=true": { "model": "mmceu:blockcontroller" },
+        "facing=south,formed=true": { "model": "mmceu:blockcontroller", "y": 180 },
+        "facing=west,formed=true": { "model": "mmceu:blockcontroller", "y": 270 },
+        "facing=east,formed=true": { "model": "mmceu:blockcontroller", "y": 90 }
+    }
+}

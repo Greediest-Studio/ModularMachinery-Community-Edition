@@ -8,6 +8,7 @@
 
 package hellfirepvp.modularmachinery.common.machine;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.annotations.ZenRegister;
 import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.CommonProxy;
@@ -62,7 +63,7 @@ public class MachineRegistry implements Iterable<DynamicMachine> {
         barMachinery.step("Discovering Files");
         DataLoadProfiler profiler = new DataLoadProfiler();
 
-        Map<MachineLoader.FileType, List<File>> candidates = MachineLoader.discoverDirectory(CommonProxy.dataHolder.getMachineryDirectory());
+        Map<MachineLoader.FileType, List<File>> candidates = MachineLoader.discoverDirectory(CommonProxy.dataHolder.getMachineryInputDirectory());
         barMachinery.step("Registry Machines");
 
         DataLoadProfiler.StatusLine machines = profiler.createLine("Machines: ");
@@ -92,7 +93,7 @@ public class MachineRegistry implements Iterable<DynamicMachine> {
         barMachinery.step("Discovering Files");
         DataLoadProfiler profiler = new DataLoadProfiler();
 
-        Map<MachineLoader.FileType, List<File>> candidates = MachineLoader.discoverDirectory(CommonProxy.dataHolder.getMachineryDirectory());
+        Map<MachineLoader.FileType, List<File>> candidates = MachineLoader.discoverDirectory(CommonProxy.dataHolder.getMachineryInputDirectory());
         barMachinery.step("Loading Variables");
         MachineLoader.prepareContext(candidates.get(MachineLoader.FileType.VARIABLES));
 
@@ -172,7 +173,7 @@ public class MachineRegistry implements Iterable<DynamicMachine> {
         if (name == null) {
             return null;
         }
-        return LOADED_MACHINERY.get(name);
+        return LOADED_MACHINERY.get(NamespaceAliases.normalize(name));
     }
 
     @Override

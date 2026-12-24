@@ -1,0 +1,11 @@
+{
+    "variants": {
+        "size=tiny":       { "model":"mmceu:blockoutputbus_tiny" },
+        "size=small":      { "model":"mmceu:blockoutputbus_small" },
+        "size=normal":     { "model":"mmceu:blockoutputbus_normal" },
+        "size=reinforced": { "model":"mmceu:blockoutputbus_reinforced" },
+        "size=big":        { "model":"mmceu:blockoutputbus_big" },
+        "size=huge":       { "model":"mmceu:blockoutputbus_huge" },
+        "size=ludicrous":  { "model":"mmceu:blockoutputbus_ludicrous" }
+    }
+}

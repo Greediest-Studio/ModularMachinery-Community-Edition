@@ -116,8 +116,8 @@ public class BlockController extends BlockMachineComponent implements ItemDynami
     public void addInformation(ItemStack stack, @Nullable World worldIn, List<String> tooltip, ITooltipFlag flagIn) {
         super.addInformation(stack, worldIn, tooltip, flagIn);
         if (this.getRegistryName().getNamespace().equals("modularcontroller") && !Config.disableMocDeprecatedTip) {
-            tooltip.add(I18n.format("tile.modularmachinery.machinecontroller.deprecated.tip.0"));
-            tooltip.add(I18n.format("tile.modularmachinery.machinecontroller.deprecated.tip.1"));
+            tooltip.add(I18n.format("tile.mmceu.machinecontroller.deprecated.tip.0"));
+            tooltip.add(I18n.format("tile.mmceu.machinecontroller.deprecated.tip.1"));
         }
     }
 
@@ -333,9 +333,9 @@ public class BlockController extends BlockMachineComponent implements ItemDynami
     @SideOnly(Side.CLIENT)
     public String getLocalizedName() {
         if (parentMachine != null) {
-            return I18n.format("tile.modularmachinery.machinecontroller.name", parentMachine.getLocalizedName());
+            return I18n.format("tile.mmceu.machinecontroller.name", parentMachine.getLocalizedName());
         }
-        return I18n.format("tile.modularmachinery.blockcontroller.name");
+        return I18n.format("tile.mmceu.blockcontroller.name");
     }
 
     @Override

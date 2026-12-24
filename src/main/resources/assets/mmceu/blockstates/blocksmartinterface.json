@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "type=number": { "model":"mmceu:blocksmartinterface_number" },
+    "type=string": { "model":"mmceu:blocksmartinterface_string" }
+  }
+}

@@ -8,6 +8,7 @@
 
 package hellfirepvp.modularmachinery.common.crafting.adapter;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.util.IEventHandler;
 import github.kasuminova.mmce.common.event.recipe.RecipeEvent;
 import hellfirepvp.modularmachinery.common.crafting.MachineRecipe;
@@ -39,7 +40,7 @@ public class RecipeAdapterRegistry {
                                                              List<ComponentRequirement<?, ?>> additionalRequirements,
                                                              Map<Class<?>, List<IEventHandler<RecipeEvent>>> eventHandlers,
                                                              List<String> recipeTooltips) {
-        RecipeAdapter adapter = RegistriesMM.ADAPTER_REGISTRY.getValue(adapterKey);
+        RecipeAdapter adapter = RegistriesMM.ADAPTER_REGISTRY.getValue(NamespaceAliases.normalize(adapterKey));
         if (adapter == null) {
             return null;
         }

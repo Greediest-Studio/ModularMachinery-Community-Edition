@@ -68,6 +68,6 @@ public class BlockParallelEqualizerHatch extends BlockContainer {
     @SideOnly(Side.CLIENT)
     public void addInformation(ItemStack stack, @Nullable World worldIn, List<String> tooltip, ITooltipFlag flagIn) {
         super.addInformation(stack, worldIn, tooltip, flagIn);
-        tooltip.add(I18n.format("tile.modularmachinery.parallel_equalizer_hatch.tip"));
+        tooltip.add(I18n.format("tile.mmceu.parallel_equalizer_hatch.tip"));
     }
 }

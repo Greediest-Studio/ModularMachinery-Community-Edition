@@ -1,0 +1,27 @@
+{
+    "result": {
+        "item": "mmceu:blockinputbus",
+        "data": 1
+    },
+    "pattern": [
+        " h ",
+        "mbm",
+        "cmc"
+    ],
+    "type": "forge:ore_shaped",
+    "key": {
+        "c": {
+            "item": "minecraft:chest"
+        },
+        "h": {
+            "item": "minecraft:hopper"
+        },
+        "m": {
+            "item": "mmceu:itemmodularium"
+        },
+        "b": {
+            "item": "mmceu:blockinputbus",
+            "data": 0
+        }
+    }
+}

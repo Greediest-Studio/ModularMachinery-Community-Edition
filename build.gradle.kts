@@ -3,8 +3,6 @@ import org.jetbrains.gradle.ext.RunConfigurationContainer
 import java.util.*
 
 plugins {
-    kotlin("jvm") version "2.2.0"
-    kotlin("plugin.serialization") version "2.2.0"
     id("java-library")
     id("maven-publish")
     id("org.jetbrains.gradle.plugin.idea-ext") version "1.1.7"
@@ -13,7 +11,7 @@ plugins {
 }
 
 // Project properties
-group = "hellfirepvp.modularmachinery"
+group = "com.shiver.mmceu"
 version = "2.3.2"
 
 // Set the toolchain version to decouple the Java we run Gradle with from the Java used to compile and run the mod
@@ -24,10 +22,6 @@ java {
     // Generate sources and javadocs jars when building and publishing
     withSourcesJar()
     withJavadocJar()
-}
-
-kotlin {
-    jvmToolchain(8)
 }
 
 // Most RFG configuration lives here, see the JavaDoc for com.gtnewhorizons.retrofuturagradle.MinecraftExtension
@@ -47,7 +41,7 @@ minecraft {
     val args = mutableListOf("-ea:${project.group}")
 
     // Mixin args
-    args.add("-Dfml.coreMods.load=github.kasuminova.mmce.mixin.MMCEEarlyMixinLoader")
+    args.add("-Dfml.coreMods.load=com.shiver.mmceu.mixin.MMCEUEarlyMixinLoader")
     args.add("-Dmixin.hotSwap=true")
     args.add("-Dmixin.checks.interfaces=true")
     args.add("-Dmixin.debug.export=true")
@@ -71,7 +65,10 @@ tasks.processResources.configure {
     inputs.property("mcversion", minecraft.mcVersion.get())
 
     filesMatching("mcmod.info") {
-        expand(mapOf("version" to project.version, "mcversion" to minecraft.mcVersion.get()))
+        expand(mapOf("version" to project.version, "mcversion" to minecraft.mcVersion.get())) {
+            // Preserve JSON escapes in the description while expanding the version placeholders.
+            escapeBackslash.set(true)
+        }
     }
 }
 
@@ -89,10 +86,19 @@ tasks.compileTestJava.configure {
     options.encoding = "UTF-8"
 }
 
+tasks.test {
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    val updateCtSnapshot = providers.systemProperty("mmceu.updateCtSnapshot").orNull.toBoolean()
+    systemProperty("mmceu.updateCtSnapshot", updateCtSnapshot)
+    if (updateCtSnapshot) {
+        outputs.upToDateWhen { false }
+    }
+}
+
 tasks.jar.configure {
     manifest {
         val attributes = manifest.attributes
-        attributes["FMLCorePlugin"] = "github.kasuminova.mmce.mixin.MMCEEarlyMixinLoader"
+        attributes["FMLCorePlugin"] = "com.shiver.mmceu.mixin.MMCEUEarlyMixinLoader"
         attributes["FMLCorePluginContainsFMLMod"] = true
     }
 }
@@ -163,6 +169,9 @@ repositories {
 }
 
 dependencies {
+    // Java sources use JetBrains nullability annotations previously provided by kotlin-stdlib.
+    compileOnly("org.jetbrains:annotations:13.0")
+
     annotationProcessor("com.github.bsideup.jabel:jabel-javac-plugin:0.4.2")
     compileOnly("com.github.bsideup.jabel:jabel-javac-plugin:0.4.2")
     // workaround for https://github.com/bsideup/jabel/issues/174
@@ -178,7 +187,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 
     // Mixins
-    val mixin : String = modUtils.enableMixins("zone.rong:mixinbooter:8.9", "mixins.mmce.refmap.json").toString()
+    val mixin : String = modUtils.enableMixins("zone.rong:mixinbooter:8.9", "mixins.mmceu.refmap.json").toString()
     api (mixin) {
         isTransitive = false
     }
@@ -188,13 +197,6 @@ dependencies {
     annotationProcessor (mixin) {
         isTransitive = false
     }
-
-    // Kotlin Support
-    runtimeOnly("io.github.chaosunity.forgelin:Forgelin-Continuous:2.2.0.0") {
-        isTransitive = false
-    }
-    compileOnly("org.jetbrains.kotlin:kotlin-stdlib:2.2.0")
-    compileOnly("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
 
     implementation("CraftTweaker2:CraftTweaker2-MC1120-Main:1.12-4.+")
     implementation(rfg.deobf("curse.maven:had-enough-items-557549:4810661"))

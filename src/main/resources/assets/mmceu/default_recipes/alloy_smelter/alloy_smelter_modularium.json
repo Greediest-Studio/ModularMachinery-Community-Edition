@@ -1,0 +1,42 @@
+{
+    "machine": "alloy_furnace",
+    "registryName": "alloy_furnace_modularium",
+    "recipeTime": 120,
+    "requirements": [
+        {
+            "type": "mmceu:energy",
+            "io-type": "input",
+            "energyPerTick": 20
+        },
+        {
+            "type": "mmceu:item",
+            "io-type": "output",
+            "item": "mmceu:itemmodularium",
+            "amount": 4
+        },
+        {
+            "type": "mmceu:item",
+            "io-type": "input",
+            "item": "ore:ingotIron",
+            "amount": 1
+        },
+        {
+            "type": "mmceu:item",
+            "io-type": "input",
+            "item": "ore:ingotGold",
+            "amount": 1
+        },
+        {
+            "type": "mmceu:item",
+            "io-type": "input",
+            "item": "ore:dustRedstone",
+            "amount": 1
+        },
+        {
+            "type": "mmceu:item",
+            "io-type": "input",
+            "item": "ore:dustGlowstone",
+            "amount": 1
+        }
+    ]
+}

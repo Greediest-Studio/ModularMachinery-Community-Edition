@@ -47,7 +47,7 @@ public class BlockParallelController extends BlockMachineComponent implements Bl
     public void addInformation(@NotNull ItemStack stack, @Nullable World worldIn, @NotNull List<String> tooltip, @NotNull ITooltipFlag flagIn) {
         super.addInformation(stack, worldIn, tooltip, flagIn);
         ParallelControllerData data = ParallelControllerData.values()[MathHelper.clamp(stack.getMetadata(), 0, ParallelControllerData.values().length - 1)];
-        tooltip.add(I18n.format("tile.modularmachinery.blockparallelcontroller.tip", data.getMaxParallelism()));
+        tooltip.add(I18n.format("tile.mmceu.blockparallelcontroller.tip", data.getMaxParallelism()));
     }
 
     @Override

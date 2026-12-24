@@ -9,7 +9,7 @@
 package hellfirepvp.modularmachinery.common.integration;
 
 import com.google.common.collect.Lists;
-import github.kasuminova.mmce.client.preview.state.PreviewSceneCache;
+import com.shiver.mmceu.client.preview.state.PreviewSceneCache;
 import github.kasuminova.mmce.common.container.handler.MEInputRecipeTransferHandler;
 import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.base.Mods;
@@ -70,7 +70,8 @@ import java.util.Map;
  */
 @JEIPlugin
 public class ModIntegrationJEI implements IModPlugin {
-    public static final  String                                                           CATEGORY_PREVIEW             = "modularmachinery.preview";
+    public static final  String                                                           CATEGORY_PREVIEW             = "mmceu.preview";
+    public static final  String                                                           RECIPE_UID_PREFIX            = "mmceu.recipes.";
     public static final  List<StructurePreviewWrapper>                                    PREVIEW_WRAPPERS             = Lists.newArrayList();
     private static final Map<String, CategoryDynamicRecipe>                               RECIPE_CATEGORIES_BY_UID     = new LinkedHashMap<>();
     private static final Map<DynamicMachine, Map<String, CategoryDynamicRecipe>>          RECIPE_CATEGORIES_BY_MACHINE = new LinkedHashMap<>();
@@ -101,14 +102,14 @@ public class ModIntegrationJEI implements IModPlugin {
     }
 
     public static String getCategoryStringFor(DynamicMachine machine) {
-        return "modularmachinery.recipes." + machine.getRegistryName().getPath();
+        return RECIPE_UID_PREFIX + machine.getRegistryName().getPath();
     }
 
     public static String getCategoryStringFor(DynamicMachine machine, @Nullable String subCategoryKey) {
         if (subCategoryKey == null || subCategoryKey.isEmpty()) {
             return getCategoryStringFor(machine);
         }
-        return "modularmachinery.recipes." + machine.getRegistryName().getPath() + "." + subCategoryKey;
+        return RECIPE_UID_PREFIX + machine.getRegistryName().getPath() + "." + subCategoryKey;
     }
 
     public static CategoryDynamicRecipe getCategory(DynamicMachine machine) {
@@ -317,7 +318,7 @@ public class ModIntegrationJEI implements IModPlugin {
                 }
 
                 String title;
-                String langKey = "modularmachinery.jei.category." + machine.getRegistryName().getPath() + "." + subKey;
+                String langKey = "mmceu.jei.category." + machine.getRegistryName().getPath() + "." + subKey;
                 if (displayName != null && !displayName.isEmpty()) {
                     title = I18n.hasKey(displayName) ? I18n.format(displayName) : displayName;
                 } else if (I18n.hasKey(langKey)) {

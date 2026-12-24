@@ -21,6 +21,7 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Iterator;
+import java.util.stream.Stream;
 
 /**
  * This class is part of the Modular Machinery Mod
@@ -31,27 +32,42 @@ import java.util.Iterator;
  */
 public class ModDataHolder {
 
-    private File mainDir, machineryDir, recipeDir;
+    private File machineryDir, recipeDir, legacyDir;
     private boolean requiresDefaultMachinery;
 
     public void setup(File configDir) {
-        mainDir = new File(configDir, ModularMachinery.MODID);
-        if (!mainDir.exists()) {
-            requiresDefaultMachinery = true;
-            mainDir.mkdirs();
-        }
-
+        File mainDir = new File(configDir, ModularMachinery.MODID);
+        legacyDir = new File(configDir, "modularmachinery");
+        boolean firstRun = !mainDir.exists();
         machineryDir = new File(mainDir, "machinery");
-        if (!machineryDir.exists()) {
-            machineryDir.mkdirs();
-        }
-
         recipeDir = new File(mainDir, "recipes");
-        if (!recipeDir.exists()) {
-            recipeDir.mkdirs();
+        File config = new File(mainDir, ModularMachinery.MODID + ".cfg");
+        File legacyConfig = new File(legacyDir, "modularmachinery.cfg");
+        try {
+            Files.createDirectories(machineryDir.toPath());
+            Files.createDirectories(recipeDir.toPath());
+            // Bootstrap only once. Forge may save defaults during load, so never open the old file for writing.
+            if (firstRun && legacyConfig.isFile()) {
+                Files.copy(legacyConfig.toPath(), config.toPath());
+            }
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not prepare " + mainDir, ex);
         }
+        Config.loadFrom(config);
+        requiresDefaultMachinery = firstRun && getMachineryInputDirectory().equals(machineryDir)
+                && getRecipeDirectory().equals(recipeDir);
+    }
 
-        Config.loadFrom(new File(mainDir, ModularMachinery.MODID + ".cfg"));
+    static File inputDirectory(File current, File legacy, boolean enabled) {
+        if (!enabled || !legacy.isDirectory()) {
+            return current;
+        }
+        try (Stream<Path> files = Files.walk(current.toPath())) {
+            return files.anyMatch(path -> Files.isRegularFile(path) && path.toString().endsWith(".json"))
+                    ? current : legacy;
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not read " + current, ex);
+        }
     }
 
     public boolean requiresDefaultMachinery() {
@@ -60,12 +76,17 @@ public class ModDataHolder {
         return old;
     }
 
+    /** Structure exports always go to the new directory, even during legacy reads. */
     public File getMachineryDirectory() {
         return machineryDir;
     }
 
+    public File getMachineryInputDirectory() {
+        return inputDirectory(machineryDir, new File(legacyDir, "machinery"), Config.readLegacyConfigDirectory);
+    }
+
     public File getRecipeDirectory() {
-        return recipeDir;
+        return inputDirectory(recipeDir, new File(legacyDir, "recipes"), Config.readLegacyConfigDirectory);
     }
 
     public void copyDefaultMachinery() {

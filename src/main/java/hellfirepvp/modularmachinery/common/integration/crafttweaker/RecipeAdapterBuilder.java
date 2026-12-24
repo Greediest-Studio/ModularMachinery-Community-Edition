@@ -1,10 +1,10 @@
 package hellfirepvp.modularmachinery.common.integration.crafttweaker;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.CraftTweakerAPI;
 import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.item.IIngredient;
 import crafttweaker.api.item.IItemStack;
-import hellfirepvp.modularmachinery.ModularMachinery;
 import hellfirepvp.modularmachinery.common.crafting.MachineRecipe;
 import hellfirepvp.modularmachinery.common.crafting.RecipeRegistry;
 import hellfirepvp.modularmachinery.common.modifier.RecipeModifier;
@@ -31,11 +31,7 @@ public class RecipeAdapterBuilder extends RecipePrimer {
 
     @ZenMethod
     public static RecipeAdapterBuilder create(String machineName, String parentMachineName) {
-        ResourceLocation machineLoc = new ResourceLocation(machineName);
-        if (machineLoc.getNamespace().equals("minecraft")) {
-            machineLoc = new ResourceLocation(ModularMachinery.MODID, machineLoc.getPath());
-        }
-        return new RecipeAdapterBuilder(machineLoc, new ResourceLocation(parentMachineName));
+        return new RecipeAdapterBuilder(NamespaceAliases.parse(machineName), NamespaceAliases.parse(parentMachineName));
     }
 
     //----------------------------------------------------------------------------------------------

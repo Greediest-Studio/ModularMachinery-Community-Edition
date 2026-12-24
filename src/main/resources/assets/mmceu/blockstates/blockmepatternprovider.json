@@ -1,0 +1,9 @@
+{
+  "defaults": {
+    "model": "mmceu:blockmepatternprovider"
+  },
+  "variants": {
+    "inventory": { "model": "mmceu:blockmepatternprovider" },
+    "normal": { "model": "mmceu:blockmepatternprovider"}
+  }
+}

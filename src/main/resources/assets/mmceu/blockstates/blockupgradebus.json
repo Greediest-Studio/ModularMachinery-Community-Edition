@@ -1,0 +1,9 @@
+{
+  "variants": {
+    "type=normal": { "model":"mmceu:blockupgradebus_normal" },
+    "type=reinforced": { "model":"mmceu:blockupgradebus_reinforced" },
+    "type=elite": { "model":"mmceu:blockupgradebus_elite" },
+    "type=super": { "model":"mmceu:blockupgradebus_super" },
+    "type=ultimate": { "model":"mmceu:blockupgradebus_ultimate" }
+  }
+}

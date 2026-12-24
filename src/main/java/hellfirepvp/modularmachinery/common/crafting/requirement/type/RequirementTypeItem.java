@@ -8,6 +8,7 @@
 
 package hellfirepvp.modularmachinery.common.crafting.requirement.type;
 
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import hellfirepvp.modularmachinery.common.crafting.requirement.RequirementItem;
@@ -57,7 +58,7 @@ public class RequirementTypeItem extends RequirementType<ItemStack, RequirementI
             amount = MathHelper.clamp(jsonObject.getAsJsonPrimitive("amount").getAsInt(), 1, 64);
         }
 
-        ResourceLocation res = new ResourceLocation(itemDefinition);
+        ResourceLocation res = NamespaceAliases.parse(itemDefinition);
         if (res.getNamespace().equalsIgnoreCase("any") && res.getPath().equalsIgnoreCase("fuel")) {
             if (type == IOType.OUTPUT) {
                 throw new JsonParseException("You cannot define 'fuel' as item output! Offending item-output entry: " + res);

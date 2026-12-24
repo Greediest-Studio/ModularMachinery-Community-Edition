@@ -1,0 +1,10 @@
+{
+    "variants": {
+        "casing=plain": { "model": "mmceu:blockcasing_plain" },
+        "casing=vent": { "model": "mmceu:blockcasing_vent" },
+        "casing=firebox": { "model": "mmceu:blockcasing_firebox" },
+        "casing=gearbox": { "model": "mmceu:blockcasing_gearbox" },
+        "casing=reinforced": { "model": "mmceu:blockcasing_reinforced" },
+        "casing=circuitry": { "model": "mmceu:blockcasing_circuitry" }
+    }
+}

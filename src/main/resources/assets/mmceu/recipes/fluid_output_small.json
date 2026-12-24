@@ -1,0 +1,27 @@
+{
+    "result": {
+        "item": "mmceu:blockfluidoutputhatch",
+        "data": 1
+    },
+    "pattern": [
+        "cmc",
+        "mbm",
+        " h "
+    ],
+    "type": "forge:ore_shaped",
+    "key": {
+        "c": {
+            "item": "minecraft:bucket"
+        },
+        "h": {
+            "item": "minecraft:hopper"
+        },
+        "m": {
+            "item": "mmceu:itemmodularium"
+        },
+        "b": {
+            "item": "mmceu:blockfluidoutputhatch",
+            "data": 0
+        }
+    }
+}

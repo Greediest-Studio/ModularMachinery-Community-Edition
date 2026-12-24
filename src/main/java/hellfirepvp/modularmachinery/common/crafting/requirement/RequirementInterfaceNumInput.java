@@ -77,13 +77,13 @@ public class RequirementInterfaceNumInput extends ComponentRequirement<Float, Re
     @Override
     public CraftCheck canStartCrafting(ProcessingComponent<?> component, RecipeCraftingContext context, List<ComponentOutputRestrictor> restrictions) {
         if (!(component.component() instanceof TileSmartInterface.SmartInterfaceProvider)) {
-            return CraftCheck.failure("component.missing.modularmachinery.interface.number");
+            return CraftCheck.failure("component.missing.mmceu.interface.number");
         }
         TileSmartInterface.SmartInterfaceProvider provider =
             (TileSmartInterface.SmartInterfaceProvider) component.component();
         SmartInterfaceData data = provider.getMachineData(type.getType());
         if (data == null) {
-            return CraftCheck.failure("component.missing.modularmachinery.interface.number");
+            return CraftCheck.failure("component.missing.mmceu.interface.number");
         }
         float value = data.getValue();
         if (value >= minValue && value <= maxValue) {
@@ -109,7 +109,7 @@ public class RequirementInterfaceNumInput extends ComponentRequirement<Float, Re
     @Nonnull
     @Override
     public String getMissingComponentErrorMessage(IOType ioType) {
-        return "component.missing.modularmachinery.interface.number";
+        return "component.missing.mmceu.interface.number";
     }
 
     @Override

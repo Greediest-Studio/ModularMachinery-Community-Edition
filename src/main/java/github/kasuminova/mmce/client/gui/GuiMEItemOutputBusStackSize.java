@@ -22,7 +22,7 @@ import java.io.IOException;
 
 public class GuiMEItemOutputBusStackSize extends AEBaseGui {
 
-    private static final ResourceLocation TEXTURES = new ResourceLocation("modularmachinery", "textures/gui/stacksize.png");
+    private static final ResourceLocation TEXTURES = new ResourceLocation(ModularMachinery.MODID, "textures/gui/stacksize.png");
 
     private GuiTextField stackSizeBox;
     private GuiTabButton originalGuiBtn;
