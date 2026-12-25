@@ -170,6 +170,14 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         return FlowRecipeCategory.FALLBACK_UID;
     }
 
+    static String[] catalystCategories(ResourceLocation machine, Iterable<FlowRecipeCategory> categories) {
+        Set<String> result = new LinkedHashSet<>();
+        result.add(StructurePreviewCategory.UID);
+        for (FlowRecipeCategory category : categories)
+            if (machine.equals(category.machineId())) result.add(category.getUid());
+        return result.toArray(new String[0]);
+    }
+
     @Override public void register(IModRegistry registry) {
         registry.addGhostIngredientHandler(HatchGui.class, new HatchGhostHandler());
         registry.addGhostIngredientHandler(GuiMEItemBus.class, new IGhostIngredientHandler<GuiMEItemBus>() {
@@ -218,6 +226,10 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         ItemStack controllerStack = new ItemStack(ModContent.CONTROLLER);
         registry.addRecipeCatalyst(controllerStack, StructurePreviewCategory.UID);
 
+        for (var block : ModContent.DEDICATED_CONTROLLERS) {
+            registry.addRecipeCatalyst(new ItemStack(block), catalystCategories(block.boundMachineId(), categoriesByUid.values()));
+        }
+        NativeJeiResources.register(registry.getIngredientRegistry());
         boolean ae2Loaded = Loader.isModLoaded("appliedenergistics2");
         MEInputRecipeTransferHandler transferHandler = ae2Loaded ? new MEInputRecipeTransferHandler() : null;
 
@@ -288,7 +300,7 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
                 if (!shouldDisplayInJei(recipe)) continue;
                 String uid = resolveCategoryUid(recipe, registered);
                 if (uid == null) continue;
-                wrappersByCategory.computeIfAbsent(uid, k -> new ArrayList<>()).add(new FlowRecipeWrapper(recipe));
+                wrappersByCategory.computeIfAbsent(uid, k -> new ArrayList<>()).add(new FlowRecipeWrapper(recipe, current.machines.get(recipe.machineId)));
             }
         }
     }

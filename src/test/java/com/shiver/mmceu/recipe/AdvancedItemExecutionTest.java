@@ -359,10 +359,14 @@ public class AdvancedItemExecutionTest {
         RecipeExecution batch = find(recipe, 1).execution();
         assertEquals(0, calls.get());
         assertTrue(batch.start());
+        assertEquals(0, calls.get());
+        batch.prepareDynamicOutputs();
+        batch.prepareDynamicOutputs();
         assertEquals(1, calls.get());
         assertThrows(UnsupportedOperationException.class, () -> batch.dynamicOutputs().clear());
         batch.dynamicOutputs().get(0).setCount(1);
         RecipeExecution resumed = restore(batch, recipe);
+        resumed.prepareDynamicOutputs();
         assertEquals(11, resumed.dynamicOutputs().get(0).getCount());
         out.setStackInSlot(0, new ItemStack(Items.COAL));
         assertTrue(resumed.finish(inventory.build()));
@@ -372,8 +376,69 @@ public class AdvancedItemExecutionTest {
         out.setStackInSlot(0, new ItemStack(Items.EMERALD, 60));
         RecipeExecution partial = find(recipe, 1).execution();
         assertTrue(partial.start());
+        partial.prepareDynamicOutputs();
         assertTrue(partial.finish(inventory.build()));
         assertEquals(64, out.getSlotDirect(0).getCount());
         assertEquals(2, calls.get());
+    }
+
+    @Test public void inheritedArrayRangeRespectsExplicitConstantAndWeights() {
+        IngredientArrayPrimer choices = new IngredientArrayPrimer().add(item(Items.COAL, 1)).setChance(.5f)
+                .add(item(Items.GOLD_INGOT, 1)).setMinMaxAmount(1, 1);
+        CompiledRecipe r = compile(recipe().addIngredientArrayInput(choices).setMinMaxAmount(2, 4));
+        ItemRequirementStack root = (ItemRequirementStack) r.input(0).get(0).stack;
+        assertEquals(2, root.alternatives().get(0).minAmount());
+        assertEquals(.5f, root.alternatives().get(0).spec.chance, 0);
+        in.setStackInSlot(0, new ItemStack(Items.COAL, 3));
+        assertNull(find(r, 1));
+        in.setStackInSlot(0, new ItemStack(Items.COAL, 4));
+        assertNotNull(find(r, 1));
+        in.setStackInSlot(0, new ItemStack(Items.GOLD_INGOT));
+        assertNotNull(find(r, 1));
+    }
+
+    @Test public void sharedSlotChecksReusableRowsAndChoicesInEitherOrder() {
+        for (boolean first : new boolean[]{false, true}) {
+            RecipePrimer primer = recipe();
+            if (first) primer.item(item(Items.COAL, 1), INPUT);
+            primer.addIngredientArrayInput(new IngredientArrayPrimer().add(item(Items.COAL, 1)).setChance(0))
+                    .item(item(Items.COAL, 1), INPUT).setChance(0);
+            if (!first) primer.item(item(Items.COAL, 1), INPUT);
+            in.setStackInSlot(0, new ItemStack(Items.COAL));
+            assertTrue(find(compile(primer), 1).execution().start());
+            assertTrue(in.getSlotDirect(0).isEmpty());
+        }
+    }
+
+    @Test public void staticReusableInputSharesOnePhysicalItemWithThePaidRow() {
+        CompiledRecipe r = compile(recipe().item(item(Items.COAL, 1), INPUT)
+                .item(item(Items.COAL, 1), INPUT).setChance(0));
+        assertFalse(r.hasAdvancedInputs);
+        in.setStackInSlot(0, new ItemStack(Items.COAL));
+        assertTrue(find(r, 1).execution().start());
+        assertTrue(in.getSlotDirect(0).isEmpty());
+        assertNull(find(r, 1));
+    }
+
+    @Test public void emptyDynamicResultStaysFrozenAcrossReload() {
+        AtomicInteger calls = new AtomicInteger();
+        CompiledRecipe r = compile(recipe().item(item(Items.COAL, 1), INPUT)
+                .addDynamicOutput(c -> { calls.incrementAndGet(); return new IItemStack[0]; }));
+        in.setStackInSlot(0, new ItemStack(Items.COAL));
+        RecipeExecution batch = find(r, 1).execution();
+        assertTrue(batch.start());
+        batch.prepareDynamicOutputs();
+        restore(batch, r).prepareDynamicOutputs();
+        assertEquals(1, calls.get());
+    }
+
+    @Test public void migrationRejectsChangedArrayWeightsRangesOrProviders() {
+        IngredientArrayPrimer choice = new IngredientArrayPrimer().add(item(Items.COAL, 1));
+        in.setStackInSlot(0, new ItemStack(Items.COAL, 4));
+        RecipeExecution batch = find(compile(recipe().addIngredientArrayInput(choice)), 1).execution();
+        assertTrue(batch.compatible(compile(recipe().addIngredientArrayInput(choice))));
+        assertFalse(batch.compatible(compile(recipe().addIngredientArrayInput(choice).addDynamicOutput(c -> null))));
+        assertFalse(batch.compatible(compile(recipe().addIngredientArrayInput(choice.setChance(.5f)))));
+        assertFalse(batch.compatible(compile(recipe().addIngredientArrayInput(choice.setChance(1).setMinMaxAmount(1, 2)))));
     }
 }

@@ -121,6 +121,7 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
         buf.writeByte(d.facing.getHorizontalIndex()).writeByte(d.state.ordinal()).writeByte(d.reason.ordinal());
         buf.writeDouble(d.avgMicros).writeDouble(d.p95Micros).writeDouble(d.p99Micros).writeInt(d.mode);
         writeUtf8(buf, d.recipeFailure);
+        writeUtf8(buf, d.failureDetail);
         writeVarLong(buf, d.selectedModes.size());
         for (String selection : d.selectedModes) writeUtf8(buf, selection);
         writeModifiers(buf, d.modifierEntries);
@@ -146,7 +147,7 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
         diagnostic = new ControllerDiagnosticModel(pos, machine, facing,
                 machineStates[stateOrd], reasons[reasonOrd],
                 buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readInt(),
-                readUtf8(buf), readModes(buf), readModifiers(buf), readSlots(buf), StructureDiagnosticCodec.read(buf));
+                readUtf8(buf), readUtf8(buf), readModes(buf), readModifiers(buf), readSlots(buf), StructureDiagnosticCodec.read(buf));
     }
 
     private static List<String> readModes(ByteBuf buf) {

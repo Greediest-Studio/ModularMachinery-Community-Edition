@@ -83,7 +83,14 @@ final class ItemAllocation {
             RecipeRequirement<?, ?, ?> line = b.get(i);
             if (line.isTriggered() || (ticking && !line.perTick)) continue;
             long unit = ParallelRecipeSolver.amount(line, multiplier, 1);
-            long demand = ResourceAmounts.required(unit, line.chance == 0 || line.fixedAmount ? 1 : parallel);
+            if (line.chance == 0) {
+                long need = unit;
+                for (int s = 0; s < slots && need > 0; s++)
+                    if (allowed[i * slots + s]) need -= ledger.amountAt(s);
+                if (need > 0) return false;
+                continue;
+            }
+            long demand = ResourceAmounts.required(unit, line.fixedAmount ? 1 : parallel);
             if (demand < 0) return false;
             while (demand > 0) {
                 long sent = augment(i, demand);

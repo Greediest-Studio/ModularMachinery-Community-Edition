@@ -186,15 +186,14 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
         lines.add(" " + localizeState(state));
 
         if (diag != null) {
+            if (!diag.recipeFailure.isEmpty() || diag.reason != com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason.NONE) {
+                lines.add("§c" + diag.bottleneck(I18n::format));
+            }
             if (!diag.slotEntries.isEmpty()) {
                 lines.add("");
                 for (ControllerDiagnosticModel.SlotEntry s : diag.slotEntries) {
                     lines.add(diag.formatSlot(s, I18n::format));
                 }
-            }
-            if (diag.reason != com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason.NONE) {
-                lines.add("");
-                lines.add(diag.bottleneck(I18n::format));
             }
             if (diag.diagnostic.totalFaults > 0) {
                 lines.add("");

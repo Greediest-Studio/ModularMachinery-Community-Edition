@@ -37,6 +37,18 @@ public class CompiledRecipeDriver implements RecipeDriver {
     private final Map<Integer, RecipeInventory> boundInventories = new HashMap<>();
     private final Map<Integer, CompiledRecipeBook.Cache> caches = new HashMap<>();
     private RecipeInventory inventory;
+    private RecipeDiagnosticProbe diagnostic;
+    private SearchVersionSnapshot rejectedAt;
+    private ResourceLocation rejectedRecipe;
+    private boolean postRejected;
+
+    RecipeDiagnosticProbe.Result inspect(TileController tile) {
+        if (book == null) return RecipeDiagnosticProbe.Result.EMPTY;
+        if (diagnostic == null) diagnostic = new RecipeDiagnosticProbe();
+        boolean current = rejectedAt != null && tile.matches(rejectedAt);
+        return diagnostic.inspect(book, query(tile, 0), current ? rejectedRecipe : null,
+                postRejected, current ? tile.metrics().recipeFailure() : null);
+    }
 
     public CompiledRecipeDriver(CompiledRecipeBook book) {
         this(book, tile -> new ConditionContext() {
@@ -106,6 +118,8 @@ public class CompiledRecipeDriver implements RecipeDriver {
 
     @Override public void invalidateInventory() {
         inventory = null;
+        diagnostic = null;
+        rejectedAt = null;
         caches.clear();
     }
 
@@ -229,6 +243,11 @@ public class CompiledRecipeDriver implements RecipeDriver {
         Match match = pending.candidates == null ? book.find(q, cache) : book.choose(q, pending.candidates);
         if (q.hooks == null && !book.dynamic(q.mode)) cache.record(book, q, match);
         tile.metrics().recipeFailure(match == null ? q.failure() : null);
+        rejectedAt = match == null && q.rejected != null ? result.versions : null;
+        if (rejectedAt != null) {
+            rejectedRecipe = q.rejected.id;
+            postRejected = q.postRejected;
+        }
         if (match == null) {
             // Sweep forward to the next idle slot whose threadName has not yet been tried in this pass.
             java.util.List<com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot> slots = tile.slots();
@@ -265,6 +284,11 @@ public class CompiledRecipeDriver implements RecipeDriver {
         if (execution != null && owner != null && !execution.recipe.commands.startCommands.isEmpty()) {
             com.shiver.mmceu.machine.ControllerCommandSender.execute(owner, execution.recipe.commands.startCommands);
         }
+        if (execution != null) onStarted(slot, execution);
+    }
+
+    protected void onStarted(ExecutionSlotView slot, RecipeExecution execution) {
+        execution.prepareDynamicOutputs();
     }
 
     @Override public void recipeTick(TileController tile, ExecutionSlotView slot, long tick) {

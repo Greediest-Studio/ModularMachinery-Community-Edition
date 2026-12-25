@@ -37,6 +37,52 @@ public class TopSectionChainTest {
         return String.join("\n", lines);
     }
 
+    @Test public void probeOnlyRunsOnServerForFormedIdleMachinesAndShowsCachedProducts() throws Exception {
+        try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
+            var callbacks = new com.shiver.mmceu.api.recipe.RecipeCallbacks.Builder();
+            var calls = new java.util.concurrent.atomic.AtomicInteger();
+            callbacks.dynamicOutput(machine -> {
+                calls.incrementAndGet();
+                return java.util.Collections.singletonList(new ItemStack(Items.EMERALD, 4));
+            });
+            ResourceLocation id = f.definition.meta.id;
+            var recipe = new com.shiver.mmceu.api.recipe.CompiledRecipe.Builder(id, ControllerFixture.RECIPE)
+                    .duration(30).parallel(1).callbacks(callbacks.build())
+                    .add(new com.shiver.mmceu.api.recipe.RecipeRequirement<>(
+                            com.shiver.mmceu.hatch.resource.BuiltinResources.ITEM, com.shiver.mmceu.api.hatch.HatchRole.INPUT,
+                            new com.shiver.mmceu.hatch.resource.ItemRequirementStack(Items.COAL, 0, 1))).build(f.types::ordinalOf);
+            var book = new com.shiver.mmceu.recipe.CompiledRecipeBook(f.types, id, java.util.Collections.singletonList(recipe));
+            var driver = new com.shiver.mmceu.recipe.CompiledRecipeDriver(book);
+            TileController tile = new TileController(f.definition, net.minecraft.util.EnumFacing.NORTH, f.types, driver);
+            tile.attach(f.scheduler, f.index, f);
+            assertFalse(render(tile, normal).contains("mmceu.probe."));
+            f.form();
+            assertFalse(render(tile, new TopContext(false, false, true)).contains("mmceu.probe."));
+            tile.setDisabled(true);
+            assertFalse(render(tile, normal).contains("mmceu.probe."));
+            tile.setDisabled(false);
+            assertTrue(render(tile, normal).contains("{*mmceu.probe.item*} · minecraft:coal"));
+            assertEquals(0, calls.get());
+            f.hatches[0].storage.getItems().setStackInSlot(0, new ItemStack(Items.COAL));
+            for (int i = 1; i <= 4; i++) {
+                f.scheduler.tick(i);
+                f.scheduler.awaitIdle();
+            }
+            String server = render(tile, normal);
+            assertTrue(server, server.contains(new ItemStack(Items.EMERALD).getDisplayName() + " ×4"));
+            assertFalse(server.contains("mmceu.probe."));
+            List<ItemStack> icons = new ArrayList<>();
+            chain.appendController(tile, normal, new TopLineSink() {
+                public void line(String text) {}
+                public void item(ItemStack stack) { icons.add(stack); }
+            });
+            assertEquals(1, icons.size());
+            assertSame(Items.EMERALD, icons.get(0).getItem());
+            assertEquals(4, icons.get(0).getCount());
+            assertEquals(1, calls.get());
+        }
+    }
+
     @Test public void faultsProgressSpeedAndBottlenecksUseLiveController() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             ControllerFixture.Driver driver = new ControllerFixture.Driver();

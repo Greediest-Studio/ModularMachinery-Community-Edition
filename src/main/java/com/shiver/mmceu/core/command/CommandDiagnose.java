@@ -50,6 +50,12 @@ public final class CommandDiagnose extends CommandBase {
             EntityPlayerMP target = server.getPlayerList().getPlayerByUUID(id);
             if (target == null || target.world != world || controller.isInvalid()) return;
             MMCEUNetwork.CHANNEL.sendTo(packet, target);
+            var cause = com.shiver.mmceu.recipe.RecipeDiagnosticProbe.request(controller);
+            if (!cause.key.isEmpty()) {
+                TextComponentTranslation reason = new TextComponentTranslation(cause.key);
+                if (!cause.detail.isEmpty()) reason.appendText(" · ").appendSibling(new TextComponentTranslation(cause.detail));
+                target.sendMessage(reason);
+            }
             target.sendMessage(new TextComponentTranslation("command.mmceu.diagnose.result",
                     packet.machineId().toString(), packet.diagnostic().totalFaults));
         })) throw new CommandException("command.mmceu.diagnose.unavailable");

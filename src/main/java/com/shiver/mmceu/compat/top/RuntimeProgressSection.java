@@ -13,6 +13,15 @@ public final class RuntimeProgressSection implements ITopSectionProvider {
         int active = 0;
         for (ExecutionSlotPool.Slot slot : tile.slots()) if (slot.active()) active++;
         out.line(loc(TopLang.machineStateKey(tile.state())) + "  " + loc("top.mmceu.active_recipes") + " " + active + "/" + tile.slots().size());
+        if (active == 0 && !ctx.client) {
+            var reason = com.shiver.mmceu.recipe.RecipeDiagnosticProbe.request(tile);
+            if (!reason.key.isEmpty()) {
+                String detail = reason.detail;
+                if (detail.startsWith("mmceu.") || detail.startsWith("craftcheck.") || detail.equals("script.cancelled"))
+                    detail = loc(detail);
+                out.line(loc(reason.key) + (detail.isEmpty() ? "" : " · " + detail));
+            }
+        }
         for (ExecutionSlotPool.Slot slot : tile.slots()) {
             if (!slot.active()) continue;
             long duration = Math.max(1, slot.durationTicks());
@@ -22,6 +31,7 @@ public final class RuntimeProgressSection implements ITopSectionProvider {
                     slot.slotIndex() + 1, slot.recipeId(), 100.0 * elapsed / duration,
                     loc("top.mmceu.remaining"), duration - elapsed, loc("top.mmceu.ticks")));
             out.progress(elapsed, duration);
+            for (var stack : slot.dynamicOutputs()) out.item(stack);
         }
     }
 }

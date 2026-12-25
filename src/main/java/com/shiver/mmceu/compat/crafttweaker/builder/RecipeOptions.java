@@ -43,8 +43,19 @@ final class RecipeOptions {
             IItemStack result = modifier.apply(controller(machine), new MCMutableItemStack(item));
             return result == null ? ItemStack.EMPTY : ((ItemStack) result.getInternal()).copy();
         });
+        if (array && min >= 0) {
+            List<ItemRequirementStack> members = new ArrayList<>();
+            long largest = 0;
+            for (ItemRequirementStack child : stack.alternatives()) {
+                ItemSpec childSpec = child.spec;
+                if (!childSpec.explicitRange) child = child.withSpec(childSpec.adjusted(min, max, childSpec.chance));
+                members.add(child);
+                largest = Math.max(largest, child.maxAmount());
+            }
+            stack = new ItemRequirementStack(members, largest);
+        }
         return stack.withSpec(new ItemSpec(preview, min < 0 ? stack.minAmount() : min,
-                min < 0 ? stack.maxAmount() : max, damage, chance, check, transforms, spec, array, array && !input));
+                min < 0 ? stack.maxAmount() : max, damage, chance, check, transforms, spec, array, array && !input, min >= 0));
     }
     int min = -1, max, durability, trigger;
     boolean unaffected, repeatable, ignoreOutput;

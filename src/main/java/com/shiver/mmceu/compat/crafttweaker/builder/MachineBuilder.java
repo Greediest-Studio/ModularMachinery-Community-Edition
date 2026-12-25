@@ -86,7 +86,10 @@ public class MachineBuilder {
         for (FactoryRecipeThread t : threads) {
             coreThreadNames.add(t.getThreadName() == null ? "" : t.getThreadName());
         }
-        MachineMeta meta = new MachineMeta(id, prefix + id.getPath(), name, color, modeIds(), slots, requires, jeiSpecs, coreThreadNames);
+        Map<String, String> modeLabels = new LinkedHashMap<>();
+        modes.forEach((group, mode) -> mode.getModes().forEach((value, label) -> modeLabels.put(group + "=" + value, label)));
+        MachineMeta meta = new MachineMeta(id, prefix + id.getPath(), name, color, modeIds(), slots, requires,
+                jeiSpecs, coreThreadNames, modeLabels);
         Map<String, String> messages = new LinkedHashMap<>();
         interfaces.forEach((key, type) -> {
             if (!type.getNotEqualMessage().isEmpty()) messages.put(key, type.getNotEqualMessage());

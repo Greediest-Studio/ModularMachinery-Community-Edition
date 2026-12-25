@@ -28,7 +28,19 @@ public final class ItemSpec {
         }
     }
 
+    public boolean compatible(ItemSpec other) {
+        if (other == null || minAmount != other.minAmount || maxAmount != other.maxAmount
+                || consumeDurability != other.consumeDurability || chance != other.chance
+                || ingredientArray != other.ingredientArray || randomItemOutput != other.randomItemOutput
+                || (itemChecker == null) != (other.itemChecker == null)
+                || itemModifiers.size() != other.itemModifiers.size()) return false;
+        return catalystSpec == other.catalystSpec || catalystSpec != null && other.catalystSpec != null
+                && catalystSpec.consumePerParallel == other.catalystSpec.consumePerParallel
+                && catalystSpec.modifiers.equals(other.catalystSpec.modifiers);
+    }
+
     private final NBTTagCompound preview;
+    public final boolean explicitRange;
     public final long minAmount, maxAmount;
     public final int consumeDurability;
     public final float chance;
@@ -39,6 +51,12 @@ public final class ItemSpec {
 
     public ItemSpec(NBTTagCompound preview, long min, long max, int damage, float chance, Checker checker,
                     List<Transform> transforms, Catalyst catalyst, boolean array, boolean random) {
+        this(preview, min, max, damage, chance, checker, transforms, catalyst, array, random, true);
+    }
+
+    public ItemSpec(NBTTagCompound preview, long min, long max, int damage, float chance, Checker checker,
+                    List<Transform> transforms, Catalyst catalyst, boolean array, boolean random, boolean explicitRange) {
+        this.explicitRange = explicitRange;
         if (min < 0 || max < min || damage < 0 || !(chance >= 0 && chance <= 1))
             throw new IllegalArgumentException("Invalid item specification");
         this.preview = preview == null ? null : preview.copy();
@@ -61,6 +79,6 @@ public final class ItemSpec {
 
     public ItemSpec adjusted(long min, long max, float weight) {
         return new ItemSpec(preview, min, max, consumeDurability, weight, itemChecker, itemModifiers,
-                catalystSpec, ingredientArray, randomItemOutput);
+                catalystSpec, ingredientArray, randomItemOutput, explicitRange);
     }
 }

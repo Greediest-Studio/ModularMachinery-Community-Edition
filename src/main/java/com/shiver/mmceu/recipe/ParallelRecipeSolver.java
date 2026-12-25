@@ -48,11 +48,11 @@ public final class ParallelRecipeSolver {
 
         public net.minecraft.nbt.NBTTagCompound recipeData() { return check.data; }
         public void recipeData(net.minecraft.nbt.NBTTagCompound data) { check.recipeData(data); }
-        public void fail(String reason) { query.failure = reason == null ? "script.cancelled" : reason; }
+        public void fail(String reason) { query.reject(recipe, reason, true); }
         public RecipeExecution execution() { return new RecipeExecution(this); }
     }
 
-    private static long duration(CompiledRecipe recipe, ResolvedModifiers modifiers, RecipeCheck check) {
+    static long duration(CompiledRecipe recipe, ResolvedModifiers modifiers, RecipeCheck check) {
         double ticks = recipe.durationTicks + modifiers.durationAdd + (check == null ? 0 : check.durationAdd);
         double factor = modifiers.duration * (check == null ? 1 : check.time);
         return Math.max(1, Math.round(ticks * factor));
@@ -128,7 +128,7 @@ public final class ParallelRecipeSolver {
             if (recipe.preCheck != null) recipe.preCheck.check(check);
             if (q.hooks != null && check.cancellation() == null) q.hooks.check(recipe, check);
             if (check.cancellation() != null) {
-                q.failure = check.cancellation();
+                q.reject(recipe, check.cancellation(), false);
                 return null;
             }
             check.base = recipe;
@@ -140,6 +140,7 @@ public final class ParallelRecipeSolver {
         for (int i = 0; i < recipe.smartInterfaces.size(); i++) {
             var requirement = recipe.smartInterfaces.get(i);
             if (!q.inventory.accepts(scope.group, requirement)) {
+                q.rejected = null;
                 q.failure = q.smartFailures.getOrDefault(requirement.type,
                         com.shiver.mmceu.api.recipe.SmartInterfaceRequirement.DEFAULT_FAILURE);
                 return null;
@@ -291,6 +292,8 @@ public final class ParallelRecipeSolver {
         for (int k = 0; k < bucket.size(); k++) {
             RecipeRequirement r = bucket.get(k);
             if (r.isTriggered()) continue;
+            // The upper-bound pass already checked reusable items against the original ledger.
+            if (r.chance == 0 && r.stack instanceof com.shiver.mmceu.hatch.resource.ItemRequirementStack) continue;
             if (!scratch.tryDeduct(scaled(r, factor, rate), r.chance == 0 || r.fixedAmount ? 1 : p)) return false;
         }
         return true;
@@ -318,7 +321,11 @@ public final class ParallelRecipeSolver {
                                 parallel, handlers, !input, tx);
                     } else {
                         Object stack = scaled(line, factor, rate);
-                        fits = input ? type.reserveInput(stack, parallel, handlers, tx)
+                        if (input && line.chance == 0 && stack instanceof com.shiver.mmceu.hatch.resource.ItemRequirementStack) {
+                            TransactionLog reusable = new TransactionLog();
+                            try { fits = type.reserveInput(stack, 1, handlers, reusable); }
+                            finally { reusable.clear(); }
+                        } else fits = input ? type.reserveInput(stack, parallel, handlers, tx)
                                 : type.reserveOutput(stack, parallel, handlers, tx);
                     }
                 }

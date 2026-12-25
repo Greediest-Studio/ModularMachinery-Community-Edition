@@ -102,7 +102,7 @@ public final class ControllerDiagnosticModel {
     public final BlockingReason reason;
     public final double avgMicros, p95Micros, p99Micros;
     public final int mode;
-    public final String recipeFailure;
+    public final String recipeFailure, failureDetail;
     public final List<String> selectedModes;
     public final List<ModifierEntry> modifierEntries;
     public final List<SlotEntry> slotEntries;
@@ -110,7 +110,7 @@ public final class ControllerDiagnosticModel {
 
     ControllerDiagnosticModel(BlockPos origin, ResourceLocation machine, EnumFacing facing, MachineState state,
                               BlockingReason reason, double avg, double p95, double p99, int mode,
-                              String recipeFailure, List<String> selectedModes,
+                              String recipeFailure, String failureDetail, List<String> selectedModes,
                               List<ModifierEntry> modifierEntries, List<SlotEntry> slotEntries,
                               StructureDiagnostic diagnostic) {
         this.origin = origin;
@@ -123,6 +123,7 @@ public final class ControllerDiagnosticModel {
         this.p99Micros = p99;
         this.mode = mode;
         this.recipeFailure = recipeFailure;
+        this.failureDetail = failureDetail;
         this.selectedModes = Collections.unmodifiableList(new ArrayList<>(selectedModes));
         this.modifierEntries = Collections.unmodifiableList(new ArrayList<>(modifierEntries));
         this.slotEntries = Collections.unmodifiableList(new ArrayList<>(slotEntries));
@@ -148,10 +149,12 @@ public final class ControllerDiagnosticModel {
         if (tile.modes().groupCount() > 1) {
             for (int group = 0; group < tile.modes().groupCount(); group++) selected.add(tile.modes().current(group).id);
         }
-        String failure = tile.metrics().recipeFailure();
+        var probe = com.shiver.mmceu.recipe.RecipeDiagnosticProbe.request(tile);
+        String failure = tile.driver() instanceof com.shiver.mmceu.recipe.CompiledRecipeDriver
+                ? probe.key : tile.metrics().recipeFailure();
         return new ControllerDiagnosticModel(tile.getPos(), tile.machineId(), tile.facing(), tile.state(),
                 tile.metrics().reason(), timing.avgMicros, timing.p95Micros, timing.p99Micros, tile.mode(),
-                failure == null ? "" : failure, selected, modifiers, slots, tile.structure().diagnostic());
+                failure == null ? "" : failure, probe.detail, selected, modifiers, slots, tile.structure().diagnostic());
     }
 
     public static String bottleneckKey(BlockingReason reason) {
@@ -207,11 +210,12 @@ public final class ControllerDiagnosticModel {
     }
 
     public String bottleneckKey() {
-        return reason == BlockingReason.MISSING_INPUT && !recipeFailure.isEmpty() ? recipeFailure : bottleneckKey(reason);
+        return !recipeFailure.isEmpty() ? recipeFailure : bottleneckKey(reason);
     }
 
     public String bottleneck(Translator tr) {
-        return tr.format(bottleneckKey());
+        String reason = tr.format(bottleneckKey());
+        return failureDetail.isEmpty() ? reason : reason + " · " + tr.format(failureDetail);
     }
 
     public String formatModifier(ModifierEntry entry, Translator tr) {

@@ -22,6 +22,9 @@ public final class MMCEUTopProvider implements IProbeInfoProvider, Function<IThe
         TopContext ctx = new TopContext(mode != ProbeMode.NORMAL, player.isSneaking(), world.isRemote);
         TopLineSink out = new TopLineSink() {
             public void line(String text) { info.text(text); }
+            public void item(net.minecraft.item.ItemStack stack) {
+                info.horizontal().item(stack).itemLabel(stack).text(" ×" + stack.getCount());
+            }
             public void progress(long value, long total) { info.progress(value, total); }
         };
         if (tile instanceof TileController controller && controller.structure() != null)

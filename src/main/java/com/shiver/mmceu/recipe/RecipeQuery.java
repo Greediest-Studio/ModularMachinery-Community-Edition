@@ -1,6 +1,7 @@
 package com.shiver.mmceu.recipe;
 
 import com.shiver.mmceu.api.recipe.ConditionContext;
+import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers;
 
 /** Reusable on the caller's thread. A fresh inventory is captured for each asynchronous job. */
@@ -22,6 +23,13 @@ public final class RecipeQuery {
     // An input script can change its answer without a physical inventory revision.
     boolean checkedScriptInput;
     String failure;
+    CompiledRecipe rejected;
+    boolean postRejected;
+    void reject(CompiledRecipe recipe, String reason, boolean post) {
+        rejected = recipe;
+        postRejected = post;
+        failure = reason == null || reason.isEmpty() ? "script.cancelled" : reason;
+    }
     public String failure() { return failure; }
 
     public RecipeQuery modes(java.util.Map<String, Integer> values) {

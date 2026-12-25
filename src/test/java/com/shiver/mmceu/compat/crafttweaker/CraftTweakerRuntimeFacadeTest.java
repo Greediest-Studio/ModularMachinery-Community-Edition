@@ -168,6 +168,7 @@ public class CraftTweakerRuntimeFacadeTest {
             }
         });
         bridge.onMachine(MACHINE.toString(), RecipeStartEvent.class, e -> {
+            e.getActiveRecipe().getData().memberSet("started", new DataString("yes"));
             phases.add("start/" + e.getActiveRecipe().getData().memberGet("token").asString());
             assertEquals("end", e.getActiveRecipe().getData().memberGet("post").asString());
         });
@@ -177,6 +178,9 @@ public class CraftTweakerRuntimeFacadeTest {
         com.shiver.mmceu.api.recipe.RecipeCallbacks.Builder callbacks = new com.shiver.mmceu.api.recipe.RecipeCallbacks.Builder();
         callbacks.dynamicOutput(machine -> {
             assertSame(tile, machine);
+            assertNotNull(controller.getActiveRecipe());
+            assertEquals("pre", controller.getActiveRecipe().getData().memberGet("token").asString());
+            assertEquals("yes", controller.getActiveRecipe().getData().memberGet("started").asString());
             calls.incrementAndGet();
             return Collections.singletonList(new ItemStack(Items.EMERALD, 3));
         });
@@ -208,8 +212,27 @@ public class CraftTweakerRuntimeFacadeTest {
         attach(1, 2);
         tick(4);
         assertEquals("batch rejected", tile.metrics().recipeFailure());
+        var failure = com.shiver.mmceu.recipe.RecipeDiagnosticProbe.request(tile);
+        assertEquals("mmceu.probe.post_check", failure.key);
+        assertEquals("batch rejected", failure.detail);
         assertFalse(controller.isWorking());
         assertEquals(2, fixture.hatches[0].storage.getItems().getSlotDirect(0).getCount());
+    }
+
+    @Test public void probeReusesPreCheckFailureWithoutCallingScriptsAgain() throws Exception {
+        AtomicInteger checks = new AtomicInteger();
+        bridge.onMachine(MACHINE.toString(), RecipeCheckEvent.class, e -> {
+            checks.incrementAndGet();
+            e.setFailed("coolant locked");
+        });
+        attach(1, 2);
+        tick(4);
+        int before = checks.get();
+        var cause = com.shiver.mmceu.recipe.RecipeDiagnosticProbe.request(tile);
+        assertEquals("mmceu.probe.pre_check", cause.key);
+        assertEquals("coolant locked", cause.detail);
+        assertSame(cause, com.shiver.mmceu.recipe.RecipeDiagnosticProbe.request(tile));
+        assertEquals(before, checks.get());
     }
 
     @Test public void cancelThenApplyAttemptLocalFactorsAndParallelLimit() throws Exception {
@@ -362,6 +385,21 @@ public class CraftTweakerRuntimeFacadeTest {
         controller.uninstall(controller.getMachineUpgrade("watch")[0]);
         assertFalse(tile.hasMachineTickEvent());
         assertEquals(1, tile.modifiers().resolved().duration, 0);
+    }
+
+    @Test public void dynamicProviderReadsFactoryStartDataFromItsOwnSlot() throws Exception {
+        AtomicInteger starts = new AtomicInteger();
+        List<String> observed = new ArrayList<>();
+        bridge.onRecipe("iron", FactoryRecipeStartEvent.class, event -> controller.getActiveRecipe().getData()
+                .memberSet("factory", new DataString("slot" + starts.incrementAndGet())));
+        var callbacks = new com.shiver.mmceu.api.recipe.RecipeCallbacks.Builder();
+        callbacks.dynamicOutput(machine -> {
+            observed.add(controller.getActiveRecipe().getData().memberGet("factory").asString());
+            return Collections.emptyList();
+        });
+        attach(2, 16, false, callbacks.build());
+        tick(6);
+        assertEquals(Arrays.asList("slot1", "slot2"), observed);
     }
 
     @Test public void factoryListenersAreRecipeSpecificAndCanPauseProgress() throws Exception {

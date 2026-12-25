@@ -28,6 +28,7 @@ public final class MachineMeta {
     public final String translationKey, displayName;
     public final int color, maxExecutionSlots;
     public final List<String> modes;
+    public final java.util.Map<String, String> modeLabels;
     public final boolean requiresBlueprint;
     public final List<JeiCategorySpec> jeiCategories;
     public final List<String> coreThreads;
@@ -48,6 +49,15 @@ public final class MachineMeta {
     public MachineMeta(ResourceLocation id, String translationKey, String displayName, int color,
                        List<String> modes, int maxExecutionSlots, boolean requiresBlueprint,
                        List<JeiCategorySpec> jeiCategories, List<String> coreThreads) {
+        this(id, translationKey, displayName, color, modes, maxExecutionSlots, requiresBlueprint,
+                jeiCategories, coreThreads, Collections.emptyMap());
+    }
+
+    public MachineMeta(ResourceLocation id, String translationKey, String displayName, int color,
+                       List<String> modes, int maxExecutionSlots, boolean requiresBlueprint,
+                       List<JeiCategorySpec> jeiCategories, List<String> coreThreads,
+                       java.util.Map<String, String> modeLabels) {
+        this.modeLabels = Collections.unmodifiableMap(new java.util.LinkedHashMap<>(modeLabels));
         if ((color & 0xff000000) != 0 || maxExecutionSlots < 1) throw new IllegalArgumentException("Invalid RGB or slots");
         this.id = NamespaceAliases.normalize(id);
         this.translationKey = Objects.requireNonNull(translationKey);

@@ -105,7 +105,16 @@ public final class MachineController implements IMachineController {
         for (int i = 0; i < tile.slots().size(); i++) thread(i);
         return threads.clone();
     }
+    private RecipeThread starting;
+    public void duringStart(RecipeThread thread, Runnable callbacks) {
+        RecipeThread previous = starting;
+        starting = thread;
+        try { callbacks.run(); }
+        finally { starting = previous; }
+    }
+
     @Override public ActiveMachineRecipe getActiveRecipe() {
+        if (starting != null) return starting.getActiveRecipe();
         for (Slot slot : tile.slots()) if (slot.active()) return thread(slot.slotIndex()).getActiveRecipe();
         return null;
     }

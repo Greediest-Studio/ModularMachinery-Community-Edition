@@ -120,7 +120,7 @@ public final class RecipeExecution {
     RecipeExecution(CompiledRecipe recipe, int parallel, NBTTagCompound data, ResourceTypeRegistry types, MachineHandle machine) {
         this.machine = machine;
         NBTTagList saved = data.getTagList("DynamicOutputs", 10);
-        if (!saved.isEmpty()) {
+        if (!saved.isEmpty() || !recipe.callbacks.dynamicOutputs.isEmpty()) {
             dynamic = new ArrayList<>();
             for (int i = 0; i < saved.tagCount(); i++) dynamic.add(ItemProducts.read(saved.getCompoundTagAt(i)));
         }
@@ -174,6 +174,7 @@ public final class RecipeExecution {
         if (next != null && adjustments != null) next = adjustments.apply(next);
         if (next == null || next.maxParallel < parallel || recipe.requiredModeMask != next.requiredModeMask
                 || !recipe.modeSelections.equals(next.modeSelections)
+                || recipe.callbacks.dynamicOutputs.size() != next.callbacks.dynamicOutputs.size()
                 || recipe.recipeTick != next.recipeTick || recipe.factoryTick != next.factoryTick
                 || !recipe.threadName.equals(next.threadName) || !recipe.commands.equals(next.commands)
                 || recipe.inputCount() != next.inputCount() || recipe.outputCount() != next.outputCount()) return false;
@@ -195,6 +196,8 @@ public final class RecipeExecution {
 
     private static boolean sameStack(RecipeRequirement a, RecipeRequirement b) {
         if (a.stack == b.stack) return true;
+        if (a.stack instanceof ItemRequirementStack x && b.stack instanceof ItemRequirementStack y
+                && !sameOptions(x, y)) return false;
         io.netty.buffer.ByteBuf left = io.netty.buffer.Unpooled.buffer();
         io.netty.buffer.ByteBuf right = io.netty.buffer.Unpooled.buffer();
         try {
@@ -206,6 +209,14 @@ public final class RecipeExecution {
                     "Cannot compare reload costs for " + a.type.id(), failure);
             return false;
         } finally { left.release(); right.release(); }
+    }
+
+    private static boolean sameOptions(ItemRequirementStack a, ItemRequirementStack b) {
+        if (a.spec != b.spec && (a.spec == null || !a.spec.compatible(b.spec))) return false;
+        if (a.alternatives().size() != b.alternatives().size()) return false;
+        for (int i = 0; i < a.alternatives().size(); i++)
+            if (!sameOptions(a.alternatives().get(i), b.alternatives().get(i))) return false;
+        return true;
     }
 
     void save(NBTTagCompound data) {
@@ -308,22 +319,25 @@ public final class RecipeExecution {
         initial = null;
         items = null;
         inputChance = null;
-        if (!recipe.callbacks.dynamicOutputs.isEmpty()) {
-            dynamic = new ArrayList<>();
-            for (var provider : recipe.callbacks.dynamicOutputs) {
-                try {
-                    List<ItemStack> products = provider.produce(machine);
-                    if (products == null) continue;
-                    for (ItemStack stack : products)
-                        if (stack != null && !stack.isEmpty()) dynamic.add(ItemProducts.concrete(stack));
-                } catch (RuntimeException failure) {
-                    // Inputs have committed. A broken bonus provider must not discard the paid batch.
-                    java.util.logging.Logger.getLogger(RecipeExecution.class.getName()).log(java.util.logging.Level.WARNING,
-                            "Cannot create dynamic outputs for " + recipe.id, failure);
-                }
+        return true;
+    }
+
+    /** Called once the active slot and all start handlers have published their data. */
+    public void prepareDynamicOutputs() {
+        if (!started || finished || dynamic != null || recipe.callbacks.dynamicOutputs.isEmpty()) return;
+        dynamic = new ArrayList<>();
+        for (var provider : recipe.callbacks.dynamicOutputs) {
+            try {
+                List<ItemStack> products = provider.produce(machine);
+                if (products == null) continue;
+                for (ItemStack stack : products)
+                    if (stack != null && !stack.isEmpty()) dynamic.add(ItemProducts.concrete(stack));
+            } catch (RuntimeException failure) {
+                // Inputs have committed. A broken bonus provider must not discard the paid batch.
+                java.util.logging.Logger.getLogger(RecipeExecution.class.getName()).log(java.util.logging.Level.WARNING,
+                        "Cannot create dynamic outputs for " + recipe.id, failure);
             }
         }
-        return true;
     }
 
     public List<ItemStack> dynamicOutputs() {

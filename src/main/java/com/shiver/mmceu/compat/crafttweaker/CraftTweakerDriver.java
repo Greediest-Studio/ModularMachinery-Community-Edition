@@ -254,17 +254,18 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         bridge.post(MACHINE_TICK, new MachineTickEvent(controller, Phase.START));
         bridge.post(MACHINE_TICK, new MachineTickEvent(controller, Phase.END));
     }
-    @Override public void started(ExecutionSlotView slot) {
-        super.started(slot);
+    @Override protected void onStarted(ExecutionSlotView slot, RecipeExecution execution) {
         RecipeThread thread = controller.thread(slot.slotIndex());
-        RecipeExecution execution = execution(slot.slotIndex());
         thread.started(execution.parallelLimit, execution.group);
         NBTTagCompound data = execution.recipeData();
         if (data != null) thread.getActiveRecipe().restoreData(data);
-        if (handles(slot.recipeId(), RecipeStartEvent.class))
-            bridge.post(RECIPE_START, new RecipeStartEvent(controller, thread));
-        if (thread instanceof FactoryRecipeThread && handles(slot.recipeId(), FactoryRecipeStartEvent.class))
-            bridge.post(FACTORY_RECIPE_START, new FactoryRecipeStartEvent((FactoryRecipeThread) thread, controller));
+        controller.duringStart(thread, () -> {
+            if (handles(slot.recipeId(), RecipeStartEvent.class))
+                bridge.post(RECIPE_START, new RecipeStartEvent(controller, thread));
+            if (thread instanceof FactoryRecipeThread && handles(slot.recipeId(), FactoryRecipeStartEvent.class))
+                bridge.post(FACTORY_RECIPE_START, new FactoryRecipeStartEvent((FactoryRecipeThread) thread, controller));
+            execution.prepareDynamicOutputs();
+        });
     }
     @Override public void beforeRecipeTick(ExecutionSlotView slot) { recipePhase(slot, Phase.START); }
     @Override public void beforeFactoryTick(ExecutionSlotView slot) { factoryPhase(slot, Phase.START); }

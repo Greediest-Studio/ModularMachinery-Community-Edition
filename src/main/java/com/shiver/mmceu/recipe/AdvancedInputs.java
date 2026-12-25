@@ -31,6 +31,7 @@ final class AdvancedInputs {
     private final ItemResourceType type;
     private final int ordinal;
     private final double initialFactor;
+    private final boolean preview;
 
     private static final class Slot {
         final IItemHandler handler;
@@ -50,10 +51,12 @@ final class AdvancedInputs {
             damage = original.getItemDamage();
         }
 
-        long capacity(int wear, boolean fuel) {
+        long capacity(int wear, boolean fuel, boolean reusable) {
+            int count = reusable ? available : this.count;
             if (count == 0) return 0;
             if (fuel) return (long) count * ItemRequirementStack.burnTime(original);
             if (wear == 0) return count;
+            int damage = reusable ? original.getItemDamage() : this.damage;
             long max = original.getMaxDamage();
             return Math.max(1, (max - damage + wear - 1) / wear) + (count - 1L) * ((max + wear - 1) / wear);
         }
@@ -104,7 +107,7 @@ final class AdvancedInputs {
                 if (!selected.contains(slot.handler)) continue;
                 if (wear == 0 ? !template.matches(slot.original)
                         : !(slot.handler instanceof IItemHandlerModifiable) || !template.matchesTool(slot.original)) continue;
-                if (!accepts(base.spec, slot.original) || root != base && !accepts(root.spec, slot.original)) continue;
+                if (!preview && (!accepts(base.spec, slot.original) || root != base && !accepts(root.spec, slot.original))) continue;
                 matches.add(slot);
             }
         }
@@ -114,6 +117,7 @@ final class AdvancedInputs {
         }
 
         private ItemRequirementStack resolve(ItemRequirementStack root, long amount) {
+            if (preview) return base.withAmount(amount);
             ItemRequirementStack result = ItemProducts.transform(base.withAmount(amount), base.spec, machine);
             return result == null || root == base ? result : ItemProducts.transform(result, root.spec, machine);
         }
@@ -134,7 +138,7 @@ final class AdvancedInputs {
             if (root.spec != null && root.spec.ingredientArray) {
                 for (ItemRequirementStack child : root.alternatives()) choices.add(new Choice(root, child, selected));
             } else choices.add(new Choice(root, root, selected));
-            transformed = root.transformsInput();
+            transformed = !preview && root.transformsInput();
             prepare(line, initialFactor);
             enabled = !root.optional();
             if (!enabled && options > 0) catalysts.add(this);
@@ -170,14 +174,15 @@ final class AdvancedInputs {
                 }
                 long unit = transformed ? cost.amount() : scale(cost.amount(), line, factor);
                 if (unit == 0) return true;
-                boolean consume = debit && choice.chance > 0 && (choice.chance >= 1 ||
+                boolean reusable = line.chance == 0 || choice.chance == 0;
+                boolean consume = debit && !reusable && (choice.chance >= 1 ||
                         (source == null ? ThreadLocalRandom.current().nextFloat() < choice.chance : source.canWork(choice.chance)));
                 long target = (long) Math.ceil(remaining * unit - 1e-9);
                 long left = target;
                 for (Slot slot : choice.matches) {
-                    long take = Math.min(left, slot.capacity(choice.wear, cost.isFuel()));
+                    long take = Math.min(left, slot.capacity(choice.wear, cost.isFuel(), reusable));
                     if (take == 0) continue;
-                    int count = slot.spend(take, choice.wear, cost.isFuel());
+                    int count = reusable ? 0 : slot.spend(take, choice.wear, cost.isFuel());
                     if (tx != null) {
                         ItemStack actual = slot.handler.getStackInSlot(slot.index);
                         if (!ItemStack.areItemStacksEqual(actual, slot.original)) return false;
@@ -225,6 +230,12 @@ final class AdvancedInputs {
 
     private AdvancedInputs(Bucket b, int index, RecipeInventory.Scope scope, MachineHandle machine,
                            double factor, boolean trigger) {
+        this(b, index, scope, machine, factor, trigger, false);
+    }
+
+    private AdvancedInputs(Bucket b, int index, RecipeInventory.Scope scope, MachineHandle machine,
+                           double factor, boolean trigger, boolean preview) {
+        this.preview = preview;
         this.machine = machine;
         initialFactor = factor;
         bucketIndex = index;
@@ -243,6 +254,16 @@ final class AdvancedInputs {
         rows = batch.toArray(new Row[0]);
         Arrays.sort(rows, Comparator.comparingInt((Row row) -> row.root.optional() ? 1 : 0)
                 .thenComparingInt(row -> row.options));
+    }
+
+    /** Check physical costs without re-entering item checkers, transformations or random rolls. */
+    static boolean[] preview(Bucket bucket, RecipeInventory.Scope scope, double factor) {
+        AdvancedInputs inputs = new AdvancedInputs(bucket, 0, scope, null, factor, false, true);
+        boolean[] satisfied = new boolean[bucket.size()];
+        for (Slot slot : inputs.slots) slot.reset();
+        for (Row row : inputs.rows) if (row.enabled)
+            satisfied[row.index] = row.spend(bucket.get(row.index), factor, 1, null, null, false);
+        return satisfied;
     }
 
     List<Row> catalysts() { return catalysts; }
