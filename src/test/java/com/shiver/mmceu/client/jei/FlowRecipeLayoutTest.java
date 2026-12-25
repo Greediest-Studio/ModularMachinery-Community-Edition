@@ -16,7 +16,8 @@ import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.client.gui.UiRect;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.*;
-import com.shiver.mmceu.recipe.condition.*;
+import com.shiver.mmceu.api.recipe.ConditionContext;
+import com.shiver.mmceu.api.recipe.RecipeCondition;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
@@ -73,6 +74,14 @@ public class FlowRecipeLayoutTest {
         assertThrows(IllegalArgumentException.class, () -> new FlowRecipeLayout(100, 50, 2, 1));
     }
 
+    private static RecipeCondition cond(String key, String params) {
+        return new RecipeCondition() {
+            @Override public boolean test(ConditionContext context) { return true; }
+            @Override public String failureKey() { return "mmceu.condition." + key; }
+            @Override public String parameters() { return params; }
+        };
+    }
+
     @SuppressWarnings("unchecked")
     @Test public void endgameMixedRecipeRendersEveryRequirementExactlyOnce() {
         ResourceTypeRegistry types = new ResourceTypeRegistry();
@@ -90,9 +99,9 @@ public class FlowRecipeLayoutTest {
         types.register(custom);
         CompiledRecipe.Builder builder = new CompiledRecipe.Builder(new ResourceLocation("mmceu", "forge"),
                 new ResourceLocation("mmceu", "all")).parallel(64).modes(5).duration(120)
-                .when(new DimensionCondition(-1)).when(new BiomeCondition(new ResourceLocation("minecraft", "plains")))
-                .when(new TimeOfDayCondition(1000, 6000)).when(new AltitudeCondition(32, 128))
-                .when(new WeatherCondition(WeatherCondition.Weather.RAIN)).when(new CustomDataCondition("tier", "A"));
+                .when(cond("dimension", "-1")).when(cond("biome", "minecraft:plains"))
+                .when(cond("time_of_day", "1000..6000")).when(cond("altitude", "32..128"))
+                .when(cond("weather", "RAIN")).when(cond("custom_data", "tier=A"));
         Set<RecipeRequirement<?, ?, ?>> expected = new HashSet<>();
         for (int i = 0; i < 52; i++) {
             HatchRole io = i < 28 ? HatchRole.INPUT : HatchRole.OUTPUT;

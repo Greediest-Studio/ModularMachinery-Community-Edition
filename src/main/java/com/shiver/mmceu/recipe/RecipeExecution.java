@@ -159,14 +159,6 @@ public final class RecipeExecution {
                     lines[i].stack = ItemProducts.read(data.getCompoundTag("Product" + i));
             }
             outputsRolled = data.getBoolean("OutputsRolled");
-        } else if (data.hasKey("RollSeed")) {
-            Random legacy = new Random(data.getLong("RollSeed"));
-            for (Line line : lines) {
-                float chance = line.requirement.chance;
-                if (chance > 0 && chance < 1 && legacy.nextFloat() >= chance
-                        && !line.requirement.perTick && !line.requirement.triggerRepeatable) line.stack = null;
-            }
-            outputsRolled = true;
         }
         started = inputsRolled = true;
     }

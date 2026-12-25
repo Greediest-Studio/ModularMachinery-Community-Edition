@@ -227,30 +227,6 @@ public final class ControllerDiagnosticModel {
         return failureDetail.isEmpty() ? reason : reason + " · " + DiagnosticText.resolve(failureDetail, tr::format);
     }
 
-    public String formatModifier(ModifierEntry entry, Translator tr) {
-        return tr.format("gui.diagnostic.modifier.entry",
-                tr.format(modifierLayerKey(entry.layer)),
-                entry.sourceKey,
-                entry.ordinal,
-                entry.input,
-                entry.output,
-                entry.duration);
-    }
-
-    public String formatSlot(SlotEntry slot, Translator tr) {
-        String stateText = tr.format(slotStateKey(slot.state));
-        if (slot.active) {
-            return tr.format("gui.diagnostic.slot.active",
-                    slot.slotIndex + 1,
-                    stateText,
-                    slot.parallelism,
-                    slot.elapsedTicks,
-                    slot.durationTicks,
-                    slot.recipeId == null ? "" : slot.recipeId.toString());
-        }
-        return tr.format("gui.diagnostic.slot.idle", slot.slotIndex + 1, stateText);
-    }
-
     public boolean canHighlight() { return state == MachineState.UNFORMED || diagnostic.totalFaults > 0; }
 
     public boolean highlight(Projection target) {
@@ -280,12 +256,23 @@ public final class ControllerDiagnosticModel {
             }
             lines.add(tr.format("gui.diagnostic.row.modifiers", modifierEntries.size()));
             for (ModifierEntry entry : modifierEntries) {
-                lines.add(formatModifier(entry, tr));
+                lines.add(tr.format("gui.diagnostic.modifier.entry",
+                        tr.format(modifierLayerKey(entry.layer)),
+                        entry.sourceKey,
+                        entry.ordinal,
+                        entry.input,
+                        entry.output,
+                        entry.duration));
             }
         } else {
             lines.add(tr.format("gui.diagnostic.row.bottleneck", bottleneck(tr)));
             for (SlotEntry slot : slotEntries) {
-                lines.add(formatSlot(slot, tr));
+                String stateText = tr.format(slotStateKey(slot.state));
+                lines.add(slot.active
+                        ? tr.format("gui.diagnostic.slot.active",
+                                slot.slotIndex + 1, stateText, slot.parallelism, slot.elapsedTicks,
+                                slot.durationTicks, slot.recipeId == null ? "" : slot.recipeId.toString())
+                        : tr.format("gui.diagnostic.slot.idle", slot.slotIndex + 1, stateText));
             }
         }
         return lines;

@@ -17,7 +17,7 @@ import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.recipe.CompiledRecipeDriver;
 import com.shiver.mmceu.recipe.adapter.*;
-import com.shiver.mmceu.recipe.condition.*;
+import com.shiver.mmceu.api.recipe.RecipeCondition;
 import com.shiver.mmceu.structure.MachineDefinition;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
@@ -66,6 +66,13 @@ public class ParallelJsonLoaderAndCompilerTest {
         }, (n, row) -> row.input(new ItemStack(Items.DIAMOND, n)).output(new ItemStack(Items.EMERALD))));
     }
 
+    private static RecipeCondition testCondition(String key, java.util.function.Predicate<ConditionContext> test) {
+        return new RecipeCondition() {
+            @Override public boolean test(ConditionContext context) { return test.test(context); }
+            @Override public String failureKey() { return "mmceu.condition." + key; }
+        };
+    }
+
     private static RecipeDefinitionIR convertRecipe(String id, String machine) {
         return new RecipeDefinitionIR("crafttweaker", id, machine, 6, 5, 1, 1,
                 Arrays.asList(
@@ -79,10 +86,13 @@ public class ParallelJsonLoaderAndCompilerTest {
                                 new ItemRequirementStack(Items.GOLD_INGOT, 0, 1), false, 1.0f, "", true, false)
                 ),
                 Arrays.asList(
-                        new DimensionCondition(0),
-                        new AltitudeCondition(0, 20),
-                        new WeatherCondition(WeatherCondition.Weather.CLEAR),
-                        new TimeOfDayCondition(23000, 1000)
+                        testCondition("dimension", ctx -> ctx.dimension() == 0),
+                        testCondition("altitude", ctx -> ctx.altitude() >= 0 && ctx.altitude() <= 20),
+                        testCondition("weather", ctx -> !ctx.raining() && !ctx.thundering()),
+                        testCondition("time_of_day", ctx -> {
+                            long t = ctx.worldTime() % 24000L;
+                            return t >= 23000 || t <= 1000;
+                        })
                 ),
                 Collections.emptyList(), false, false, "rolling", RecipeCallbacks.EMPTY);
     }
@@ -144,8 +154,8 @@ public class ParallelJsonLoaderAndCompilerTest {
         RecipeDefinitionIR biomeRecipe = new RecipeDefinitionIR("crafttweaker", "biome", "mill", 4, 0, 1, ~0,
                 Collections.emptyList(),
                 Arrays.asList(
-                        new BiomeCondition(new ResourceLocation("minecraft:plains")),
-                        new CustomDataCondition("flag", "on")
+                        testCondition("biome", ctx -> new ResourceLocation("minecraft:plains").equals(ctx.biome())),
+                        testCondition("custom_data", ctx -> "on".equals(ctx.customData("flag")))
                 ),
                 Collections.emptyList(), false, false, "");
 
@@ -250,17 +260,15 @@ public class ParallelJsonLoaderAndCompilerTest {
                 d.sourceLocation.replace('\\', '/').endsWith(file) && path.equals(d.jsonPath) && !d.message.isEmpty()));
     }
 
-    @Test public void fallbackSelectsLegacyMachineryOnlyWhenPrimaryMissingAndJsonLoadersRemoved() throws IOException {
-        write("fallback/machinery/old.json", PRESS);
+    @Test public void loaderReadsPrimaryMachineryDirectlyAndJsonLoadersRemoved() throws IOException {
         write("primary/machinery/new.json", SECOND);
         Path root = folder.getRoot().toPath();
-        DefinitionIRBundle primary = new ParallelJsonDefinitionLoader(types, 1).load(root.resolve("primary"), root.resolve("fallback"));
+        DefinitionIRBundle primary = new ParallelJsonDefinitionLoader(types, 1).load(root.resolve("primary"));
         assertEquals(1, primary.machines.size());
         assertTrue(primary.machines.get(0).sourceLocation.endsWith("new.json"));
 
-        DefinitionIRBundle fallback = new ParallelJsonDefinitionLoader(types, 1).load(root.resolve("missing"), root.resolve("fallback"));
-        assertEquals(1, fallback.machines.size());
-        assertTrue(fallback.machines.get(0).sourceLocation.endsWith("old.json"));
+        DefinitionIRBundle missing = new ParallelJsonDefinitionLoader(types, 1).load(root.resolve("missing"));
+        assertFalse(missing.report.valid());
 
         // Confirm RecipeJsonParser, HatchJsonLoader, and ResourceType#deserializeFromJson are gone.
         assertThrows(ClassNotFoundException.class, () -> Class.forName("com.shiver.mmceu.recipe.loader.RecipeJsonParser"));

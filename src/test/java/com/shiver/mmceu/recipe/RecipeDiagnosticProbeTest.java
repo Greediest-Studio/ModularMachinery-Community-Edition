@@ -6,7 +6,6 @@ import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.*;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.machine.component.ModifierLedger;
-import com.shiver.mmceu.recipe.condition.TimeOfDayCondition;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
@@ -86,7 +85,13 @@ public class RecipeDiagnosticProbeTest {
     }
 
     @Test public void cacheTracksEnvironmentModesModifiersAndOutputRevision() {
-        var book = book(recipe("time").modes(2).when(new TimeOfDayCondition(10, 20))
+        var book = book(recipe("time").modes(2).when(new RecipeCondition() {
+                    @Override public boolean test(ConditionContext ctx) {
+                        long t = ctx.worldTime() % 24000L;
+                        return t >= 10 && t <= 20;
+                    }
+                    @Override public String failureKey() { return "mmceu.condition.time_of_day"; }
+                })
                 .add(new RecipeRequirement<>(ITEM, OUTPUT, new ItemRequirementStack(Items.EMERALD, 0, 1))));
         assertEquals(MODE, inspect(book).reason);
         assertEquals(ENVIRONMENT, probe.inspect(book, query(1), null, false, null).reason);

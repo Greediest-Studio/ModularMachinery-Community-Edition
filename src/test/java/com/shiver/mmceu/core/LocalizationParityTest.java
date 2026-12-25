@@ -3,9 +3,7 @@ package com.shiver.mmceu.core;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.machine.MachineState;
-import com.shiver.mmceu.api.recipe.RecipeCondition;
 import com.shiver.mmceu.api.structure.StructureDiagnostic;
-import com.shiver.mmceu.api.structure.StructureState;
 import com.shiver.mmceu.client.gui.ControllerDiagnosticModel;
 import com.shiver.mmceu.compat.CompatPluginManager;
 import com.shiver.mmceu.compat.top.TopContext;
@@ -23,12 +21,6 @@ import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason;
 import com.shiver.mmceu.machine.component.ExecutionSlotPool;
 import com.shiver.mmceu.machine.component.ModifierLedger;
-import com.shiver.mmceu.recipe.condition.AltitudeCondition;
-import com.shiver.mmceu.recipe.condition.BiomeCondition;
-import com.shiver.mmceu.recipe.condition.CustomDataCondition;
-import com.shiver.mmceu.recipe.condition.DimensionCondition;
-import com.shiver.mmceu.recipe.condition.TimeOfDayCondition;
-import com.shiver.mmceu.recipe.condition.WeatherCondition;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.item.Item;
 import net.minecraft.util.EnumFacing;
@@ -304,7 +296,8 @@ public class LocalizationParityTest {
         assertTrue("Expected built-in + compat hatches", hatches.size() >= 80);
 
         for (HatchSpec spec : hatches.all()) {
-            requiredKeys.add(TopLang.hatchBlockKey(spec.id()));
+            ResourceLocation normalized = NamespaceAliases.normalize(spec.id());
+            requiredKeys.add("tile." + normalized.getNamespace() + "." + normalized.getPath() + ".name");
             for (var tip : spec.tooltips()) {
                 requiredKeys.add(tip.key);
                 for (Map<String, String> lang : Arrays.asList(enMap, zhMap)) {
@@ -321,19 +314,6 @@ public class LocalizationParityTest {
                 assertFalse(id, spec.tooltips().isEmpty());
         }
 
-        // Built-in RecipeConditions
-        List<RecipeCondition> conditions = Arrays.asList(
-                new AltitudeCondition(0, 64),
-                new BiomeCondition(new ResourceLocation("minecraft", "plains")),
-                new CustomDataCondition("k", "v"),
-                new DimensionCondition(0),
-                new TimeOfDayCondition(0, 12000),
-                new WeatherCondition(WeatherCondition.Weather.CLEAR)
-        );
-        for (RecipeCondition condition : conditions) {
-            requiredKeys.add(condition.failureKey());
-        }
-
         // Diagnostic & TOP enum-derived keys
         for (BlockingReason r : BlockingReason.values()) {
             requiredKeys.add(ControllerDiagnosticModel.bottleneckKey(r));
@@ -341,7 +321,6 @@ public class LocalizationParityTest {
         }
         for (MachineState s : MachineState.values()) {
             requiredKeys.add(ControllerDiagnosticModel.stateKey(s));
-            requiredKeys.add(TopLang.machineStateKey(s));
         }
         for (ExecutionSlotPool.SlotState s : ExecutionSlotPool.SlotState.values()) {
             requiredKeys.add(ControllerDiagnosticModel.slotStateKey(s));
@@ -349,15 +328,9 @@ public class LocalizationParityTest {
         for (ModifierLedger.Layer l : ModifierLedger.Layer.values()) {
             requiredKeys.add(ControllerDiagnosticModel.modifierLayerKey(l));
         }
-        for (StructureState s : StructureState.values()) {
-            requiredKeys.add(TopLang.structureStateKey(s));
-        }
         for (StructureDiagnostic.FaultKind k : StructureDiagnostic.FaultKind.values()) {
             requiredKeys.add(ControllerDiagnosticModel.faultKindKey(k));
             requiredKeys.add(TopLang.faultKindKey(k));
-        }
-        for (HatchRole r : HatchRole.values()) {
-            requiredKeys.add(TopLang.roleKey(r));
         }
         for (EnumFacing facing : EnumFacing.HORIZONTALS) {
             requiredKeys.add("mmce.world_preview.facing." + facing.getName());

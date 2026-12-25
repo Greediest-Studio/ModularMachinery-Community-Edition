@@ -72,11 +72,9 @@ public final class CommandSyntax extends CommandBase {
         int machineCount = 0;
         int recipeCount = 0;
 
-        Path effectiveMachinery = MMCEUConfig.current.inputDirectory(machineryDir);
-
         try {
             DefinitionIRBundle jsonBundle = new ParallelJsonDefinitionLoader(types, 2)
-                    .loadMachinery(effectiveMachinery);
+                    .loadMachinery(machineryDir);
             DefinitionIRBundle ctBundle = scriptSupplier == null ? null : scriptSupplier.get();
             DefinitionIRBundle.Builder merged = new DefinitionIRBundle.Builder().add(jsonBundle);
             if (ctBundle != null) merged.add(ctBundle);

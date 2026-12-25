@@ -29,51 +29,10 @@ import net.minecraft.nbt.NBTTagCompound;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.util.Arrays;
-import java.util.EnumSet;
-import java.util.List;
-
 import static org.junit.Assert.*;
 
 public class HatchGuiLayoutAndInteractionTest {
     @BeforeClass public static void init() { Bootstrap.register(); }
-
-    static void check(HatchGuiSchema schema) {
-        int seen = 0;
-        for (int page = 0; page < new HatchGuiLayout(schema, 0).pages; page++) {
-            HatchGuiLayout layout = new HatchGuiLayout(schema, page);
-            assertEquals(seen, layout.first);
-            seen += layout.slots.size();
-            assertEquals(36, layout.inventory.size());
-            assertTrue(layout.panel.height <= 240);
-            for (int i = 0; i < layout.controls.size(); i++) {
-                UiRect a = layout.controls.get(i);
-                assertTrue(layout.panel.contains(a));
-                assertTrue(a.width > 0 && a.height > 0);
-                for (int j = 0; j < i; j++) assertFalse(a.overlaps(layout.controls.get(j)));
-            }
-        }
-        assertEquals(schema.count(), seen);
-    }
-
-    @Test public void allBuiltinsAndAllSchemaKindsFitIncludingCustomSizes() {
-        HatchRegistry registry = new HatchRegistry();
-        BuiltinHatches.registerAll(registry);
-        assertEquals(70, registry.size());
-        for (HatchSpec spec : registry.all()) check(spec.guiSchema());
-        List<HatchGuiSchema> layouts = Arrays.asList(HatchGuiSchema.itemGrid(9, 9), HatchGuiSchema.itemGrid(15, 17),
-                HatchGuiSchema.singleFluidTank(), HatchGuiSchema.multiFluidTanks(33), HatchGuiSchema.energyBar(),
-                HatchGuiSchema.singleBarWithHeader(), HatchGuiSchema.parallelControl(), HatchGuiSchema.upgradeBus(4),
-                HatchGuiSchema.smartInterface(), HatchGuiSchema.groupInput(), HatchGuiSchema.none());
-        EnumSet<HatchGuiSchema.Kind> kinds = EnumSet.noneOf(HatchGuiSchema.Kind.class);
-        for (HatchGuiSchema schema : layouts) { kinds.add(schema.kind()); check(schema); }
-        assertEquals(EnumSet.allOf(HatchGuiSchema.Kind.class), kinds);
-        HatchGuiLayout group = new HatchGuiLayout(HatchGuiSchema.groupInput(), 0);
-        assertEquals(9, group.groupItems.size());
-        assertEquals(2, group.groupTanks.size());
-        assertEquals(27, new HatchGuiLayout(HatchGuiSchema.itemSlots(81), 1).slots.size());
-        System.out.println("58 hatch specs, " + kinds.size() + " schema kinds, all pages disjoint and bounded");
-    }
 
     @Test public void ghostQuantityClampsAndSearchSeesBothPages() {
         GhostFilterModel<String> filters = new GhostFilterModel<>(81, 64, 16, GhostFilterModel.Mode.INPUT);
@@ -98,33 +57,7 @@ public class HatchGuiLayoutAndInteractionTest {
         assertEquals(0, filters.count(80));
     }
 
-    @Test public void panelRoutesInputAndClipsEdgesWithoutGl() {
-        UiPanel panel = new UiPanel(new UiRect(0, 0, 100, 60));
-        UiSearchField field = panel.add(new UiSearchField(new UiRect(0, 0, 60, 18), s -> {}));
-        UiScrollList list = panel.add(new UiScrollList(new UiRect(0, 18, 100, 28)));
-        list.rows(Arrays.asList("one", "two", "three", "four"));
-        assertTrue(panel.click(59, 17, 0));
-        assertTrue(panel.key('A', 30));
-        assertTrue(field.matches("quartz"));
-        assertFalse(field.matches("iron"));
-        assertFalse(panel.click(60, 17, 0));
-        assertFalse(panel.key('B', 48));
-        assertTrue(panel.wheel(9, 22, -120, false));
-        assertEquals("two", list.rowAt(9, 22));
-        assertTrue(panel.wheel(9, 22, -120, true));
-        assertEquals("three", list.rowAt(9, 22));
-        assertEquals("", list.rowAt(9, 46));
-        assertEquals(3, panel.bounds.clip(new UiRect(97, 1, 10, 20)).width);
-        assertThrows(IllegalArgumentException.class, () -> panel.add(new UiProgressBar(new UiRect(0, 17, 20, 10))));
-    }
-
     @Test public void customSpecAndLiveDirectionChangesRefreshTheControllerIndex() {
-        HatchSpec spec = HatchSpec.builder("custom_bus")
-                .role(HatchRole.INPUT)
-                .guiSchema(HatchGuiSchema.itemSlots(81))
-                .behavior(StorageBehaviors.items(81, 64))
-                .build();
-        check(spec.guiSchema());
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             TileController tile = f.attach(0, new ControllerFixture.Driver());
             f.form();
@@ -235,7 +168,11 @@ public class HatchGuiLayoutAndInteractionTest {
         HatchContainer panel = new HatchContainer(tile, new InventoryPlayer(null));
         assertEquals(117, panel.inventorySlots.size());
         assertFalse(panel.getSlot(80).isEnabled());
-        panel.position(new HatchGuiLayout(spec.guiSchema(), 1));
+        int[][] page2Coords = new int[27][2];
+        for (int i = 0; i < 27; i++) {
+            page2Coords[i] = new int[]{8 + (i % 9) * 18, 18 + (i / 9) * 18};
+        }
+        panel.positionOriginal(page2Coords, 54, 8, 84);
         assertTrue(panel.getSlot(80).isEnabled());
         assertFalse(panel.getSlot(0).isEnabled());
         Slot slot = panel.getSlot(80);

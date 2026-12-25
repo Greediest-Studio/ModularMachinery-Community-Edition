@@ -1,8 +1,6 @@
 package com.shiver.mmceu.client.preview.data;
 
 import com.shiver.mmceu.api.structure.BlockMatcher;
-import com.shiver.mmceu.api.structure.FunctionalSlot;
-import com.shiver.mmceu.api.structure.FunctionalSlotKind;
 import com.shiver.mmceu.structure.*;
 import net.minecraft.util.math.BlockPos;
 import java.util.ArrayList;
@@ -79,23 +77,7 @@ public final class PreviewPattern {
                     result.add(new PreviewUpgrade(pos, matcher, spec.name, spec.cells.keySet()));
             });
         }
-        addLegacy(result, seen, structure.functionalSlots, 0, 0, 0);
-        for (int i = 0; i < repeats.length; i++) {
-            CompiledDynamicPattern p = structure.dynamicPattern(i).direction(directions[i]);
-            for (int r = 0; r < p.segmentCount(repeats[i]); r++)
-                addLegacy(result, seen, p.segment(r, repeats[i]).functionalSlots, p.offsetX(r), p.offsetY(r), p.offsetZ(r));
-        }
         return result;
-    }
-
-    private void addLegacy(List<PreviewUpgrade> result, Map<BlockPos, Set<BlockMatcher>> seen,
-                           FunctionalSlotTable slots, int x, int y, int z) {
-        for (int i = 0; i < slots.size(); i++) {
-            FunctionalSlot slot = slots.get(i);
-            if (slot.kind != FunctionalSlotKind.MODIFIER) continue;
-            BlockPos pos = new BlockPos(x + slot.rx, y + slot.ry, z + slot.rz);
-            if (!seen.containsKey(pos)) result.add(new PreviewUpgrade(pos, structure.matcher(slot.matcherPaletteIndex)));
-        }
     }
 
     public BlockPos[] bounds() {

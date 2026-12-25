@@ -132,7 +132,7 @@ public class MaintenanceCompletionTest {
                     text.contains("tooltip.energyhatch.gregtech."));
         }
         assertThrows(NoSuchFieldException.class, () -> MMCEUConfig.ClientConfig.class.getField("bloom"));
-        assertThrows(NoSuchFieldException.class, () -> MMCEUConfig.CompatConfig.class.getField("fePerEu"));
+        assertThrows(NoSuchFieldException.class, () -> MMCEUConfig.class.getField("compat"));
     }
 
     private static MachineDefinitionIR dummyMachine(String id) {

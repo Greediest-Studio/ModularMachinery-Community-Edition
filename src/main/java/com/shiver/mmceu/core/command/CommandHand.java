@@ -33,22 +33,6 @@ public final class CommandHand extends CommandBase {
                 id, stack.getMetadata(), stack.getCount(), entry.toString());
     }
 
-    public static String format(ItemStack stack) {
-        if (stack.isEmpty()) return "Empty";
-        JsonObject entry = new JsonObject();
-        String id = String.valueOf(stack.getItem().getRegistryName());
-        entry.addProperty("item", id);
-        entry.addProperty("meta", stack.getMetadata());
-        entry.addProperty("amount", stack.getCount());
-        if (stack.hasTagCompound()) entry.addProperty("nbt", stack.getTagCompound().toString());
-        String block = "";
-        if (stack.getItem() instanceof ItemBlock item) {
-            IBlockState state = item.getBlock().getStateFromMeta(item.getMetadata(stack.getMetadata()));
-            block = "  Block " + state;
-        }
-        return "CT <" + id + ":" + stack.getMetadata() + "> * " + stack.getCount() + "  JSON " + entry + block;
-    }
-
     @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
         if (args.length != 0) throw new WrongUsageException(getUsage(sender));
         sender.sendMessage(formatMessage(getCommandSenderAsPlayer(sender).getHeldItemMainhand()));

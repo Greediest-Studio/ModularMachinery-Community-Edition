@@ -21,8 +21,6 @@ public final class BlockTooltips {
         if (item.getBlock() instanceof BlockHatch hatch) {
             for (HatchSpec.Tooltip line : hatch.spec().tooltips()) {
                 String key = line.key;
-                if (key.startsWith("tile.modularmachinery.") && !I18n.hasKey(key))
-                    key = key.replace("tile.modularmachinery.", "tile.mmceu.");
                 Object[] values = line.values.toArray();
                 if (key.startsWith("tooltip.energyhatch.")) {
                     NumberFormat numbers = NumberFormat.getIntegerInstance(Locale.ROOT);

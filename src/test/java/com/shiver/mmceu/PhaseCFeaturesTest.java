@@ -391,10 +391,14 @@ public class PhaseCFeaturesTest {
                     Collections.emptyList(), Arrays.asList("smelter", "crusher"));
             MachineDefinition def = new MachineDefinition(meta, bp, f.definition.behavior, f.definition.visual);
 
-            // Attach a DimensionCondition so book.dynamic(0) == true (bypasses negative cache).
+            // Attach a dynamic RecipeCondition so book.dynamic(0) == true (bypasses negative cache).
+            com.shiver.mmceu.api.recipe.RecipeCondition dimZero = new com.shiver.mmceu.api.recipe.RecipeCondition() {
+                @Override public boolean test(com.shiver.mmceu.api.recipe.ConditionContext ctx) { return ctx.dimension() == 0; }
+                @Override public String failureKey() { return "mmceu.condition.dimension"; }
+            };
             CompiledRecipe smelterRecipe = new CompiledRecipe.Builder(def.meta.id, new ResourceLocation("mmceu", "dyn_smelt"))
                     .duration(8).threadName("smelter")
-                    .when(new com.shiver.mmceu.recipe.condition.DimensionCondition(0))
+                    .when(dimZero)
                     .add(new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.INPUT,
                             new ItemRequirementStack(Items.DIAMOND, 0, 1)))
                     .add(new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.OUTPUT,
@@ -402,7 +406,7 @@ public class PhaseCFeaturesTest {
                     .build(f.types::ordinalOf);
             CompiledRecipe crusherRecipe = new CompiledRecipe.Builder(def.meta.id, new ResourceLocation("mmceu", "dyn_crush"))
                     .duration(8).threadName("crusher")
-                    .when(new com.shiver.mmceu.recipe.condition.DimensionCondition(0))
+                    .when(dimZero)
                     .add(new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.INPUT,
                             new ItemRequirementStack(Items.IRON_INGOT, 0, 1)))
                     .add(new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.OUTPUT,

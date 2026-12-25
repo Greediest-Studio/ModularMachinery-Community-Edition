@@ -65,10 +65,7 @@ public final class MMCEUMod {
         event.getModMetadata().version = Tags.VERSION;
         Path config = event.getModConfigurationDirectory().toPath();
         Path root = config.resolve(MMCEUConstants.MODID);
-        boolean firstRun = !Files.exists(root);
         Path configFile = Files.createDirectories(root).resolve("mmceu.cfg");
-        Path legacy = config.resolve("modularmachinery/modularmachinery.cfg");
-        if (firstRun && Files.isRegularFile(legacy)) Files.copy(legacy, configFile);
         MMCEUConfig.current = new MMCEUConfig(configFile.toFile());
         MMCEUConfig.current.save();
         Path machines = Files.createDirectories(root.resolve("machinery"));
@@ -83,14 +80,12 @@ public final class MMCEUMod {
         java.util.function.Supplier<DefinitionIRBundle> ctSupplier = ct
                 ? Scripts.supplier() : () -> new DefinitionIRBundle.Builder().build();
         syntaxCommand = new com.shiver.mmceu.core.command.CommandSyntax(machines, ctSupplier);
-        ModContent.discoverDedicatedControllers(MMCEUConfig.current.inputDirectory(machines));
+        ModContent.discoverDedicatedControllers(machines);
         MinecraftForge.EVENT_BUS.register(new ModContent());
         MMCEUNetwork.register(Loader.isModLoaded("appliedenergistics2"), Loader.isModLoaded("astralsorcery"));
         AdapterRegistry adapters = new AdapterRegistry();
         new BuiltinAdapterPlugin().register(adapters, types);
-        reload = ReloadCoordinator.forMachinery(types, adapters,
-                () -> MMCEUConfig.current.inputDirectory(machines),
-                ctSupplier);
+        reload = ReloadCoordinator.forMachinery(types, adapters, machines, ctSupplier);
         command = ct ? Scripts.install(reload) : new CommandReload(sender -> reload.reload());
         proxy.preInit();
     }

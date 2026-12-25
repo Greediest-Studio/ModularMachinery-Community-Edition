@@ -51,25 +51,6 @@ public final class CommandPerf extends CommandBase {
         return lines;
     }
 
-    public static List<String> report(MachineRuntimeScheduler.Stats stats, Iterable<? extends TileEntity> tiles, int limit) {
-        List<String> lines = new ArrayList<>();
-        lines.add(String.format(Locale.ROOT, "SLEEP=%d TIMED_WAIT=%d ACTIVE_TICK=%d submitted=%d committed=%d deferred=%d CAS=%d",
-                stats.sleepingCount, stats.timedWaitCount, stats.activeTickCount, stats.asyncSubmitted,
-                stats.committedCount, stats.deferredCommits, stats.casConflicts));
-        List<Entry> ranked = new ArrayList<>();
-        for (TileEntity tile : tiles) {
-            if (tile instanceof TileController controller && !controller.isInvalid() && controller.structure() != null)
-                ranked.add(new Entry(controller));
-        }
-        ranked.sort(Comparator.comparingDouble((Entry e) -> e.average).reversed().thenComparingLong(e -> e.tile.schedulerId()));
-        for (int i = 0; i < Math.min(limit, ranked.size()); i++) {
-            Entry e = ranked.get(i);
-            lines.add(String.format(Locale.ROOT, "#%d %s [%d,%d,%d] Avg %.2f µs", i + 1, e.tile.machineId(),
-                    e.tile.getPos().getX(), e.tile.getPos().getY(), e.tile.getPos().getZ(), e.average));
-        }
-        return lines;
-    }
-
     @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
         if (args.length > 1) throw new WrongUsageException(getUsage(sender));
         int n = args.length == 0 ? MMCEUConfig.current.server.perfTopN : parseInt(args[0], 1, 100);

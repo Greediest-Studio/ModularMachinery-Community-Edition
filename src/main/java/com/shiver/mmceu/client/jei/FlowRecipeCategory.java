@@ -51,7 +51,7 @@ public final class FlowRecipeCategory implements IRecipeCategory<FlowRecipeWrapp
     }
 
     public static boolean isMachineRecipeCategory(@Nullable String uid) {
-        return uid != null && (uid.startsWith(UID_PREFIX) || uid.contains("modularmachinery.recipe"));
+        return uid != null && uid.startsWith(UID_PREFIX);
     }
 
     @Nullable public ResourceLocation machineId() { return machineId; }

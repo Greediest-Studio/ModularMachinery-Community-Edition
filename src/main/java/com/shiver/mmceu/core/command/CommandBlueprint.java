@@ -35,13 +35,6 @@ public final class CommandBlueprint extends CommandBase {
                 machine.behavior.defaultParallelLimit);
     }
 
-    public static String describe(MachineDefinition machine) {
-        return machine.meta.id + " " + machine.meta.localizedName()
-                + " fixed=" + machine.blueprint.core.size()
-                + " dynamic=" + machine.blueprint.patterns.size()
-                + " parallel=" + machine.behavior.defaultParallelLimit;
-    }
-
     @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
         if (args.length < 1 || args.length > 2 || args.length == 2 && !"give".equals(args[1]))
             throw new WrongUsageException(getUsage(sender));

@@ -1,28 +1,5 @@
 itemGroup.mmceu=模块化机械：终极社区版
 
-command.modularmachinery.syntax=/mm-syntax
-command.modularmachinery.hand=/mm-hand
-command.modularmachinery.hand.empty=手持某个物品以查看其信息。
-command.modularmachinery.get_blueprint=/mm-get_blueprint <machineName>
-command.modularmachinery.get_blueprint.player_only=§c该指令只能由玩家执行。
-command.modularmachinery.get_blueprint.not_found=未找到注册名为 %s 的机械！
-command.modularmachinery.get_blueprint.success=已给予机械蓝图。
-command.modularmachinery.reload=/mm-reload
-command.modularmachinery.reload_client=/mm-reload_client
-command.modularmachinery.performance_report=/mm-performance_report [reset]
-command.modularmachinery.performance_report.title=模块化机械 - 并行性能报告（已统计 %s 次执行）
-command.modularmachinery.performance_report.reset=性能报告数据已重置。
-command.modularmachinery.performance_report.total_executed=已执行的任务数量: %s
-command.modularmachinery.performance_report.tasks_avg_per_execution=平均每次执行的任务数: %s
-
-command.modularmachinery.performance_report.total_used_time=总耗时: %s 毫秒
-command.modularmachinery.performance_report.used_time_avg_per_execution=每次执行平均耗时: %s 毫秒
-
-command.modularmachinery.performance_report.task_used_time=并行操作总耗时: %s 毫秒
-
-command.modularmachinery.performance_report.task_used_time_avg=并行操作平均耗时: %s 毫秒
-command.modularmachinery.performance_report.used_time_avg=单个任务平均耗时: %s 微秒
-
 gui.controller.blueprint=找到蓝图：%s
 gui.controller.blueprint.none=无
 gui.controller.structure=找到结构：%s
@@ -229,10 +206,6 @@ component.missing.mmceu.item.output=没有找到物品输出口！
 component.missing.mmceu.item.input=没有找到物品输入口！
 component.missing.mmceu.interface.number=没有找到对应类型的智能数据接口！
 
-gui.blueprint.popout.info=潜行以将当前预览锁定在当前世界中。
-gui.blueprint.popout.place=右击以显示预览；远离或放置其他结构预览（蓝图）将会清除此前世界中的结构预览；视角面对控制器时可以根据其朝向自动旋转。
-gui.blueprint.popout.placed.dynamic_pattern=投影期间使用自动组装时会优先使用投影的动态结构大小。
-
 jei.category.preview=结构预览
 
 message.structurebuild.confirmrotation=控制器面朝 %s
@@ -242,24 +215,6 @@ message.structurebuild.warndedicated=你现在是在服务器上保存机器配�
 message.structurebuild.save=机器配置已保存在机器文件夹下的 '%s' 中！
 message.structurebuild.fail=机器配置保存失败！请查阅日志文件获取详细信息！
 message.machine_projector.project=正在投影%s的结构
-message.assembly.tip.no_machine=模块化组装：没有找到对应的模块化机器！
-message.assembly.tip.already_assembly=模块化组装：机器已在组装队列中！
-message.assembly.tip.success=模块化组装：组装完成！
-message.assembly.tip.cancelled=模块化组装：组装已取消！
-message.assembly.tip.cannot_replace=模块化组装: 无法在 %s 放置方块，请检查目标坐标是否存在方块！
-message.assembly.tip.too_high=模块化组装: 无法在 %s 放置方块，因为超过建筑高度限制！
-message.assembly.tip.skipped=模块化组装：已跳过 %s 的方块放置。
-message.assembly.tip.missing=模块化组装：%s 需要物品组装，但是物品栏中缺少方块或桶！
-message.assembly.tip.required=模块化组装：缺失材料，需要以下材料：
-message.assembly.tip.or=或
-message.assembly.tip.partial_assembly=模块化组装：尽管缺失部分材料，组装§c依然会使用现有的材料继续组装！
-message.assembly.tip.too_quickly=模块化组装：你需要等待一段时间才能再次开始组装。
-
-message.reloading=模块化机械：重载中！
-message.reloaded=模块化机械：已完成重载！JEI 中的配方变化需要重启客户端！升级总线中的机械升级需要重新放置才能刷新效果！
-message.cleared.recipes=模块化机械：已清理 %s 个旧配方。
-message.reloaded.recipes=模块化机械：已重载 %s 个配方。
-message.reloaded.machines=模块化机械：已重载 %s 个机械结构。
 
 message.blockmepatternprovider.save=已保存供应器坐标！
 message.blockmepatternprovider.load=已写入供应器坐标！
@@ -305,11 +260,6 @@ tooltip.machinery.smartinterface.value=智能接口数值输入：%s
 tooltip.machinery.smartinterface.minvalue=智能接口最小数值输入：%s
 tooltip.machinery.smartinterface.maxvalue=智能接口最大数值输入：%s
 
-tooltip.energy.type.fe=FE
-tooltip.energy.type.rf=RF
-tooltip.energy.type.ic2_eu=EU
-tooltip.energy.type.gt_eu=EU
-
 tooltip.fluid_pertick.in=每 Tick 消耗：%smB
 tooltip.fluid_pertick.out=每 Tick 产出：%smB
 
@@ -334,28 +284,6 @@ tooltip.energyhatch.charge=当前储能：%s / %s %s
 tooltip.energyhatch.storage=储存 %s FE
 tooltip.energyhatch.out.transfer=最大传输 %s FE/t
 tooltip.energyhatch.in.accept=最大输入 %s FE/t
-
-tooltip.energyhatch.ic2.powerrate=EU/t
-tooltip.energyhatch.ic2.any=任意
-tooltip.energyhatch.ic2.out.voltage=输出电压：%s
-tooltip.energyhatch.ic2.out.transfer=输出功率：%s %s
-tooltip.energyhatch.ic2.in.voltage=输入电压：%s
-tooltip.energyhatch.ic2.in.transfer=输入功率：%s %s
-
-
-tooltip.ic2.powertier.0.name=ULV
-tooltip.ic2.powertier.1.name=LV
-tooltip.ic2.powertier.2.name=MV
-tooltip.ic2.powertier.3.name=HV
-tooltip.ic2.powertier.4.name=EV
-tooltip.ic2.powertier.5.name=IV
-tooltip.ic2.powertier.6.name=LuV
-tooltip.ic2.powertier.7.name=ZPM
-tooltip.ic2.powertier.8.name=UV
-tooltip.ic2.powertier.9.name=UHV
-tooltip.ic2.powertier.10.name=UEV
-tooltip.ic2.powertier.11.name=UIV
-tooltip.ic2.powertier.12.name=UXV
 
 tooltip.modularmachinery.machine_projector=潜行时右击控制器以显示机器结构投影。
 
@@ -464,39 +392,7 @@ tile.mmceu.blockmegasinputbus.name=ME机械气体输入总线
 tile.mmceu.blockmepatternprovider.name=ME机械样板供应器
 tile.mmceu.blockmepatternmirrorimage.name=ME机械样板镜像
 
-error.modularmachinery.requirement.lifeessence=检查生命源质需求时发生错误！
-error.modularmachinery.requirement.lifeessence.orb=缺失或未绑定气血宝珠！
-error.modularmachinery.requirement.lifeessence.lp.less=缺少生命源质不足！
-error.modularmachinery.requirement.lifeessence.lp.more=没有足够的空间用于生命源质输出！
-error.modularmachinery.requirement.will.less=意志不足！
-error.modularmachinery.requirement.will.more=意志过多！
-error.modularmachinery.requirement.aspect.less=要素不足！
-error.modularmachinery.requirement.aspect.out=无法输出要素！
-error.modularmachinery.requirement.grid.less=GP不足！
-error.modularmachinery.requirement.grid.missingprovider=缺失GP仓！
-error.modularmachinery.requirement.rainbow.less=没有正在工作的彩虹发电机！
-error.modularmachinery.requirement.starlight.less=星能不足！
-error.modularmachinery.requirement.starlight.missingprovider=缺失星能仓！
-error.modularmachinery.requirement.constellation.missingprovider=缺失星座观测仓！
-error.modularmachinery.requirement.constellation.less=星座未显现！
-error.modularmachinery.requirement.constellation.unknown=星座未知！
-error.modularmachinery.requirement.aura.invalid=灵气类型无效！
-error.modularmachinery.requirement.aura.less=大气中自然灵气不足！
-error.modularmachinery.requirement.aura.more=大气中自然灵气过多！
-error.modularmachinery.requirement.mana.less=Mana 不足！
-error.modularmachinery.requirement.mana.space=没有足够的空间用于 Mana 输出！
-error.modularmachinery.requirement.invalid=IO 类型无效！
-error.modularmachinery.component.invalid=输入/输出仓无效！
-error.modularmachinery.impetus.less=缺少元动能量输入！
-error.modularmachinery.impetus.space=没有足够的空间用于元动能量输出！
-
-info.modularmachinery.lp=LP
-info.modularmachinery.lppertick=LP/t
 info.modularmachinery.lifeessence=生命源质
-info.modularmachinery.grid.required=需要 %f GP
-info.modularmachinery.grid.produced=产生 %f GP
-info.modularmachinery.rainbow.required=需要一个工作的彩虹发动机！
-info.modularmachinery.impetus=元动能量：%s
 
 tile.mmceu.blockwillproviderinput.name=恶魔意志输入仓
 tile.mmceu.blockwillprovideroutput.name=恶魔意志输出仓
@@ -516,8 +412,6 @@ tile.mmceu.blockmanaproviderinput.name=魔力输入仓
 tile.mmceu.blockmanaprovideroutput.name=魔力输出仓
 tile.mmceu.blockimpetusproviderinput.name=元动输入接口
 tile.mmceu.blockimpetusprovideroutput.name=元动输出接口
-
-tooltip.modularcontroller.machine_projector=蹲下时右击控制器以投影其机器的蓝图至世界。
 
 tooltip.modularmachinery.machine_projector.controls=§7右键控制器: 吸附投影 | 右键空气: 锁定/解锁 | 潜行+右键空气: 清除投影
 
@@ -568,59 +462,6 @@ mmce.world_preview.action.cleared=§7已清除世界结构投影
 mmce.world_preview.action.completed=§a结构 [%s] 已全部搭建完成，自动清除投影！
 
 # Modular Magic
-error.modularmagic.requirement.lifeessence=检查生命源质需求时发生错误
-error.modularmagic.requirement.lifeessence.orb=缺失或未绑定气血宝珠
-error.modularmagic.requirement.lifeessence.lp=LP不足
-error.modularmagic.requirement.will.less=意志不足
-error.modularmagic.requirement.will.more=意志过多
-error.modularmagic.requirement.aspect.less=要素不足
-error.modularmagic.requirement.aspect.out=无法输出要素
-error.modularmagic.requirement.grid.less=GP不足
-error.modularmagic.requirement.grid.missingprovider=缺失GP仓
-error.modularmagic.requirement.rainbow.less=没有正在工作的彩虹发电机
-error.modularmagic.requirement.starlight.less=星能不足
-error.modularmagic.requirement.starlight.missingprovider=缺失星能仓
-error.modularmagic.requirement.constellation.missingprovider=缺失星座检测仓
-error.modularmagic.requirement.constellation.less=星座未显现
-error.modularmagic.requirement.constellation.unknown=星座未知
-error.modularmagic.requirement.aura.invalid=灵气类型无效
-error.modularmagic.requirement.aura.less=灵气不足
-error.modularmagic.requirement.aura.more=灵气过多
-error.modularmagic.requirement.mana.less=魔力不足
-error.modularmagic.requirement.invalid=IO类型无效
-error.modularmagic.component.invalid=仓无效
-error.modularmagic.impetus.less=缺少元动能量输入
-error.modularmagic.impetus.space=没有足够的空间用于元动能量输出
-
-info.modularmagic.lp=LP
-info.modularmagic.lppertick=LP/t
-info.modularmagic.lifeessence=生命源质
-info.modularmagic.grid.required=需要 %f GP
-info.modularmagic.grid.produced=产生 %f GP
-info.modularmagic.rainbow.required=需要一个工作的彩虹发动机
-info.modularmagic.impetus=元动能量：%s
-
-tile.blockwillproviderinput.name=恶魔意志输入仓
-tile.blockwillprovideroutput.name=恶魔意志输出仓
-tile.blocklifeessenceproviderinput.name=生命源质输入仓
-tile.blocklifeessenceprovideroutput.name=生命源质输出仓
-tile.blockaspectproviderinput.name=源质输入仓
-tile.blockaspectprovideroutput.name=源质输出仓
-tile.blockgridproviderinput.name=GP输入仓
-tile.blockgridprovideroutput.name=GP输出仓
-tile.blockstarlightproviderinput.name=星能聚集仓
-tile.blockstarlightprovideroutput.name=星能发散仓
-tile.blockconstellationprovider.name=星座检测仓
-tile.blockauraproviderinput.name=灵气输入仓
-tile.blockauraprovideroutput.name=灵气输出仓
-tile.blockrainbowprovider.name=彩虹输入仓
-tile.blockmanaproviderinput.name=魔力输入仓
-tile.blockmanaprovideroutput.name=魔力输出仓
-tile.blockimpetusproviderinput.name=元动输入接口
-tile.blockimpetusprovideroutput.name=元动输出接口
-
-itemGroup.ModularMagic=模块化魔法 - 社区版
-
 
 # MMCEU 统一仓室本地化键
 tile.mmceu.item_input_tiny.name=微型物品输入总线
@@ -835,9 +676,6 @@ message.mmceu.assembly.status.stopped_unsupported=停止，遇到不支持的方
 message.mmceu.assembly.status.stopped_edit_failed=停止，无法修改方块
 message.mmceu.assembly.status.stopped_missing_material=停止，材料不足
 message.mmceu.assembly.status.stopped_storage_full=停止，存储空间已满
-tile.modularmachinery.blockparallelcontroller.tip=最多可以同时运行 §a%s§7 个相同配方。
-tile.modularmachinery.parallel_equalizer_hatch.tip=将机器的并行数平均分配给工厂线程。
-tile.modularmachinery.blockupgradebus.tip=最多可以放置 §a%s§7 种不同的升级。
 jei.mmceu.each=按并行消耗
 jei.mmceu.once=每批消耗一次
 jei.mmceu.pool=加权随机输出池

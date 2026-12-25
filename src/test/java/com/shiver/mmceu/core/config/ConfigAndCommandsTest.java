@@ -43,7 +43,6 @@ public class ConfigAndCommandsTest {
         config.client.lod0Distance = 128;
         config.client.lod1Distance = 96;
         config.client.lod1Hz = 100;
-        config.compat.readLegacyConfigDirectory = false;
         config.preview.uploadMiB = 20;
         assertEquals(0xCC54FF9F, config.top.recipeProgressBarFilledColor);
         assertEquals(0xCCFF6347, config.top.failureProgressBarBorderColor);
@@ -66,18 +65,15 @@ public class ConfigAndCommandsTest {
         assertEquals(129, copy.client.lod1Distance);
         assertEquals(60, copy.client.lod1Hz);
         assertEquals(20, copy.preview.uploadMiB);
-        assertFalse(copy.compat.readLegacyConfigDirectory);
     }
 
-    @Test public void invalidFileValuesAndLegacyDirectoryFlag() throws Exception {
+    @Test public void invalidFileValuesClampToSafeDefaults() throws Exception {
         File path = folder.newFile("mmceu.cfg");
-        Files.write(path.toPath(), Arrays.asList("runtime {", " I:workers=-5", " S:reloadPolicy=unknown", "}",
-                "general {", " B:read-legacy-config-directory=false", "}"),
+        Files.write(path.toPath(), Arrays.asList("runtime {", " I:workers=-5", " S:reloadPolicy=unknown", "}"),
                 StandardCharsets.UTF_8);
         MMCEUConfig loaded = new MMCEUConfig(path);
         assertEquals(1, loaded.runtime.workers);
         assertEquals(ReloadPolicy.MIGRATE_IF_COMPATIBLE, loaded.runtime.reloadPolicy);
-        assertFalse(loaded.compat.readLegacyConfigDirectory);
     }
 
     @Test public void perfOrdersByMeanAndTruncatesAtTopN() {
@@ -89,11 +85,16 @@ public class ConfigAndCommandsTest {
             b.metrics().recordActive(5000);
             b.metrics().recordActive(12000);
             c.metrics().recordActive(9000);
-            List<String> lines = CommandPerf.report(f.scheduler.stats(), Arrays.asList(a, b, c), 2);
+            List<net.minecraft.util.text.TextComponentTranslation> lines =
+                    CommandPerf.reportMessages(f.scheduler.stats(), Arrays.asList(a, b, c), 2);
             assertEquals(3, lines.size());
-            assertTrue(lines.get(0).contains("SLEEP=") && lines.get(0).contains("CAS="));
-            assertTrue(lines.get(1).contains("[128,0,0] Avg 9.00 µs"));
-            assertTrue(lines.get(2).contains("[64,0,0] Avg 8.50 µs"));
+            assertEquals("command.mmceu.perf.summary", lines.get(0).getKey());
+            assertEquals("command.mmceu.perf.entry", lines.get(1).getKey());
+            assertEquals(128, lines.get(1).getFormatArgs()[2]);
+            assertEquals("9.00", lines.get(1).getFormatArgs()[5]);
+            assertEquals("command.mmceu.perf.entry", lines.get(2).getKey());
+            assertEquals(64, lines.get(2).getFormatArgs()[2]);
+            assertEquals("8.50", lines.get(2).getFormatArgs()[5]);
         }
     }
 
@@ -128,7 +129,6 @@ public class ConfigAndCommandsTest {
             MachineDefinition found = CommandBlueprint.find(holder, "modularmachinery:test_controller");
             assertNotNull(found);
             assertSame(found, CommandBlueprint.find(holder, "mmceu:test_controller"));
-            assertTrue(CommandBlueprint.describe(found).contains("parallel=16"));
             net.minecraft.util.text.TextComponentTranslation bpMsg = CommandBlueprint.describeMessage(found);
             assertEquals("command.mmceu.blueprint.info", bpMsg.getKey());
             assertEquals(16, bpMsg.getFormatArgs()[4]);
@@ -141,30 +141,16 @@ public class ConfigAndCommandsTest {
         NBTTagCompound data = new NBTTagCompound();
         data.setInteger("tier", 9);
         stack.setTagCompound(data);
-        String text = CommandHand.format(stack);
-        assertTrue(text, text.contains("<minecraft:stone:1> * 2"));
-        assertTrue(text, text.contains("tier:9") && text.contains("Block minecraft:stone"));
-        assertEquals("command.mmceu.hand.block", CommandHand.formatMessage(stack).getKey());
+        net.minecraft.util.text.TextComponentTranslation blockMsg = CommandHand.formatMessage(stack);
+        assertEquals("command.mmceu.hand.block", blockMsg.getKey());
+        assertEquals("minecraft:stone", blockMsg.getFormatArgs()[0]);
+        assertEquals(1, blockMsg.getFormatArgs()[1]);
+        assertEquals(2, blockMsg.getFormatArgs()[2]);
+        assertTrue(blockMsg.getFormatArgs()[3].toString().contains("tier:9"));
+        assertTrue(blockMsg.getFormatArgs()[4].toString().contains("minecraft:stone"));
         assertEquals("command.mmceu.hand.empty", CommandHand.formatMessage(ItemStack.EMPTY).getKey());
         MMCEUCommands tree = new MMCEUCommands(new CommandReload(s -> null));
         for (String name : new String[]{"hand", "perf", "diagnose", "blueprint", "reload"})
             assertTrue(tree.getUsage(null).contains(name));
-    }
-
-    @Test public void legacyInputRespectsSwitchAndYieldsToNestedCurrentJson() throws Exception {
-        MMCEUConfig config = new MMCEUConfig(folder.newFile("selection.cfg"));
-        for (String kind : Arrays.asList("machinery", "recipes")) {
-            java.nio.file.Path root = folder.getRoot().toPath();
-            java.nio.file.Path current = Files.createDirectories(root.resolve("mmceu").resolve(kind));
-            java.nio.file.Path legacy = Files.createDirectories(root.resolve("modularmachinery").resolve(kind));
-            Files.createFile(legacy.resolve("old.json"));
-            Files.createFile(current.resolve("README.txt"));
-            config.compat.readLegacyConfigDirectory = false;
-            assertEquals(current, config.inputDirectory(current));
-            config.compat.readLegacyConfigDirectory = true;
-            assertEquals(legacy, config.inputDirectory(current));
-            Files.createFile(Files.createDirectories(current.resolve("pack")).resolve("current.json"));
-            assertEquals(current, config.inputDirectory(current));
-        }
     }
 }

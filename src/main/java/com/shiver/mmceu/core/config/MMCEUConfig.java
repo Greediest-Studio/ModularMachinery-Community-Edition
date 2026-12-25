@@ -1,9 +1,5 @@
 package com.shiver.mmceu.core.config;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.io.IOException;
-
 import com.shiver.mmceu.core.registry.ReloadPolicy;
 import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.common.config.Property;
@@ -19,7 +15,6 @@ public final class MMCEUConfig {
     public final ClientConfig client = new ClientConfig();
     public final PreviewConfig preview = new PreviewConfig();
     public final TopConfig top = new TopConfig();
-    public final CompatConfig compat = new CompatConfig();
     private Configuration file;
 
     public static final class ServerConfig {
@@ -55,9 +50,6 @@ public final class MMCEUConfig {
         public int previewVramBudgetMB = 256;
         public int worldPreviewMaxTesrPerFrame = 128;
     }
-    public static final class CompatConfig {
-        public boolean readLegacyConfigDirectory = true;
-    }
     private MMCEUConfig() {}
     public MMCEUConfig(File path) { this(independent(path)); }
 
@@ -79,15 +71,6 @@ public final class MMCEUConfig {
     public MMCEUConfig(Configuration config) {
         file = config;
         sync(true);
-    }
-    public Path inputDirectory(Path directory) {
-        Path legacy = directory.getParent().resolveSibling("modularmachinery").resolve(directory.getFileName());
-        if (!compat.readLegacyConfigDirectory || !Files.isDirectory(legacy)) return directory;
-        try (java.util.stream.Stream<Path> files = Files.walk(directory)) {
-            return files.anyMatch(p -> Files.isRegularFile(p) && p.toString().endsWith(".json")) ? directory : legacy;
-        } catch (IOException failure) {
-            throw new java.io.UncheckedIOException(failure);
-        }
     }
 
     public void save() { sync(false); file.save(); }
@@ -207,8 +190,5 @@ public final class MMCEUConfig {
         }
         String colorHex = String.format(Locale.ROOT, "%06X", client.generalCasingColor & 0xFFFFFF);
         if (!colorHex.equalsIgnoreCase(casingColor.getString().trim())) casingColor.set(colorHex);
-        boolean legacy = file.get("general", "read-legacy-config-directory", true).getBoolean(true);
-        compat.readLegacyConfigDirectory = flag(load, "compat", "readLegacyConfigDirectory",
-                load ? legacy : compat.readLegacyConfigDirectory);
     }
 }

@@ -172,7 +172,7 @@ public class MEHatchContainerTest {
         marker.setTagCompound(gasTag);
         open(gasTile).change(HatchAction.Kind.TEMPLATE, 3, 256000, marker);
         NBTTagCompound saved = gasTile.writeToNBT(new NBTTagCompound());
-        assertTrue(saved.getCompoundTag("Behaviors").getCompoundTag("3").hasKey("GasFilters"));
+        assertTrue(saved.getCompoundTag("Behaviors").getCompoundTag("2").hasKey("GasFilters"));
         TileHatch loaded = bus("gas_input");
         loaded.readFromNBT(saved);
         HatchContainer panel = open(loaded);

@@ -7,7 +7,6 @@ import com.shiver.mmceu.client.gui.GuiMachineController;
 import com.shiver.mmceu.client.gui.GuiMEFluidBus;
 import com.shiver.mmceu.client.gui.GuiMEGasBus;
 import com.shiver.mmceu.client.gui.GuiMEItemBus;
-import com.shiver.mmceu.client.gui.HatchGui;
 import com.shiver.mmceu.core.block.ModContent;
 import com.shiver.mmceu.core.item.ItemBlueprint;
 import com.shiver.mmceu.core.registry.RegistryHolder;
@@ -205,7 +204,6 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
                 extraArea(GuiMEItemBus.class, g -> outputArea(g.getGuiLeft(), g.getGuiTop(), g.isOutput())),
                 extraArea(GuiMEFluidBus.class, g -> outputArea(g.getGuiLeft(), g.getGuiTop(), g.isOutput())),
                 extraArea(GuiMachineController.class, GuiMachineController::popupBounds));
-        registry.addGhostIngredientHandler(HatchGui.class, new HatchGhostHandler());
         registry.addGhostIngredientHandler(GuiMEItemBus.class, new IGhostIngredientHandler<GuiMEItemBus>() {
             @Override public <I> List<Target<I>> getTargets(GuiMEItemBus gui, I ingredient, boolean doStart) {
                 if (gui.isOutput() || !(ingredient instanceof ItemStack)) return Collections.emptyList();

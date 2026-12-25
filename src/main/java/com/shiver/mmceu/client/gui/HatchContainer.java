@@ -57,11 +57,13 @@ public final class HatchContainer extends PanelContainer {
         StorageBehavior<?> behavior = hatch.behavior(StorageBehavior.class);
         storage = behavior == null ? null : behavior.handler();
         IItemHandlerModifiable guiHandler = hatch.guiItemHandler();
-        HatchGuiLayout layout = new HatchGuiLayout(schema, 0);
-        if (guiHandler != null && (!layout.bar || !layout.groupItems.isEmpty())) {
+        HatchGuiSchema.Kind kind = schema.kind();
+        boolean hasItemSlots = kind != HatchGuiSchema.Kind.ENERGY_BAR && kind != HatchGuiSchema.Kind.HEADER_BAR
+                && kind != HatchGuiSchema.Kind.PARALLEL && kind != HatchGuiSchema.Kind.SMART;
+        if (guiHandler != null && (hasItemSlots || (kind == HatchGuiSchema.Kind.GROUP && filterCount > 0))) {
             int maxSlots = Math.min(guiHandler.getSlots(), filterCount);
             for (int i = 0; i < maxSlots; i++) {
-                addSyncedSlot(guiHandler, i, 0, 0, true);
+                addSyncedSlot(guiHandler, i, -10000, -10000, true);
             }
         }
         IItemHandlerModifiable extraHandler = hatch.extraGuiItemHandler();
@@ -71,10 +73,11 @@ public final class HatchContainer extends PanelContainer {
             }
         }
         itemSlots = inventorySlots.size();
-        position(layout);
-        for (int i = 0; i < 36; i++) {
-            UiRect r = layout.inventory.get(i);
-            addSlotToContainer(new Slot(player, (i + 9) % 36, r.x + 1, r.y + 1));
+        for (int i = 0; i < 27; i++) {
+            addSlotToContainer(new Slot(player, i + 9, 8 + (i % 9) * 18, 84 + (i / 9) * 18));
+        }
+        for (int i = 0; i < 9; i++) {
+            addSlotToContainer(new Slot(player, i, 8 + i * 18, 142));
         }
         if (hatch.getWorld() == null || hatch.getWorld().isRemote) accept(status());
     }
@@ -155,16 +158,6 @@ public final class HatchContainer extends PanelContainer {
             if (data.hasKey("GasFilterAmt" + slot)) return data.getInteger("GasFilterAmt" + slot);
         }
         return filters.count(slot);
-    }
-
-    void position(HatchGuiLayout layout) {
-        for (int i = 0; i < itemSlots; i++) {
-            int local = i - layout.first;
-            UiRect rect = local < 0 || local >= layout.filterSlots().size() ? null : layout.filterSlots().get(local);
-            Slot slot = getSlot(i);
-            slot.xPos = rect == null ? -10000 : rect.x + 1;
-            slot.yPos = rect == null ? -10000 : rect.y + 1;
-        }
     }
 
     /** Reposition hatch item slots and 36 player inventory slots to match original MMCE PNG textures. */

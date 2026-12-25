@@ -472,7 +472,7 @@ public class AuditRemediationAndRestoreTest {
         assertEquals("mmceu.recipes.arc_furnace.alloy", subUid);
         assertTrue(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory(mainUid));
         assertTrue(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory(subUid));
-        assertTrue(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory("modularmachinery.recipes.legacy"));
+        assertFalse(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory("modularmachinery.recipes.legacy"));
         assertFalse(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory("minecraft.smelting"));
 
         // Life Essence hatch exposes BOTH Blood Orb item slot AND LP gauge simultaneously

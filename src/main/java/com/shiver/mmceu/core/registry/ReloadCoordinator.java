@@ -25,11 +25,11 @@ public final class ReloadCoordinator {
     }
 
     public static ReloadCoordinator forMachinery(ResourceTypeRegistry types, AdapterRegistry adapters,
-            Supplier<Path> machinery, Supplier<DefinitionIRBundle> scripts) {
+            Path machinery, Supplier<DefinitionIRBundle> scripts) {
         int workers = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 1));
         ParallelJsonDefinitionLoader loader = new ParallelJsonDefinitionLoader(types, workers);
         return new ReloadCoordinator(RegistryHolder.GLOBAL, types, adapters, workers,
-                () -> loader.loadMachinery(machinery.get()), scripts);
+                () -> loader.loadMachinery(machinery), scripts);
     }
 
     public LoadReport reload() { return reload(() -> {}); }

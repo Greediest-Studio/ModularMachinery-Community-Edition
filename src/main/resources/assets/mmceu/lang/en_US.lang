@@ -1,28 +1,5 @@
 itemGroup.mmceu=MMCEU
 
-command.modularmachinery.syntax=/mm-syntax
-command.modularmachinery.hand=/mm-hand
-command.modularmachinery.hand.empty=Please hold an item to get the data from.
-command.modularmachinery.get_blueprint=/mm-get_blueprint <machineName>
-command.modularmachinery.get_blueprint.player_only=§cThis command can only be executed by the player.
-command.modularmachinery.get_blueprint.not_found=The machine with the registered name %s was not found!
-command.modularmachinery.get_blueprint.success=Blueprints have been given.
-command.modularmachinery.reload=/mm-reload
-command.modularmachinery.reload_client=/mm-reload_client
-command.modularmachinery.performance_report=/mm-performance_report [reset]
-command.modularmachinery.performance_report.title=Modular Machinery - Concurrent Performance Reporting (%s Executions Counted)
-command.modularmachinery.performance_report.reset=Performance report has been reset.
-command.modularmachinery.performance_report.total_executed=Total executed: %s
-command.modularmachinery.performance_report.tasks_avg_per_execution=Avg of tasks per execution: %s
-
-command.modularmachinery.performance_report.total_used_time=Total used time: %s ms
-command.modularmachinery.performance_report.used_time_avg_per_execution=Avg spent per execution: %s ms
-
-command.modularmachinery.performance_report.task_used_time=Parallel operation used time: %s ms
-
-command.modularmachinery.performance_report.task_used_time_avg=Parallel operation used time avg: %s ms
-command.modularmachinery.performance_report.used_time_avg=Single task used time average: %s µs
-
 gui.controller.blueprint=Blueprint Found: %s
 gui.controller.blueprint.none=None
 gui.controller.structure=Structure Found: %s
@@ -229,10 +206,6 @@ component.missing.mmceu.item.output=No Item Output found!
 component.missing.mmceu.item.input=No Item Input found!
 component.missing.mmceu.interface.number=No Smart Data Interface found!
 
-gui.blueprint.popout.info=Sneak to freeze the current preview to be able to preview it in world.
-gui.blueprint.popout.place=Rightclick to place preview; move away from the placed one or open another structure preview (blueprint) to remove the one in-world; the rotation can be automatically rotated according to its orientation when viewing the controller.
-gui.blueprint.popout.placed.dynamic_pattern=The dynamic structure size of the projection is prioritized when using automatic assembly during projection.
-
 jei.category.preview=Structure Preview
 
 message.structurebuild.confirmrotation=Controller is facing %s
@@ -242,24 +215,6 @@ message.structurebuild.warndedicated=You're saving the machine on a dedicated se
 message.structurebuild.save=Machine saved as %s in the machinery directory!
 message.structurebuild.fail=Failed to save the machine to a file! Check the log for more information!
 message.machine_projector.project=Projecting the structure of %s
-message.assembly.tip.no_machine=Modular Assembly: No modular machine found!
-message.assembly.tip.already_assembly=Modular Assembly: The machine is in the assembly queue!
-message.assembly.tip.success=Modular Assembly: Assembled successfully!
-message.assembly.tip.cancelled=Modular Assembly: Assembled cancelled!
-message.assembly.tip.cannot_replace=Modular Assembly: Cannot place a block at %s, please check if a block exists at the target position!
-message.assembly.tip.too_high=Modular Assembly: Cannot place a block at %s, because building height limit is exceeded!
-message.assembly.tip.skipped=Modular Assembly: Placement of block that have skipped %s.
-message.assembly.tip.missing=Modular Assembly: %s Needs item assembly, but inventory is missing block or bucket!
-message.assembly.tip.required=Modular assembly: Missing ingredients, the following ingredients are required:
-message.assembly.tip.or=or
-message.assembly.tip.partial_assembly=Modular Assembly: despite the absence of some materials, the assembly §cwill continue using the existing materials!
-message.assembly.tip.too_quickly=Modular Assembly: You need to wait a moment before you can start assembly again.
-
-message.reloading=Modular Machinery: Reloading!
-message.reloaded=Modular Machinery: Reloaded recipes! Changes in JEI require a restart of the client! Machinery upgrades in the upgrade bus need to be repositioned to refresh their effects!
-message.cleared.recipes=Modular Machinery: Cleared %s recipes.
-message.reloaded.recipes=Modular Machinery: Reloaded %s recipes.
-message.reloaded.machines=Modular Machinery: Reloaded %s machines.
 
 message.blockmepatternprovider.save=Saved pattern provider coordinates!
 message.blockmepatternprovider.load=Loaded pattern provider coordinates!
@@ -305,11 +260,6 @@ tooltip.machinery.smartinterface.value=Smart Interface Number Input：%s
 tooltip.machinery.smartinterface.minvalue=Smart Interface Min Number Input：%s
 tooltip.machinery.smartinterface.maxvalue=Smart Interface Max Number Input：%s
 
-tooltip.energy.type.fe=FE
-tooltip.energy.type.rf=RF
-tooltip.energy.type.ic2_eu=EU
-tooltip.energy.type.gt_eu=EU
-
 tooltip.fluid_pertick.in=Consumption per Tick: %smB
 tooltip.fluid_pertick.out=Prooduction per Tick: %smB
 
@@ -334,28 +284,6 @@ tooltip.energyhatch.charge=%s / %s %s
 tooltip.energyhatch.storage=Stores %s FE
 tooltip.energyhatch.out.transfer=Transfers %s FE per tick
 tooltip.energyhatch.in.accept=Accepts %s FE per tick
-
-tooltip.energyhatch.ic2.powerrate=EU/t
-tooltip.energyhatch.ic2.any=Any
-tooltip.energyhatch.ic2.out.voltage=EU Output Voltage: %s
-tooltip.energyhatch.ic2.out.transfer=EU Output Transfer: %s %s
-tooltip.energyhatch.ic2.in.voltage=EU Input Voltage: %s
-tooltip.energyhatch.ic2.in.transfer=EU Input Transfer: %s %s
-
-
-tooltip.ic2.powertier.0.name=ULV
-tooltip.ic2.powertier.1.name=LV
-tooltip.ic2.powertier.2.name=MV
-tooltip.ic2.powertier.3.name=HV
-tooltip.ic2.powertier.4.name=EV
-tooltip.ic2.powertier.5.name=IV
-tooltip.ic2.powertier.6.name=LuV
-tooltip.ic2.powertier.7.name=ZPM
-tooltip.ic2.powertier.8.name=UV
-tooltip.ic2.powertier.9.name=UHV
-tooltip.ic2.powertier.10.name=UEV
-tooltip.ic2.powertier.11.name=UIV
-tooltip.ic2.powertier.12.name=UXV
 
 tooltip.modularmachinery.machine_projector=Sneak and right-click the controller to project the structure of the machine
 
@@ -465,39 +393,7 @@ tile.mmceu.blockmegasinputbus.name=ME Machinery Gas Input Bus
 tile.mmceu.blockmepatternprovider.name=ME Machinery Pattern Provider
 tile.mmceu.blockmepatternmirrorimage.name=ME Machinery Pattern Mirror Image
 
-error.modularmachinery.requirement.lifeessence=Error while checking Life Essence requirement
-error.modularmachinery.requirement.lifeessence.orb=Missing or Unbound Blood Orb
-error.modularmachinery.requirement.lifeessence.lp.less=Not enough LP cache
-error.modularmachinery.requirement.lifeessence.lp.more=Too many LP cache
-error.modularmachinery.requirement.will.less=Not enough will
-error.modularmachinery.requirement.will.more=Too much will
-error.modularmachinery.requirement.aspect.less=Not enough aspect
-error.modularmachinery.requirement.aspect.out=Can't output aspect
-error.modularmachinery.requirement.grid.less=Not enough grid power
-error.modularmachinery.requirement.grid.missingprovider=No Grid Power Hatch found
-error.modularmachinery.requirement.rainbow.less=Missing working Rainbow Generator
-error.modularmachinery.requirement.starlight.less=Not enough Starlight
-error.modularmachinery.requirement.starlight.missingprovider=No Starlight Hatch found
-error.modularmachinery.requirement.constellation.missingprovider=No Constellation Detector Hatch found
-error.modularmachinery.requirement.constellation.less=Constellation not present
-error.modularmachinery.requirement.constellation.unknown=Unknown Constellation
-error.modularmachinery.requirement.aura.invalid=Invalid Aura type in this world
-error.modularmachinery.requirement.aura.less=Not enough Aura
-error.modularmachinery.requirement.aura.more=Too much Aura
-error.modularmachinery.requirement.mana.less=Not enough Mana
-error.modularmachinery.requirement.mana.space=Too much mana
-error.modularmachinery.requirement.invalid=Invalid IO Type
-error.modularmachinery.component.invalid=Invalid Hatch
-error.modularmachinery.impetus.less=Not enough Impetus
-error.modularmachinery.impetus.space=Too much Impetus
-
-info.modularmachinery.lp=LP
-info.modularmachinery.lppertick=LP per Tick
 info.modularmachinery.lifeessence=Life Essence
-info.modularmachinery.grid.required=Need %f GP
-info.modularmachinery.grid.produced=Produce %f GP
-info.modularmachinery.rainbow.required=A working rainbow generator is needed for this recipe
-info.modularmachinery.impetus=Impetus: %s
 
 tile.mmceu.blockwillproviderinput.name=Demon Will Input Hatch
 tile.mmceu.blockwillprovideroutput.name=Demon Will Output Hatch
@@ -517,9 +413,6 @@ tile.mmceu.blockmanaproviderinput.name=Mana Input Hatch
 tile.mmceu.blockmanaprovideroutput.name=Mana Output Hatch
 tile.mmceu.blockimpetusproviderinput.name=Impetus Input Hatch
 tile.mmceu.blockimpetusprovideroutput.name=Impetus Output Hatch
-
-
-tooltip.modularcontroller.machine_projector=Right-click on the controller while crouching to project the blueprint of his machine into the world.
 
 tooltip.modularmachinery.machine_projector.controls=§7Right-click Controller: Snap Preview | Right-click Air: Lock/Unlock | Sneak+Right-click Air: Clear
 
@@ -570,59 +463,6 @@ mmce.world_preview.action.cleared=§7World Preview cleared
 mmce.world_preview.action.completed=§aStructure [%s] completed! World Preview cleared.
 
 # Modular Magic
-error.modularmagic.requirement.lifeessence=Error while checking Life Essence requirement
-error.modularmagic.requirement.lifeessence.orb=Missing or Unbound Blood Orb
-error.modularmagic.requirement.lifeessence.lp=Not enough LP
-error.modularmagic.requirement.will.less=Not enough will
-error.modularmagic.requirement.will.more=Too much will
-error.modularmagic.requirement.aspect.less=Not enough aspect
-error.modularmagic.requirement.aspect.out=Can't output aspect
-error.modularmagic.requirement.grid.less=Not enough grid power
-error.modularmagic.requirement.grid.missingprovider=No Grid Power Hatch found
-error.modularmagic.requirement.rainbow.less=Missing working Rainbow Generator
-error.modularmagic.requirement.starlight.less=Not enough Starlight
-error.modularmagic.requirement.starlight.missingprovider=No Starlight Hatch found
-error.modularmagic.requirement.constellation.missingprovider=No Constellation Detector Hatch found
-error.modularmagic.requirement.constellation.less=Constellation not present
-error.modularmagic.requirement.constellation.unknown=Unknown Constellation
-error.modularmagic.requirement.aura.invalid=Invalid Aura type in this world
-error.modularmagic.requirement.aura.less=Not enough Aura
-error.modularmagic.requirement.aura.more=Too much Aura
-error.modularmagic.requirement.mana.less=Not enough Mana
-error.modularmagic.requirement.invalid=Invalid IO Type
-error.modularmagic.component.invalid=Invalid Hatch
-error.modularmagic.impetus.less=Not enough Impetus
-error.modularmagic.impetus.space=Too much Impetus
-
-info.modularmagic.lp=LP
-info.modularmagic.lppertick=LP per Tick
-info.modularmagic.lifeessence=Life Essence
-info.modularmagic.grid.required=Need %f GP
-info.modularmagic.grid.produced=Produce %f GP
-info.modularmagic.rainbow.required=A working rainbow generator is needed for this recipe
-info.modularmagic.impetus=Impetus: %s
-
-tile.blockwillproviderinput.name=Demon Will Input Hatch
-tile.blockwillprovideroutput.name=Demon Will Output Hatch
-tile.blocklifeessenceproviderinput.name=Life Essence Input Hatch
-tile.blocklifeessenceprovideroutput.name=Life Essence Output Hatch
-tile.blockaspectproviderinput.name=Essentia Input Hatch
-tile.blockaspectprovideroutput.name=Essentia Output Hatch
-tile.blockgridproviderinput.name=Grid Power Input Hatch
-tile.blockgridprovideroutput.name=Grid Power Output Hatch
-tile.blockstarlightproviderinput.name=Starlight Collector Hatch
-tile.blockstarlightprovideroutput.name=Starlight Distributor Hatch
-tile.blockconstellationprovider.name=Constellation Detector Hatch
-tile.blockauraproviderinput.name=Aura Input Hatch
-tile.blockauraprovideroutput.name=Aura Output Hatch
-tile.blockrainbowprovider.name=Rainbow Input Hatch
-tile.blockmanaproviderinput.name=Mana Input Hatch
-tile.blockmanaprovideroutput.name=Mana Output Hatch
-tile.blockimpetusproviderinput.name=Impetus Input Hatch
-tile.blockimpetusprovideroutput.name=Impetus Output Hatch
-
-itemGroup.ModularMagic=Modular Magic Community Edition
-
 
 # MMCEU Unified Hatch Translation Keys
 tile.mmceu.item_input_tiny.name=Tiny Item Input Bus
@@ -837,9 +677,6 @@ message.mmceu.assembly.status.stopped_unsupported=stopped at an unsupported bloc
 message.mmceu.assembly.status.stopped_edit_failed=stopped because the block could not be changed
 message.mmceu.assembly.status.stopped_missing_material=stopped due to missing materials
 message.mmceu.assembly.status.stopped_storage_full=stopped because storage is full
-tile.modularmachinery.blockparallelcontroller.tip=Up to §a%s§7 of identical recipes can be run simultaneously.
-tile.modularmachinery.parallel_equalizer_hatch.tip=Divides the machine's parallelism evenly among factory threads.
-tile.modularmachinery.blockupgradebus.tip=Up to §a%s§7 different upgrades can be placed.
 jei.mmceu.each=Consumed per parallel operation
 jei.mmceu.once=Consumed once per batch
 jei.mmceu.pool=Weighted random output pool

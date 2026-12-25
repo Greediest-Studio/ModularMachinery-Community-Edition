@@ -42,11 +42,8 @@ public final class ParallelJsonDefinitionLoader {
         this.workers = workers;
     }
 
-    public DefinitionIRBundle load(Path root) { return load(root, null); }
-
-    /** Fallback is selected when the primary machinery directory is missing. */
-    public DefinitionIRBundle load(Path root, Path fallback) {
-        return loadMachinery(directory(root, fallback, "machinery"));
+    public DefinitionIRBundle load(Path root) {
+        return loadMachinery(root.resolve("machinery"));
     }
 
     public DefinitionIRBundle loadMachinery(Path machinery) {
@@ -140,11 +137,6 @@ public final class ParallelJsonDefinitionLoader {
             }
             if (!values.isEmpty()) out.put(entry.getKey(), Collections.unmodifiableList(values));
         }
-    }
-
-    private static Path directory(Path root, Path fallback, String name) {
-        Path main = root.resolve(name);
-        return fallback != null && Files.notExists(main) ? fallback.resolve(name) : main;
     }
 
     private void scan(ExecutorService pool, DefinitionIRBundle.Builder out, Path directory,

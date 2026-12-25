@@ -34,7 +34,7 @@ public final class MMCEUGuiHandler implements IGuiHandler {
         if (panel instanceof HatchContainer hatch) {
             return openOriginalHatchGui(hatch);
         }
-        return new ControllerDiagnosticGui(panel);
+        return null;
     }
 
     @SideOnly(Side.CLIENT)

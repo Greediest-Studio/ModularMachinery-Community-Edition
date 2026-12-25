@@ -39,7 +39,7 @@ public final class BuiltinHatches {
         parallelTier(registry, "super",      HatchTier.HUGE,       256);
         parallelTier(registry, "ultimate",   HatchTier.ULTIMATE,  1024);
         registry.register(HatchSpec.builder("parallel_equalizer_hatch").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
-                .behavior(ParallelEqualizerBehavior::new).tooltip("tile.modularmachinery.parallel_equalizer_hatch.tip")
+                .behavior(ParallelEqualizerBehavior::new).tooltip("tile.mmceu.parallel_equalizer_hatch.tip")
                 .guiSchema(HatchGuiSchema.none()).build());
 
         upgradeTier(registry, "", HatchTier.NORMAL, 4);
@@ -64,13 +64,13 @@ public final class BuiltinHatches {
 
     private static void parallelTier(HatchRegistry registry, String name, HatchTier tier, int maxParallel) {
         registry.register(HatchSpec.builder(name.isEmpty() ? "parallel_controller" : "parallel_controller_" + name).role(HatchRole.CONTROL).tier(tier)
-                .behavior(new ParallelBehavior(maxParallel)).tooltip("tile.modularmachinery.blockparallelcontroller.tip", maxParallel)
+                .behavior(new ParallelBehavior(maxParallel)).tooltip("tile.mmceu.blockparallelcontroller.tip", maxParallel)
                 .guiSchema(HatchGuiSchema.parallelControl()).build());
     }
 
     private static void upgradeTier(HatchRegistry registry, String name, HatchTier tier, int slots) {
         registry.register(HatchSpec.builder(name.isEmpty() ? "upgrade_bus" : "upgrade_bus_" + name).role(HatchRole.CONTROL).tier(tier)
-                .behavior(UpgradeBehavior.upgradeBus(slots)).tooltip("tile.modularmachinery.blockupgradebus.tip", slots)
+                .behavior(UpgradeBehavior.upgradeBus(slots)).tooltip("tile.mmceu.blockupgradebus.tip", slots)
                 .guiSchema(HatchGuiSchema.upgradeBus(slots)).build());
     }
 
