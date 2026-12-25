@@ -10,6 +10,9 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.energy.CapabilityEnergy;
+import net.minecraftforge.energy.IEnergyStorage;
+import net.minecraftforge.fluids.capability.IFluidHandler;
+import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.fluids.capability.CapabilityFluidHandler;
 import net.minecraftforge.items.CapabilityItemHandler;
 
@@ -29,16 +32,31 @@ public class StorageBehavior<H> implements HatchBehavior {
     private final Supplier<? extends H> factory;
     private final NbtCodec<H> codec;
     private final int mask;
+    private final boolean exposeCapability;
     private H handler;
+    private IItemHandler items;
+    private IFluidHandler fluids;
+    private IEnergyStorage energy;
 
     StorageBehavior(@Nullable ResourceType<?, ?, ?> type, Supplier<? extends H> factory, NbtCodec<H> codec, int mask) {
+        this(type, factory, codec, mask, true);
+    }
+
+    private StorageBehavior(@Nullable ResourceType<?, ?, ?> type, Supplier<? extends H> factory, NbtCodec<H> codec,
+                            int mask, boolean exposeCapability) {
+        this.exposeCapability = exposeCapability;
         this.type = type;
         this.factory = Objects.requireNonNull(factory);
         this.codec = Objects.requireNonNull(codec);
         this.mask = mask;
     }
 
-    @Override public StorageBehavior<H> newInstance() { return new StorageBehavior<>(type, factory, codec, mask); }
+    @Override public StorageBehavior<H> newInstance() { return new StorageBehavior<>(type, factory, codec, mask, exposeCapability); }
+
+    /** Create a recipe/GUI-only storage prototype for an ME buffer. */
+    public StorageBehavior<H> internalOnly() {
+        return new StorageBehavior<>(type, factory, codec, mask, false);
+    }
 
     public H handler() { return Objects.requireNonNull(handler, "Storage has not been attached"); }
 
@@ -81,15 +99,27 @@ public class StorageBehavior<H> implements HatchBehavior {
     @Override
     @Nullable
     public <T> T getCapability(HatchContext ctx, Capability<T> cap, @Nullable EnumFacing side) {
-        if (cap == null) return null;
+        if (!exposeCapability || cap == null) return null;
         if (cap == CapabilityItemHandler.ITEM_HANDLER_CAPABILITY) {
-            return CapabilityItemHandler.ITEM_HANDLER_CAPABILITY.cast(transport(BuiltinResources.ITEM));
+            if (items == null) {
+                IItemHandler storage = transport(BuiltinResources.ITEM);
+                if (storage != null) items = DirectedStorage.items(ctx, storage);
+            }
+            return CapabilityItemHandler.ITEM_HANDLER_CAPABILITY.cast(items);
         }
         if (cap == CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY) {
-            return CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY.cast(transport(BuiltinResources.FLUID));
+            if (fluids == null) {
+                IFluidHandler storage = transport(BuiltinResources.FLUID);
+                if (storage != null) fluids = DirectedStorage.fluids(ctx, storage);
+            }
+            return CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY.cast(fluids);
         }
         if (cap == CapabilityEnergy.ENERGY) {
-            return CapabilityEnergy.ENERGY.cast(transport(BuiltinResources.ENERGY));
+            if (energy == null) {
+                IEnergyStorage storage = transport(BuiltinResources.ENERGY);
+                if (storage != null) energy = DirectedStorage.energy(ctx, storage);
+            }
+            return CapabilityEnergy.ENERGY.cast(energy);
         }
         return null;
     }

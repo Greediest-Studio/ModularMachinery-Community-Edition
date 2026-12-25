@@ -224,7 +224,7 @@ public class HatchGuiLayoutAndInteractionTest {
         assertEquals(-0.25, panel.status().getDouble("SmartValue"), 1e-5);
     }
 
-    @Test public void fluidTankInteractionPreservesStackedContainers() throws Exception {
+    static void ensureFluidItemCapability() throws Exception {
         if (net.minecraftforge.fluids.capability.CapabilityFluidHandler.FLUID_HANDLER_ITEM_CAPABILITY == null) {
             net.minecraftforge.fluids.capability.CapabilityFluidHandler.register();
             java.lang.reflect.Field providersField = net.minecraftforge.common.capabilities.CapabilityManager.class.getDeclaredField("providers");
@@ -237,6 +237,10 @@ public class HatchGuiLayoutAndInteractionTest {
                     (net.minecraftforge.common.capabilities.Capability<net.minecraftforge.fluids.capability.IFluidHandlerItem>)
                             providers.get(net.minecraftforge.fluids.capability.IFluidHandlerItem.class.getName().intern());
         }
+    }
+
+    @Test public void fluidTankInteractionPreservesStackedContainers() throws Exception {
+        ensureFluidItemCapability();
         net.minecraft.item.Item testCell = new net.minecraft.item.Item() {
             @Override
             public net.minecraftforge.common.capabilities.ICapabilityProvider initCapabilities(

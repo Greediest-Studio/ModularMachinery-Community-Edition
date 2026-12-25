@@ -27,7 +27,7 @@ public final class MEGasTransferBehavior implements MEFlushable {
     private GasStack[] gasFilters;
     private long lastNetwork = -1, lastLocal = -1;
     private HatchRole lastRole;
-    private boolean configured, dirty = true, busy;
+    private boolean configured, dirty = true, busy, idle;
 
     @Override
     public MEGasTransferBehavior newInstance() {
@@ -136,8 +136,7 @@ public final class MEGasTransferBehavior implements MEFlushable {
     public void onTick(HatchContext ctx) {
         HatchRole role = ctx.ioRole();
         if (busy || !node.online()) return;
-        if (role == HatchRole.INPUT && !configured) return;
-        if (!dirty && lastRole == role && lastNetwork == node.version() && lastLocal == gases.getRevision()) return;
+        if (!dirty && lastRole == role && lastLocal == gases.getRevision() && (idle || lastNetwork == node.version())) return;
         busy = true;
         try {
             MENetworkTransferEndpoint endpoint = node.endpoint();
@@ -148,6 +147,7 @@ public final class MEGasTransferBehavior implements MEFlushable {
                 if (lastRole == HatchRole.INPUT) pull(endpoint);
                 else push(endpoint, configured);
                 lastLocal = gases.getRevision();
+                idle = lastRole == HatchRole.INPUT && !configured && gases.amount() == 0;
             });
         } catch (RuntimeException ex) {
             dirty = true;
@@ -158,19 +158,33 @@ public final class MEGasTransferBehavior implements MEFlushable {
     }
 
     private void pull(MENetworkTransferEndpoint endpoint) {
+        for (int i = 0; i < gases.getTankCount(); i++) {
+            GasStack stack = gases.getTank(i);
+            if (stack == null) continue;
+            Gas gas = stack.getGas();
+            long excess = gases.stored(gas) - targetFor(gas);
+            if (excess <= 0) continue;
+            int offer = (int) Math.min(stack.amount, excess);
+            int moved = endpoint.pushGas(new GasStack(gas, offer));
+            if (moved < 0 || moved > offer) throw new IllegalStateException("Invalid ME gas transfer amount");
+            if (moved > 0) {
+                gases.drain(gas, moved, true);
+                if (moved < offer) dirty = true;
+            }
+        }
         for (int i = 0; i < gasFilters.length; i++) {
             GasStack filter = gasFilters[i];
             if (filter == null || filter.getGas() == null) continue;
-            long target = 0;
             boolean earlier = false;
-            for (int j = 0; j < gasFilters.length; j++) {
+            for (int j = 0; j < i; j++) {
                 GasStack other = gasFilters[j];
                 if (other != null && other.getGas() == filter.getGas()) {
-                    if (j < i) earlier = true;
-                    target += other.amount;
+                    earlier = true;
+                    break;
                 }
             }
             if (earlier) continue;
+            long target = targetFor(filter.getGas());
             long stored = gases.stored(filter.getGas());
             if (stored >= target) continue;
             int space = (int) gases.fill(filter.getGas(), Math.min(Integer.MAX_VALUE, target - stored), false);
@@ -178,6 +192,7 @@ public final class MEGasTransferBehavior implements MEFlushable {
             Object pulled = endpoint.pullGas(new GasStack(filter.getGas(), space));
             if (!(pulled instanceof GasStack received) || received.getGas() == null || received.amount <= 0) continue;
             int accepted = received.getGas() == filter.getGas() ? (int) gases.fill(received.getGas(), received.amount, true) : 0;
+            if (accepted == Integer.MAX_VALUE && target - stored > accepted) dirty = true;
             int rest = received.amount - accepted;
             if (rest > 0) {
                 int returned = endpoint.pushGas(new GasStack(received.getGas(), rest));
@@ -186,18 +201,19 @@ public final class MEGasTransferBehavior implements MEFlushable {
         }
     }
 
-    private boolean matches(GasStack stack) {
+    private long targetFor(Gas gas) {
+        long target = 0;
         for (GasStack filter : gasFilters) {
-            if (filter != null && filter.getGas() == stack.getGas()) return true;
+            if (filter != null && filter.getGas() == gas) target += filter.amount;
         }
-        return false;
+        return target;
     }
 
     private void push(MENetworkTransferEndpoint endpoint, boolean filtered) {
         for (int i = 0; i < gases.getTankCount(); i++) {
             GasStack stack = gases.getTank(i);
             if (stack == null || stack.getGas() == null || stack.amount <= 0) continue;
-            if (filtered && !matches(stack)) continue;
+            if (filtered && targetFor(stack.getGas()) == 0) continue;
             int moved = endpoint.pushGas(stack.copy());
             if (moved < 0 || moved > stack.amount) throw new IllegalStateException("Invalid ME gas transfer amount");
             if (moved > 0) gases.drain(stack.getGas(), moved, true);

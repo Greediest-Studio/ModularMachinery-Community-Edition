@@ -18,10 +18,14 @@ import appeng.me.helpers.IGridProxyable;
 import appeng.me.helpers.MachineSource;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.hatch.TileHatchTickable;
+import com.shiver.mmceu.hatch.storage.FlatItemStorage;
+import com.shiver.mmceu.hatch.storage.PendingItemDrops;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
 
 /**
  * AE2-connected TileEntity for ME Item and ME Fluid input/output buses so they can attach
@@ -93,6 +97,16 @@ public final class MEHatchTile extends TileHatchTickable implements IGridProxyab
             proxy.onReady();
             gridChanged();
         }
+    }
+
+    @Override
+    public void dropContents(World world, BlockPos pos) {
+        if (world.isRemote) return;
+        MEGridNodeBehavior node = behavior(MEGridNodeBehavior.class);
+        MEFlushable transfer = behavior(MEFlushable.class);
+        if (node != null && node.online() && transfer != null) transfer.flushResidualsToNetwork();
+        FlatItemStorage items = findStorageHandler(FlatItemStorage.class);
+        if (items != null) PendingItemDrops.drop(world, pos, items);
     }
 
     @Override public void onChunkUnload() { proxy.onChunkUnload(); super.onChunkUnload(); }

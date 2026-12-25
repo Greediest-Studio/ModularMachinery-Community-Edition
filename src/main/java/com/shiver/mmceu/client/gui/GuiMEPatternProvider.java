@@ -94,6 +94,9 @@ public final class GuiMEPatternProvider extends GuiContainerBase<HatchContainer>
         final ItemStack item;
         final FluidStack fluid;
         final int amount;
+        String gasName;
+        TextureAtlasSprite gasSprite;
+        int gasTint;
 
         CachedEntry(ItemStack item, int amount) {
             this.item = item;
@@ -105,6 +108,23 @@ public final class GuiMEPatternProvider extends GuiContainerBase<HatchContainer>
             this.item = ItemStack.EMPTY;
             this.fluid = fluid;
             this.amount = fluid.amount;
+        }
+    }
+
+    /** Resolve optional API types only after the server has sent a Mekanism cache. */
+    private static final class GasEntries {
+        static void append(NBTTagList gases, List<CachedEntry> list) {
+            for (int i = 0; i < gases.tagCount(); i++) {
+                NBTTagCompound tag = gases.getCompoundTagAt(i);
+                mekanism.api.gas.Gas gas = mekanism.api.gas.GasRegistry.getGas(tag.getString("GasName"));
+                int amount = tag.getInteger("Amount");
+                if (gas == null || amount <= 0) continue;
+                CachedEntry entry = new CachedEntry(ItemStack.EMPTY, amount);
+                entry.gasName = gas.getLocalizedName();
+                entry.gasSprite = gas.getSprite();
+                entry.gasTint = gas.getTint();
+                list.add(entry);
+            }
         }
     }
 
@@ -128,6 +148,9 @@ public final class GuiMEPatternProvider extends GuiContainerBase<HatchContainer>
             if (f != null && amt > 0) {
                 list.add(new CachedEntry(new FluidStack(f, amt)));
             }
+        }
+        if (data.hasKey("CachedGases") && net.minecraftforge.fml.common.Loader.isModLoaded("mekanism")) {
+            GasEntries.append(data.getTagList("CachedGases", 10), list);
         }
         return list;
     }
@@ -243,8 +266,8 @@ public final class GuiMEPatternProvider extends GuiContainerBase<HatchContainer>
             int cy = CACHE_Y + (i / CACHE_COLS) * CACHE_CELL + 1;
             if (inRect(mouseX, mouseY, cx, cy, 16, 16)) {
                 CachedEntry e = cached.get(start + i);
-                String label = e.fluid != null
-                        ? e.fluid.getLocalizedName() + ": " + formatNumber(e.amount) + " mB"
+                String name = e.fluid == null ? e.gasName : e.fluid.getLocalizedName();
+                String label = name != null ? name + ": " + formatNumber(e.amount) + " mB"
                         : e.item.getDisplayName() + " x" + formatNumber(e.amount);
                 drawHoveringText(Collections.singletonList(label), mouseX, mouseY);
                 return;
@@ -270,12 +293,16 @@ public final class GuiMEPatternProvider extends GuiContainerBase<HatchContainer>
             CachedEntry e = cached.get(start + i);
             int cx = CACHE_X + (i % CACHE_COLS) * CACHE_CELL + 1;
             int cy = CACHE_Y + (i / CACHE_COLS) * CACHE_CELL + 1;
-            if (e.fluid != null) {
-                int color = e.fluid.getFluid().getColor(e.fluid);
-                GlStateManager.color(((color >> 16) & 0xFF) / 255F, ((color >> 8) & 0xFF) / 255F, (color & 0xFF) / 255F, 1F);
-                ResourceLocation still = e.fluid.getFluid().getStill(e.fluid);
-                TextureAtlasSprite sprite = still == null ? mc.getTextureMapBlocks().getMissingSprite()
-                        : mc.getTextureMapBlocks().getAtlasSprite(still.toString());
+            if (e.fluid != null || e.gasName != null) {
+                int color = e.gasTint;
+                TextureAtlasSprite sprite = e.gasSprite;
+                if (e.fluid != null) {
+                    color = e.fluid.getFluid().getColor(e.fluid);
+                    ResourceLocation still = e.fluid.getFluid().getStill(e.fluid);
+                    if (still != null) sprite = mc.getTextureMapBlocks().getAtlasSprite(still.toString());
+                }
+                if (sprite == null) sprite = mc.getTextureMapBlocks().getMissingSprite();
+                GlStateManager.color(((color >> 16) & 255) / 255F, ((color >> 8) & 255) / 255F, (color & 255) / 255F, 1F);
                 mc.getTextureManager().bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
                 drawTexturedModalRect(cx, cy, sprite, 16, 16);
                 GlStateManager.color(1F, 1F, 1F, 1F);
@@ -284,7 +311,7 @@ public final class GuiMEPatternProvider extends GuiContainerBase<HatchContainer>
                 itemRender.renderItemAndEffectIntoGUI(e.item, cx, cy);
                 RenderHelper.disableStandardItemLighting();
             }
-            String qty = formatNumber(e.amount);
+            String qty = GuiMETankBus.compactAmount(e.amount);
             GlStateManager.pushMatrix();
             GlStateManager.translate(cx + 1, cy + 11, 200);
             GlStateManager.scale(0.5F, 0.5F, 1.0F);

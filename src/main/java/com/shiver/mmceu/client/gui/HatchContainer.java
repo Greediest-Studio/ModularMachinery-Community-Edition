@@ -13,6 +13,7 @@ import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
+import net.minecraft.inventory.ClickType;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -35,13 +36,16 @@ public final class HatchContainer extends PanelContainer {
     final int itemSlots, filterCount;
     NBTTagCompound data = new NBTTagCompound();
     private final Object storage;
+    private final boolean readOnlyBuffer;
 
     public HatchContainer(TileHatch hatch, InventoryPlayer player) {
         super(hatch);
         this.hatch = hatch;
         schema = hatch.spec().guiSchema();
+        String path = hatch.spec().id().getPath();
+        readOnlyBuffer = "me_item_input".equals(path) || "me_item_output".equals(path);
         filterCount = schema.filterCount();
-        filters = new GhostFilterModel<>(filterCount, 65535, 16, hatch.ioRole() == HatchRole.OUTPUT
+        filters = new GhostFilterModel<>(filterCount, hatch.maxFilterTarget(), 16, hatch.ioRole() == HatchRole.OUTPUT
                 ? GhostFilterModel.Mode.OUTPUT : GhostFilterModel.Mode.INPUT);
         StorageBehavior<?> behavior = hatch.behavior(StorageBehavior.class);
         storage = behavior == null ? null : behavior.handler();
@@ -84,7 +88,7 @@ public final class HatchContainer extends PanelContainer {
 
             @Override public void onSlotChanged() {
                 ItemStack stored = handler.getStackInSlot(index);
-                if (ItemStack.areItemStacksEqual(previous, stored)
+                if (!readOnlyBuffer && ItemStack.areItemStacksEqual(previous, stored)
                         && !ItemStack.areItemStacksEqual(previous, view)) {
                     handler.setStackInSlot(index, view.copy());
                 }
@@ -94,13 +98,24 @@ public final class HatchContainer extends PanelContainer {
             }
 
             @Override public void putStack(ItemStack value) {
+                // Vanilla also uses putStack to apply server updates on the client.
+                if (readOnlyBuffer && (hatch.getWorld() == null || !hatch.getWorld().isRemote)) return;
                 handler.setStackInSlot(index, value.copy());
                 view = value.copy();
                 previous = view.copy();
                 super.onSlotChanged();
             }
 
+            @Override public boolean canTakeStack(EntityPlayer player) {
+                return !readOnlyBuffer && super.canTakeStack(player);
+            }
+
+            @Override public ItemStack decrStackSize(int amount) {
+                return readOnlyBuffer ? ItemStack.EMPTY : super.decrStackSize(amount);
+            }
+
             @Override public boolean isItemValid(ItemStack stack) {
+                if (readOnlyBuffer) return false;
                 if (stack.isEmpty() || !handler.isItemValid(index, stack)) return false;
                 if (!checkFilter) return true;
                 if (hatch.getWorld() == null || !hatch.getWorld().isRemote) return hatch.acceptsFilter(index, stack);
@@ -122,7 +137,14 @@ public final class HatchContainer extends PanelContainer {
     public NBTTagCompound syncedData() { return data; }
     public int hatchItemSlots() { return itemSlots; }
     @Nullable public ItemStack filterTemplate(int slot) { return slot >= 0 && slot < filterCount ? filters.template(slot) : null; }
-    public int filterTarget(int slot) { return slot >= 0 && slot < filterCount ? filters.count(slot) : 0; }
+    public int filterTarget(int slot) {
+        if (slot < 0 || slot >= filterCount) return 0;
+        if (schema.kind() == HatchGuiSchema.Kind.FLUID_TANKS) {
+            if (data.hasKey("FluidFilterAmt" + slot)) return data.getInteger("FluidFilterAmt" + slot);
+            if (data.hasKey("GasFilterAmt" + slot)) return data.getInteger("GasFilterAmt" + slot);
+        }
+        return filters.count(slot);
+    }
 
     void position(HatchGuiLayout layout) {
         for (int i = 0; i < itemSlots; i++) {
@@ -159,9 +181,16 @@ public final class HatchContainer extends PanelContainer {
         }
     }
 
+    @Override
+    public ItemStack slotClick(int slotId, int button, ClickType type, EntityPlayer player) {
+        if (readOnlyBuffer && slotId >= 0 && slotId < itemSlots) return ItemStack.EMPTY;
+        return super.slotClick(slotId, button, type, player);
+    }
+
     @Nonnull
     @Override
     public ItemStack transferStackInSlot(@Nonnull EntityPlayer playerIn, int index) {
+        if (readOnlyBuffer) return ItemStack.EMPTY;
         ItemStack original = ItemStack.EMPTY;
         Slot slot = this.inventorySlots.get(index);
         if (slot != null && slot.getHasStack()) {
@@ -218,8 +247,13 @@ public final class HatchContainer extends PanelContainer {
         if (kind == HatchAction.Kind.MODE) {
             if (amount == 0 || amount == 1) hatch.setIoRole(amount == 0 ? HatchRole.INPUT : HatchRole.OUTPUT);
         } else if (kind == HatchAction.Kind.TEMPLATE) {
-            if (index < 0 || index >= filterCount || amount < 0 || amount > 65535) return;
+            if (index < 0 || index >= filterCount || amount < 0 || amount > hatch.maxFilterTarget()) return;
             hatch.setFilter(index, stack, amount);
+        } else if (kind == HatchAction.Kind.TANK_SCROLL) {
+            if (index < 0 || index >= filterCount || (amount != 1 && amount != -1 && amount != 10 && amount != -10)) return;
+            String path = hatch.spec().id().getPath();
+            if ("me_fluid_input".equals(path)) AE2Status.scrollFluid(hatch, index, amount);
+            if ("me_gas_input".equals(path) && isModAvailable("mekanism")) MekGasStatus.scrollGas(hatch, index, amount);
         } else {
             if (index == 10 && player != null) {
                 interactFluidTank(player);
@@ -262,7 +296,7 @@ public final class HatchContainer extends PanelContainer {
 
     private void interactFluidTank(EntityPlayerMP player) {
         FlatFluidStorage tanks = hatch.findStorageHandler(FlatFluidStorage.class);
-        if (tanks == null) return;
+        if (tanks == null || hatch.spec().id().getPath().startsWith("me_fluid_")) return;
         if (interactFluidTank(tanks, player.inventory, player)) {
             player.updateHeldItem();
         }
@@ -371,6 +405,17 @@ public final class HatchContainer extends PanelContainer {
     }
 
     private static final class MekGasStatus {
+        static void scrollGas(TileHatch hatch, int index, int steps) {
+            com.shiver.mmceu.compat.ae2.MEGasTransferBehavior transfer =
+                    hatch.behavior(com.shiver.mmceu.compat.ae2.MEGasTransferBehavior.class);
+            if (transfer == null) return;
+            mekanism.api.gas.GasStack filter = transfer.getGasFilter(index);
+            if (filter == null) return;
+            filter.amount = GhostFilterModel.adjustMillibuckets(filter.amount, steps, Math.abs(steps) == 10);
+            hatch.updateFilterTarget(index, filter.amount);
+            transfer.setGasFilter(index, filter);
+        }
+
         static void append(TileHatch hatch, NBTTagCompound tag) {
             com.shiver.mmceu.compat.mekanism.FlatGasStorage gasStorage =
                     hatch.findStorageHandler(com.shiver.mmceu.compat.mekanism.FlatGasStorage.class);
@@ -393,6 +438,7 @@ public final class HatchContainer extends PanelContainer {
                         mekanism.api.gas.GasStack f = gasTransfer.getGasFilter(i);
                         if (f != null && f.getGas() != null) {
                             tag.setString("GasFilter" + i, f.getGas().getName());
+                            tag.setInteger("GasFilterAmt" + i, f.amount);
                         }
                     }
                 }
@@ -400,7 +446,46 @@ public final class HatchContainer extends PanelContainer {
         }
     }
 
+    private static final class PatternGasStatus {
+        static void append(com.shiver.mmceu.compat.ae2.PatternSlotTable table, NBTTagCompound tag) {
+            NBTTagList out = new NBTTagList();
+            appendBuffer(table.existingGases(), out);
+            for (int i = 0; i < table.size() && out.tagCount() < 128; i++) {
+                com.shiver.mmceu.compat.ae2.PatternSlotTable.SlotBuffer slot = table.get(i);
+                if (slot != null) appendBuffer(slot.gasStorage(), out);
+            }
+            if (!out.isEmpty()) tag.setTag("CachedGases", out);
+        }
+
+        private static void appendBuffer(@Nullable com.shiver.mmceu.compat.ae2.PatternGasBuffer buffer, NBTTagList out) {
+            if (buffer == null) return;
+            java.util.List<com.shiver.mmceu.compat.mekanism.FlatGasStorage> stores = new java.util.ArrayList<>(1);
+            buffer.collectIfGas(com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin.GAS, stores);
+            for (com.shiver.mmceu.compat.mekanism.FlatGasStorage store : stores) {
+                for (int i = 0; i < store.getTankCount() && out.tagCount() < 128; i++) {
+                    mekanism.api.gas.GasStack stack = store.getTank(i);
+                    if (stack == null || stack.getGas() == null || stack.amount <= 0) continue;
+                    NBTTagCompound entry = new NBTTagCompound();
+                    entry.setString("GasName", stack.getGas().getName());
+                    entry.setInteger("Amount", stack.amount);
+                    out.appendTag(entry);
+                }
+            }
+        }
+    }
+
     private static final class AE2Status {
+        static void scrollFluid(TileHatch hatch, int index, int steps) {
+            com.shiver.mmceu.compat.ae2.MEHatchTransferBehavior transfer =
+                    hatch.behavior(com.shiver.mmceu.compat.ae2.MEHatchTransferBehavior.class);
+            if (transfer == null || transfer.fluidFilters() == null) return;
+            FluidStack filter = transfer.fluidFilters().getTankDirect(index);
+            if (filter == null) return;
+            int target = GhostFilterModel.adjustMillibuckets(filter.amount, steps, Math.abs(steps) == 10);
+            hatch.updateFilterTarget(index, target);
+            transfer.setFluidFilter(index, new FluidStack(filter, target));
+        }
+
         static void append(TileHatch hatch, NBTTagCompound tag) {
             com.shiver.mmceu.compat.ae2.MEPatternProviderBehavior provider =
                     hatch.behavior(com.shiver.mmceu.compat.ae2.MEPatternProviderBehavior.class);
@@ -421,9 +506,20 @@ public final class HatchContainer extends PanelContainer {
                 }
                 if (!cachedItems.isEmpty()) tag.setTag("CachedItems", cachedItems);
                 if (!cachedFluids.isEmpty()) tag.setTag("CachedFluids", cachedFluids);
+                if (isModAvailable("mekanism")) PatternGasStatus.append(table, tag);
             }
             com.shiver.mmceu.compat.ae2.MEHatchTransferBehavior transfer =
                     hatch.behavior(com.shiver.mmceu.compat.ae2.MEHatchTransferBehavior.class);
+            if (transfer != null && transfer.fluidFilters() != null) {
+                FlatFluidStorage filters = transfer.fluidFilters();
+                for (int i = 0; i < filters.getTankCount(); i++) {
+                    FluidStack filter = filters.getTankDirect(i);
+                    if (filter == null) continue;
+                    tag.setString("FluidFilter" + i, filter.getFluid().getName());
+                    tag.setInteger("FluidFilterAmt" + i, filter.amount);
+                    if (filter.tag != null) tag.setTag("FluidFilterTag" + i, filter.tag.copy());
+                }
+            }
             if (transfer != null && hatch.spec().role() == HatchRole.OUTPUT) {
                 tag.setInteger("MEOutputStackSize", transfer.outputMaxStackSize());
             }
@@ -440,6 +536,7 @@ public final class HatchContainer extends PanelContainer {
                 ItemStack stack = inv.getSlotDirect(i);
                 if (stack.isEmpty()) continue;
                 NBTTagCompound entry = stack.writeToNBT(new NBTTagCompound());
+                entry.setByte("Count", (byte) 1);
                 entry.setInteger("RealCount", stack.getCount());
                 out.appendTag(entry);
             }

@@ -12,7 +12,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 /** Carries a template or bounded text payload only. Never place a client-supplied stack into real storage. */
 public final class HatchAction implements IMessage, IMessageHandler<HatchAction, IMessage> {
     private static final int MAX_TEXT_LENGTH = 256;
-    enum Kind { TEMPLATE, MODE, CONTROL, TEXT }
+    enum Kind { TEMPLATE, MODE, CONTROL, TEXT, TANK_SCROLL }
     private int window, index, amount;
     private Kind kind;
     private ItemStack template = ItemStack.EMPTY;

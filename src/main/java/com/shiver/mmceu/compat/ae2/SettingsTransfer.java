@@ -97,7 +97,10 @@ public final class SettingsTransfer {
                         new com.shiver.mmceu.hatch.storage.FlatFluidStorage(transfer.fluidFilters().getTankCount(), Integer.MAX_VALUE, false);
                 com.shiver.mmceu.hatch.behavior.StorageBehaviors.FLUIDS.read(tmp, data.getCompoundTag("FluidFilters"));
                 for (int i = 0; i < tmp.getTankCount(); i++) {
-                    transfer.setFluidFilter(i, tmp.getTankDirect(i));
+                    net.minecraftforge.fluids.FluidStack filter = tmp.getTankDirect(i);
+                    if (filter == null) target.setFilter(i, ItemStack.EMPTY, 0);
+                    else target.updateFilterTarget(i, filter.amount);
+                    transfer.setFluidFilter(i, filter);
                 }
             }
         }

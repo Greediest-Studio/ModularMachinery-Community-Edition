@@ -14,6 +14,7 @@ import mekanism.api.gas.GasRegistry;
 import mekanism.api.gas.GasStack;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -196,5 +197,31 @@ public class GasResourceTypeTest {
                 assertNotSame(stores.get(0), stores.get(1));
             }
         }
+    }
+    @Test public void unknownGasAndBadSlotsAreSkippedAndDrawSearchesAllTanks() {
+        NBTTagCompound tag = new NBTTagCompound();
+        NBTTagList entries = new NBTTagList();
+        tag.setTag("Gases", entries);
+        for (int slot : new int[]{-1, 5, 0, 0, 2, 3, 1}) {
+            NBTTagCompound entry = new NBTTagCompound();
+            new GasStack(slot == 1 ? b : a, slot == 3 ? 0 : slot == 0 ? 1000 : 40).write(entry);
+            if (slot == 2) {
+                for (String key : new ArrayList<>(entry.getKeySet())) {
+                    if (entry.hasKey(key, 8)) entry.setString(key, "missing_gas_mod");
+                }
+            }
+            entry.setInteger("Tank", slot);
+            entries.appendTag(entry);
+        }
+        FlatGasStorage storage = new FlatGasStorage(4, 100);
+        storage.readFromNbt(tag);
+        assertEquals(100, storage.stored(a));
+        assertEquals(40, storage.stored(b));
+        assertTrue(storage.canDrawGas(null, b));
+        assertTrue(storage.canDrawGas(null, null));
+        assertNull(storage.getTank(2));
+        assertNull(storage.getTank(3));
+        storage.drain(b, 40, true);
+        assertFalse(storage.canDrawGas(null, b));
     }
 }

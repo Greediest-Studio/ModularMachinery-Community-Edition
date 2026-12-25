@@ -1,5 +1,6 @@
 package com.shiver.mmceu.compat.mekanism;
 
+import com.shiver.mmceu.MMCEUMod;
 import com.shiver.mmceu.api.hatch.ChangeSource;
 import com.shiver.mmceu.api.resource.ResourceHandler;
 import mekanism.api.gas.Gas;
@@ -132,11 +133,19 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound entry = list.getCompoundTagAt(i);
             int slot = entry.getInteger("Tank");
+            if (!entry.hasKey("Tank", 99) || slot < 0 || slot >= tanks.length || restored.tanks[slot] != null) {
+                MMCEUMod.LOG.warn("Skipping invalid or duplicate gas tank {}", slot);
+                continue;
+            }
             GasStack stack = GasStack.readFromNBT(entry);
-            if (slot < 0 || slot >= tanks.length || restored.tanks[slot] != null || stack == null
-                    || stack.getGas() == null || stack.amount <= 0 || stack.amount > capacity
+            if (stack == null || stack.getGas() == null || stack.amount <= 0
                     || (oneGasOneSlot && restored.stored(stack.getGas()) > 0)) {
-                throw new IllegalArgumentException("Invalid saved gas tank " + slot);
+                MMCEUMod.LOG.warn("Skipping invalid or duplicate gas in tank {}", slot);
+                continue;
+            }
+            if (stack.amount > capacity) {
+                MMCEUMod.LOG.warn("Clamping gas tank {} from {} to {}", slot, stack.amount, capacity);
+                stack.amount = capacity;
             }
             restored.tanks[slot] = stack;
         }
@@ -169,7 +178,7 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
 
     @Override
     public boolean canDrawGas(EnumFacing side, Gas gas) {
-        for (GasStack stack : tanks) if (stack != null) return gas == null || stack.getGas() == gas;
+        for (GasStack stack : tanks) if (stack != null && (gas == null || stack.getGas() == gas)) return true;
         return false;
     }
 

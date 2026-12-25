@@ -11,6 +11,10 @@ import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.StorageBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
+import mekanism.api.gas.Gas;
+import mekanism.api.gas.GasStack;
+import mekanism.api.gas.GasTankInfo;
+import mekanism.api.gas.IGasHandler;
 import mekanism.common.capabilities.Capabilities;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
@@ -40,7 +44,7 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
     }
 
     public static HatchBehavior gasStorage(int tanks, int capacity, boolean oneGasOneSlot) {
-        return StorageBehaviors.custom(GAS, () -> new FlatGasStorage(tanks, capacity, oneGasOneSlot), CODEC);
+        return StorageBehaviors.custom(GAS, () -> new FlatGasStorage(tanks, capacity, oneGasOneSlot), CODEC).internalOnly();
     }
 
     public static HatchBehavior gasCapability() {
@@ -60,11 +64,35 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
         }
     }
 
-    private static final class GasCapability implements HatchBehavior {
+    private static final class GasCapability implements HatchBehavior, IGasHandler {
+        private HatchContext host;
+        private FlatGasStorage storage;
+
+        @Override public GasCapability newInstance() { return new GasCapability(); }
+
+        @Override public void onAttach(HatchContext ctx) {
+            host = ctx;
+            storage = GAS.handlerClass().cast(ctx.behavior(StorageBehavior.class).handler());
+        }
+
         @Override
         public <T> T getCapability(HatchContext ctx, Capability<T> cap, EnumFacing side) {
             if (cap == null || cap != Capabilities.GAS_HANDLER_CAPABILITY) return null;
-            return Capabilities.GAS_HANDLER_CAPABILITY.cast(GAS.handlerClass().cast(ctx.behavior(StorageBehavior.class).handler()));
+            return Capabilities.GAS_HANDLER_CAPABILITY.cast(this);
+        }
+
+        @Override public GasTankInfo[] getTankInfo() { return storage.getTankInfo(); }
+        @Override public boolean canReceiveGas(EnumFacing side, Gas gas) {
+            return host.ioRole() != HatchRole.OUTPUT && storage.canReceiveGas(side, gas);
+        }
+        @Override public boolean canDrawGas(EnumFacing side, Gas gas) {
+            return host.ioRole() != HatchRole.INPUT && storage.canDrawGas(side, gas);
+        }
+        @Override public int receiveGas(EnumFacing side, GasStack stack, boolean execute) {
+            return host.ioRole() == HatchRole.OUTPUT ? 0 : storage.receiveGas(side, stack, execute);
+        }
+        @Override public GasStack drawGas(EnumFacing side, int amount, boolean execute) {
+            return host.ioRole() == HatchRole.INPUT ? null : storage.drawGas(side, amount, execute);
         }
     }
 }

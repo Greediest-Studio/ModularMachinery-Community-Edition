@@ -1,5 +1,6 @@
 package com.shiver.mmceu.hatch.behavior;
 
+import com.shiver.mmceu.MMCEUMod;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.hatch.behavior.StorageBehavior.NbtCodec;
@@ -11,9 +12,12 @@ import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidStack;
 
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 public final class StorageBehaviors {
@@ -68,11 +72,18 @@ public final class StorageBehaviors {
                 NBTTagCompound entry = entries.getCompoundTagAt(i);
                 int index = entry.getInteger("Slot");
                 int size = entry.getInteger("Size");
-                if (index < 0 || index >= slots.length || slots[index] != null || size <= 0 || size > storage.getSlotLimit(index)) {
-                    throw new IllegalArgumentException("Invalid saved item slot " + index);
+                if (!entry.hasKey("Slot", 99) || index < 0 || index >= slots.length || slots[index] != null || size <= 0) {
+                    MMCEUMod.LOG.warn("Skipping invalid or duplicate item slot {} (size {})", index, size);
+                    continue;
                 }
                 ItemStack stack = new ItemStack(entry.copy());
-                stack.setCount(size);
+                if (stack.isEmpty()) {
+                    MMCEUMod.LOG.warn("Skipping missing or empty item {} in slot {}", entry.getString("id"), index);
+                    continue;
+                }
+                int limit = storage.getSlotLimit(index);
+                if (size > limit) MMCEUMod.LOG.warn("Clamping item slot {} from {} to {}", index, size, limit);
+                stack.setCount(Math.min(size, limit));
                 slots[index] = stack;
             }
             for (int i = 0; i < slots.length; i++) storage.setStackInSlot(i, slots[i] == null ? ItemStack.EMPTY : slots[i]);
@@ -94,14 +105,26 @@ public final class StorageBehaviors {
 
         public void read(FlatFluidStorage storage, NBTTagCompound tag) {
             FluidStack[] contents = new FluidStack[storage.getTankCount()];
+            Set<Fluid> seen = storage.isOneFluidOneSlot() ? new HashSet<>() : null;
             NBTTagList entries = tag.getTagList("Fluids", 10);
             for (int i = 0; i < entries.tagCount(); i++) {
                 NBTTagCompound entry = entries.getCompoundTagAt(i);
                 int index = entry.getInteger("Tank");
-                if (index < 0 || index >= contents.length || contents[index] != null) {
-                    throw new IllegalArgumentException("Invalid saved fluid tank " + index);
+                if (!entry.hasKey("Tank", 99) || index < 0 || index >= contents.length || contents[index] != null) {
+                    MMCEUMod.LOG.warn("Skipping invalid or duplicate fluid tank {}", index);
+                    continue;
                 }
-                contents[index] = FluidStack.loadFluidStackFromNBT(entry);
+                FluidStack fluid = FluidStack.loadFluidStackFromNBT(entry);
+                if (fluid == null || fluid.amount <= 0 || (seen != null && !seen.add(fluid.getFluid()))) {
+                    MMCEUMod.LOG.warn("Skipping invalid or duplicate fluid {} in tank {}", entry.getString("FluidName"), index);
+                    continue;
+                }
+                int capacity = storage.getTankCapacity(index);
+                if (fluid.amount > capacity) {
+                    MMCEUMod.LOG.warn("Clamping fluid tank {} from {} to {}", index, fluid.amount, capacity);
+                    fluid.amount = capacity;
+                }
+                contents[index] = fluid;
             }
             storage.restoreContents(contents);
         }
@@ -109,7 +132,9 @@ public final class StorageBehaviors {
 
     private static final NbtCodec<LongEnergyStorage> ENERGY = new NbtCodec<LongEnergyStorage>() {
         public void write(LongEnergyStorage storage, NBTTagCompound tag) { tag.setLong("Energy", storage.getEnergyLong()); }
-        public void read(LongEnergyStorage storage, NBTTagCompound tag) { storage.setEnergyLong(tag.getLong("Energy")); }
+        public void read(LongEnergyStorage storage, NBTTagCompound tag) {
+            storage.setEnergyLong(Math.max(0L, Math.min(storage.getCapacityLong(), tag.getLong("Energy"))));
+        }
     };
 
     private static final NbtCodec<HybridMultiStorage> HYBRID = new NbtCodec<HybridMultiStorage>() {

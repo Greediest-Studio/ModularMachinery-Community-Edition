@@ -56,12 +56,24 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
 
     public NBTTagCompound filterData() { return filters == null ? new NBTTagCompound() : filters.copy(); }
 
+    public int maxFilterTarget() {
+        String path = spec().id().getPath();
+        return "me_fluid_input".equals(path) || "me_fluid_output".equals(path)
+                || "me_gas_input".equals(path) || "me_gas_output".equals(path) ? Integer.MAX_VALUE : 65535;
+    }
+
+    /** Keep a container template in sync when scrolling a typed ME filter copied without an item. */
+    public void updateFilterTarget(int slot, int target) {
+        String key = Integer.toString(slot);
+        if (filters != null && filters.hasKey(key)) filters.getCompoundTag(key).setInteger("Target", target);
+    }
+
     public void setFilter(int slot, ItemStack template, int target) {
         int slots = spec().guiSchema().filterCount();
         if (slot < 0 || slot >= slots) throw new IndexOutOfBoundsException();
         if (filters == null) filters = new NBTTagCompound();
         String key = Integer.toString(slot);
-        int amount = template.isEmpty() ? 0 : Math.max(0, Math.min(65535, target));
+        int amount = template.isEmpty() ? 0 : Math.max(0, Math.min(maxFilterTarget(), target));
         ItemStack ghost = amount == 0 ? ItemStack.EMPTY : template.copy();
         if (amount == 0) filters.removeTag(key);
         else {

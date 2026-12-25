@@ -1,6 +1,7 @@
 package com.shiver.mmceu.compat.ae2;
 
 import com.shiver.mmceu.api.hatch.ResourceMask;
+import com.shiver.mmceu.compat.mekanism.FlatGasStorage;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.TileHatch;
 import com.shiver.mmceu.hatch.TileHatchStatic;
@@ -9,11 +10,26 @@ import com.shiver.mmceu.hatch.behavior.StorageBehavior;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
+import com.shiver.mmceu.hatch.storage.PendingItemDrops;
+import mekanism.api.gas.Gas;
+import mekanism.api.gas.GasRegistry;
+import mekanism.api.gas.GasStack;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.item.EntityItem;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.profiler.Profiler;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import net.minecraft.world.WorldProviderSurface;
+import net.minecraft.world.chunk.IChunkProvider;
+import net.minecraft.world.storage.WorldInfo;
+import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.items.IItemHandler;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -464,5 +480,186 @@ public class MEHatchTransferBehaviorTest {
             assertEquals(beforeUnload, wakeups.get());
             ctrl.detach();
         }
+    }
+    @Test public void inputReturnsOldItemsBeforeReplacementAndSleepsAfterLastReturn() {
+        TileHatchTickable tile = bus("item_input");
+        FlatItemStorage items = tile.findStorageHandler(FlatItemStorage.class);
+        tile.setFilter(0, new ItemStack(Items.APPLE), 500);
+        tile.update();
+        tile.setFilter(0, new ItemStack(Items.APPLE), 100);
+        tile.update();
+        assertEquals(400, network.itemsSent);
+        assertEquals(100, items.getSlotDirect(0).getCount());
+
+        network.limit = 30;
+        tile.setFilter(0, new ItemStack(Items.COAL), 25);
+        tile.update();
+        assertEquals(Items.APPLE, items.getSlotDirect(0).getItem());
+        assertEquals(70, items.getSlotDirect(0).getCount());
+        for (int i = 0; i < 3; i++) tile.update();
+        assertEquals(500, network.itemsSent);
+        assertEquals(Items.COAL, items.getSlotDirect(0).getItem());
+        assertEquals(25, items.getSlotDirect(0).getCount());
+
+        network.limit = 0;
+        tile.setFilter(0, ItemStack.EMPTY, 0);
+        tile.update();
+        assertEquals(25, items.getSlotDirect(0).getCount());
+        int blocked = network.queries;
+        tile.update();
+        assertEquals(blocked, network.queries);
+        network.limit = 100;
+        network.listener.run();
+        tile.update();
+        assertTrue(items.getSlotDirect(0).isEmpty());
+        assertEquals(525, network.itemsSent);
+        network.listener.run();
+        tile.update();
+        assertEquals(blocked + 1, network.queries);
+    }
+
+    @Test public void fluidReturnCombinesDuplicateTargetsAndFreesTanksBeforeRefill() {
+        TileHatchTickable tile = bus("fluid_input");
+        MEHatchTransferBehavior transfer = tile.behavior(MEHatchTransferBehavior.class);
+        FlatFluidStorage tanks = tile.findStorageHandler(FlatFluidStorage.class);
+        transfer.setFluidFilter(0, new FluidStack(WATER, 200000));
+        transfer.setFluidFilter(1, new FluidStack(WATER, 56000));
+        tile.update();
+        assertEquals(256000, tanks.getTankDirect(0).amount);
+        transfer.setFluidFilter(0, new FluidStack(WATER, 1000));
+        tile.update();
+        assertEquals(199000, network.fluidSent);
+        assertEquals(57000, tanks.getTankDirect(0).amount);
+        transfer.setFluidFilter(0, new FluidStack(LAVA, 1000));
+        transfer.setFluidFilter(1, null);
+        tile.update();
+        assertEquals(256000, network.fluidSent);
+        assertSame(LAVA, tanks.getTankDirect(0).getFluid());
+        network.limit = 600;
+        transfer.setFluidFilter(0, null);
+        tile.update();
+        assertEquals(400, tanks.getTankDirect(0).amount);
+        tile.update();
+        assertNull(tanks.getTankDirect(0));
+        assertEquals(257000, network.fluidSent);
+        int queries = network.queries;
+        network.listener.run();
+        tile.update();
+        assertEquals(queries, network.queries);
+    }
+
+    @Test public void gasReturnCombinesDuplicateTargetsAndDrainsResidualsOnClear() {
+        Gas first = GasRegistry.register(new Gas("mmceu_return_a", 0xABCDEF));
+        Gas second = GasRegistry.register(new Gas("mmceu_return_b", 0x123456));
+        TileHatchTickable tile = bus("gas_input");
+        MEGasTransferBehavior transfer = tile.behavior(MEGasTransferBehavior.class);
+        FlatGasStorage tanks = tile.findStorageHandler(FlatGasStorage.class);
+        transfer.setGasFilter(0, new GasStack(first, 200000));
+        transfer.setGasFilter(1, new GasStack(first, 56000));
+        tile.update();
+        assertEquals(256000, tanks.stored(first));
+        transfer.setGasFilter(0, new GasStack(first, 4000));
+        tile.update();
+        assertEquals(196000, network.gasSent);
+        assertEquals(60000, tanks.stored(first));
+        transfer.setGasFilter(0, new GasStack(second, 2500));
+        transfer.setGasFilter(1, null);
+        tile.update();
+        assertEquals(256000, network.gasSent);
+        assertEquals(0, tanks.stored(first));
+        assertEquals(2500, tanks.stored(second));
+        network.limit = 2000;
+        transfer.setGasFilter(0, null);
+        tile.update();
+        assertEquals(500, tanks.stored(second));
+        tile.update();
+        assertEquals(258500, network.gasSent);
+        assertEquals(0, tanks.amount());
+        int queries = network.queries;
+        network.listener.run();
+        tile.update();
+        assertEquals(queries, network.queries);
+    }
+
+    private static final class DropWorld extends World {
+        final List<ItemStack> dropped = new ArrayList<>();
+        DropWorld() {
+            super(null, new WorldInfo(new NBTTagCompound()), new WorldProviderSurface(), new Profiler(), false);
+        }
+        @Override protected IChunkProvider createChunkProvider() { return null; }
+        @Override protected boolean isChunkLoaded(int x, int z, boolean allowEmpty) { return true; }
+        @Override public boolean spawnEntity(Entity entity) {
+            ItemStack stack = ((EntityItem) entity).getItem();
+            assertTrue(stack.getCount() > 0 && stack.getCount() <= stack.getMaxStackSize());
+            dropped.add(stack.copy());
+            return true;
+        }
+    }
+
+    @Test public void breakingBusFlushesOnlineAndDropsOnlyTheUnacceptedRemainderOnce() {
+        DropWorld world = new DropWorld();
+        MEHatchTile tile = new MEHatchTile(SPECS.getById("mmceu:me_item_output"));
+        MEGridNodeBehavior node = tile.behavior(MEGridNodeBehavior.class);
+        node.connect(network, network);
+        FlatItemStorage items = tile.findStorageHandler(FlatItemStorage.class);
+        tile.setFilter(0, new ItemStack(Items.COAL), 1);
+        items.setStackInSlot(0, new ItemStack(Items.APPLE, 300000));
+        tile.dropContents(world, BlockPos.ORIGIN);
+        assertEquals(300000, network.itemsSent);
+        assertTrue(world.dropped.isEmpty());
+        network.limit = 800;
+        items.setStackInSlot(0, new ItemStack(Items.APPLE, 930));
+        tile.dropContents(world, BlockPos.ORIGIN);
+        assertEquals(300800, network.itemsSent);
+        assertEquals(3, world.dropped.size());
+        assertEquals(130, world.dropped.stream().mapToInt(ItemStack::getCount).sum());
+        assertTrue(items.getSlotDirect(0).isEmpty());
+        node.disconnect();
+        items.setStackInSlot(0, new ItemStack(Items.APPLE, 5));
+        tile.dropContents(world, BlockPos.ORIGIN);
+        tile.dropContents(world, BlockPos.ORIGIN);
+        assertEquals(300800, network.itemsSent);
+        assertEquals(135, world.dropped.stream().mapToInt(ItemStack::getCount).sum());
+    }
+
+    @Test public void largeOfflineDropResumesAfterWorldSaveWithoutAnEntityBurst() {
+        DropWorld world = new DropWorld();
+        MEHatchTile tile = new MEHatchTile(SPECS.getById("mmceu:me_item_input"));
+        FlatItemStorage items = tile.findStorageHandler(FlatItemStorage.class);
+        items.setStackInSlot(0, new ItemStack(Items.COAL, 64 * 67 + 1));
+        tile.dropContents(world, BlockPos.ORIGIN);
+        assertTrue(items.getSlotDirect(0).isEmpty());
+        assertEquals(64, world.dropped.size());
+        String key = "mmceu_pending_drops";
+        NBTTagCompound saved = world.getPerWorldStorage().getOrLoadData(PendingItemDrops.class, key)
+                .writeToNBT(new NBTTagCompound());
+        PendingItemDrops.unload(new WorldEvent.Unload(world));
+        DropWorld restored = new DropWorld();
+        PendingItemDrops queue = new PendingItemDrops(key);
+        queue.readFromNBT(saved);
+        restored.getPerWorldStorage().setData(key, queue);
+        PendingItemDrops.load(new WorldEvent.Load(restored));
+        for (int tick = 0; tick <= 50; tick++) {
+            restored.setTotalWorldTime(tick);
+            PendingItemDrops.tick(new TickEvent.WorldTickEvent(Side.SERVER, TickEvent.Phase.END, restored));
+        }
+        assertEquals(4, restored.dropped.size());
+        assertEquals(193, restored.dropped.stream().mapToInt(ItemStack::getCount).sum());
+        assertTrue(queue.writeToNBT(new NBTTagCompound()).getTagList("Drops", 10).isEmpty());
+    }
+    @Test public void combinedTankTargetAndExcessDoNotOverflowAnInteger() {
+        TileHatchTickable tile = bus("fluid_input");
+        MEHatchTransferBehavior transfer = tile.behavior(MEHatchTransferBehavior.class);
+        FlatFluidStorage tanks = tile.findStorageHandler(FlatFluidStorage.class);
+        transfer.setFluidFilter(0, new FluidStack(WATER, Integer.MAX_VALUE));
+        transfer.setFluidFilter(1, new FluidStack(WATER, 256000));
+        tile.update();
+        tile.update();
+        assertEquals(Integer.MAX_VALUE, tanks.getTankDirect(0).amount);
+        assertEquals(256000, tanks.getTankDirect(1).amount);
+        transfer.setFluidFilter(1, null);
+        tile.update();
+        assertEquals(256000, network.fluidSent);
+        assertEquals(Integer.MAX_VALUE, (long) tanks.getTankDirect(0).amount + tanks.getTankDirect(1).amount);
     }
 }

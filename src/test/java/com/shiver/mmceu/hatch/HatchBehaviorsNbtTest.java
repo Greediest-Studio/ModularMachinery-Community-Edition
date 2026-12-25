@@ -18,6 +18,7 @@ import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.items.IItemHandler;
 import org.junit.BeforeClass;
@@ -141,5 +142,50 @@ public class HatchBehaviorsNbtTest {
         assertFalse(pulse.enabled());
         pulse.setMode(RedstoneBehavior.Mode.HIGH);
         assertTrue(pulse.enabled());
+    }
+    @Test public void corruptEntriesDoNotDiscardValidNeighborsOrExceedReducedCapacities() {
+        FlatItemStorage items = new FlatItemStorage(4, 16);
+        NBTTagCompound tag = new NBTTagCompound();
+        NBTTagList savedItems = new NBTTagList();
+        tag.setTag("Items", savedItems);
+        for (int slot : new int[]{-1, 9, 0, 0, 1, 2, 3}) {
+            NBTTagCompound entry = new ItemStack(Items.COAL).writeToNBT(new NBTTagCompound());
+            entry.setInteger("Slot", slot);
+            entry.setInteger("Size", slot == 2 ? 0 : savedItems.tagCount() == 2 ? 100 : 7);
+            if (slot == 1) entry.setString("id", "removed:missing");
+            savedItems.appendTag(entry);
+        }
+        StorageBehaviors.ITEMS.read(items, tag);
+        assertEquals(16, items.getSlotDirect(0).getCount());
+        assertTrue(items.getSlotDirect(1).isEmpty());
+        assertTrue(items.getSlotDirect(2).isEmpty());
+        assertEquals(7, items.getSlotDirect(3).getCount());
+
+        FlatFluidStorage tanks = new FlatFluidStorage(new int[]{100, 200, 300, 400}, true);
+        NBTTagList fluids = new NBTTagList();
+        tag.setTag("Fluids", fluids);
+        for (int slot : new int[]{8, 0, 0, 1, 2, 3}) {
+            NBTTagCompound entry = new FluidStack(WATER, 250).writeToNBT(new NBTTagCompound());
+            entry.setInteger("Tank", slot);
+            if (slot == 1) entry.setString("FluidName", "removed_fluid");
+            if (slot == 3) entry.setString("FluidName", "lava");
+            fluids.appendTag(entry);
+        }
+        StorageBehaviors.FLUIDS.read(tanks, tag);
+        assertEquals(100, tanks.getTankDirect(0).amount);
+        assertNull(tanks.getTankDirect(1));
+        assertNull(tanks.getTankDirect(2));
+        assertEquals(250, tanks.getTankDirect(3).amount);
+
+        TileHatch tile = new TileHatchStatic(HatchSpec.builder("reduced")
+                .behavior(StorageBehaviors.energy(500L, 500L, 500L)).build());
+        NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
+        NBTTagCompound energy = saved.getCompoundTag("Behaviors").getCompoundTag("0");
+        energy.setLong("Energy", Long.MAX_VALUE);
+        tile.readFromNBT(saved);
+        assertEquals(500, tile.findStorageHandler(LongEnergyStorage.class).getEnergyLong());
+        energy.setLong("Energy", -1);
+        tile.readFromNBT(saved);
+        assertEquals(0, tile.findStorageHandler(LongEnergyStorage.class).getEnergyLong());
     }
 }

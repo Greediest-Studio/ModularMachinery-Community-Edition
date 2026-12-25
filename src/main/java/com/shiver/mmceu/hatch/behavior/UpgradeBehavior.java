@@ -6,6 +6,8 @@ import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.EnumFacing;
+import net.minecraftforge.common.capabilities.Capability;
 
 import java.util.List;
 import java.util.function.Predicate;
@@ -27,5 +29,7 @@ public final class UpgradeBehavior extends StorageBehavior<FlatItemStorage> {
     }
 
     @Override public UpgradeBehavior newInstance() { return new UpgradeBehavior(slots, validator); }
+    @Override public boolean hasCapability(HatchContext ctx, Capability<?> cap, EnumFacing side) { return false; }
+    @Override public <T> T getCapability(HatchContext ctx, Capability<T> cap, EnumFacing side) { return null; }
     @Override public <T> void collectResourceHandlers(HatchContext ctx, ResourceType<?, ?, T> resource, List<T> out) {}
 }

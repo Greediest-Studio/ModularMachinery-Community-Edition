@@ -57,17 +57,17 @@ public final class AE2CompatPlugin implements ICompatPlugin {
         hatches.register(providerBuilder.build());
         hatches.register(mirrorBuilder.build());
         hatches.register(HatchSpec.builder("me_item_input").role(HatchRole.INPUT).resource(BuiltinResources.ITEM)
-                .behavior(MEGridNodeBehavior::new).behavior(StorageBehaviors.items(16, Integer.MAX_VALUE))
+                .behavior(MEGridNodeBehavior::new).behavior(StorageBehaviors.items(16, Integer.MAX_VALUE).internalOnly())
                 .behavior(MEHatchTransferBehavior::new)
                 .behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior::new)
                 .guiSchema(HatchGuiSchema.itemGrid(4, 4)).build());
         hatches.register(HatchSpec.builder("me_item_output").role(HatchRole.OUTPUT).resource(BuiltinResources.ITEM)
-                .behavior(MEGridNodeBehavior::new).behavior(StorageBehaviors.items(36, Integer.MAX_VALUE))
+                .behavior(MEGridNodeBehavior::new).behavior(StorageBehaviors.items(36, Integer.MAX_VALUE).internalOnly())
                 .behavior(MEHatchTransferBehavior::new).guiSchema(HatchGuiSchema.itemGrid(9, 4)).build());
         for (HatchRole role : new HatchRole[]{HatchRole.INPUT, HatchRole.OUTPUT}) {
             String suffix = role == HatchRole.INPUT ? "_input" : "_output";
             HatchSpec.Builder builder = HatchSpec.builder("me_fluid" + suffix).role(role).resource(BuiltinResources.FLUID)
-                    .behavior(MEGridNodeBehavior::new).behavior(StorageBehaviors.fluids(9, Integer.MAX_VALUE, false))
+                    .behavior(MEGridNodeBehavior::new).behavior(StorageBehaviors.fluids(9, Integer.MAX_VALUE, false).internalOnly())
                     .behavior(MEHatchTransferBehavior::new).guiSchema(HatchGuiSchema.multiFluidTanks(9));
             if (role == HatchRole.INPUT) builder.behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior::new);
             hatches.register(builder.build());

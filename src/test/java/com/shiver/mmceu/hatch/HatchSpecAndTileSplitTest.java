@@ -6,6 +6,10 @@ import com.shiver.mmceu.api.hatch.HatchGuiSchema;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.HatchTier;
+import com.shiver.mmceu.compat.ae2.AE2CompatPlugin;
+import com.shiver.mmceu.compat.magic.BloodMagicPlugin;
+import com.shiver.mmceu.compat.mekanism.FlatGasStorage;
+import com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.behavior.AutoIOBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehavior;
@@ -17,6 +21,11 @@ import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.hatch.storage.HybridMultiStorage;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
+import mekanism.api.gas.Gas;
+import mekanism.api.gas.GasRegistry;
+import mekanism.api.gas.GasStack;
+import mekanism.api.gas.IGasHandler;
+import mekanism.common.capabilities.Capabilities;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
@@ -31,6 +40,7 @@ import net.minecraftforge.energy.IEnergyStorage;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.CapabilityFluidHandler;
 import net.minecraftforge.fluids.capability.IFluidHandler;
+import net.minecraftforge.fluids.capability.IFluidTankProperties;
 import net.minecraftforge.items.CapabilityItemHandler;
 import net.minecraftforge.items.IItemHandler;
 import org.junit.BeforeClass;
@@ -41,6 +51,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static com.shiver.mmceu.hatch.resource.BuiltinResources.ENERGY;
+import static com.shiver.mmceu.hatch.resource.BuiltinResources.FLUID;
+import static com.shiver.mmceu.hatch.resource.BuiltinResources.ITEM;
 import static net.minecraftforge.fluids.FluidRegistry.WATER;
 import static org.junit.Assert.*;
 
@@ -149,6 +161,7 @@ public class HatchSpecAndTileSplitTest {
         Capability<IEnergyStorage> previous = CapabilityEnergy.ENERGY;
         try {
             CapabilityEnergy.ENERGY = token(IEnergyStorage.class);
+            a.setIoRole(HatchRole.OUTPUT);
             TileHatchTickable target = new TileHatchTickable(spec) {
                 @Override public ICapabilityProvider neighbor(EnumFacing side) {
                     return side == EnumFacing.NORTH ? a : null;
@@ -195,7 +208,7 @@ public class HatchSpecAndTileSplitTest {
             CapabilityEnergy.ENERGY = token(IEnergyStorage.class);
             for (HatchRole role : new HatchRole[]{HatchRole.INPUT, HatchRole.OUTPUT}) {
                 Automated host = new Automated(role);
-                host.adjacent = new TileHatchStatic(HatchSpec.builder("neighbor")
+                host.adjacent = new TileHatchStatic(HatchSpec.builder("neighbor").role(HatchRole.HYBRID)
                         .behavior(StorageBehaviors.items(2, 64)).behavior(StorageBehaviors.fluids(1, 2000, false))
                         .behavior(StorageBehaviors.energy(1000, 1000, 1000)).build());
                 TileHatch from = role == HatchRole.INPUT ? host.adjacent : host;
@@ -204,9 +217,15 @@ public class HatchSpecAndTileSplitTest {
                 IItemHandler items = from.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
                 IFluidHandler fluids = from.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, null);
                 IEnergyStorage energy = from.getCapability(CapabilityEnergy.ENERGY, null);
-                items.insertItem(0, new ItemStack(Items.COAL, 16), false);
-                fluids.fill(new FluidStack(WATER, 1500), true);
-                ((LongEnergyStorage) energy).setEnergyLong(500);
+                List<IItemHandler> itemStores = new ArrayList<>();
+                List<IFluidHandler> fluidStores = new ArrayList<>();
+                List<IEnergyStorage> energyStores = new ArrayList<>();
+                from.collectResourceHandlers(ITEM, itemStores);
+                from.collectResourceHandlers(FLUID, fluidStores);
+                from.collectResourceHandlers(ENERGY, energyStores);
+                itemStores.get(0).insertItem(0, new ItemStack(Items.COAL, 16), false);
+                fluidStores.get(0).fill(new FluidStack(WATER, 1500), true);
+                ((LongEnergyStorage) energyStores.get(0)).setEnergyLong(500);
                 host.tick = 4;
                 host.update();
                 assertEquals(0, to.getRevision());
@@ -217,7 +236,7 @@ public class HatchSpecAndTileSplitTest {
                 assertEquals(500, fluids.drain(2000, false).amount);
                 assertEquals(400, energy.getEnergyStored());
                 assertEquals(16, to.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null).getStackInSlot(0).getCount());
-                assertEquals(1000, to.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, null).drain(2000, false).amount);
+                assertEquals(1000, to.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, null).getTankProperties()[0].getContents().amount);
                 assertEquals(100, to.getCapability(CapabilityEnergy.ENERGY, null).getEnergyStored());
             }
         } finally {
@@ -225,5 +244,131 @@ public class HatchSpecAndTileSplitTest {
             CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY = oldFluid;
             CapabilityEnergy.ENERGY = oldEnergy;
         }
+    }
+    @Test public void cachedPipeViewsTrackRoleWithoutRestrictingRecipeStorage() throws Exception {
+        Capability<IItemHandler> oldItem = CapabilityItemHandler.ITEM_HANDLER_CAPABILITY;
+        Capability<IFluidHandler> oldFluid = CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY;
+        Capability<IEnergyStorage> oldEnergy = CapabilityEnergy.ENERGY;
+        try {
+            CapabilityItemHandler.ITEM_HANDLER_CAPABILITY = token(IItemHandler.class);
+            CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY = token(IFluidHandler.class);
+            CapabilityEnergy.ENERGY = token(IEnergyStorage.class);
+            TileHatch tile = new TileHatchStatic(HatchSpec.builder("pipes").role(HatchRole.INPUT)
+                    .behavior(StorageBehaviors.items(1, 64)).behavior(StorageBehaviors.fluids(1, 2000, false))
+                    .behavior(StorageBehaviors.energy(1000, 100, 100)).build());
+            IItemHandler items = tile.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, EnumFacing.NORTH);
+            IFluidHandler fluids = tile.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, null);
+            IEnergyStorage energy = tile.getCapability(CapabilityEnergy.ENERGY, null);
+            ItemStack coal = new ItemStack(Items.COAL, 10);
+            FluidStack water = new FluidStack(WATER, 100);
+            assertTrue(items.insertItem(0, coal, false).isEmpty());
+            assertTrue(items.extractItem(0, 1, false).isEmpty());
+            assertEquals(100, fluids.fill(water, true));
+            IFluidTankProperties tank = fluids.getTankProperties()[0];
+            assertFalse(tank.canDrain());
+            assertFalse(tank.canDrainFluidType(water));
+            assertNull(fluids.drain(1, true));
+            assertNull(fluids.drain(water, false));
+            assertEquals(100, energy.receiveEnergy(100, false));
+            assertFalse(energy.canExtract());
+            assertEquals(0, energy.extractEnergy(5, false));
+
+            List<IItemHandler> internalItems = new ArrayList<>();
+            List<IFluidHandler> internalFluids = new ArrayList<>();
+            List<IEnergyStorage> internalEnergy = new ArrayList<>();
+            tile.collectResourceHandlers(ITEM, internalItems);
+            tile.collectResourceHandlers(FLUID, internalFluids);
+            tile.collectResourceHandlers(ENERGY, internalEnergy);
+            assertSame(tile.guiItemHandler(), internalItems.get(0));
+            assertSame(tile.findStorageHandler(FlatFluidStorage.class), internalFluids.get(0));
+            assertSame(tile.findStorageHandler(LongEnergyStorage.class), internalEnergy.get(0));
+            assertEquals(1, internalItems.get(0).extractItem(0, 1, false).getCount());
+            assertEquals(10, internalFluids.get(0).drain(10, true).amount);
+            assertEquals(10, internalEnergy.get(0).extractEnergy(10, false));
+
+            tile.setIoRole(HatchRole.OUTPUT);
+            assertSame(items, tile.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null));
+            assertSame(fluids, tile.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, EnumFacing.NORTH));
+            assertSame(energy, tile.getCapability(CapabilityEnergy.ENERGY, EnumFacing.DOWN));
+            assertFalse(items.isItemValid(0, coal));
+            assertSame(coal, items.insertItem(0, coal, false));
+            assertFalse(tank.canFill());
+            assertFalse(tank.canFillFluidType(water));
+            assertEquals(0, fluids.fill(water, true));
+            assertFalse(energy.canReceive());
+            assertEquals(0, energy.receiveEnergy(100, false));
+            assertTrue(internalItems.get(0).insertItem(0, coal, false).isEmpty());
+            assertEquals(100, internalFluids.get(0).fill(water, true));
+            assertEquals(10, internalEnergy.get(0).receiveEnergy(10, false));
+            assertEquals(19, items.extractItem(0, 64, false).getCount());
+            assertEquals(190, fluids.drain(200, true).amount);
+            assertEquals(100, energy.extractEnergy(100, false));
+        } finally {
+            CapabilityItemHandler.ITEM_HANDLER_CAPABILITY = oldItem;
+            CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY = oldFluid;
+            CapabilityEnergy.ENERGY = oldEnergy;
+        }
+    }
+
+    @Test public void gasPipesAreDirectionalAndSpecialSlotsAndAllMeBuffersArePrivate() throws Exception {
+        Capability<IGasHandler> oldGas = Capabilities.GAS_HANDLER_CAPABILITY;
+        Capability<IItemHandler> oldItem = CapabilityItemHandler.ITEM_HANDLER_CAPABILITY;
+        Capability<IFluidHandler> oldFluid = CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY;
+        try {
+            Capabilities.GAS_HANDLER_CAPABILITY = token(IGasHandler.class);
+            CapabilityItemHandler.ITEM_HANDLER_CAPABILITY = token(IItemHandler.class);
+            CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY = token(IFluidHandler.class);
+            HatchRegistry registry = new HatchRegistry();
+            BuiltinHatches.registerAll(registry);
+            new MekanismCompatPlugin().registerHatches(registry);
+            new BloodMagicPlugin().registerHatches(registry);
+            new AE2CompatPlugin(true).registerHatches(registry);
+            Gas gas = GasRegistry.register(new Gas("mmceu_direction_test", 0xFFFFFF));
+            TileHatch tile = new TileHatchStatic(registry.getById("mmceu:gas_input_tiny"));
+            IGasHandler pipe = tile.getCapability(Capabilities.GAS_HANDLER_CAPABILITY, null);
+            assertTrue(pipe.canReceiveGas(null, gas));
+            assertEquals(80, pipe.receiveGas(null, new GasStack(gas, 80), true));
+            assertFalse(pipe.canDrawGas(null, gas));
+            assertNull(pipe.drawGas(null, 40, true));
+            List<FlatGasStorage> handlers = new ArrayList<>();
+            tile.collectResourceHandlers(MekanismCompatPlugin.GAS, handlers);
+            assertEquals(10, handlers.get(0).drain(gas, 10, true));
+            tile.setIoRole(HatchRole.OUTPUT);
+            assertSame(pipe, tile.getCapability(Capabilities.GAS_HANDLER_CAPABILITY, EnumFacing.UP));
+            assertFalse(pipe.canReceiveGas(null, gas));
+            assertEquals(0, pipe.receiveGas(null, new GasStack(gas, 10), true));
+            assertEquals(10, handlers.get(0).fill(gas, 10, true));
+            assertTrue(pipe.canDrawGas(null, gas));
+            assertEquals(80, pipe.drawGas(null, 100, true).amount);
+
+            for (String id : new String[]{"upgrade_bus", "life_essence_input", "life_essence_output",
+                    "me_item_input", "me_item_output", "me_fluid_input", "me_fluid_output", "me_gas_input", "me_gas_output"}) {
+                HatchSpec spec = registry.getById("mmceu:" + id);
+                TileHatch hatch = spec.requiresTick() ? new TileHatchTickable(spec) : new TileHatchStatic(spec);
+                for (Capability<?> cap : new Capability<?>[]{CapabilityItemHandler.ITEM_HANDLER_CAPABILITY,
+                        CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, Capabilities.GAS_HANDLER_CAPABILITY}) {
+                    assertFalse(id, hatch.hasCapability(cap, EnumFacing.EAST));
+                    assertNull(id, hatch.getCapability(cap, null));
+                }
+                if (id.startsWith("me_")) {
+                    List<?> stores = collectStores(hatch, spec.resource());
+                    assertEquals(id, 1, stores.size());
+                    assertSame(hatch.behavior(StorageBehavior.class).handler(), stores.get(0));
+                } else {
+                    assertNotNull(hatch.guiItemHandler());
+                    assertTrue(collectStores(hatch, ITEM).isEmpty());
+                }
+            }
+        } finally {
+            Capabilities.GAS_HANDLER_CAPABILITY = oldGas;
+            CapabilityItemHandler.ITEM_HANDLER_CAPABILITY = oldItem;
+            CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY = oldFluid;
+        }
+    }
+
+    private static <T> List<T> collectStores(TileHatch tile, com.shiver.mmceu.api.resource.ResourceType<?, ?, T> type) {
+        List<T> stores = new ArrayList<>();
+        tile.collectResourceHandlers(type, stores);
+        return stores;
     }
 }

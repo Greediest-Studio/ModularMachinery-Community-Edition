@@ -1,5 +1,6 @@
 package com.shiver.mmceu.compat.ae2;
 
+import com.shiver.mmceu.api.hatch.HatchBehavior;
 import com.shiver.mmceu.api.hatch.HatchGuiSchema;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
@@ -20,6 +21,9 @@ import java.util.List;
  * never carries bytecode references to Mekanism classes when Mekanism is absent.
  */
 final class MEGasSupport {
+    // TileHatch saves by behavior index. Keep the former gas capability's empty NBT position
+    // so existing saves still load GasFilters and the input group at indices 3 and 4.
+    private static final HatchBehavior RESERVED_GAS_SLOT = new HatchBehavior() {};
     private static final int PATTERN_GAS_SLOTS = 36;
 
     private MEGasSupport() {}
@@ -34,7 +38,7 @@ final class MEGasSupport {
             HatchSpec.Builder builder = HatchSpec.builder("me_gas" + suffix).role(role).resource(MekanismCompatPlugin.GAS)
                     .behavior(MEGridNodeBehavior::new)
                     .behavior(MekanismCompatPlugin.gasStorage(9, Integer.MAX_VALUE, false))
-                    .behavior(MekanismCompatPlugin.gasCapability())
+                    .behavior(RESERVED_GAS_SLOT)
                     .behavior(MEGasTransferBehavior::new)
                     .guiSchema(HatchGuiSchema.multiFluidTanks(9));
             if (role == HatchRole.INPUT) builder.behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior::new);
