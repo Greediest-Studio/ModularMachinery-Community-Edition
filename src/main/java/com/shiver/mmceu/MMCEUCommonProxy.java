@@ -8,4 +8,5 @@ public class MMCEUCommonProxy {
     public void postInit() {}
     public void inspect(ResourceLocation id) {}
     public void project(TileController controller) {}
+    public int projectedSize(ResourceLocation machine, int dimension) { return -1; }
 }

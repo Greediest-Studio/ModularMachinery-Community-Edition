@@ -406,15 +406,16 @@ public class MaintenanceCompletionTest {
         assertNull(rotor.match(running, null));
         assertNull(BlockMatcher.of(running).match(idle, null));
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
+            IBlockState casingState = new com.shiver.mmceu.core.block.BlockCasing().getDefaultState();
             StructureBlueprint blueprint = StructureBlueprint.builder().place(1, 0, 0, rotor)
-                    .place(2, 0, 0, BlockMatcher.of(Blocks.STONE.getDefaultState()))
+                    .place(2, 0, 0, BlockMatcher.of(casingState))
                     .dynamic(DynamicPatternSpec.builder("rotors").start(3, 0, 0).step(1, 0, 0).repeats(1, 2)
                             .place(0, 0, 0, rotor).build()).build();
             MachineDefinition def = new MachineDefinition(f.definition.meta, blueprint, f.definition.behavior, f.definition.visual);
             ControllerFixture.Driver driver = new ControllerFixture.Driver();
             driver.automatic = true;
             TileController tile = new TileController(def, EnumFacing.NORTH, f.types, driver);
-            IBlockState[] states = {idle, idle, Blocks.STONE.getDefaultState(), idle, idle};
+            IBlockState[] states = {idle, idle, casingState, idle, idle};
             AtomicInteger reads = new AtomicInteger();
             com.shiver.mmceu.core.block.TileCasing casing = new com.shiver.mmceu.core.block.TileCasing();
             StructureAccess world = new StructureAccess() {
@@ -445,11 +446,15 @@ public class MaintenanceCompletionTest {
             assertSame(idle, states[3]);
             tile.setDisabled(false);
             assertSame(running, states[4]);
+            f.validator.onChunkUnload(0, 0);
+            assertSame(idle, states[4]);
+            f.validator.onChunkLoad(world, 0, 0);
+            assertSame(running, states[4]);
             states[2] = Blocks.AIR.getDefaultState();
             f.validator.onBlockChanged(world, 2, 0, 0);
             assertEquals(StructureState.UNFORMED, tile.structure().structureState());
             for (int x : new int[]{1, 3, 4}) assertSame(idle, states[x]);
-            states[2] = Blocks.STONE.getDefaultState();
+            states[2] = casingState;
             f.validator.requestRefresh(tile.structure(), true);
             while (f.index.pendingCount() > 0) assertTrue(f.validator.tick(world) > 0);
             f.scheduler.tick(4);

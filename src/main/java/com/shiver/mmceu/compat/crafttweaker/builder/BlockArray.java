@@ -3,6 +3,11 @@ package com.shiver.mmceu.compat.crafttweaker.builder;
 import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.api.structure.FunctionalSlotKind;
 import com.shiver.mmceu.structure.StructureBlueprint;
+import com.shiver.mmceu.structure.StructureModifierSpec;
+import com.shiver.mmceu.machine.component.ModifierLedger.Factor;
+import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
+import com.shiver.mmceu.core.registry.NamespaceAliases;
+import net.minecraft.util.ResourceLocation;
 import crafttweaker.annotations.ZenRegister;
 import java.util.*;
 import net.minecraft.nbt.NBTTagCompound;
@@ -29,10 +34,18 @@ public class BlockArray {
 
     StructureBlueprint blueprint(List<MultiBlockModifierReplacement> modifiers) {
         StructureBlueprint.Builder out = StructureBlueprint.builder();
-        Map<BlockPos, Cell> all = new LinkedHashMap<>(cells);
-        for (MultiBlockModifierReplacement modifier : modifiers)
-            modifier.getBlockArray().cells.forEach(all::putIfAbsent);
-        all.forEach((pos, cell) -> {
+        for (MultiBlockModifierReplacement replacement : modifiers) {
+            Map<BlockPos, BlockMatcher> pattern = new LinkedHashMap<>();
+            replacement.getBlockArray().cells.forEach((pos, cell) -> pattern.put(pos, cell.matcher));
+            List<Factor> factors = new ArrayList<>();
+            List<ResourceLocation> targets = new ArrayList<>();
+            for (RecipeModifier modifier : replacement.modifiers) {
+                factors.add(modifier.factor(0));
+                targets.add(modifier.target.equals(NamespaceAliases.parse("duration")) ? null : modifier.target);
+            }
+            out.modifier(new StructureModifierSpec(replacement.name, pattern, factors, targets));
+        }
+        cells.forEach((pos, cell) -> {
             int x = pos.getX(), y = pos.getY(), z = pos.getZ();
             if ((x | y | z) == 0) return;
             BlockMatcher matcher = cell.matcher;
@@ -40,14 +53,6 @@ public class BlockArray {
             String tag = cell.tag;
             NBTTagCompound data = new NBTTagCompound();
             if (cell.preview != null) data.setTag("Preview", cell.preview.copy());
-            for (MultiBlockModifierReplacement replacement : modifiers) {
-                Cell alternative = replacement.getBlockArray().cells.get(pos);
-                if (alternative == null) continue;
-                if (alternative != cell) matcher = matcher.or(alternative.matcher);
-                kind = FunctionalSlotKind.MODIFIER;
-                tag = replacement.name;
-                data.setString("Modifier", tag);
-            }
             if (kind == null && (tag != null || com.shiver.mmceu.core.registry.LegacyBlockAliases.containsHatch(matcher)))
                 kind = FunctionalSlotKind.HATCH;
             if (kind == null) out.place(x, y, z, matcher);

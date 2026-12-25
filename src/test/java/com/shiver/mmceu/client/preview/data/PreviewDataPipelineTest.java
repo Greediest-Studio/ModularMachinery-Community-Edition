@@ -1,6 +1,13 @@
 package com.shiver.mmceu.client.preview.data;
 
 import com.shiver.mmceu.structure.CompiledStructure;
+import com.shiver.mmceu.structure.MachineDefinition;
+import com.shiver.mmceu.structure.MachineMeta;
+import com.shiver.mmceu.core.block.ModContent;
+import com.shiver.mmceu.machine.BlockController;
+import com.shiver.mmceu.machine.ControllerFixture;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.ResourceLocation;
 
 import com.shiver.mmceu.structure.StructureBlueprint;
 
@@ -32,6 +39,36 @@ public class PreviewDataPipelineTest {
     @BeforeClass
     public static void initMinecraft() {
         Bootstrap.register();
+    }
+
+    @Test public void dedicatedControllerSelectionUsesRegisteredSuffixesAndCorrectFallback() {
+        try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
+            MachineDefinition regular = f.definition;
+            MachineMeta meta = regular.meta;
+            MachineDefinition only = new MachineDefinition(new MachineMeta(meta.id, "forge", "Forge", 0,
+                    Collections.emptyList(), 2, false, Collections.emptyList(), Collections.emptyList(),
+                    Collections.emptyMap(), true, true), regular.blueprint, regular.behavior, regular.visual);
+            Map<ResourceLocation, Block> registry = new HashMap<>();
+            BlockController factory = BlockController.dedicated(meta.id, "Forge", 0, true);
+            BlockController ordinary = BlockController.dedicated(meta.id, "Forge", 0, false);
+            assertSame(ModContent.CONTROLLER, PreviewStructureBuilder.buildControllerInfo(regular, EnumFacing.WEST)
+                    .representativeState().getBlock());
+            assertSame(ModContent.FACTORY_CONTROLLER, PreviewStructureBuilder.buildControllerInfo(only, EnumFacing.EAST)
+                    .representativeState().getBlock());
+            registry.put(factory.getRegistryName(), factory);
+            assertSame(factory, PreviewStructureBuilder.buildControllerInfo(regular, EnumFacing.NORTH, registry::get)
+                    .representativeState().getBlock());
+            registry.put(ordinary.getRegistryName(), ordinary);
+            for (EnumFacing facing : EnumFacing.Plane.HORIZONTAL) {
+                assertSame(ordinary.getDefaultState().withProperty(BlockController.FACING, facing),
+                        PreviewStructureBuilder.buildControllerInfo(regular, facing, registry::get).representativeState());
+                assertSame(factory.getDefaultState().withProperty(BlockController.FACING, facing),
+                        PreviewStructureBuilder.buildControllerInfo(only, facing, registry::get).representativeState());
+            }
+            registry.remove(factory.getRegistryName());
+            assertSame(ModContent.FACTORY_CONTROLLER, PreviewStructureBuilder.buildControllerInfo(only, EnumFacing.WEST,
+                    registry::get).representativeState().getBlock());
+        }
     }
 
     @Test

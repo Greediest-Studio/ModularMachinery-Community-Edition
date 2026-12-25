@@ -127,6 +127,9 @@ public final class CompiledDynamicPattern {
         private final long[] cells;
         public final FunctionalSlotTable functionalSlots;
         final int[] stated;
+        private final int[] colorable;
+        public int colorableCount() { return colorable.length; }
+        public int colorable(int i) { return colorable[i]; }
 
         private RepeatableSlice(StructureBlueprint.Cells source, HorizontalRotation rotation, int[] indices, BlockMatcher[] palette) {
             cells = new long[source.size()];
@@ -135,10 +138,14 @@ public final class CompiledDynamicPattern {
                 cells[i] = key(rotation.x(x, z), source.y(i), rotation.z(x, z)) | indices[source.paletteIndex(i)];
             }
             Arrays.sort(cells);
-            IntArrayList components = new IntArrayList();
-            for (int j = 0; j < cells.length; j++)
-                if (palette[paletteIndex(j)].acceptsStatedComponent()) components.add(j);
+            IntArrayList components = new IntArrayList(), colors = new IntArrayList();
+            for (int j = 0; j < cells.length; j++) {
+                BlockMatcher matcher = palette[paletteIndex(j)];
+                if (matcher.acceptsStatedComponent()) components.add(j);
+                if (matcher.acceptsColorable()) colors.add(j);
+            }
             stated = components.toIntArray();
+            colorable = colors.toIntArray();
             functionalSlots = new FunctionalSlotTable(source.slots, rotation, indices);
         }
 

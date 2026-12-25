@@ -100,6 +100,21 @@ public class ParallelJsonLoaderAndCompilerTest {
         return new RegistrySnapshotCompiler(types, adapters, 3).compile(bundle);
     }
 
+    @Test public void adapterSelectionsAreCheckedOnGlobalAndIndividualRules() throws Exception {
+        write("machinery/press.json", PRESS.replace("'normal','fast'", "'speed=1','speed=2'"));
+        AdapterRuleSpec global = AdapterRuleSpec.builder().controls(Collections.singletonMap("speeed", 1),
+                Collections.emptyList()).build();
+        AdapterRuleSpec child = AdapterRuleSpec.builder().controls(Collections.singletonMap("speed", 3),
+                Collections.emptyList()).build();
+        AdapterBinding adapter = AdapterBinding.builder("press", "test:source").global(global).rule(child).build();
+        RegistrySnapshot result = compile(new DefinitionIRBundle.Builder().add(load())
+                .add(new AdapterBindingIR("ct", adapter)).build());
+        assertFalse(result.report.valid());
+        String errors = result.report.diagnostics.toString();
+        assertTrue(errors, errors.contains("Unknown mode speeed=1"));
+        assertTrue(errors, errors.contains("Unknown mode speed=3"));
+    }
+
     @Test public void groupedModesMayExceedOneMaskButLegacyNamesMayNot() throws Exception {
         java.util.StringJoiner grouped = new java.util.StringJoiner(","), legacy = new java.util.StringJoiner(",");
         for (int i = 0; i < 40; i++) {
@@ -151,7 +166,8 @@ public class ParallelJsonLoaderAndCompilerTest {
         assertEquals(0x12ab34, press.meta.color);
         assertEquals(2, press.meta.maxExecutionSlots);
         assertEquals("Press", press.meta.displayName);
-        assertEquals(4, press.blueprint.core.size());
+        assertEquals(3, press.blueprint.core.size());
+        assertEquals(1, press.blueprint.modifiers.size());
         MachineDefinition mill = snapshot.machines.get(NamespaceAliases.parse("mill"));
         assertTrue(mill.meta.requiresBlueprint);
         assertEquals(2, mill.blueprint.core.size());

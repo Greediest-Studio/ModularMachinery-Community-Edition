@@ -64,6 +64,12 @@ public abstract class ControllerSync extends TileEntity {
 
     public boolean hasPendingNbt() { return pendingNbt != null; }
     protected void storePendingNbt(NBTTagCompound tag) { pendingNbt = tag.copy(); }
+    protected NBTTagCompound takeAutomaticState(ResourceLocation target, EnumFacing facing) {
+        NBTTagCompound tag = pendingNbt;
+        pendingNbt = null;
+        return tag != null && tag.getBoolean("AutoForm") && target.toString().equals(tag.getString("Machine"))
+                && facing.getHorizontalIndex() == tag.getInteger("Facing") ? tag : null;
+    }
     protected void clearPendingNbt() { pendingNbt = null; }
     void deferDedicatedBinding(ResourceLocation machineId, EnumFacing facing, int color) {
         dedicated = true;
@@ -123,17 +129,15 @@ public abstract class ControllerSync extends TileEntity {
         ItemStack next = stack == null || stack.isEmpty() ? ItemStack.EMPTY : stack.copy();
         if (!next.isEmpty()) next.setCount(1);
         blueprint = next;
-        if (world != null && !world.isRemote) {
-            applyBlueprintBinding((TileController) this);
-            syncVisual();
+        TileController tile = (TileController) this;
+        if (world != null && !world.isRemote || tile.attachedGeneric()) {
+            applyBlueprintBinding(tile);
         }
         markDirty();
     }
 
-    private void applyBlueprintBinding(TileController tile) {
-        if (world != null && world.getBlockState(pos).getBlock() instanceof BlockController bc && bc.boundMachineId() != null) {
-            return;
-        }
+    protected void applyBlueprintBinding(TileController tile) {
+        if (isDedicatedController()) return;
         ResourceLocation target = null;
         if (!blueprint.isEmpty() && blueprint.hasTagCompound()) {
             String raw = blueprint.getTagCompound().getString("dynamicmachine");
@@ -142,20 +146,12 @@ public abstract class ControllerSync extends TileEntity {
                 catch (IllegalArgumentException ignored) {}
             }
         }
-        if (target == null) {
-            if ((tile.structure() != null || tile.hasPendingNbt()) && world != null
-                    && world.getBlockState(pos).getBlock() instanceof BlockController bc && bc.boundMachineId() == null) {
-                tile.unbindBlueprint();
-            }
+        if (target != null && tile.structure() != null && target.equals(tile.machineId())) {
+            tile.automatic = false;
+            syncVisual();
             return;
         }
-        if (tile.structure() != null && target.equals(tile.structure().machineId)) return;
-        EnumFacing dir = EnumFacing.NORTH;
-        if (world != null) {
-            IBlockState state = world.getBlockState(pos);
-            if (state.getBlock() instanceof BlockController) dir = state.getValue(BlockController.FACING);
-        }
-        tile.rebindBlueprint(target, dir);
+        tile.changeBinding(target, tile.bindingFacing());
     }
 
     protected void writeMetaNbt(NBTTagCompound tag) {
@@ -268,11 +264,6 @@ public abstract class ControllerSync extends TileEntity {
 
     @Override public void onDataPacket(NetworkManager manager, SPacketUpdateTileEntity packet) {
         handleUpdateTag(packet.getNbtCompound());
-    }
-
-    protected void attachBoundToWorld(TileController tile) {
-        if (world == null || world.isRemote) return;
-        tile.attach(ControllerWorld.scheduler(world), StructureEventHook.forWorld(world).index(), new WorldStructureAccess(world));
     }
 
     protected void attachBoundToWorld(TileController tile, com.shiver.mmceu.core.registry.RegistryHolder holder) {

@@ -22,7 +22,7 @@ public final class BlockMatcher {
     private final BlockPredicate predicate;
     private final String description;
     private final int hash;
-    private final boolean stated;
+    private final boolean stated, colorable;
     private final BlockMatcher alternative;
     private volatile String expectedSummary;
 
@@ -44,6 +44,9 @@ public final class BlockMatcher {
         boolean component = wildcard instanceof StatedComponent;
         for (IBlockState state : states) component |= state.getBlock() instanceof StatedComponent;
         stated = component;
+        boolean tint = supportsColor(wildcard) || alternative != null && alternative.colorable;
+        for (IBlockState state : states) tint |= supportsColor(state.getBlock());
+        colorable = tint;
         hash = Objects.hash(states, wildcard, subset, System.identityHashCode(predicate), description, alternative, preview);
     }
 
@@ -65,6 +68,16 @@ public final class BlockMatcher {
     private static IBlockState structuralState(IBlockState state) {
         return state.getBlock() instanceof StatedComponent component ? component.withWorkingState(state, false) : state;
     }
+
+    public interface Colorable {
+        boolean acceptsMachineColor();
+    }
+
+    private static boolean supportsColor(Block block) {
+        return block instanceof Colorable colorable && colorable.acceptsMachineColor();
+    }
+
+    public boolean acceptsColorable() { return colorable; }
 
     public boolean acceptsStatedComponent() {
         return stated || alternative != null && alternative.acceptsStatedComponent();
@@ -95,14 +108,12 @@ public final class BlockMatcher {
         return new BlockMatcher(states, wildcard, subset, Objects.requireNonNull(rule), Objects.requireNonNull(summary), alternative, preview);
     }
 
-    /** Stable across hash iteration order, including after rotation. */
+    /** Placement follows declaration order, including after rotation. */
     public IBlockState representativeState() {
         if (wildcard != null) return wildcard.getDefaultState();
-        IBlockState first = null;
-        for (IBlockState state : states) {
-            if (first == null || state.toString().compareTo(first.toString()) < 0) first = state;
-        }
-        return first;
+        if (firstState != null) return firstState;
+        if (alternative != null) return alternative.representativeState();
+        throw new IllegalStateException("Empty block matcher");
     }
 
     @Nullable public NBTTagCompound placementNbt() {

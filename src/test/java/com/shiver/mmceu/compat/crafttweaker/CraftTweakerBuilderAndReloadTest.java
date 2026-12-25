@@ -3,6 +3,9 @@ package com.shiver.mmceu.compat.crafttweaker;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.compat.adapter.VanillaFurnaceAdapter;
+import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
+import com.shiver.mmceu.client.preview.data.PreviewUpgrade;
+import net.minecraft.util.math.BlockPos;
 import com.shiver.mmceu.compat.crafttweaker.builder.*;
 import com.shiver.mmceu.compat.crafttweaker.controller.FactoryRecipeThread;
 import com.shiver.mmceu.compat.crafttweaker.controller.MachineController;
@@ -214,6 +217,102 @@ public class CraftTweakerBuilderAndReloadTest {
             }
         }
         return total;
+    }
+
+    @Test public void adapterModeTyposAreReportedAfterDeferredModeEdits() throws Exception {
+        setup();
+        reload.beforeScripts();
+        MachineModifier.addControllerMode("json_machine", ControllerMode.create("speed", 7).addMode(7, "Fast"));
+        RecipeAdapterBuilder adapter = RecipeAdapterBuilder.create("json_machine", "minecraft:furnace");
+        adapter.addModeSelect("speed", 7);
+        RecipeAdapterRule rule = adapter.forInput(item(Items.IRON_INGOT));
+        rule.addModeSelect("speeed", 7);
+        rule.build();
+        adapter.build();
+        LoadReport report = reload.afterScripts(true);
+        assertFalse(report.valid());
+        String errors = report.diagnostics.toString();
+        assertTrue(errors, errors.contains("Unknown mode speeed=7"));
+        assertFalse(errors, errors.contains("Unknown mode speed=7"));
+    }
+
+    @Test public void scriptModifiersFollowTheWorldAndPublishOnlyChanges() throws Exception {
+        setup();
+        reload.beforeScripts();
+        MachineBuilder.registerMachine(LEGACY, "Forge", true, false);
+        MachineBuilder machine = MachineBuilder.getBuilder(LEGACY);
+        machine.getBlockArrayBuilder().addBlock(1, 0, 0, "minecraft:stone").setTag("feed");
+        machine.addSingleBlockModifier(1, 0, 0, "minecraft:glass", "lens",
+                new RecipeModifier("duration", "input", 0.5f, 1, false),
+                new RecipeModifier("energy", "input", 0.25f, 1, false));
+        machine.addMultiBlockModifier(MultiBlockModifierBuilder.newBuilder("pair")
+                .setBlockArray(BlockArrayBuilder.newBuilder().addBlock(2, 0, 0, "minecraft:dirt")
+                        .addBlock(3, 0, 0, "minecraft:dirt").getBlockArray())
+                .addModifier(new RecipeModifier("duration", "input", 0.5f, 1, false)).build());
+        machine.build();
+        int[] updates = {0};
+        com.shiver.mmceu.compat.crafttweaker.event.MMEvents.onStructureUpdate(LEGACY, event -> updates[0]++);
+        LoadReport report = reload.afterScripts(true);
+        assertTrue(report.diagnostics.toString(), report.valid());
+        MachineDefinition def = holder.current().machines.get(MACHINE);
+        assertTrue(def.meta.hasFactory);
+        assertEquals(1, def.blueprint.core.size());
+        PreviewStructureBuilder.BuildResult preview = PreviewStructureBuilder.build(
+                new PreviewStructureBuilder.BuildRequest(def, 0, false, 0, 1, EnumFacing.WEST),
+                new java.util.concurrent.atomic.AtomicInteger(1));
+        List<PreviewUpgrade> upgrades = preview.getUpgrades();
+        assertEquals(3, upgrades.size());
+        assertEquals(new BlockPos(0, 0, -1), upgrades.get(0).position);
+        assertSame(Item.getItemFromBlock(Blocks.GLASS), upgrades.get(0).descStack().getItem());
+        assertEquals("lens", upgrades.get(0).description().get(0));
+        Set<BlockPos> pair = new HashSet<>(Arrays.asList(new BlockPos(0, 0, -2), new BlockPos(0, 0, -3)));
+        assertEquals(pair, upgrades.get(1).positions);
+        assertEquals(pair, upgrades.get(2).positions);
+        assertNull(preview.getGrid().getBlockInformationAtWorldPos(new BlockPos(0, 0, -2)));
+        CompiledRecipeBook book = holder.current().books.get(MACHINE);
+        tile = new TileController(def, EnumFacing.NORTH, book.resources(), bridge.driver(book));
+        net.minecraft.block.Block[] blocks = {Blocks.AIR, Blocks.STONE, Blocks.AIR, Blocks.AIR};
+        com.shiver.mmceu.api.structure.StructureAccess world = new com.shiver.mmceu.api.structure.StructureAccess() {
+            public boolean isChunkLoaded(int x, int z) { return true; }
+            public net.minecraft.block.state.IBlockState getBlockState(int x, int y, int z) { return blocks[x].getDefaultState(); }
+            public NBTTagCompound getTileNbt(int x, int y, int z) { return null; }
+            public Object getTileEntity(int x, int y, int z) { return x == 1 ? fixture.hatches[0] : null; }
+        };
+        tile.attach(fixture.scheduler, fixture.index, world, holder);
+        fixture.validator.tick(world);
+        MachineController controller = MachineController.of(tile);
+        assertTrue(tile.canRun());
+        assertFalse(controller.hasModifierReplacement("lens"));
+        assertArrayEquals(new String[0], controller.getFoundModifierReplacements());
+        blocks[2] = Blocks.DIRT;
+        fixture.validator.onBlockChanged(world, 2, 0, 0);
+        assertFalse(controller.hasModifierReplacement("pair"));
+        assertEquals(0, updates[0]);
+        blocks[3] = Blocks.DIRT;
+        fixture.validator.onBlockChanged(world, 3, 0, 0);
+        fixture.validator.onBlockChanged(world, 3, 0, 0);
+        assertEquals(1, updates[0]);
+        assertTrue(controller.hasModifierReplacement("pair"));
+        assertEquals(0.5, tile.modifiers().resolved().duration, 0);
+        blocks[1] = Blocks.GLASS;
+        fixture.validator.onBlockChanged(world, 1, 0, 0);
+        fixture.validator.onBlockChanged(world, 1, 0, 0);
+        assertEquals(2, updates[0]);
+        assertTrue(controller.hasModifierReplacement("lens"));
+        assertArrayEquals(new String[]{"lens", "pair"}, controller.getFoundModifierReplacements());
+        assertEquals(0.25, tile.modifiers().resolved().duration, 0);
+        assertEquals(0.25, tile.modifiers().resolved().input(book.resources().ordinalOf(NamespaceAliases.parse("energy"))), 0);
+        assertEquals(1, tile.sharedHatchIds().length);
+        blocks[1] = Blocks.STONE;
+        blocks[2] = Blocks.AIR;
+        fixture.validator.onBlockChanged(world, 1, 0, 0);
+        fixture.validator.onBlockChanged(world, 2, 0, 0);
+        assertEquals(4, updates[0]);
+        assertFalse(controller.hasModifierReplacement("pair"));
+        assertFalse(controller.hasModifierReplacement("lens"));
+        assertArrayEquals(new String[0], controller.getFoundModifierReplacements());
+        assertEquals(1, tile.modifiers().resolved().duration, 0);
+        assertTrue(tile.canRun());
     }
 
     @Test public void jsonMachineConsumesDeferredEditsAndRunsOnlyInSelectedMode() throws Exception {

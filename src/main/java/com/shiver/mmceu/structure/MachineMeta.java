@@ -29,7 +29,7 @@ public final class MachineMeta {
     public final int color, maxExecutionSlots;
     public final List<String> modes;
     public final java.util.Map<String, String> modeLabels;
-    public final boolean requiresBlueprint;
+    public final boolean requiresBlueprint, hasFactory, factoryOnly;
     public final List<JeiCategorySpec> jeiCategories;
     public final List<String> coreThreads;
 
@@ -57,6 +57,16 @@ public final class MachineMeta {
                        List<String> modes, int maxExecutionSlots, boolean requiresBlueprint,
                        List<JeiCategorySpec> jeiCategories, List<String> coreThreads,
                        java.util.Map<String, String> modeLabels) {
+        this(id, translationKey, displayName, color, modes, maxExecutionSlots, requiresBlueprint,
+                jeiCategories, coreThreads, modeLabels, maxExecutionSlots > 1, false);
+    }
+
+    public MachineMeta(ResourceLocation id, String translationKey, String displayName, int color,
+                       List<String> modes, int maxExecutionSlots, boolean requiresBlueprint,
+                       List<JeiCategorySpec> jeiCategories, List<String> coreThreads,
+                       java.util.Map<String, String> modeLabels, boolean hasFactory, boolean factoryOnly) {
+        this.hasFactory = hasFactory;
+        this.factoryOnly = factoryOnly;
         this.modeLabels = Collections.unmodifiableMap(new java.util.LinkedHashMap<>(modeLabels));
         if ((color & 0xff000000) != 0 || maxExecutionSlots < 1) throw new IllegalArgumentException("Invalid RGB or slots");
         this.id = NamespaceAliases.normalize(id);
@@ -72,6 +82,10 @@ public final class MachineMeta {
         }
         this.jeiCategories = Collections.unmodifiableList(cats);
         this.coreThreads = coreThreads == null ? Collections.emptyList() : immutableStrings(coreThreads);
+    }
+
+    public boolean acceptsGeneric(boolean factory) {
+        return !requiresBlueprint && (factory ? hasFactory || factoryOnly : !factoryOnly);
     }
 
     static List<String> immutableStrings(List<String> values) {

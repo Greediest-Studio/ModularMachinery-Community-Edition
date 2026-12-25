@@ -1,12 +1,11 @@
 package com.shiver.mmceu.core.item;
 
+import com.shiver.mmceu.MMCEUMod;
 import com.shiver.mmceu.core.network.MMCEUNetwork;
 import com.shiver.mmceu.core.network.PktAssemblyRequest;
 import com.shiver.mmceu.core.network.PktCopyToClipboard;
 import com.shiver.mmceu.core.network.PktSyncSelection;
 import com.shiver.mmceu.machine.TileController;
-import net.minecraft.client.resources.I18n;
-import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.Item;
@@ -17,26 +16,13 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentTranslation;
-import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-
-import javax.annotation.Nullable;
-import java.util.List;
 
 public final class ItemConstructTool extends Item {
     public ItemConstructTool() {
         setRegistryName("mmceu", "itemconstructtool");
         setTranslationKey("mmceu.itemconstructtool");
         setMaxStackSize(1);
-    }
-
-    @Override
-    @SideOnly(Side.CLIENT)
-    public void addInformation(ItemStack stack, @Nullable World worldIn, List<String> tooltip, ITooltipFlag flagIn) {
-        tooltip.add(TextFormatting.GRAY + I18n.format("tooltip.constructtool.creative"));
-        tooltip.add(TextFormatting.DARK_GRAY + I18n.format("tooltip.constructtool.selection_hint"));
     }
 
     @Override
@@ -56,8 +42,12 @@ public final class ItemConstructTool extends Item {
     public EnumActionResult onItemUse(EntityPlayer player, World world, BlockPos pos, EnumHand hand,
                                       EnumFacing side, float x, float y, float z) {
         if (!world.isBlockLoaded(pos)) return EnumActionResult.PASS;
-        if (world.getTileEntity(pos) instanceof TileController) {
-            if (world.isRemote) MMCEUNetwork.CHANNEL.sendToServer(new PktAssemblyRequest(pos, hand, player.isSneaking()));
+        if (world.getTileEntity(pos) instanceof TileController tile) {
+            if (world.isRemote) {
+                int size = player.isSneaking() || tile.structure() == null ? -1
+                        : MMCEUMod.proxy.projectedSize(tile.machineId(), world.provider.getDimension());
+                MMCEUNetwork.CHANNEL.sendToServer(new PktAssemblyRequest(pos, hand, player.isSneaking(), size));
+            }
             return EnumActionResult.SUCCESS;
         }
         if (!world.isRemote && player instanceof EntityPlayerMP mp) {

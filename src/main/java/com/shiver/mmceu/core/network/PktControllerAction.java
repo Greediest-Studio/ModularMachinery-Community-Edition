@@ -11,8 +11,10 @@ public final class PktControllerAction extends TileRequest<PktControllerAction> 
     public PktControllerAction() {}
     public PktControllerAction(BlockPos pos, int modeOrAction) { super(pos, modeOrAction); }
     @Override protected void apply(EntityPlayerMP player, TileEntity target) {
-        if (!(target instanceof TileController tile) || tile.structure() == null || tile.structure().definition == null) return;
-        if (action == REFRESH) StructureEventHook.forWorld(player.world).validator().requestRefresh(tile.structure(), true);
+        if (!(target instanceof TileController tile)) return;
+        if (action == REFRESH && tile.structure() == null) tile.requestAutoForm();
+        else if (tile.structure() == null || tile.structure().definition == null) return;
+        else if (action == REFRESH) StructureEventHook.forWorld(player.world).validator().requestRefresh(tile.structure(), true);
         else if (action == TOGGLE_MODEL) tile.toggleModel();
         else if (action >= 0 && action < tile.modes().size()) {
             if (tile.selectMode(action)) {

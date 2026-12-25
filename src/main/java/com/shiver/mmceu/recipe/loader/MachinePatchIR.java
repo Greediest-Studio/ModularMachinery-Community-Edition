@@ -57,7 +57,8 @@ public final class MachinePatchIR {
         core.addAll(threads);
         int count = Math.max(Math.max(minimumSlots, core.size()), slots == null ? m.maxExecutionSlots : slots);
         MachineMeta meta = new MachineMeta(id, prefix == null ? m.translationKey : prefix + id.getPath(),
-                m.displayName, m.color, new ArrayList<>(mergedModes), count, m.requiresBlueprint, ordered, core, mergedLabels);
+                m.displayName, m.color, new ArrayList<>(mergedModes), count, m.requiresBlueprint, ordered, core, mergedLabels,
+                m.hasFactory, m.factoryOnly);
 
         MachineBehaviorSpec b = base.behavior;
         Set<String> smart = new LinkedHashSet<>(b.smartInterfacePresets);

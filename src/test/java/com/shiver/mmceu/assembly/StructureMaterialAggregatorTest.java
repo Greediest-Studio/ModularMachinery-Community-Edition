@@ -67,7 +67,21 @@ public class StructureMaterialAggregatorTest {
         }
         first.placementNbt().setString("label", "mutated");
         assertEquals("first", first.placementNbt().getString("label"));
-        assertSame(BlockMatcher.of(Blocks.STONE.getDefaultState(), Blocks.DIRT.getDefaultState()).representativeState(),
-                BlockMatcher.of(Blocks.DIRT.getDefaultState(), Blocks.STONE.getDefaultState()).representativeState());
+    }
+
+    @Test public void placementAndMaterialCountsFollowDeclarationOrderInTheSamePalette() {
+        BlockMatcher stoneFirst = BlockMatcher.of(Blocks.STONE.getDefaultState(), Blocks.DIRT.getDefaultState());
+        BlockMatcher dirtFirst = BlockMatcher.of(Blocks.DIRT.getDefaultState(), Blocks.STONE.getDefaultState());
+        assertSame(Blocks.STONE.getDefaultState(), stoneFirst.representativeState());
+        assertSame(Blocks.DIRT.getDefaultState(), dirtFirst.representativeState());
+        CompiledStructure structure = CompiledStructure.compile(StructureBlueprint.builder()
+                .place(1, 0, 0, stoneFirst).place(2, 0, 0, dirtFirst).place(3, 0, 0, stoneFirst).build(), EnumFacing.NORTH);
+        AssemblyPlan plan = new AssemblyPlan(structure);
+        assertSame(Blocks.STONE.getDefaultState(), plan.target(0).state);
+        assertSame(Blocks.DIRT.getDefaultState(), plan.target(1).state);
+        Map<Ingredient, Long> materials = StructureMaterialAggregator.aggregate(structure);
+        assertEquals(2, materials.size());
+        assertEquals(Long.valueOf(2), materials.get(plan.target(0).material));
+        assertEquals(Long.valueOf(1), materials.get(plan.target(1).material));
     }
 }

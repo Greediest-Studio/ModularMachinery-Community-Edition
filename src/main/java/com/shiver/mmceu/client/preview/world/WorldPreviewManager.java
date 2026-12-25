@@ -171,6 +171,10 @@ public final class WorldPreviewManager {
         return placement;
     }
 
+    public int projectedSize(ResourceLocation machine, int dimension) {
+        return placement == null ? -1 : placement.projectedSize(machine, dimension);
+    }
+
     public int getActiveDynamicPatternSize() {
         return placement != null ? placement.getDynamicPatternSize() : 0;
     }

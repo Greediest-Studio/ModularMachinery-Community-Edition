@@ -7,9 +7,10 @@ import com.shiver.mmceu.core.registry.LegacyBlockAliases;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.structure.*;
+import com.shiver.mmceu.machine.component.ModifierLedger.Factor;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 
 import java.util.*;
@@ -29,7 +30,8 @@ final class MachineJsonParser {
         String display = root.text("localizedname", root.text("localizedName", id.getPath()));
         int color = root.has("color") ? color(root.field("color")) : 0xffffff;
         boolean factoryOnly = root.flag("factory-only", false);
-        boolean factory = factoryOnly || root.flag("has-factory", root.has("max-threads"));
+        boolean hasFactory = root.flag("has-factory", root.has("max-threads"));
+        boolean factory = factoryOnly || hasFactory;
         int slots = root.number("max-threads", factory ? 2 : 1);
         if (slots < 1) throw root.field("max-threads").error("Expected positive slot count");
         List<String> modes = new ArrayList<>();
@@ -48,7 +50,7 @@ final class MachineJsonParser {
         int effectiveSlots = Math.max(factory ? slots : 1, coreThreads.size());
         MachineMeta meta = new MachineMeta(id, "machine." + id.getNamespace() + "." + id.getPath(),
                 display, color, modes, effectiveSlots, root.flag("requires-blueprint", false),
-                Collections.emptyList(), coreThreads);
+                Collections.emptyList(), coreThreads, Collections.emptyMap(), hasFactory, factoryOnly);
         StructureBlueprint.Builder blueprint = StructureBlueprint.builder();
         placements(root, blueprint);
         for (JsonField slice : root.entries("dynamic-patterns")) {
@@ -151,20 +153,23 @@ final class MachineJsonParser {
                 ? part.field("kind").choice(FunctionalSlotKind.class)
                 : tag != null || group != null || LegacyBlockAliases.containsHatch(matcher)
                         ? FunctionalSlotKind.HATCH : null;
-        NBTTagCompound data = kind == FunctionalSlotKind.MODIFIER ? modifierData(part) : null;
+        List<Factor> factors = kind == FunctionalSlotKind.MODIFIER ? modifierData(part) : Collections.emptyList();
+        String name = kind == FunctionalSlotKind.MODIFIER ? part.text("description", part.text("name", tag)) : null;
         int[] xs = axis(part, "x"), ys = axis(part, "y"), zs = axis(part, "z");
         for (int x : xs) for (int y : ys) for (int z : zs) {
             if (builder instanceof StructureBlueprint.Builder && (x | y | z) == 0) continue;
-            builder.replace(x, y, z, matcher, kind, tag, group, data);
+            if (!modifier) builder.replace(x, y, z, matcher, kind, tag, group, null);
+            if (kind == FunctionalSlotKind.MODIFIER) {
+                builder.modifier(new StructureModifierSpec(name,
+                        Collections.singletonMap(new BlockPos(x, y, z), matcher), factors));
+            }
         }
     }
 
-    private NBTTagCompound modifierData(JsonField part) {
+    private List<Factor> modifierData(JsonField part) {
         JsonField f = part.has("modifier") ? part.field("modifier") : part.has("modifiers") ? part.field("modifiers") : part;
         List<JsonField> factors = f.value.isJsonArray() ? f.list() : Collections.singletonList(f);
-        int ordinal = -1;
-        double input = 1, output = 1, duration = 1;
-        double timeAdd = 0, inAdd = 0, outAdd = 0, inChance = 0, outChance = 0, inScale = 1, outScale = 1;
+        List<Factor> result = new ArrayList<>();
         for (JsonField factor : factors) {
             int operation = factor.number("operation", 1);
             if (operation != 0 && operation != 1) throw factor.error("Expected operation 0 or 1");
@@ -173,11 +178,7 @@ final class MachineJsonParser {
                     : factor.has("type") ? factor.field("type").id() : NamespaceAliases.parse("item");
             int index = types.ordinalOf(id);
             boolean time = id.equals(NamespaceAliases.parse("duration"));
-            if (!time) {
-                if (index < 0 || ordinal >= 0 && ordinal != index)
-                    throw factor.error("Expected a single registered resource per modifier slot");
-                ordinal = index;
-            }
+            if (!time && index < 0) throw factor.error("Unknown modifier resource " + id);
             double neutral = add ? 0 : 1;
             double in = factor.has("input") ? factor.field("input").decimal() : neutral;
             double out = factor.has("output") ? factor.field("output").decimal() : neutral;
@@ -189,15 +190,15 @@ final class MachineJsonParser {
                     out = add ? out + amount : out * amount;
                 else in = add ? in + amount : in * amount;
             }
-            if (chance && add) { inChance += in; outChance += out; }
-            else if (chance) { inScale *= in; outScale *= out; }
-            else if (add) { inAdd += in; outAdd += out; timeAdd += ticks; }
-            else { input *= in; output *= out; duration *= ticks; }
+            boolean multiply = !chance && !add;
+            boolean adjust = !chance && add;
+            result.add(new Factor(time ? 0 : index,
+                    multiply ? in : 1, multiply ? out : 1, multiply ? ticks : 1,
+                    adjust ? ticks : 0, adjust ? in : 0, adjust ? out : 0,
+                    chance && add ? in : 0, chance && add ? out : 0,
+                    chance && !add ? in : 1, chance && !add ? out : 1));
         }
-        if (input < 0 || output < 0 || duration <= 0 || !Double.isFinite(input + output + duration))
-            throw f.error("Invalid modifier factors");
-        return new com.shiver.mmceu.machine.component.ModifierLedger.Factor(Math.max(0, ordinal),
-                input, output, duration, timeAdd, inAdd, outAdd, inChance, outChance, inScale, outScale).write();
+        return result;
     }
 
     private BlockMatcher matcher(JsonField field) {

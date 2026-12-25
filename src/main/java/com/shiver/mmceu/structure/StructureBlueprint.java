@@ -7,6 +7,8 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.math.BlockPos;
+import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -22,15 +24,45 @@ public final class StructureBlueprint {
     public static final int MAX_EDGE = 160;
     public final Cells core;
     public final List<DynamicPatternSpec> patterns;
+    public final List<StructureModifierSpec> modifiers;
+
+    private StructureBlueprint(StructureBlueprint source, List<StructureModifierSpec> resolved) {
+        core = source.core;
+        patterns = source.patterns;
+        modifiers = Collections.unmodifiableList(resolved);
+    }
+
+    public StructureBlueprint resolveModifiers(ResourceTypeRegistry types) {
+        if (modifiers.isEmpty()) return this;
+        List<StructureModifierSpec> resolved = new ArrayList<>(modifiers.size());
+        for (StructureModifierSpec spec : modifiers) resolved.add(spec.resolve(types));
+        return new StructureBlueprint(this, resolved);
+    }
 
     private StructureBlueprint(Builder builder) {
         core = new Cells(builder);
         patterns = Collections.unmodifiableList(new ArrayList<>(builder.patterns));
+        List<StructureModifierSpec> specs = new ArrayList<>(builder.modifiers);
+        for (int i = 0; i < patterns.size(); i++) {
+            DynamicPatternSpec path = patterns.get(i);
+            if (path.slice.modifiers.isEmpty() && (path.end == null || path.end.modifiers.isEmpty())) continue;
+            for (int d = 0; d < path.directions(); d++) {
+                for (int r = 0; r < path.maxRepeats; r++)
+                    for (StructureModifierSpec spec : path.slice.modifiers) specs.add(spec.atSegment(i, path, d, r, false));
+                if (path.end != null) for (int r = path.minRepeats; r <= path.maxRepeats; r++)
+                    for (StructureModifierSpec spec : path.end.modifiers) specs.add(spec.atSegment(i, path, d, r, true));
+            }
+        }
+        modifiers = Collections.unmodifiableList(specs);
         if (core.size() == 0 && patterns.isEmpty()) throw new IllegalArgumentException("Empty blueprint");
         Set<String> names = new HashSet<>();
         Bounds bounds = new Bounds();
         for (DynamicPatternSpec pattern : patterns) {
             if (!names.add(pattern.name)) throw new IllegalArgumentException("Duplicate slice " + pattern.name);
+        }
+        for (StructureModifierSpec spec : modifiers) for (BlockPos pos : spec.cells.keySet()) {
+            if (pos.equals(BlockPos.ORIGIN)) throw new IllegalArgumentException("Modifier overlaps controller");
+            bounds.include(pos.getX(), pos.getY(), pos.getZ());
         }
         core.visit(0, 0, 0, bounds::include);
         for (DynamicPatternSpec p : patterns) {
@@ -70,6 +102,7 @@ public final class StructureBlueprint {
     /** Compare immutable layout content, including selectors and all possible dynamic slices. */
     public boolean sameLayout(StructureBlueprint other) {
         if (this == other) return true;
+        if (!modifiers.equals(other.modifiers)) return false;
         if (patterns.size() != other.patterns.size() || !core.sameLayout(other.core)) return false;
         for (int i = 0; i < patterns.size(); i++) {
             DynamicPatternSpec a = patterns.get(i), b = other.patterns.get(i);
@@ -145,11 +178,36 @@ public final class StructureBlueprint {
         private final BlockMatcher[] palette;
         public final List<FunctionalSlot> slots;
 
+        final List<StructureModifierSpec> modifiers;
+
         Cells(Placements<?> source) {
+            modifiers = Collections.unmodifiableList(new ArrayList<>(source.modifiers));
             positions = source.positions.toIntArray();
             indices = source.indices.toIntArray();
-            palette = source.palette.freeze();
-            slots = Collections.unmodifiableList(new ArrayList<>(source.slots.values()));
+            BlockMatcher[] base = source.palette.freeze();
+            if (modifiers.isEmpty()) {
+                palette = base;
+                slots = Collections.unmodifiableList(new ArrayList<>(source.slots.values()));
+                return;
+            }
+            // Only merge alternatives into existing cells. The functional role stays with the base.
+            Int2ObjectLinkedOpenHashMap<BlockMatcher> alternatives = new Int2ObjectLinkedOpenHashMap<>();
+            for (StructureModifierSpec spec : modifiers) spec.cells.forEach((p, matcher) -> {
+                int pos = Placements.pack(p.getX(), p.getY(), p.getZ());
+                BlockMatcher old = alternatives.get(pos);
+                alternatives.put(pos, old == null ? matcher : old.or(matcher));
+            });
+            MatcherPalette merged = new MatcherPalette();
+            List<FunctionalSlot> roles = new ArrayList<>();
+            for (int i = 0; i < positions.length; i++) {
+                BlockMatcher original = base[indices[i]], other = alternatives.get(positions[i]);
+                indices[i] = merged.index(other == null ? original : original.or(other));
+                FunctionalSlot slot = source.slots.get(positions[i]);
+                if (slot != null) roles.add(new FunctionalSlot(slot.rx, slot.ry, slot.rz, slot.kind, indices[i],
+                        slot.selectorTag, slot.groupId, slot.metadata()));
+            }
+            palette = merged.freeze();
+            slots = Collections.unmodifiableList(roles);
         }
 
         public int size() { return positions.length; }
@@ -182,6 +240,12 @@ public final class StructureBlueprint {
     }
 
     public abstract static class Placements<B extends Placements<B>> {
+        final List<StructureModifierSpec> modifiers = new ArrayList<>();
+        public B modifier(StructureModifierSpec spec) {
+            modifiers.add(Objects.requireNonNull(spec));
+            return self();
+        }
+
         private final IntArrayList positions = new IntArrayList();
         private final IntArrayList indices = new IntArrayList();
         private final MatcherPalette palette = new MatcherPalette();

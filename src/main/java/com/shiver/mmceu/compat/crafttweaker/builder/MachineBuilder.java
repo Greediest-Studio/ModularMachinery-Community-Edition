@@ -49,7 +49,8 @@ public class MachineBuilder {
     }
 
     public MachineDefinitionIR definition() {
-        MachineMeta meta = new MachineMeta(id, id.getPath(), name, color, Collections.emptyList(), 1, requires);
+        MachineMeta meta = new MachineMeta(id, id.getPath(), name, color, Collections.emptyList(), 1, requires,
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyMap(), factory, onlyFactory);
         MachineBehaviorSpec behavior = new MachineBehaviorSpec(parallel, 1, MachineBehaviorSpec.DEFAULT_MAX_PARALLELISM,
                 MachineBehaviorSpec.FailurePolicy.valueOf(failure.name()), Collections.emptyList(), false, even);
         MachineDefinitionIR base = new MachineDefinitionIR("CT " + id, meta, getBlockArray().blueprint(modifiers),

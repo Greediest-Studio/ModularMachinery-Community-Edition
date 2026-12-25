@@ -2,10 +2,6 @@ package com.shiver.mmceu.client.preview.data;
 
 import com.shiver.mmceu.structure.MachineDefinition;
 
-import com.shiver.mmceu.structure.HorizontalRotation;
-
-import com.shiver.mmceu.api.structure.FunctionalSlotKind;
-
 import com.shiver.mmceu.api.structure.BlockMatcher;
 
 import com.shiver.mmceu.machine.TileController;
@@ -23,6 +19,7 @@ import net.minecraft.init.Blocks;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
@@ -314,14 +311,7 @@ public final class PreviewStructureBuilder {
             materialCounts, tickSnap, lazyWorldHolder[0], grid.getControllerWorldPos(), controllerInfo
         );
 
-        // Collect upgrade ingredients
-        List<PreviewUpgrade> upgrades = new ArrayList<>();
-        for (com.shiver.mmceu.api.structure.FunctionalSlot slot : machine.blueprint.core.slots) {
-            if (slot.kind != com.shiver.mmceu.api.structure.FunctionalSlotKind.MODIFIER) continue;
-            BlockPos pos = com.shiver.mmceu.structure.HorizontalRotation.of(rotation).toWorld(BlockPos.ORIGIN, slot.rx, slot.ry, slot.rz);
-            BlockMatcher matcher = pattern.at(pos.getX(), pos.getY(), pos.getZ());
-            if (matcher != null) upgrades.add(new PreviewUpgrade(pos, matcher));
-        }
+        List<PreviewUpgrade> upgrades = pattern.upgrades();
 
         long elapsed = System.nanoTime() - startNanos;
         return new BuildResult(
@@ -500,8 +490,17 @@ public final class PreviewStructureBuilder {
     }
 
     public static BlockMatcher buildControllerInfo(MachineDefinition machine, EnumFacing facing) {
-        Block block = Block.REGISTRY.getObject(machine.meta.id);
-        if (!(block instanceof BlockController)) block = com.shiver.mmceu.core.block.ModContent.CONTROLLER;
+        return buildControllerInfo(machine, facing, Block.REGISTRY::getObject);
+    }
+
+    static BlockMatcher buildControllerInfo(MachineDefinition machine, EnumFacing facing,
+                                            java.util.function.Function<ResourceLocation, Block> lookup) {
+        String path = machine.meta.id.getPath();
+        boolean factoryOnly = machine.meta.factoryOnly;
+        Block block = factoryOnly ? null : lookup.apply(new ResourceLocation("mmceu", path + "_controller"));
+        if (!(block instanceof BlockController))
+            block = lookup.apply(new ResourceLocation("mmceu", path + "_factory_controller"));
+        if (!(block instanceof BlockController)) block = factoryOnly ? ModContent.FACTORY_CONTROLLER : ModContent.CONTROLLER;
         return BlockMatcher.of(block.getDefaultState().withProperty(BlockController.FACING, facing));
     }
 

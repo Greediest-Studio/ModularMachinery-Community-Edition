@@ -14,6 +14,7 @@ import com.shiver.mmceu.core.block.BlockCasing;
 import com.shiver.mmceu.core.block.BlockStatedComponent;
 import com.shiver.mmceu.core.block.ModContent;
 import com.shiver.mmceu.core.block.TileCasing;
+import com.shiver.mmceu.core.item.ItemConstructTool;
 import com.shiver.mmceu.core.registry.RegistryHolder;
 import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.TileHatch;
@@ -25,10 +26,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.client.renderer.color.BlockColors;
 import net.minecraft.client.renderer.color.ItemColors;
+import net.minecraft.client.resources.I18n;
 import net.minecraft.client.resources.IReloadableResourceManager;
 import net.minecraft.item.Item;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.text.TextFormatting;
+import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 import net.minecraftforge.client.event.ModelRegistryEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.client.model.ModelLoader;
@@ -189,6 +193,16 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
                 return states;
             });
         }
+    }
+
+    @SubscribeEvent public void constructToolTooltip(ItemTooltipEvent event) {
+        if (!(event.getItemStack().getItem() instanceof ItemConstructTool)) return;
+        event.getToolTip().add(TextFormatting.GRAY + I18n.format("tooltip.constructtool.creative"));
+        event.getToolTip().add(TextFormatting.DARK_GRAY + I18n.format("tooltip.constructtool.selection_hint"));
+    }
+
+    @Override public int projectedSize(ResourceLocation machine, int dimension) {
+        return WorldPreviewManager.INSTANCE.projectedSize(machine, dimension);
     }
 
     @Override public void inspect(ResourceLocation id) {

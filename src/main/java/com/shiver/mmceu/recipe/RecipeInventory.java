@@ -11,6 +11,7 @@ import com.shiver.mmceu.machine.component.HatchBusIndex;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -187,11 +188,15 @@ public final class RecipeInventory {
         this.isolatedGroups = isolatedGroups;
         this.isolatedProviders = isolatedProviders;
         Source[] sources = all.toArray(new Source[0]);
-        revisions = new long[sources.length];
+        IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
         List<ResourceHandler> handlers = new ArrayList<>();
-        for (Source source : sources) if (source.handler instanceof ResourceHandler) handlers.add((ResourceHandler) source.handler);
+        for (Source source : sources) {
+            if (seen.put(source.handler, Boolean.TRUE) == null && source.handler instanceof ResourceHandler handler)
+                handlers.add(handler);
+        }
         tracked = handlers.toArray(new ResourceHandler[0]);
-        untracked = tracked.length != sources.length;
+        revisions = new long[tracked.length];
+        untracked = tracked.length != seen.size();
         TreeSet<Integer> ids = new TreeSet<>();
         boolean shared = false;
         for (Source s : sources) {

@@ -21,7 +21,8 @@ import net.minecraft.world.World;
 import net.minecraftforge.fluids.FluidUtil;
 import net.minecraftforge.fluids.capability.CapabilityFluidHandler;
 
-public final class BlockHatch extends BlockHorizontal {
+public final class BlockHatch extends BlockHorizontal implements com.shiver.mmceu.api.structure.BlockMatcher.Colorable {
+    @Override public boolean acceptsMachineColor() { return spec.colorable(); }
     private final HatchSpec spec;
     private static final java.util.Map<ResourceLocation, java.util.function.Function<HatchSpec, TileHatch>>
             FACTORIES = new java.util.HashMap<>();
@@ -48,6 +49,9 @@ public final class BlockHatch extends BlockHorizontal {
     }
 
     @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this, FACING); }
+    @Override public IBlockState withRotation(IBlockState state, net.minecraft.util.Rotation rotation) {
+        return state.withProperty(FACING, rotation.rotate(state.getValue(FACING)));
+    }
     @Override public int getMetaFromState(IBlockState state) { return state.getValue(FACING).getHorizontalIndex(); }
     @Override public IBlockState getStateFromMeta(int meta) {
         return getDefaultState().withProperty(FACING, EnumFacing.byHorizontalIndex(meta & 3));

@@ -1,5 +1,9 @@
 package com.shiver.mmceu.core.network;
 
+import com.shiver.mmceu.api.structure.StructureState;
+import com.shiver.mmceu.machine.component.StructureHandle;
+import com.shiver.mmceu.structure.CompiledDynamicPattern;
+import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
@@ -25,9 +29,41 @@ public final class PktAssemblyRequest extends TileRequest<PktAssemblyRequest> {
         final AssemblyManager manager = new AssemblyManager();
         final Map<UUID, AssemblySession> jobs = new HashMap<>();
     }
+    private int requestedDynamicSize = -1;
+
     public PktAssemblyRequest() {}
     public PktAssemblyRequest(BlockPos pos, EnumHand hand, boolean dismantle) {
+        this(pos, hand, dismantle, -1);
+    }
+
+    public PktAssemblyRequest(BlockPos pos, EnumHand hand, boolean dismantle, int requestedDynamicSize) {
         super(pos, (hand == EnumHand.OFF_HAND ? 2 : 0) | (dismantle ? 1 : 0));
+        this.requestedDynamicSize = requestedDynamicSize;
+    }
+
+    public int requestedDynamicSize() { return requestedDynamicSize; }
+
+    @Override public void toBytes(ByteBuf buf) {
+        super.toBytes(buf);
+        buf.writeInt(requestedDynamicSize);
+    }
+
+    @Override public void fromBytes(ByteBuf buf) {
+        super.fromBytes(buf);
+        requestedDynamicSize = buf.isReadable() ? buf.readInt() : -1;
+    }
+
+    AssemblyPlan plan(StructureHandle handle) {
+        CompiledStructure structure = handle.compiledStructure();
+        boolean active = (action & 1) != 0 || handle.structureState() == StructureState.FORMED;
+        int[] counts = handle.activeDynamicRepeats();
+        int[] repeats = new int[structure.dynamicPatternCount()];
+        for (int i = 0; i < repeats.length; i++) {
+            CompiledDynamicPattern pattern = structure.dynamicPattern(i);
+            int requested = active ? counts[i] : requestedDynamicSize;
+            repeats[i] = Math.max(pattern.minRepeats, Math.min(pattern.maxRepeats, requested));
+        }
+        return new AssemblyPlan(structure, repeats, active ? handle.activeDynamicDirections() : null);
     }
 
     @Override protected void apply(EntityPlayerMP player, TileEntity target) {
@@ -43,15 +79,11 @@ public final class PktAssemblyRequest extends TileRequest<PktAssemblyRequest> {
             queue.jobs.remove(id);
             return;
         }
-        int[] active = tile.structure().activeDynamicRepeats();
-        int[] repeats = new int[structure.dynamicPatternCount()];
-        for (int i = 0; i < repeats.length; i++)
-            repeats[i] = Math.max(structure.dynamicPattern(i).minRepeats, i < active.length ? active[i] : 0);
         MaterialSource sources = Loader.isModLoaded("appliedenergistics2")
                 ? CompositeMaterialSource.forPlayer(player, new AE2WirelessMaterialSource(player))
                 : CompositeMaterialSource.forPlayer(player);
         AssemblySession job = new AssemblySession(id, (action & 1) != 0 ? AssemblySession.Mode.DISASSEMBLE
-                : AssemblySession.Mode.ASSEMBLE, player.isCreative(), new AssemblyPlan(structure, repeats, tile.structure().activeDynamicDirections()),
+                : AssemblySession.Mode.ASSEMBLE, player.isCreative(), plan(tile.structure()),
                 pos.getX(), pos.getY(), pos.getZ(), sources);
         queue.jobs.put(id, job);
         queue.manager.start(job);

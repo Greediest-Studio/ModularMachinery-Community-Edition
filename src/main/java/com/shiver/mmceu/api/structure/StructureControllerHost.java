@@ -25,6 +25,9 @@ public interface StructureControllerHost<C> {
                                       int pattern, int repeat) {
         onFunctionalSlotChanged(slot, worldX, worldY, worldZ);
     }
+    default void onModifiersChanged(int[] ids) {}
+    default void onModifierChunkChanged(int cx, int cz, boolean loaded) {}
+    default void onColorableChanged(int x, int y, int z) {}
     void onPartialUnloaded();
     void onChunksRestored();
     void onDiagnosticUpdated(StructureDiagnostic diagnostic);

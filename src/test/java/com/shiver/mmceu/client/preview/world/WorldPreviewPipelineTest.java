@@ -50,6 +50,18 @@ public class WorldPreviewPipelineTest {
         Bootstrap.register();
     }
 
+    @Test public void projectionSizeOnlyAppliesToTheSameMachineAndDimension() {
+        MachineDefinition machine = machine("column", StructureBlueprint.builder()
+                .place(1, 0, 0, BlockMatcher.wildcard(Blocks.STONE)).build(), 1);
+        WorldPreviewPlacement placement = new WorldPreviewPlacement(machine, WorldPreviewPlacement.State.PLACED,
+                BlockPos.ORIGIN, EnumFacing.EAST, 3, 0, -1);
+        assertEquals(3, placement.projectedSize(machine.meta.id, -1));
+        placement.setDynamicPatternSize(7);
+        assertEquals(7, placement.projectedSize(machine.meta.id, -1));
+        assertEquals(-1, placement.projectedSize(machine.meta.id, 0));
+        assertEquals(-1, placement.projectedSize(new net.minecraft.util.ResourceLocation("mmceu:other"), -1));
+    }
+
     @Test
     public void rotationEquivalenceAcrossAllHorizontalFacings() {
         IBlockState north = Blocks.OAK_STAIRS.getDefaultState().withProperty(BlockStairs.FACING, EnumFacing.NORTH);

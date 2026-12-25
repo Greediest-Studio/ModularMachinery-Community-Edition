@@ -123,6 +123,11 @@ public final class HatchBusIndex {
         }
     }
 
+    boolean sameHatch(long position, Object tile) {
+        Binding binding = bindings.get(position);
+        return binding == null ? !(tile instanceof TileHatch) : binding.tile == tile;
+    }
+
     void bind(long position, FunctionalSlot slot, Object value) {
         bind(position, slot, value, null);
     }

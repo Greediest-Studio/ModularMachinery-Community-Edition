@@ -22,7 +22,8 @@ import net.minecraftforge.oredict.OreDictionary;
 
 import java.util.Locale;
 
-public final class BlockCasing extends Block {
+public final class BlockCasing extends Block implements com.shiver.mmceu.api.structure.BlockMatcher.Colorable {
+    @Override public boolean acceptsMachineColor() { return true; }
     private static final String[] DYE_ORE_NAMES = {
             "dyeBlack", "dyeRed", "dyeGreen", "dyeBrown",
             "dyeBlue", "dyePurple", "dyeCyan", "dyeLightGray",

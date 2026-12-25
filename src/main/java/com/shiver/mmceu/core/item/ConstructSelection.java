@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.shiver.mmceu.machine.BlockController;
+import com.shiver.mmceu.structure.HorizontalRotation;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
@@ -140,7 +141,7 @@ public final class ConstructSelection {
         }
 
         // Group identical block descriptors by Y layer and preserve deterministic order.
-        List<int[]> entries = new ArrayList<>();
+        HorizontalRotation inverse = facing == null ? HorizontalRotation.NORTH : HorizontalRotation.of(facing).inverse();
         Map<String, List<int[]>> byElement = new LinkedHashMap<>();
         int count = 0;
         for (int y = minY; y <= maxY; y++) {
@@ -153,11 +154,10 @@ public final class ConstructSelection {
                     int ry = y - origin.getY();
                     int rz = z - origin.getZ();
                     if (rx == 0 && ry == 0 && rz == 0 && block instanceof BlockController) continue;
-                    int[] rotated = rotateToNorth(rx, rz, facing);
+                    if (inverse != HorizontalRotation.NORTH) state = state.withRotation(inverse.rotation);
                     String descriptor = formatState(state);
                     byElement.computeIfAbsent(descriptor, k -> new ArrayList<>())
-                            .add(new int[]{rotated[0], ry, rotated[1]});
-                    entries.add(new int[]{rotated[0], ry, rotated[1]});
+                            .add(new int[]{inverse.x(rx, rz), ry, inverse.z(rx, rz)});
                     count++;
                 }
             }
@@ -184,22 +184,12 @@ public final class ConstructSelection {
         return new ExportResult(GSON.toJson(root), count, facing);
     }
 
-    /** Inverse of HorizontalRotation so an exported structure is canonicalized to facing NORTH. */
-    static int[] rotateToNorth(int rx, int rz, @Nullable EnumFacing facing) {
-        if (facing == null || facing == EnumFacing.NORTH) return new int[]{rx, rz};
-        switch (facing) {
-            case EAST:  return new int[]{rz, -rx};
-            case SOUTH: return new int[]{-rx, -rz};
-            case WEST:  return new int[]{-rz, rx};
-            default:    return new int[]{rx, rz};
-        }
-    }
-
     static String formatState(IBlockState state) {
         Block block = state.getBlock();
         ResourceLocation id = Block.REGISTRY.getNameForObject(block);
         String name = id == null ? "minecraft:air" : id.toString();
         int meta = block.getMetaFromState(state);
-        return meta == 0 ? name : name + "@" + meta;
+        // A bare block ID parses as a wildcard. Metadata zero can encode a specific facing.
+        return meta == 0 && block.getBlockState().getValidStates().size() == 1 ? name : name + "@" + meta;
     }
 }

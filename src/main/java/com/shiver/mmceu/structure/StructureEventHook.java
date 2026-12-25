@@ -120,16 +120,20 @@ public final class StructureEventHook implements IWorldEventListener {
     }
 
     @Override public void notifyBlockUpdate(World world, BlockPos pos, IBlockState oldState, IBlockState newState, int flags) {
-        if (oldState != newState && oldState.getBlock() instanceof BlockStatedComponent
+        boolean stateChanged = oldState != newState;
+        if (!stateChanged && (oldState.getBlock() instanceof com.shiver.mmceu.core.block.BlockCasing
+                || oldState.getBlock() instanceof com.shiver.mmceu.machine.BlockController
+                || oldState.getBlock() instanceof BlockStatedComponent)) return;
+        if (stateChanged && oldState.getBlock() instanceof BlockStatedComponent
                 && oldState.getBlock() == newState.getBlock()) return;
         int x = pos.getX(), y = pos.getY(), z = pos.getZ();
         WorldServer server = (WorldServer) world;
         if (!server.isCallingFromMinecraftThread()) {
             server.addScheduledTask(() -> {
-                if (WORLDS.get(world) == this) validator.onBlockChanged(access, x, y, z);
+                if (WORLDS.get(world) == this) validator.onBlockChanged(access, x, y, z, stateChanged);
             });
         } else {
-            validator.onBlockChanged(access, x, y, z);
+            validator.onBlockChanged(access, x, y, z, stateChanged);
         }
     }
 

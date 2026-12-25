@@ -273,7 +273,7 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
         super.drawGuiContainerForegroundLayer(mouseX, mouseY);
         TileController tile = container.controller();
         boolean bound = tile.structure() != null && tile.structure().definition != null;
-        btnRefresh.enabled = bound;
+        btnRefresh.enabled = bound || !tile.isDedicatedController() && tile.getBlueprintStack().isEmpty();
         btnModel.enabled = bound;
         btnMode.enabled = bound && tile.structure().definition.meta.modes.size() > 1;
         btnHighlight.enabled = bound;

@@ -90,7 +90,8 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     private HatchBehavior[] active = EMPTY;
     private boolean loading, loaded;
     private int batchDepth, pendingMask;
-    private int color;
+    private static final int UNSET = -1;
+    private int manualColor = UNSET, machineColor = UNSET;
 
     protected TileHatch() {}
     protected TileHatch(HatchSpec spec) { attach(spec); }
@@ -100,7 +101,7 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
             throw new IllegalArgumentException("Wrong tile tick policy for " + definition.id());
         }
         spec = definition;
-        color = spec.color();
+        manualColor = machineColor = UNSET;
         behaviors = spec.createBehaviors();
         List<HatchBehavior> ticking = new ArrayList<>();
         for (HatchBehavior behavior : behaviors) {
@@ -115,14 +116,44 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     @Override public long currentTick() { return world == null ? 0L : world.getTotalWorldTime(); }
     @Override @Nullable public World world() { return world; }
     @Override public BlockPos pos() { return pos; }
-    public int color() { return color; }
+    public int color() {
+        return manualColor != UNSET ? manualColor : machineColor != UNSET ? machineColor : spec().color();
+    }
+
+    public int machineColor() { return machineColor == UNSET ? spec().color() : machineColor; }
+    public boolean isManuallyDyed() { return manualColor != UNSET; }
 
     public boolean setColor(int rgb) {
-        if (!spec().colorable() || rgb == color) return false;
         if ((rgb & 0xff000000) != 0) throw new IllegalArgumentException("Expected RGB color");
-        color = rgb;
+        if (!spec().colorable() || rgb == manualColor) return false;
+        int previous = color();
+        manualColor = rgb;
         notifyContentChanged(ResourceMask.CONTROL);
+        syncColor(previous);
         return true;
+    }
+
+    public boolean applyMachineColor(int rgb) {
+        if ((rgb & 0xff000000) != 0) throw new IllegalArgumentException("Expected RGB color");
+        return changeMachineColor(rgb);
+    }
+
+    public boolean clearMachineColor() { return changeMachineColor(UNSET); }
+
+    private boolean changeMachineColor(int rgb) {
+        if (!spec().colorable() || rgb == machineColor) return false;
+        int previous = color();
+        machineColor = rgb;
+        markDirty();
+        syncColor(previous);
+        return true;
+    }
+
+    private void syncColor(int previous) {
+        if (world != null && !world.isRemote && previous != color()) {
+            net.minecraft.block.state.IBlockState state = world.getBlockState(pos);
+            world.notifyBlockUpdate(pos, state, state, 2);
+        }
     }
 
     public void subscribe(RevisionListener listener) { revisions.subscribe(listener); }
@@ -257,7 +288,9 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         if (filters != null) tag.setTag("Filters", filterData());
         if (ioOverride != null) tag.setString("IoRole", ioOverride.name());
         tag.setString("Hatch", NamespaceAliases.normalize(spec().id()).toString());
-        tag.setInteger("Color", color);
+        tag.setInteger("Color", color());
+        tag.setInteger("ManualColor", manualColor);
+        tag.setInteger("MachineColor", machineColor);
         tag.setLong("Revision", getRevision());
         NBTTagCompound parts = new NBTTagCompound();
         for (int i = 0; i < behaviors.length; i++) {
@@ -276,9 +309,9 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     }
 
     @Override public void handleUpdateTag(NBTTagCompound tag) {
-        int previousColor = color;
+        int previousColor = color();
         readFromNBT(tag);
-        if (world != null && world.isRemote && previousColor != color) {
+        if (world != null && world.isRemote && previousColor != color()) {
             world.markBlockRangeForRenderUpdate(pos, pos);
         }
     }
@@ -303,7 +336,16 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         }
         loading = true;
         try {
-            color = spec.colorable() && tag.hasKey("Color") ? tag.getInteger("Color") & 0xffffff : spec.color();
+            manualColor = machineColor = UNSET;
+            if (spec.colorable()) {
+                if (tag.hasKey("ManualColor")) {
+                    if (tag.getInteger("ManualColor") != UNSET) manualColor = tag.getInteger("ManualColor") & 0xffffff;
+                    if (tag.hasKey("MachineColor") && tag.getInteger("MachineColor") != UNSET)
+                        machineColor = tag.getInteger("MachineColor") & 0xffffff;
+                } else if (tag.hasKey("Color") && tag.getInteger("Color") != spec.color()) {
+                    manualColor = tag.getInteger("Color") & 0xffffff;
+                }
+            }
             NBTTagCompound parts = tag.getCompoundTag("Behaviors");
             for (int i = 0; i < behaviors.length; i++) {
                 behaviors[i].readFromNbt(this, parts.getCompoundTag(Integer.toString(i)));

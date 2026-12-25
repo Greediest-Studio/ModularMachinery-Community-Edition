@@ -10,7 +10,8 @@ import com.shiver.mmceu.core.block.TileCasing;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.RegistrySnapshot;
 import com.shiver.mmceu.core.registry.ReloadPolicy;
-import com.shiver.mmceu.structure.StructureSection;
+import com.shiver.mmceu.hatch.TileHatch;
+import com.shiver.mmceu.structure.StructureModifierSpec;
 import com.shiver.mmceu.structure.WorldStructureIndex;
 import net.minecraft.util.ResourceLocation;
 import com.shiver.mmceu.structure.CompiledDynamicPattern;
@@ -23,11 +24,15 @@ import net.minecraft.util.math.BlockPos;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.LinkedHashSet;
+import java.util.BitSet;
 
 public final class StructureHandle implements StructureControllerHost<CompiledStructure> {
     public interface Listener {
         void topologyChanged(boolean broken);
         void diagnosticChanged();
+        default void modifiersChanged() { topologyChanged(false); }
         ModifierLedger.Factor modifier(FunctionalSlot slot, Object tile);
         default boolean hasRequiredBlueprint(ResourceLocation machineId) { return true; }
     }
@@ -46,6 +51,74 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     private BlockPos origin = BlockPos.ORIGIN;
     private StructureAccess world;
     private boolean componentsSynced, componentsWorking;
+    private final BitSet activeModifiers = new BitSet();
+    private final Set<String> found = new LinkedHashSet<>();
+    private final Map<Long, ModifierLedger.Factor> slotFactors = new LinkedHashMap<>();
+
+    public Set<String> foundModifiers() {
+        return state == StructureState.FORMED ? java.util.Collections.unmodifiableSet(found) : java.util.Collections.emptySet();
+    }
+
+    private void clearModifiers() {
+        activeModifiers.clear();
+        found.clear();
+        slotFactors.clear();
+        modifiers.replaceStructure(java.util.Collections.emptyMap());
+    }
+
+    private void publishModifiers() {
+        found.clear();
+        if (activeModifiers.isEmpty()) {
+            modifiers.replaceStructure(slotFactors);
+            return;
+        }
+        Map<Long, ModifierLedger.Factor> factors = new LinkedHashMap<>(slotFactors);
+        // Packed world positions cannot reach the minimum signed X coordinate inside the world border.
+        for (int i = activeModifiers.nextSetBit(0); i >= 0; i = activeModifiers.nextSetBit(i + 1)) {
+            StructureModifierSpec spec = compiled.modifier(i);
+            if (!spec.name.isEmpty()) found.add(spec.name);
+            long key = Long.MIN_VALUE | ((long) i << 32);
+            for (ModifierLedger.Factor factor : spec.factors) factors.put(key++, factor);
+        }
+        modifiers.replaceStructure(factors);
+    }
+
+    private boolean checkModifier(int i, boolean available) {
+        StructureModifierSpec spec = compiled.modifier(i);
+        boolean match = available && spec.activeAt(repeats, directions) && spec.matches(world, origin);
+        if (activeModifiers.get(i) == match) return false;
+        activeModifiers.set(i, match);
+        return true;
+    }
+
+    @Override public void onModifiersChanged(int[] ids) {
+        boolean changed = false;
+        for (int i : ids) changed |= checkModifier(i, true);
+        if (changed) modifiersChanged();
+    }
+
+    @Override public void onModifierChunkChanged(int cx, int cz, boolean loaded) {
+        if (state != StructureState.FORMED) return;
+        boolean changed = false;
+        for (int i = 0; i < compiled.modifierCount(); i++) {
+            for (BlockPos p : compiled.modifier(i).cells.keySet()) {
+                if (((originX() + p.getX()) >> 4) == cx && ((originZ() + p.getZ()) >> 4) == cz) {
+                    changed |= checkModifier(i, loaded);
+                    break;
+                }
+            }
+        }
+        if (changed) modifiersChanged();
+    }
+
+    private void modifiersChanged() {
+        publishModifiers();
+        listener.modifiersChanged();
+    }
+
+    @Override public void onColorableChanged(int x, int y, int z) {
+        updateCasingAt(x, y, z, true, definition.visual.displayColor);
+    }
 
     public void syncComponents(ExecutionSlotPool pool, boolean disabled) {
         if (state == StructureState.FORMED && compiled.hasStatedComponents())
@@ -104,7 +177,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
             repeats = new int[compiled == null ? 0 : compiled.dynamicPatternCount()];
             directions = new int[repeats.length];
             hatches.clear();
-            modifiers.replaceStructure(java.util.Collections.emptyMap());
+            clearModifiers();
             onDiagnosticUpdated(new StructureDiagnostic.Builder().build());
         } else if (replacement != null) {
             syncCasingColors(repeats, true, replacement.visual.displayColor);
@@ -159,17 +232,25 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         }
     }
 
-    private void bind(FunctionalSlot slot, int x, int y, int z, Map<Long, ModifierLedger.Factor> factors,
+    private boolean bind(FunctionalSlot slot, int x, int y, int z, Map<Long, ModifierLedger.Factor> factors,
                       String suffix) {
         if (!world.isChunkLoaded(x >> 4, z >> 4)) throw new IllegalStateException("Unloaded functional slot");
         long key = new BlockPos(x, y, z).toLong();
         Object tile = world.getTileEntity(x, y, z);
-        if (slot.kind == FunctionalSlotKind.HATCH) hatches.bind(key, slot, tile, suffix);
+        if (slot.kind == FunctionalSlotKind.HATCH) {
+            if (factors == null && hatches.sameHatch(key, tile)) return false;
+            hatches.bind(key, slot, tile, suffix);
+        }
         if (slot.kind == FunctionalSlotKind.MODIFIER) {
             ModifierLedger.Factor factor = listener.modifier(slot, tile);
-            if (factors == null) modifiers.set(ModifierLedger.Layer.STRUCTURE, key, factor);
+            if (factors == null) {
+                if (factor == null) slotFactors.remove(key);
+                else slotFactors.put(key, factor);
+                publishModifiers();
+            }
             else if (factor != null) factors.put(key, factor);
         }
+        return true;
     }
 
     private String suffix(int pattern, int repeat) {
@@ -179,7 +260,8 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
 
     private void rebuild() {
         hatches.clear();
-        Map<Long, ModifierLedger.Factor> factors = new LinkedHashMap<>();
+        slotFactors.clear();
+        Map<Long, ModifierLedger.Factor> factors = slotFactors;
         collect(compiled.functionalSlots, originX(), originY(), originZ(), factors, null);
         for (int i = 0; i < repeats.length; i++) {
             CompiledDynamicPattern p = activePattern(i);
@@ -191,19 +273,16 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
             }
         }
         hatches.freeze();
-        modifiers.replaceStructure(factors);
+        activeModifiers.clear();
+        for (int i = 0; i < compiled.modifierCount(); i++) checkModifier(i, true);
+        publishModifiers();
     }
 
     private void syncCasingColors(int[] activeRepeats, boolean apply, int rgb) {
         if (world == null || compiled == null) return;
-        for (int s = 0; s < compiled.sectionCount(); s++) {
-            StructureSection section = compiled.section(s);
-            for (int idx = section.nextIndex(0); idx >= 0; idx = section.nextIndex(idx + 1)) {
-                int x = originX() + section.offsetX + (idx & 15);
-                int y = originY() + section.offsetY + (idx >>> 8);
-                int z = originZ() + section.offsetZ + ((idx >>> 4) & 15);
-                updateCasingAt(x, y, z, apply, rgb);
-            }
+        for (int i = 0; i < compiled.colorableCount(); i++) {
+            BlockPos p = compiled.colorable(i);
+            updateCasingAt(originX() + p.getX(), originY() + p.getY(), originZ() + p.getZ(), apply, rgb);
         }
         int limit = Math.min(activeRepeats.length, compiled.dynamicPatternCount());
         for (int i = 0; i < limit; i++) {
@@ -213,7 +292,8 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
                 int ox = originX() + p.offsetX(r);
                 int oy = originY() + p.offsetY(r);
                 int oz = originZ() + p.offsetZ(r);
-                for (int j = 0; j < slice.size(); j++) {
+                for (int k = 0; k < slice.colorableCount(); k++) {
+                    int j = slice.colorable(k);
                     updateCasingAt(ox + slice.x(j), oy + slice.y(j), oz + slice.z(j), apply, rgb);
                 }
             }
@@ -226,6 +306,9 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         if (tile instanceof TileCasing casing) {
             if (apply) casing.applyMachineColor(rgb);
             else casing.clearMachineColor();
+        } else if (tile instanceof TileHatch hatch && hatch.spec().colorable()) {
+            if (apply) hatch.applyMachineColor(rgb);
+            else hatch.clearMachineColor();
         }
     }
 
@@ -268,7 +351,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         repeats = new int[compiled.dynamicPatternCount()];
         directions = new int[repeats.length];
         hatches.clear();
-        modifiers.replaceStructure(java.util.Collections.emptyMap());
+        clearModifiers();
         onDiagnosticUpdated(faults);
         listener.topologyChanged(true);
     }
@@ -282,9 +365,19 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     }
 
     private void rebind(FunctionalSlot slot, int x, int y, int z, String suffix) {
+        int[] ids = compiled.modifiersAt(x - originX(), y - originY(), z - originZ());
+        if (!bind(slot, x, y, z, null, suffix)) {
+            if (ids != null) onModifiersChanged(ids);
+            return;
+        }
         version++;
-        bind(slot, x, y, z, null, suffix);
         if (slot.kind == FunctionalSlotKind.HATCH) hatches.freeze();
+        // The topology notification below also publishes overlapping replacements to scripts.
+        if (ids != null) {
+            boolean changed = false;
+            for (int id : ids) changed |= checkModifier(id, true);
+            if (changed) publishModifiers();
+        }
         listener.topologyChanged(false);
     }
 
@@ -303,7 +396,10 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         componentsSynced = false;
         state = beforeUnload;
         version++;
-        if (state == StructureState.FORMED) rebuild();
+        if (state == StructureState.FORMED) {
+            rebuild();
+            syncCasingColors(repeats, true, definition.visual.displayColor);
+        }
         listener.topologyChanged(false);
     }
 

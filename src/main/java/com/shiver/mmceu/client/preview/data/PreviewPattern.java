@@ -1,8 +1,16 @@
 package com.shiver.mmceu.client.preview.data;
 
 import com.shiver.mmceu.api.structure.BlockMatcher;
+import com.shiver.mmceu.api.structure.FunctionalSlot;
+import com.shiver.mmceu.api.structure.FunctionalSlotKind;
 import com.shiver.mmceu.structure.*;
 import net.minecraft.util.math.BlockPos;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 /** A view of one orientation and the selected repeat counts. No per-cell map. */
@@ -59,6 +67,37 @@ public final class PreviewPattern {
         }
         return true;
     }
+    /** Include optional positions in the upgrade overlay only. They are never required materials. */
+    List<PreviewUpgrade> upgrades() {
+        List<PreviewUpgrade> result = new ArrayList<>();
+        Map<BlockPos, Set<BlockMatcher>> seen = new HashMap<>();
+        for (int i = 0; i < structure.modifierCount(); i++) {
+            StructureModifierSpec spec = structure.modifier(i);
+            if (!spec.activeAt(repeats, directions)) continue;
+            spec.cells.forEach((pos, matcher) -> {
+                if (seen.computeIfAbsent(pos, ignored -> new HashSet<>()).add(matcher))
+                    result.add(new PreviewUpgrade(pos, matcher, spec.name, spec.cells.keySet()));
+            });
+        }
+        addLegacy(result, seen, structure.functionalSlots, 0, 0, 0);
+        for (int i = 0; i < repeats.length; i++) {
+            CompiledDynamicPattern p = structure.dynamicPattern(i).direction(directions[i]);
+            for (int r = 0; r < p.segmentCount(repeats[i]); r++)
+                addLegacy(result, seen, p.segment(r, repeats[i]).functionalSlots, p.offsetX(r), p.offsetY(r), p.offsetZ(r));
+        }
+        return result;
+    }
+
+    private void addLegacy(List<PreviewUpgrade> result, Map<BlockPos, Set<BlockMatcher>> seen,
+                           FunctionalSlotTable slots, int x, int y, int z) {
+        for (int i = 0; i < slots.size(); i++) {
+            FunctionalSlot slot = slots.get(i);
+            if (slot.kind != FunctionalSlotKind.MODIFIER) continue;
+            BlockPos pos = new BlockPos(x + slot.rx, y + slot.ry, z + slot.rz);
+            if (!seen.containsKey(pos)) result.add(new PreviewUpgrade(pos, structure.matcher(slot.matcherPaletteIndex)));
+        }
+    }
+
     public BlockPos[] bounds() {
         int[] b = new int[6];
         visit((x,y,z,id) -> {

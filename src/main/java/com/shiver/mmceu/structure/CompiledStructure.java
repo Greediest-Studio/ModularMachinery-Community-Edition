@@ -21,11 +21,25 @@ public final class CompiledStructure {
     public final int totalBlockCount, maxBlockCount;
     public final FunctionalSlotTable functionalSlots;
     private final BlockMatcher[] palette;
+    private final StructureModifierSpec[] modifiers;
+    private final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<int[]> modifierCells;
+
+    public int modifierCount() { return modifiers.length; }
+    public StructureModifierSpec modifier(int i) { return modifiers[i]; }
+
+    /** Borrowed list of replacement IDs. Core bounds deliberately exclude optional cells. */
+    public int[] modifiersAt(int x, int y, int z) {
+        if (modifierCells == null || x <= -160 || x >= 160 || y <= -160 || y >= 160 || z <= -160 || z >= 160)
+            return null;
+        return modifierCells.get(WorldStructureIndex.DynamicLookup.key(x, y, z));
+    }
     private final CompiledDynamicPattern[] dynamicPatterns;
     private final int width, depth;
     private final StructureSection[] sections, occupied;
     private final int[] covered;
-    private final BlockPos[] stated;
+    private final BlockPos[] stated, colorable;
+    public int colorableCount() { return colorable.length; }
+    public BlockPos colorable(int i) { return colorable[i]; }
     private final boolean statedSlices;
 
     public boolean hasStatedComponents() { return stated.length != 0 || statedSlices; }
@@ -71,21 +85,38 @@ public final class CompiledStructure {
     CompiledStructure(StructureBlueprint source, HorizontalRotation rotation, BlockMatcher[] palette, int[][] remap) {
         facing = rotation.facing;
         this.palette = palette;
+        modifiers = new StructureModifierSpec[source.modifiers.size()];
+        modifierCells = modifiers.length == 0 ? null : new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+        for (int i = 0; i < modifiers.length; i++) {
+            modifiers[i] = source.modifiers.get(i).rotate(rotation);
+            for (BlockPos p : modifiers[i].cells.keySet()) {
+                int key = WorldStructureIndex.DynamicLookup.key(p.getX(), p.getY(), p.getZ());
+                int[] old = modifierCells.get(key);
+                int[] ids = old == null ? new int[1] : java.util.Arrays.copyOf(old, old.length + 1);
+                ids[ids.length - 1] = i;
+                modifierCells.put(key, ids);
+            }
+        }
         StructureBlueprint.Cells core = source.core;
         totalBlockCount = core.size();
         functionalSlots = new FunctionalSlotTable(core.slots, rotation, remap[0]);
         Bounds bounds = new Bounds();
         boolean[] component = new boolean[palette.length];
         for (int i = 0; i < palette.length; i++) component[i] = palette[i].acceptsStatedComponent();
-        List<BlockPos> offsets = new ArrayList<>();
+        boolean[] canColor = new boolean[palette.length];
+        for (int i = 0; i < palette.length; i++) canColor[i] = palette[i].acceptsColorable();
+        List<BlockPos> offsets = new ArrayList<>(), colors = new ArrayList<>();
         for (int i = 0; i < core.size(); i++) {
             int x = core.x(i), z = core.z(i);
             bounds.include(rotation.x(x, z), core.y(i), rotation.z(x, z));
+            if (canColor[remap[0][core.paletteIndex(i)]])
+                colors.add(new BlockPos(rotation.x(x, z), core.y(i), rotation.z(x, z)));
             if (component[remap[0][core.paletteIndex(i)]])
                 offsets.add(new BlockPos(rotation.x(x, z), core.y(i), rotation.z(x, z)));
         }
         dynamicPatterns = new CompiledDynamicPattern[source.patterns.size()];
         stated = offsets.toArray(new BlockPos[0]);
+        colorable = colors.toArray(new BlockPos[0]);
         boolean dynamicComponents = false;
         int count = totalBlockCount;
         for (int i = 0; i < dynamicPatterns.length; i++) {

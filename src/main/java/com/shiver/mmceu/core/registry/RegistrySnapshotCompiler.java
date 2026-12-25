@@ -43,16 +43,24 @@ public final class RegistrySnapshotCompiler {
                 modeMasks.put(modes.get(i), singleGroup && i < 32 ? 1 << i : ~0);
         }
 
+        boolean validateModes(Map<String, Integer> selections, String source, String path, LoadReport.Builder report) {
+            boolean valid = true;
+            for (Map.Entry<String, Integer> selection : selections.entrySet()) {
+                String key = selection.getKey() + "=" + selection.getValue();
+                if (!modeMasks.containsKey(key)) {
+                    report.error(source, path, "Unknown mode " + key + " for " + machine.meta.id);
+                    valid = false;
+                }
+            }
+            return valid;
+        }
+
         void addRecipe(RecipeDefinitionIR recipe, LoadReport.Builder report) {
+            if (!validateModes(recipe.modeSelections, recipe.sourceLocation, "$.modes", report)) return;
             int mask = recipe.requiredModeMask;
             for (Map.Entry<String, Integer> selection : recipe.modeSelections.entrySet()) {
                 String key = selection.getKey() + "=" + selection.getValue();
-                Integer bit = modeMasks.get(key);
-                if (bit == null) {
-                    report.error(recipe.sourceLocation, "$.modes", "Unknown mode " + key + " for " + machine.meta.id);
-                    return;
-                }
-                mask = bit;
+                mask = modeMasks.get(key);
             }
             recipes.add(recipe.withModeMask(mask));
         }
@@ -122,7 +130,13 @@ public final class RegistrySnapshotCompiler {
             // Structures are independent; compile all orientations in parallel.
             for (Plan plan : plans.values()) {
                 MachineDefinitionIR m = plan.machine;
-                plan.structure = MachineDefinition.compileAsync(m.meta, m.blueprint, m.behavior, m.visual, pool);
+                try {
+                    plan.structure = MachineDefinition.compileAsync(m.meta, m.blueprint.resolveModifiers(frozen),
+                            m.behavior, m.visual, pool);
+                } catch (IllegalArgumentException e) {
+                    plan.structure = new CompletableFuture<>();
+                    plan.structure.completeExceptionally(e);
+                }
             }
 
             // Compile recipe books in topological waves so chained machine adapters see completed source books.
@@ -222,7 +236,14 @@ public final class RegistrySnapshotCompiler {
                 plan.addRecipe(r, report);
         }
         for (AdapterBindingIR b : bundle.adapters) {
-            if (!plans.containsKey(b.machineId)) report.error(b.sourceLocation, "$.machine", "Unknown machine " + b.machineId);
+            Plan target = plans.get(b.machineId);
+            if (target == null) report.error(b.sourceLocation, "$.machine", "Unknown machine " + b.machineId);
+            else {
+                target.validateModes(b.binding.global.modeSelections, b.sourceLocation, "$.global.modes", report);
+                for (int i = 0; i < b.binding.rules.size(); i++)
+                    target.validateModes(b.binding.rules.get(i).modeSelections, b.sourceLocation,
+                            "$.rules[" + i + "].modes", report);
+            }
             if (!adapters.ids().contains(b.sourceId) && !plans.containsKey(b.sourceId))
                 report.error(b.sourceLocation, "$.adapter", "Unknown adapter " + b.sourceId);
         }

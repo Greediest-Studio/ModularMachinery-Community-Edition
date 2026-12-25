@@ -126,6 +126,10 @@ public final class WorldPreviewPlacement {
         this.facing = facing.getAxis().isHorizontal() ? facing : EnumFacing.NORTH;
     }
 
+    int projectedSize(net.minecraft.util.ResourceLocation target, int dimension) {
+        return dimension == getDimensionId() && machine.meta.id.equals(target) ? getDynamicPatternSize() : -1;
+    }
+
     public int getDynamicPatternSize() {
         return dynamicPatternSize;
     }

@@ -17,6 +17,7 @@ public final class IncrementalStructureValidator {
     public static final int DEFAULT_MAX_CELLS_PER_TICK = 2048;
     private final WorldStructureIndex index;
     private final int budget;
+    private boolean probesFirst;
 
     public IncrementalStructureValidator(WorldStructureIndex index) { this(index, DEFAULT_MAX_CELLS_PER_TICK); }
 
@@ -27,6 +28,11 @@ public final class IncrementalStructureValidator {
     }
 
     public void onBlockChanged(StructureAccess world, int wx, int wy, int wz) {
+        onBlockChanged(world, wx, wy, wz, true);
+    }
+
+    public void onBlockChanged(StructureAccess world, int wx, int wy, int wz, boolean stateChanged) {
+        if (index.autoForm.size() != 0) index.autoForm.changed(wx, wy, wz, stateChanged);
         StructureControllerHost<CompiledStructure>[] hosts = index.getAtBlock(wx, wy, wz);
         if (hosts == null) return;
         for (StructureControllerHost<CompiledStructure> host : hosts) {
@@ -34,17 +40,26 @@ public final class IncrementalStructureValidator {
             if (r == null) continue;
             CompiledStructure c = r.structure;
             int x = wx - host.originX(), y = wy - host.originY(), z = wz - host.originZ();
-            if (x < c.minX || x > c.maxX || y < c.minY || y > c.maxY || z < c.minZ || z > c.maxZ) continue;
+            int[] optional = c.modifierCount() == 0 ? null : c.modifiersAt(x, y, z);
+            if (optional == null && (x < c.minX || x > c.maxX || y < c.minY || y > c.maxY || z < c.minZ || z > c.maxZ)) continue;
+            if (optional != null && !stateChanged) {
+                boolean nbt = false;
+                net.minecraft.util.math.BlockPos pos = new net.minecraft.util.math.BlockPos(x, y, z);
+                for (int i : optional) nbt |= c.modifier(i).cells.get(pos).requiresTileNbt();
+                if (!nbt) optional = null;
+            }
             if (host.structureState() == StructureState.UNFORMED) {
-                refresh(r, r.diagnostic);
+                if (stateChanged || optional != null || c.matcherAt(x, y, z) != null && c.matcherAt(x, y, z).requiresTileNbt()
+                        || r.lookup != null && r.lookup.needsNbt(x, y, z)) refresh(r, r.diagnostic);
                 continue;
             }
             int id = c.paletteIndexAt(x, y, z);
-            FunctionalSlot slot;
+            FunctionalSlot slot = null;
+            CompiledDynamicPattern extension = null;
             int dynamicIndex = -1, segment = -1;
             if (id >= 0) {
-                slot = c.functionalSlots.at(x, y, z);
-            } else if (r.lookup != null) {
+                if (c.functionalSlots.size() != 0) slot = c.functionalSlots.at(x, y, z);
+            } else if (r.lookup != null && r.lookup.cells.containsKey(WorldStructureIndex.DynamicLookup.key(x, y, z))) {
                 int key = WorldStructureIndex.DynamicLookup.key(x, y, z);
                 long hit = r.lookup.cells.get(key);
                 if (hit < 0) continue;
@@ -60,18 +75,26 @@ public final class IncrementalStructureValidator {
                     slice = pattern.slice;
                     id = slice.paletteIndex((int) (hit >>> 32));
                 } else {
-                    if (pattern.end == null) continue;
                     repeat = active[p];
                     slice = pattern.end;
-                    id = slice.paletteIndexAt(x - pattern.offsetX(repeat), y - pattern.offsetY(repeat),
-                            z - pattern.offsetZ(repeat));
-                    if (id < 0) continue;
+                    if (slice != null) id = slice.paletteIndexAt(x - pattern.offsetX(repeat),
+                            y - pattern.offsetY(repeat), z - pattern.offsetZ(repeat));
+                    if (repeat < pattern.maxRepeats && (stateChanged || r.lookup.needsNbt(x, y, z))) {
+                        if (id < 0) refresh(r, r.diagnostic);
+                        else extension = pattern;
+                    }
+                    if (id < 0) {
+                        if (optional != null && host.structureState() == StructureState.FORMED) host.onModifiersChanged(optional);
+                        continue;
+                    }
                 }
                 dynamicIndex = p;
                 segment = repeat;
                 slot = slice.functionalSlots.at(x - pattern.offsetX(repeat), y - pattern.offsetY(repeat),
                         z - pattern.offsetZ(repeat));
-            } else {
+            }
+            if (id < 0 || !stateChanged && !c.matcher(id).requiresTileNbt()) {
+                if (optional != null && host.structureState() == StructureState.FORMED) host.onModifiersChanged(optional);
                 continue;
             }
             if (host.structureState() == StructureState.PARTIAL_UNLOADED) {
@@ -84,12 +107,25 @@ public final class IncrementalStructureValidator {
                 continue;
             }
             BlockMatcher matcher = c.matcher(id);
-            MatchFailure failure = matcher.match(world, wx, wy, wz, world.getBlockState(wx, wy, wz),
+            net.minecraft.block.state.IBlockState current = world.getBlockState(wx, wy, wz);
+            MatchFailure failure = matcher.match(world, wx, wy, wz, current,
                     matcher.requiresTileNbt() ? world.getTileNbt(wx, wy, wz) : null);
             if (failure != null) {
+                if (extension != null) {
+                    int next = extension.slice.paletteIndexAt(x - extension.offsetX(segment),
+                            y - extension.offsetY(segment), z - extension.offsetZ(segment));
+                    if (next >= 0 && c.matcher(next).match(world, wx, wy, wz, current,
+                            c.matcher(next).requiresTileNbt() ? world.getTileNbt(wx, wy, wz) : null) == null) {
+                        refresh(r, r.diagnostic);
+                        continue;
+                    }
+                }
                 broken(r, StructureDiagnostic.single(wx, wy, wz, failure, matcher));
+                if (dynamicIndex >= 0) refresh(r, r.diagnostic);
             } else {
                 if (r.scan != null) refresh(r, r.diagnostic);
+                if (optional != null && slot == null) host.onModifiersChanged(optional);
+                if (stateChanged && matcher.acceptsColorable()) host.onColorableChanged(wx, wy, wz);
                 if (slot != null) {
                     if (dynamicIndex < 0) host.onFunctionalSlotChanged(slot, wx, wy, wz);
                     else host.onDynamicSlotChanged(slot, wx, wy, wz, dynamicIndex, segment);
@@ -129,11 +165,15 @@ public final class IncrementalStructureValidator {
     }
 
     public void onChunkUnload(int cx, int cz) {
+        index.autoForm.chunkChanged(cx, cz);
         StructureControllerHost<CompiledStructure>[] hosts = index.getAtChunk(cx, cz);
         if (hosts == null) return;
         for (StructureControllerHost<CompiledStructure> host : hosts) {
             Registration r = index.registration(host);
-            if (r != null) suspend(r, WorldStructureIndex.packChunk(cx, cz));
+            if (r == null) continue;
+            long key = WorldStructureIndex.packChunk(cx, cz);
+            if (r.required(key)) suspend(r, key);
+            else host.onModifierChunkChanged(cx, cz, false);
         }
     }
 
@@ -147,12 +187,18 @@ public final class IncrementalStructureValidator {
     }
 
     public void onChunkLoad(StructureAccess world, int cx, int cz) {
+        index.autoForm.chunkChanged(cx, cz);
         StructureControllerHost<CompiledStructure>[] hosts = index.getAtChunk(cx, cz);
         if (hosts == null || !world.isChunkLoaded(cx, cz)) return;
         long key = WorldStructureIndex.packChunk(cx, cz);
         for (StructureControllerHost<CompiledStructure> host : hosts) {
             Registration r = index.registration(host);
-            if (r == null || r.missing == null || !r.missing.remove(key) || !r.missing.isEmpty()) continue;
+            if (r == null) continue;
+            if (!r.required(key)) {
+                host.onModifierChunkChanged(cx, cz, true);
+                continue;
+            }
+            if (r.missing == null || !r.missing.remove(key) || !r.missing.isEmpty()) continue;
             if (!available(world, r)) continue;
             r.missing = null;
             host.onChunksRestored();
@@ -175,7 +221,10 @@ public final class IncrementalStructureValidator {
     /** One shared world budget. Rotate unfinished jobs behind waiting controllers for fairness. */
     public int tick(StructureAccess world) {
         int remaining = budget;
-        int jobs = index.pendingCount();
+        int jobs = index.registeredJobs();
+        boolean probes = index.autoForm.size() != 0;
+        if (probes) probesFirst = !probesFirst;
+        if (probes && probesFirst) remaining -= index.autoForm.tick(world, remaining);
         while (jobs-- > 0 && remaining > 0) {
             Registration r = index.poll();
             if (r == null) break;
@@ -221,6 +270,7 @@ public final class IncrementalStructureValidator {
             }
             if (requests != null) requests.values().forEach(callback -> callback.accept(scan.diagnostic()));
         }
+        if (probes && !probesFirst && remaining > 0) remaining -= index.autoForm.tick(world, remaining);
         return budget - remaining;
     }
 
@@ -230,6 +280,7 @@ public final class IncrementalStructureValidator {
         r.delay = r.diagnostic ? 1 : r.backoff;
         r.backoff = Math.min(160, r.backoff * 2);
         if (r.host.structureState() == StructureState.FORMED) r.host.onStructureBroken(diagnostic);
+        if (index.registration(r.host) != r) return;
         r.host.onDiagnosticUpdated(diagnostic);
         index.enqueue(r);
     }

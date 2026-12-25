@@ -143,6 +143,7 @@ public final class MachineController implements IMachineController {
         NBTTagCompound keys = new NBTTagCompound();
         ids.forEach(keys::setLong);
         tag.setTag("ScriptKeys", keys);
+        tag.setBoolean("SeparateStructureModifiers", true);
         tag.setTag("ScriptModifiers", RecipeModifier.write(modifiers));
         tag.setTag("PermanentModifiers", RecipeModifier.write(permanent));
         tag.setTag("UpgradeModifiers", RecipeModifier.write(upgradeFactors));
@@ -178,6 +179,11 @@ public final class MachineController implements IMachineController {
         ids.clear();
         for (String key : keys.getKeySet()) ids.put(key, keys.getLong(key));
         RecipeModifier.read(tag.getCompoundTag("ScriptModifiers"), modifiers);
+        // Older saves duplicated CT replacements in the script layer. Discard those generated keys.
+        if (!tag.getBoolean("SeparateStructureModifiers")) {
+            for (String key : new ArrayList<>(modifiers.keySet()))
+                if (key.matches("mmceu:structure/[0-9]+")) removeModifier(key);
+        }
         RecipeModifier.read(tag.getCompoundTag("PermanentModifiers"), permanent);
         RecipeModifier.read(tag.getCompoundTag("UpgradeModifiers"), upgradeFactors);
         upgrades.clear();
@@ -214,6 +220,13 @@ public final class MachineController implements IMachineController {
     }
     @Override public void removePermanentModifier(String key) { put(permanent, key, null, ModifierLedger.Layer.SCRIPT); }
     @Override public boolean hasModifier(String key) {
+        if (key != null && key.startsWith("mmceu:structure/") && tile.structure() != null
+                && tile.structure().structureState() == StructureState.FORMED) {
+            try {
+                int index = Integer.parseInt(key.substring("mmceu:structure/".length()));
+                if (index >= 0 && index < tile.modifiers().sources(ModifierLedger.Layer.STRUCTURE).size()) return true;
+            } catch (NumberFormatException ignored) {}
+        }
         return modifiers.containsKey(key) || permanent.containsKey(key) || upgradeFactors.containsKey(key)
                 || attempt != null && attempt.containsKey(key);
     }
@@ -291,17 +304,11 @@ public final class MachineController implements IMachineController {
     @Override public SmartInterfaceData getSmartInterfaceData(String type) { return smart.get(type); }
     @Override public SmartInterfaceData[] getSmartInterfaceDataList() { return smart.values().toArray(new SmartInterfaceData[0]); }
     @Override public String[] getFoundModifierReplacements() {
-        List<String> names = new ArrayList<>();
-        if (getFormedMachineName() != null) {
-            com.shiver.mmceu.structure.FunctionalSlotTable table = tile.structure().compiledStructure().functionalSlots;
-            for (int i = 0; i < table.size(); i++) {
-                FunctionalSlot slot = table.get(i);
-                if (slot.kind == FunctionalSlotKind.MODIFIER && slot.selectorTag != null) names.add(slot.selectorTag);
-            }
-        }
-        return names.toArray(new String[0]);
+        return tile.structure() == null ? new String[0] : tile.structure().foundModifiers().toArray(new String[0]);
     }
-    @Override public boolean hasModifierReplacement(String name) { return Arrays.asList(getFoundModifierReplacements()).contains(name); }
+    @Override public boolean hasModifierReplacement(String name) {
+        return tile.structure() != null && tile.structure().foundModifiers().contains(name);
+    }
     @Override public IDynamicPatternInfo getDynamicPattern(String name) {
         CompiledStructure structure = tile.structure().compiledStructure();
         if (getFormedMachineName() != null) for (int i = 0; i < structure.dynamicPatternCount(); i++)

@@ -18,6 +18,7 @@ public final class WorldStructureIndex {
     private final Long2ObjectOpenHashMap<StructureControllerHost<CompiledStructure>[]> columns = new Long2ObjectOpenHashMap<>();
     private final IdentityHashMap<StructureControllerHost<CompiledStructure>, Registration> registrations = new IdentityHashMap<>();
     private final IdentityHashMap<CompiledStructure, DynamicLookup> lookups = new IdentityHashMap<>();
+    public final AutoFormQueue autoForm = new AutoFormQueue();
     private final ArrayDeque<Registration> pending = new ArrayDeque<>();
 
     // 22 bits per horizontal section covers the entire Minecraft world border. 20 bits remain for Y.
@@ -38,9 +39,20 @@ public final class WorldStructureIndex {
     public int size() { return registrations.size(); }
     public int sectionCount() { return sections.size(); }
     public int chunkCount() { return columns.size(); }
-    public int pendingCount() { return pending.size(); }
+    public int pendingCount() { return pending.size() + autoForm.size(); }
+    int registeredJobs() { return pending.size(); }
 
     public void register(StructureControllerHost<CompiledStructure> host) {
+        register(host, true);
+    }
+
+    public void registerValidated(StructureControllerHost<CompiledStructure> host, int[] repeats, int[] directions) {
+        register(host, false);
+        registrations.get(host).directions = directions;
+        host.onStructureFormed(repeats, directions);
+    }
+
+    private void register(StructureControllerHost<CompiledStructure> host, boolean validate) {
         if (registrations.containsKey(host)) return;
         CompiledStructure c = host.compiledStructure();
         int ox = host.originX(), oy = host.originY(), oz = host.originZ();
@@ -64,15 +76,24 @@ public final class WorldStructureIndex {
                         (oz + (key & 511) - 160) >> 4));
             }
         }
-        long[] sectionKeys = keys.toLongArray();
-        for (long key : sectionKeys) {
-            add(sections, key, host);
+        for (it.unimi.dsi.fastutil.longs.LongIterator it = keys.iterator(); it.hasNext();) {
+            long key = it.nextLong();
             chunks.add(packChunk((int) (key >> 42), (int) (key << 22 >> 42)));
         }
-        Registration r = new Registration(host, sectionKeys, chunks.toLongArray(), lookup);
-        for (long key : r.chunks) add(columns, key, host);
+        long[] required = chunks.toLongArray();
+        for (int i = 0; i < c.modifierCount(); i++) {
+            for (net.minecraft.util.math.BlockPos p : c.modifier(i).cells.keySet()) {
+                int cx = (ox + p.getX()) >> 4, cz = (oz + p.getZ()) >> 4;
+                keys.add(packSection(cx, (oy + p.getY()) >> 4, cz));
+                chunks.add(packChunk(cx, cz));
+            }
+        }
+        Registration r = new Registration(host, keys.toLongArray(), required, lookup);
+        r.watchedChunks = c.modifierCount() == 0 ? required : chunks.toLongArray();
+        for (long key : r.sections) add(sections, key, host);
+        for (long key : r.watchedChunks) add(columns, key, host);
         registrations.put(host, r);
-        if (host.structureState() == StructureState.UNFORMED) enqueue(r);
+        if (validate && host.structureState() == StructureState.UNFORMED) enqueue(r);
     }
 
     public void unregister(StructureControllerHost<CompiledStructure> host) {
@@ -80,11 +101,12 @@ public final class WorldStructureIndex {
         if (r == null) return;
         if (r.queued) pending.remove(r);
         for (long key : r.sections) remove(sections, key, host);
-        for (long key : r.chunks) remove(columns, key, host);
+        for (long key : r.watchedChunks) remove(columns, key, host);
         if (r.lookup != null && --r.lookup.users == 0) lookups.remove(r.structure);
     }
 
     public void clear() {
+        autoForm.clear();
         pending.clear();
         sections.clear();
         columns.clear();
@@ -135,6 +157,12 @@ public final class WorldStructureIndex {
         final StructureControllerHost<CompiledStructure> host;
         final CompiledStructure structure;
         final long[] sections, chunks;
+        long[] watchedChunks;
+        boolean required(long chunk) {
+            if (chunks == watchedChunks) return true;
+            for (long key : chunks) if (key == chunk) return true;
+            return false;
+        }
         final DynamicLookup lookup;
         LongOpenHashSet missing;
         SlicedScanSession scan;
@@ -158,6 +186,8 @@ public final class WorldStructureIndex {
         static final int NO_BODY = 255;
         final Int2LongOpenHashMap cells;
         private final Int2LongOpenHashMap[] alternatives = new Int2LongOpenHashMap[6];
+        private it.unimi.dsi.fastutil.ints.IntOpenHashSet nbtCells;
+        boolean needsNbt(int x, int y, int z) { return nbtCells != null && nbtCells.contains(key(x, y, z)); }
         int users;
 
         static int key(int x, int y, int z) { return ((x + 160) << 18) | ((y + 160) << 9) | (z + 160); }
@@ -178,6 +208,10 @@ public final class WorldStructureIndex {
                     }
                     for (int j = 0; j < slice.size(); j++) {
                         int key = key(x + slice.x(j), y + slice.y(j), z + slice.z(j));
+                        if (c.matcher(slice.paletteIndex(j)).requiresTileNbt()) {
+                            if (nbtCells == null) nbtCells = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
+                            nbtCells.add(key);
+                        }
                         if ((d != 0 || slice == pattern.end) && !cells.containsKey(key)) cells.put(key, patternId | NO_BODY);
                         if (slice == pattern.slice) alternatives[d].put(key, ((long) j << 32) | patternId | r);
                     }

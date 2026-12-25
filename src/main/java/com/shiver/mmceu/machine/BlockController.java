@@ -103,7 +103,7 @@ public final class BlockController extends BlockHorizontal {
     public String displayName() { return displayName; }
     public int defaultColor() { return defaultColor; }
 
-    /** The shared casing stays unbound until a blueprint selects a machine. */
+    /** The shared controller accepts a blueprint or an automatic match. */
     public BlockController() { this(false); }
 
     @SuppressWarnings("deprecation")
@@ -129,7 +129,7 @@ public final class BlockController extends BlockHorizontal {
     static boolean bind(TileController tile, RegistrySnapshot snapshot, ResourceLocation id, EnumFacing facing) {
         ResourceLocation normalized = NamespaceAliases.normalize(id);
         if (snapshot != null && snapshot.machines.containsKey(normalized)) {
-            tile.bind(snapshot.machines.get(normalized), facing, ResourceTypeRegistry.GLOBAL,
+            tile.bind(snapshot.machines.get(normalized), facing, snapshot.books.get(normalized).resources(),
                     createDriver(snapshot.books.get(normalized)));
             return true;
         }
@@ -233,6 +233,9 @@ public final class BlockController extends BlockHorizontal {
     }
 
     @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this, FACING, FORMED); }
+    @Override public IBlockState withRotation(IBlockState state, net.minecraft.util.Rotation rotation) {
+        return state.withProperty(FACING, rotation.rotate(state.getValue(FACING)));
+    }
     @Override public int getMetaFromState(IBlockState state) { return state.getValue(FACING).getHorizontalIndex() | (state.getValue(FORMED) ? 4 : 0); }
     @Override public IBlockState getStateFromMeta(int meta) {
         return getDefaultState().withProperty(FACING, EnumFacing.byHorizontalIndex(meta & 3)).withProperty(FORMED, (meta & 4) != 0);
@@ -250,6 +253,8 @@ public final class BlockController extends BlockHorizontal {
             }
             if (boundMachineId != null && tile.structure() == null) {
                 tile.rebindBlueprint(boundMachineId, state.getValue(FACING));
+            } else if (boundMachineId == null) {
+                tile.requestAutoForm();
             }
         }
     }
@@ -276,7 +281,8 @@ public final class BlockController extends BlockHorizontal {
             return tile;
         }
         TileController tile = new TileController();
-        if (boundMachineId != null) {
+        if (boundMachineId == null) tile.configureGeneric(state.getValue(FACING), factory);
+        else {
             tile.markDedicated();
             EnumFacing facing = state.getValue(FACING);
             if (!bind(tile, boundMachineId, facing)) {

@@ -63,6 +63,11 @@ public final class RecipeModifier {
         boolean time = target.equals(NamespaceAliases.parse("duration"));
         int index = time ? 0 : types.ordinalOf(target);
         if (index < 0 || index >= types.size()) throw new IllegalArgumentException("Unknown resource " + target);
+        return factor(index);
+    }
+
+    public ModifierLedger.Factor factor(int index) {
+        boolean time = target.equals(NamespaceAliases.parse("duration"));
         double scale = multiplier() ? value : 1;
         double add = operation == 0 && !chance ? value : 0;
         double chanceAdd = !time && chance && operation == 0 ? value : 0;

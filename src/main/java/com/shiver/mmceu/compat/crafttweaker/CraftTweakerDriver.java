@@ -11,7 +11,6 @@ import com.shiver.mmceu.compat.crafttweaker.upgrade.MachineUpgrade;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.core.registry.RegistrySnapshot;
 import com.shiver.mmceu.core.registry.ReloadPolicy;
-import com.shiver.mmceu.compat.crafttweaker.builder.MultiBlockModifierReplacement;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.machine.component.ModifierLedger;
 import com.shiver.mmceu.recipe.*;
@@ -32,7 +31,6 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
     private ResourceTypeRegistry resources;
     private long[] checks;
     private boolean formed, hadUpgradeBus;
-    private int structureModifiers;
     private long lastControlFingerprint = Long.MIN_VALUE;
 
     @Override public boolean onRegistryReloaded(RegistrySnapshot next, ReloadPolicy policy) {
@@ -178,19 +176,8 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
     }
 
     @Override public void structureChanged(boolean now) {
-        int count = 0;
         lastControlFingerprint = Long.MIN_VALUE;
-        if (now) {
-            TileController tile = controller.getController();
-            syncHatchControls(tile, true);
-            for (MultiBlockModifierReplacement replacement : bridge.liveBuilders().modifiers(machine)) {
-                if (!replacement.matches(tile)) continue;
-                for (RecipeModifier modifier : replacement.modifiers)
-                    controller.addModifier("mmceu:structure/" + count++, modifier);
-            }
-        }
-        for (int i = count; i < structureModifiers; i++) controller.removeModifier("mmceu:structure/" + i);
-        structureModifiers = count;
+        if (now) syncHatchControls(controller.getController(), true);
         if (now && !formed && handles(null, MachineStructureFormedEvent.class))
             bridge.post(STRUCTURE_FORMED, new MachineStructureFormedEvent(controller));
         else if (formed && handles(null, MachineStructureUpdateEvent.class))

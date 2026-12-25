@@ -248,7 +248,7 @@ public class PhaseBFeaturesTest {
         // Auto-coloring when structure forms, and clearing on unform
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             StructureBlueprint bp = StructureBlueprint.builder()
-                    .place(1, 0, 0, BlockMatcher.wildcard(Blocks.STONE)).build();
+                    .place(1, 0, 0, BlockMatcher.wildcard(casingBlock)).build();
             MachineDefinition coloredDef = new MachineDefinition(
                     f.definition.meta, bp, f.definition.behavior,
                     new com.shiver.mmceu.structure.MachineVisualSpec(null, false, null, 0x22AAFF));
@@ -258,7 +258,7 @@ public class PhaseBFeaturesTest {
             StructureAccess world = new StructureAccess() {
                 public boolean isChunkLoaded(int x, int z) { return true; }
                 public IBlockState getBlockState(int x, int y, int z) {
-                    return broken[0] && x == 1 && y == 0 && z == 0 ? Blocks.AIR.getDefaultState() : f.getBlockState(x, y, z);
+                    return broken[0] ? Blocks.AIR.getDefaultState() : casingBlock.getDefaultState();
                 }
                 public NBTTagCompound getTileNbt(int x, int y, int z) { return null; }
                 public Object getTileEntity(int x, int y, int z) { return x == 1 && y == 0 && z == 0 ? tile : null; }

@@ -10,7 +10,7 @@ import com.shiver.mmceu.api.structure.StructureDiagnostic;
 public final class SlicedScanSession {
     private final CompiledStructure structure;
     private final int ox, oy, oz;
-    private final boolean diagnostic;
+    private final boolean diagnostic, probe;
     private final StructureDiagnostic.Builder faults = new StructureDiagnostic.Builder();
     private final int[] repeats, directions;
     private int direction, best = -1, prefix;
@@ -22,10 +22,15 @@ public final class SlicedScanSession {
     private boolean optional, failed, complete;
 
     SlicedScanSession(StructureControllerHost<CompiledStructure> host, boolean diagnostic) {
-        structure = host.compiledStructure();
-        ox = host.originX();
-        oy = host.originY();
-        oz = host.originZ();
+        this(host.compiledStructure(), host.originX(), host.originY(), host.originZ(), diagnostic, false);
+    }
+
+    SlicedScanSession(CompiledStructure structure, int x, int y, int z, boolean diagnostic, boolean probe) {
+        this.structure = structure;
+        ox = x;
+        oy = y;
+        oz = z;
+        this.probe = probe;
         this.diagnostic = diagnostic;
         repeats = new int[structure.dynamicPatternCount()];
         directions = new int[repeats.length];
@@ -144,6 +149,11 @@ public final class SlicedScanSession {
     }
 
     private boolean accept(StructureAccess world, int x, int y, int z, BlockMatcher matcher) {
+        // An unbound probe does not yet have a registered set of loaded columns.
+        if (probe && !world.isChunkLoaded(x >> 4, z >> 4)) {
+            complete = failed = true;
+            return false;
+        }
         MatchFailure failure = matcher.match(world, x, y, z, world.getBlockState(x, y, z),
                 matcher.requiresTileNbt() ? world.getTileNbt(x, y, z) : null);
         if (failure == null) return true;

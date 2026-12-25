@@ -697,11 +697,8 @@ public final class PreviewSceneController {
         int yOff = grid.getYOffset();
         for (int idx : activeUpgradeIndices) {
             if (idx >= 0 && idx < upgrades.size()) {
-                for (BlockPos pPos : Collections.singleton(upgrades.get(idx).position)) {
-                    if (pPos != null) {
-                        worldPositions.add(new BlockPos(pPos.getX(), pPos.getY() + yOff, pPos.getZ()));
-                    }
-                }
+                for (BlockPos pos : upgrades.get(idx).positions)
+                    worldPositions.add(pos.add(0, yOff, 0));
             }
         }
         engine.rebuildUpgradeHighlight(worldPositions, minY, maxY);

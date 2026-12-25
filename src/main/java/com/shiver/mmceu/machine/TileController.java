@@ -8,9 +8,7 @@ import com.shiver.mmceu.core.registry.*;
 import com.shiver.mmceu.machine.component.*;
 import com.shiver.mmceu.machine.component.ExecutionSlotPool.SlotState;
 import com.shiver.mmceu.machine.mode.ModeState;
-import com.shiver.mmceu.runtime.MachineRuntimeScheduler;
 import com.shiver.mmceu.structure.MachineDefinition;
-import com.shiver.mmceu.structure.WorldStructureIndex;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
@@ -20,7 +18,7 @@ import java.util.concurrent.Callable;
 
 import static com.shiver.mmceu.machine.component.DeltaSyncTracker.*;
 
-public final class TileController extends ControllerSync implements ScheduledMachine, MachineHandle, StructureHandle.Listener, ReloadListener {
+public final class TileController extends ControllerBinding implements ScheduledMachine, MachineHandle, StructureHandle.Listener, ReloadListener {
     private final DiagnosticMetrics metrics = new DiagnosticMetrics();
     private final DeltaSyncTracker sync = new DeltaSyncTracker();
     private StructureHandle structure;
@@ -28,10 +26,7 @@ public final class TileController extends ControllerSync implements ScheduledMac
     private ModifierLedger modifiers;
     private ExecutionSlotPool pool;
     private ModeState modes;
-    private MachineRuntimeScheduler scheduler;
-    private WorldStructureIndex index;
     private RecipeDriver driver;
-    private RegistryHolder registry = RegistryHolder.GLOBAL;
     private ReloadPolicy policy = com.shiver.mmceu.core.config.MMCEUConfig.current.runtime.reloadPolicy;
     private long generation;
     private int color = 0xffffff;
@@ -60,22 +55,21 @@ public final class TileController extends ControllerSync implements ScheduledMac
     public int color() { return color; }
     void unbindBlueprint() {
         if (structure != null) structure.resetCasingColorsIfFormed();
-        clearPendingNbt(); clearPendingListener(this, registry); detach();
-        structure = null; driver = null; hatches = null; modifiers = null; pool = null; modes = null; color = 0xffffff;
+        clearPendingNbt(); clearPendingListener(this, registry); detachMachine(); automatic = false;
+        clearBinding();
         syncFormedState();
     }
-    void rebindBlueprint(ResourceLocation target, EnumFacing dir) {
-        unbindBlueprint();
-        if (BlockController.bind(this, target, dir) && world != null && !world.isRemote) {
-            disabled = world.isBlockPowered(pos);
-            attachBoundToWorld(this);
-            syncFormedState();
-        }
+    void clearBinding() {
+        structure = null; driver = null; hatches = null; modifiers = null; pool = null; modes = null; color = 0xffffff;
     }
+    void rebindBlueprint(ResourceLocation target, EnumFacing dir) {
+        changeBinding(target, dir);
+    }
+    void readPower() { disabled = world.isBlockPowered(pos); }
     public long currentTick() { return scheduler == null ? 0 : scheduler.currentTick(); }
     @Override public ResourceLocation machineId() { return structure.machineId; }
     @Override public EnumFacing facing() { return structure.facing; }
-    @Override public MachineState state() { return metrics.state(); }
+    @Override public MachineState state() { return structure == null ? MachineState.UNFORMED : metrics.state(); }
     public ModeState modes() { return modes; }
     @Override public int mode() { return Math.min(31, modes.current().bitIndex); }
     @Override public long modeVersion() { return modes.version(); }
@@ -85,7 +79,7 @@ public final class TileController extends ControllerSync implements ScheduledMac
     @Override public long schedulerId() { return pos.toLong(); }
     @Override public long[] sharedHatchIds() { return hatches.sharedHatchIds(); }
     @Override public boolean hasMachineTickEvent() { return driver.machineTickEvent(); }
-    @Override public boolean canRun() { return !disabled && structure.structureState() == StructureState.FORMED; }
+    @Override public boolean canRun() { return !disabled && structure != null && structure.structureState() == StructureState.FORMED; }
     @Override public long controllerModeVersion() { return modeVersion(); }
     @Override public long structureVersion() { return structure.version(); }
     @Override public long modifierVersion() { return modifiers.resolved().modifierVersion; }
@@ -99,19 +93,7 @@ public final class TileController extends ControllerSync implements ScheduledMac
     @Override public void onRegistryReloaded(RegistrySnapshot next) { onRegistryReloaded(next, policy); }
     public void onRegistryReloaded(RegistrySnapshot next, ReloadPolicy requested) {
         if (!next.report.valid()) throw new IllegalArgumentException("Invalid registry");
-        if (structure == null) {
-            NBTTagCompound saved = bindPendingNbt(this, next);
-            if (saved == null) return;
-            if (!saved.getBoolean("DedicatedFresh")) restoreBoundState(saved);
-            generation = next.snapshotVersion;
-            if (world != null && !world.isRemote && scheduler == null) {
-                clearPendingListener(this, registry);
-                disabled = world.isBlockPowered(pos);
-                attachBoundToWorld(this, registry);
-                syncVisual();
-            }
-            return;
-        }
+        if (structure == null) { retryBinding(next); return; }
         if (next.snapshotVersion <= generation) return;
         MachineDefinition replacement = next.machines.get(machineId());
         ResourceTypeRegistry types = replacement == null ? null : next.books.get(machineId()).resources();
@@ -120,6 +102,10 @@ public final class TileController extends ControllerSync implements ScheduledMac
         keep = driver.onRegistryReloaded(next, keep ? requested : ReloadPolicy.SAFE_CANCEL) && keep;
         generation = next.snapshotVersion;
         if (!keep) pool.cancelAll(scheduler);
+        if (automatic && (!keep || !replacement.meta.acceptsGeneric(factoryController()))) {
+            changeBinding(null, facing());
+            return;
+        }
         if (resize) {
             hatches.clear();
             hatches = new HatchBusIndex(types, this::hatchChanged, () -> driver.controlsChanged(this));
@@ -136,46 +122,25 @@ public final class TileController extends ControllerSync implements ScheduledMac
         topologyChanged(false);
         dirty(ALL);
     }
-    public void attach(MachineRuntimeScheduler scheduler, WorldStructureIndex index, StructureAccess access) {
-        attach(scheduler, index, access, RegistryHolder.GLOBAL);
-    }
-    public void attach(MachineRuntimeScheduler scheduler, WorldStructureIndex index, StructureAccess access, RegistryHolder holder) {
-        if (this.scheduler != null) throw new IllegalStateException("Controller already attached");
-        this.scheduler = scheduler;
-        this.index = index;
+    void attachMachine(StructureAccess access, int[] repeats, int[] directions) {
         structure.attach(pos, access);
         updateState();
         scheduler.register(this);
-        if (structure.definition != null) index.register(structure);
-        registry = holder;
-        registry.register(this);
+        if (repeats == null && structure.definition != null) index.register(structure);
         RegistrySnapshot current = registry.current();
+        generation = 0;
         if (current != null && current.machines.get(machineId()) == structure.definition
                 && structure.definition != null && driver.usesBook(current.books.get(machineId()))) {
             driver.onRegistryReloaded(current, ReloadPolicy.MIGRATE_IF_COMPATIBLE);
             generation = current.snapshotVersion;
         } else if (current != null) onRegistryReloaded(current);
+        if (repeats != null) index.registerValidated(structure, repeats, directions);
     }
-    @Override public void onLoad() {
-        super.onLoad(); visualChanged(true);
-        if (world == null || world.isRemote || scheduler != null) return;
-        if (structure == null && hasPendingNbt()) {
-            NBTTagCompound saved = bindPendingNbt(this, registry.current());
-            if (saved != null) { if (!saved.getBoolean("DedicatedFresh")) restoreBoundState(saved); }
-            else { registerPendingListener(this, registry); syncFormedState(); return; }
-        }
-        if (structure == null) { syncFormedState(); return; }
-        disabled = world.isBlockPowered(pos); attachBoundToWorld(this); syncFormedState();
-    }
-    public void detach() {
-        visualChanged(false); clearPendingListener(this, registry);
-        if (scheduler == null) return;
-        registry.unregister(this); pool.unbind(); index.unregister(structure);
+    void detachMachine() {
+        if (scheduler == null || structure == null) return;
+        pool.unbind(); index.unregister(structure);
         scheduler.unregister(this); structure.detach(); driver.invalidateInventory();
-        scheduler = null; index = null;
     }
-    @Override public void onChunkUnload() { detach(); super.onChunkUnload(); }
-    @Override public void invalidate() { detach(); super.invalidate(); }
     public boolean selectMode(int mode) { return modes.select(mode); }
     public void setColor(int value) {
         if ((value & 0xff000000) != 0) throw new IllegalArgumentException("Invalid RGB");
@@ -206,8 +171,10 @@ public final class TileController extends ControllerSync implements ScheduledMac
         dirty(STRUCTURE | SLOTS);
         if (!loading) syncVisual();
         driver.structureChanged(structure.structureState() == StructureState.FORMED);
+        if (broken && automatic) changeBinding(null, facing());
     }
 
+    @Override public void modifiersChanged() { driver.structureChanged(true); }
     @Override public void diagnosticChanged() { dirty(DIAGNOSTIC); }
     @Override public ModifierLedger.Factor modifier(FunctionalSlot slot, Object tile) { return driver.modifier(slot, tile); }
     public void slotsChanged() {
@@ -265,6 +232,7 @@ public final class TileController extends ControllerSync implements ScheduledMac
     @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         writeBaseNbt(tag);
         if (structure == null) { writePendingNbt(tag); return tag; }
+        if (automatic) tag.setBoolean("AutoForm", true);
         tag.setString("Machine", machineId().toString()); tag.setInteger("Facing", facing().getHorizontalIndex());
         tag.setInteger("Color", color); tag.setBoolean("Disabled", disabled);
         writeVisual(tag); modes.write(tag); structure.write(tag); modifiers.write(tag); driver.saveController(tag); pool.write(tag);
@@ -273,7 +241,9 @@ public final class TileController extends ControllerSync implements ScheduledMac
     @Override public void readFromNBT(NBTTagCompound tag) {
         if (scheduler != null) throw new IllegalStateException("Detach before loading a controller");
         super.readFromNBT(tag); readMetaNbt(tag); clearPendingNbt();
+        automatic = tag.getBoolean("AutoForm") && getBlueprintStack().isEmpty();
         if (!tag.hasKey("Machine")) return;
+        if (automatic) { storePendingNbt(tag); return; }
         ResourceLocation id = NamespaceAliases.parse(tag.getString("Machine"));
         EnumFacing direction = EnumFacing.byHorizontalIndex(tag.getInteger("Facing"));
         if (structure == null) {
@@ -287,7 +257,7 @@ public final class TileController extends ControllerSync implements ScheduledMac
         restoreBoundState(tag);
     }
 
-    private void restoreBoundState(NBTTagCompound tag) {
+    void restoreBoundState(NBTTagCompound tag) {
         loading = true;
         try {
             color = tag.getInteger("Color") & 0xffffff; disabled = tag.getBoolean("Disabled");
