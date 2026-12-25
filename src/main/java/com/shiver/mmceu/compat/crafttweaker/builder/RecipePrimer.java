@@ -115,16 +115,8 @@ public class RecipePrimer {
         return this;
     }
 
-    protected int modeMask() {
-        if (modes.isEmpty()) return ~0;
-        MachineBuilder builder = MachineBuilder.getBuilder(machine.toString());
-        if (modes.size() == 1) {
-            Map.Entry<String, Integer> entry = modes.entrySet().iterator().next();
-            return builder.mask(entry.getKey(), entry.getValue());
-        }
-        modes.forEach(builder::mask);
-        return ~0;
-    }
+    // The final mode order depends on JSON and any modifiers registered later in this generation.
+    protected int modeMask() { return ~0; }
 
     protected void category(String key, String name, IItemStack icon) {
         category = key;

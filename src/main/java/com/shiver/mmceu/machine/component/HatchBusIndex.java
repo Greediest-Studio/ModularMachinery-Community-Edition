@@ -45,12 +45,13 @@ public final class HatchBusIndex {
     public static final class IsolatedProviderEntry {
         public final IsolatedSlotProvider provider;
         public final HatchRole role;
-        public final String selector;
+        public final String selector, alias;
 
-        IsolatedProviderEntry(IsolatedSlotProvider provider, HatchRole role, String selector) {
+        IsolatedProviderEntry(IsolatedSlotProvider provider, HatchRole role, String selector, String alias) {
             this.provider = provider;
             this.role = role;
             this.selector = selector;
+            this.alias = alias;
         }
     }
 
@@ -72,14 +73,15 @@ public final class HatchBusIndex {
 
     private final class Binding implements RevisionListener {
         final TileHatch tile;
-        final String selector;
+        final String selector, alias;
         final GroupInputBehavior selectedGroup;
         final IsolatedSlotProvider isolatedProvider;
         int group, index;
         long isolatedSig;
         HatchRole role;
 
-        Binding(TileHatch tile, FunctionalSlot slot) {
+        Binding(TileHatch tile, FunctionalSlot slot, String suffix) {
+            alias = suffix == null || slot.selectorTag == null ? null : slot.selectorTag + suffix;
             this.tile = tile;
             role = tile.ioRole();
             selector = slot.selectorTag == null ? tile.spec().selectorTag() : slot.selectorTag;
@@ -122,9 +124,13 @@ public final class HatchBusIndex {
     }
 
     void bind(long position, FunctionalSlot slot, Object value) {
+        bind(position, slot, value, null);
+    }
+
+    void bind(long position, FunctionalSlot slot, Object value, String suffix) {
         Binding old = bindings.remove(position);
         if (old != null) old.tile.unsubscribe(old);
-        if (value instanceof TileHatch) bindings.put(position, new Binding((TileHatch) value, slot));
+        if (value instanceof TileHatch) bindings.put(position, new Binding((TileHatch) value, slot, suffix));
     }
 
     public void clear() {
@@ -181,7 +187,14 @@ public final class HatchBusIndex {
                     if (binding.role != role) continue;
                     List<Object> values = selectors.computeIfAbsent(binding.selector, k -> new LinkedHashMap<>())
                             .computeIfAbsent(binding.group, k -> new ArrayList<>());
+                    int start = values.size();
                     collect(binding.tile, type, values);
+                    // Both routes share handler identity. A general recipe must see the hatch only once.
+                    if (binding.alias != null && values.size() > start) {
+                        selectors.computeIfAbsent(binding.alias, k -> new LinkedHashMap<>())
+                                .computeIfAbsent(binding.group, k -> new ArrayList<>())
+                                .addAll(values.subList(start, values.size()));
+                    }
                 }
                 for (Map.Entry<String, Map<Integer, List<Object>>> selector : selectors.entrySet()) {
                     for (Map.Entry<Integer, List<Object>> group : selector.getValue().entrySet()) {
@@ -220,7 +233,7 @@ public final class HatchBusIndex {
             }
             if (binding.isolatedProvider != null) {
                 binding.isolatedSig = binding.isolatedProvider.isolatedOccupancySignature();
-                isolated.add(new IsolatedProviderEntry(binding.isolatedProvider, binding.role, binding.selector));
+                isolated.add(new IsolatedProviderEntry(binding.isolatedProvider, binding.role, binding.selector, binding.alias));
             }
         }
         parallelHatches = parallels.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(parallels);

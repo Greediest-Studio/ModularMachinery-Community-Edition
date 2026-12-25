@@ -4,6 +4,8 @@ import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.api.structure.FunctionalSlot;
 import com.shiver.mmceu.api.structure.FunctionalSlotKind;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
 import net.minecraft.nbt.NBTTagCompound;
 
 import javax.annotation.Nullable;
@@ -30,15 +32,39 @@ public final class StructureBlueprint {
         for (DynamicPatternSpec pattern : patterns) {
             if (!names.add(pattern.name)) throw new IllegalArgumentException("Duplicate slice " + pattern.name);
         }
-        visitAll(bounds::include);
-        // Bounded even for dense input. Reserve the controller and check the entire maximum expansion.
+        core.visit(0, 0, 0, bounds::include);
+        for (DynamicPatternSpec p : patterns) {
+            for (int d = 0; d < p.directions(); d++) {
+                visitExtents(p, d, bounds::include);
+            }
+        }
         BitSet occupied = new BitSet();
         occupied.set(bounds.index(0, 0, 0));
-        visitAll((x, y, z) -> {
-            int index = bounds.index(x, y, z);
-            if (occupied.get(index)) throw new IllegalArgumentException("Occupied cell " + x + "," + y + "," + z);
-            occupied.set(index);
-        });
+        core.visit(0, 0, 0, bounds.reserve(occupied));
+        for (DynamicPatternSpec p : patterns) {
+            // Directions are alternatives. At length k, only bodies [0,k) coexist with end k.
+            BitSet possible = new BitSet();
+            BitSet prefix = new BitSet();
+            BitSet cap = new BitSet();
+            for (int d = 0; d < p.directions(); d++) {
+                prefix.clear();
+                PositionConsumer body = bounds.reserve(prefix);
+                PositionConsumer end = bounds.reserve(cap);
+                for (int i = 0; i <= p.maxRepeats; i++) {
+                    int x = p.startX + i * p.stepX(d), y = p.startY + i * p.stepY(d), z = p.startZ + i * p.stepZ(d);
+                    if (p.end != null && i >= p.minRepeats) {
+                        cap.clear();
+                        p.end.visit(x, y, z, end);
+                        if (cap.intersects(prefix)) throw new IllegalArgumentException("End overlaps body " + p.name);
+                        possible.or(cap);
+                    }
+                    if (i < p.maxRepeats) p.slice.visit(x, y, z, body);
+                }
+                possible.or(prefix);
+            }
+            if (occupied.intersects(possible)) throw new IllegalArgumentException("Occupied cell in " + p.name);
+            occupied.or(possible);
+        }
     }
 
     /** Compare immutable layout content, including selectors and all possible dynamic slices. */
@@ -49,23 +75,37 @@ public final class StructureBlueprint {
             DynamicPatternSpec a = patterns.get(i), b = other.patterns.get(i);
             if (!a.name.equals(b.name) || a.startX != b.startX || a.startY != b.startY || a.startZ != b.startZ
                     || a.dx != b.dx || a.dy != b.dy || a.dz != b.dz || a.minRepeats != b.minRepeats
-                    || a.maxRepeats != b.maxRepeats || !a.slice.sameLayout(b.slice)) return false;
+                    || a.maxRepeats != b.maxRepeats || !a.slice.sameLayout(b.slice)
+                    || a.explicitStep != b.explicitStep || !a.faces.equals(b.faces)
+                    || (a.end == null ? b.end != null : b.end == null || !a.end.sameLayout(b.end))) return false;
         }
         return true;
     }
 
     private interface PositionConsumer { void accept(int x, int y, int z); }
 
-    private void visitAll(PositionConsumer visitor) {
-        core.visit(0, 0, 0, visitor);
-        for (DynamicPatternSpec p : patterns) {
-            for (int i = 0; i < p.maxRepeats; i++) {
-                p.slice.visit(p.startX + p.dx * i, p.startY + p.dy * i, p.startZ + p.dz * i, visitor);
-            }
+    private static void visitExtents(DynamicPatternSpec p, int d, PositionConsumer include) {
+        // The extrema of a translated slice are at the two endpoints of its path.
+        p.slice.visit(p.startX, p.startY, p.startZ, include);
+        int last = p.maxRepeats - 1;
+        p.slice.visit(p.startX + last * p.stepX(d), p.startY + last * p.stepY(d), p.startZ + last * p.stepZ(d), include);
+        if (p.end != null) {
+            p.end.visit(p.startX + p.minRepeats * p.stepX(d), p.startY + p.minRepeats * p.stepY(d),
+                    p.startZ + p.minRepeats * p.stepZ(d), include);
+            p.end.visit(p.startX + p.maxRepeats * p.stepX(d), p.startY + p.maxRepeats * p.stepY(d),
+                    p.startZ + p.maxRepeats * p.stepZ(d), include);
         }
     }
 
     private static final class Bounds {
+        PositionConsumer reserve(BitSet occupied) {
+            return (x, y, z) -> {
+                int index = index(x, y, z);
+                if (occupied.get(index)) throw new IllegalArgumentException("Occupied cell " + x + "," + y + "," + z);
+                occupied.set(index);
+            };
+        }
+
         private int minX, minY, minZ, maxX, maxY, maxZ;
         void include(int x, int y, int z) {
             minX = Math.min(minX, x);
@@ -109,7 +149,7 @@ public final class StructureBlueprint {
             positions = source.positions.toIntArray();
             indices = source.indices.toIntArray();
             palette = source.palette.freeze();
-            slots = Collections.unmodifiableList(new ArrayList<>(source.slots));
+            slots = Collections.unmodifiableList(new ArrayList<>(source.slots.values()));
         }
 
         public int size() { return positions.length; }
@@ -145,14 +185,43 @@ public final class StructureBlueprint {
         private final IntArrayList positions = new IntArrayList();
         private final IntArrayList indices = new IntArrayList();
         private final MatcherPalette palette = new MatcherPalette();
-        private final List<FunctionalSlot> slots = new ArrayList<>();
+        private final Int2ObjectLinkedOpenHashMap<FunctionalSlot> slots = new Int2ObjectLinkedOpenHashMap<>();
+        private Int2IntOpenHashMap byPosition;
 
         abstract B self();
 
-        public B place(int x, int y, int z, BlockMatcher matcher) {
-            int packed = ((coordinate(x) + MAX_EDGE) << 18) | ((coordinate(y) + MAX_EDGE) << 9)
+        private static int pack(int x, int y, int z) {
+            return ((coordinate(x) + MAX_EDGE) << 18) | ((coordinate(y) + MAX_EDGE) << 9)
                     | (coordinate(z) + MAX_EDGE);
+        }
+
+        /** JSON uses ordered overlays. Strict programmatic placements still reject duplicates at freeze. */
+        public B replace(int x, int y, int z, BlockMatcher matcher, @Nullable FunctionalSlotKind kind,
+                         @Nullable String tag, @Nullable Integer group, @Nullable NBTTagCompound metadata) {
+            if (byPosition == null) {
+                byPosition = new Int2IntOpenHashMap(positions.size());
+                byPosition.defaultReturnValue(-1);
+                for (int i = 0; i < positions.size(); i++) byPosition.put(positions.getInt(i), i);
+            }
+            int packed = pack(x, y, z);
+            int at = byPosition.get(packed);
             int index = palette.index(matcher);
+            if (at < 0) {
+                byPosition.put(packed, positions.size());
+                positions.add(packed);
+                indices.add(index);
+            } else {
+                indices.set(at, index);
+            }
+            if (kind == null) slots.remove(packed);
+            else slots.put(packed, new FunctionalSlot(x, y, z, kind, index, tag, group, metadata));
+            return self();
+        }
+
+        public B place(int x, int y, int z, BlockMatcher matcher) {
+            int packed = pack(x, y, z);
+            int index = palette.index(matcher);
+            if (byPosition != null) byPosition.put(packed, positions.size());
             positions.add(packed);
             indices.add(index);
             return self();
@@ -166,7 +235,7 @@ public final class StructureBlueprint {
                       @Nullable String tag, @Nullable Integer group, @Nullable NBTTagCompound metadata) {
             Objects.requireNonNull(kind);
             place(x, y, z, matcher);
-            slots.add(new FunctionalSlot(x, y, z, kind, indices.getInt(indices.size() - 1), tag, group, metadata));
+            slots.put(pack(x, y, z), new FunctionalSlot(x, y, z, kind, indices.getInt(indices.size() - 1), tag, group, metadata));
             return self();
         }
     }

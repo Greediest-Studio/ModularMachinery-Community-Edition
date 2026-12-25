@@ -4,7 +4,12 @@ import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.compat.adapter.VanillaFurnaceAdapter;
 import com.shiver.mmceu.compat.crafttweaker.builder.*;
+import com.shiver.mmceu.compat.crafttweaker.controller.FactoryRecipeThread;
 import com.shiver.mmceu.compat.crafttweaker.controller.MachineController;
+import com.shiver.mmceu.api.structure.FunctionalSlotKind;
+import com.shiver.mmceu.structure.CompiledStructure;
+import com.shiver.mmceu.structure.MachineDefinition;
+import net.minecraft.nbt.NBTTagCompound;
 import com.shiver.mmceu.compat.crafttweaker.value.*;
 import com.shiver.mmceu.core.registry.*;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
@@ -209,6 +214,124 @@ public class CraftTweakerBuilderAndReloadTest {
             }
         }
         return total;
+    }
+
+    @Test public void jsonMachineConsumesDeferredEditsAndRunsOnlyInSelectedMode() throws Exception {
+        setup();
+        Files.write(json, ("{'registryname':'json_machine','color':'#abcdef','hide-structure':true,"
+                + "'core-threads':['existing'],'controller-bounding-box':[0,0,0,2,1,1],"
+                + "'parts':[{'x':1,'elements':'minecraft:stone','selector-tag':'in'}]}")
+                .replace('\'', '"').getBytes(StandardCharsets.UTF_8));
+        reload.beforeScripts();
+        String id = "json_machine";
+        ResourceLocation key = NamespaceAliases.parse(id);
+        RecipeBuilder.newBuilder("smelt", id, 3, 100).addItemInput(item(Items.IRON_INGOT))
+                .addItemOutput(item(Items.DIAMOND)).addModeSelect("heat", 3).build();
+        MachineModifier.addControllerMode("modularmachinery:" + id, ControllerMode.create("heat", 7)
+                .addMode(3, "Hot").addMode(7, "Cold"));
+        MachineModifier.addSmartInterfaceType(id, SmartInterfaceType.create("sensor", 1).setNotEqualMessage("Too low"));
+        MachineModifier.addJEICategory(id, "normal");
+        MachineModifier.addJEICategory(id, "hot", "Hot", item(Items.DIAMOND), 5);
+        MachineModifier.setMaxParallelism("mmceu:" + id, 8);
+        MachineModifier.setInternalParallelism(id, 2);
+        MachineModifier.setMaxThreads(id, 3);
+        MachineModifier.addCoreThread(id, FactoryRecipeThread.createCoreThread("aux"));
+        MachineModifier.setMachineGeoModel(id, "modularmachinery:furnace");
+        MachineModifier.setMachinePrefix(id, "test.");
+        MachineModifier.setMaxThreads("absent", 2);
+        assertEquals(2, bridge.snapshot().machinePatches.size());
+        LoadReport report = reload.afterScripts(true);
+        assertTrue(report.diagnostics.toString(), report.valid());
+        assertEquals(1, report.warnings);
+        MachineDefinition machine = holder.current().machines.get(key);
+        assertEquals(Arrays.asList("heat=7", "heat=3"), machine.meta.modes);
+        assertEquals("Hot", machine.meta.modeLabels.get("heat=3"));
+        assertEquals("hot", machine.meta.jeiCategories.get(0).key);
+        assertEquals("normal", machine.meta.jeiCategories.get(1).key);
+        assertSame(Items.DIAMOND, machine.meta.jeiCategories.get(0).icon.getItem());
+        assertEquals("test.json_machine", machine.meta.translationKey);
+        assertEquals(Arrays.asList("existing", "aux"), machine.meta.coreThreads);
+        assertEquals(3, machine.meta.maxExecutionSlots);
+        assertEquals(8, machine.behavior.maxParallelism);
+        assertEquals(2, machine.behavior.internalParallelism);
+        assertEquals(Collections.singletonList("sensor"), machine.behavior.smartInterfacePresets);
+        assertEquals("Too low", machine.behavior.smartFailures.get("sensor"));
+        assertEquals(NamespaceAliases.parse("furnace"), machine.visual.modelId);
+        assertTrue(machine.visual.hideStructure);
+        assertEquals(2, machine.visual.controllerBounds.maxX, 0);
+        assertEquals(0xabcdef, machine.visual.displayColor);
+
+        CompiledRecipeBook book = holder.current().books.get(key);
+        assertEquals(2, book.get(RECIPE).requiredModeMask);
+        assertEquals(Collections.singletonMap("heat", 3), book.get(RECIPE).modeSelections);
+        tile = new TileController(machine, EnumFacing.NORTH, book.resources(), bridge.driver(book));
+        fixture.hatches[0].storage.getItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
+        tile.attach(fixture.scheduler, fixture.index, fixture, holder);
+        fixture.form();
+        assertEquals("FORMED", tile.structure().structureState().name());
+        tick(12);
+        assertEquals(1, count(Items.IRON_INGOT));
+        assertEquals(0, count(Items.DIAMOND));
+        assertTrue(MachineController.of(tile).setControllerMode("heat", 3));
+        tick(16);
+        assertEquals(0, count(Items.IRON_INGOT));
+        assertEquals(1, count(Items.DIAMOND));
+    }
+
+    @Test public void finalModeTableRejectsUnknownSelectionsAndPreservesFrozenPatches() throws Exception {
+        setup();
+        reload.beforeScripts();
+        MachineModifier.addControllerMode("json_machine", ControllerMode.create("a", 1).addMode(1, "One"));
+        MachineModifier.addControllerMode("json_machine", ControllerMode.create("b", 2).addMode(2, "Two"));
+        MachineModifier.setMaxParallelism("json_machine", 42);
+        RecipeBuilder.newBuilder("smelt", "json_machine", 3, 1).addModeSelect("a", 1)
+                .addModeSelect("b", 2).addItemOutput(item(Items.EMERALD)).build();
+        RecipeBuilder.newBuilder("bad", "json_machine", 3, 1).addModeSelect("a", 2)
+                .addItemOutput(item(Items.EMERALD)).build();
+        DefinitionIRBundle scripts = bridge.snapshot();
+        MachineModifier.setMaxParallelism("json_machine", 4);
+        DefinitionIRBundle data = new ParallelJsonDefinitionLoader(fixture.types, 1).load(temporary.getRoot().toPath());
+        RegistrySnapshot snapshot = new RegistrySnapshotCompiler(fixture.types, new AdapterRegistry(), 1)
+                .compile(new DefinitionIRBundle.Builder().add(scripts).add(data).build());
+        ResourceLocation id = NamespaceAliases.parse("json_machine");
+        assertEquals(42, snapshot.machines.get(id).behavior.maxParallelism);
+        assertEquals(1, snapshot.report.errors);
+        assertTrue(snapshot.report.diagnostics.toString().contains("a=2"));
+        assertNull(snapshot.books.get(id).get(NamespaceAliases.parse("bad")));
+        assertEquals(~0, snapshot.books.get(id).get(RECIPE).requiredModeMask);
+    }
+
+    @Test public void batchDecoratorsCoverTheWholeCartesianProductAndResetOnTheNextAdd() {
+        NBTTagCompound match = new NBTTagCompound(), preview = new NBTTagCompound();
+        match.setInteger("tier", 3);
+        preview.setInteger("tier", 9);
+        BlockArrayBuilder builder = BlockArrayBuilder.newBuilder()
+                .addBlock(new int[]{0, 1, 2}, new int[]{0, 1}, new int[]{0}, "minecraft:stone[variant=granite]")
+                .setTag("port").setNBT(ScriptData.read(match)).setPreviewNBT(ScriptData.read(preview))
+                .setBlockChecker((world, pos, state, data) -> true).slot(FunctionalSlotKind.MODIFIER)
+                .addBlock(0, 0, 0, "minecraft:air").setTag("skipped")
+                .addBlock(3, 0, 0, "minecraft:stone@*").setTag("next")
+                .addBlock(4, 0, 0, "minecraft:stone@-1")
+                .addBlock(5, 0, 0, "minecraft:stone[*]");
+        CompiledStructure c = CompiledStructure.compile(builder.getBlockArray().blueprint(), EnumFacing.NORTH);
+        assertEquals(8, c.totalBlockCount);
+        assertNull(c.matcherAt(0, 0, 0));
+        for (int x = 0; x <= 2; x++) for (int y = 0; y <= 1; y++) {
+            if ((x | y) == 0) continue;
+            assertEquals("port", c.functionalSlots.at(x, y, 0).selectorTag);
+            assertEquals(FunctionalSlotKind.MODIFIER, c.functionalSlots.at(x, y, 0).kind);
+            assertEquals(match, c.matcherAt(x, y, 0).placementNbt());
+            assertEquals(preview, c.matcherAt(x, y, 0).previewNbt());
+            assertTrue(c.matcherAt(x, y, 0).hasPredicate());
+            assertEquals(Blocks.STONE.getStateFromMeta(1), c.matcherAt(x, y, 0).representativeState());
+            assertNotNull(c.matcherAt(x, y, 0).match(Blocks.STONE.getDefaultState(), match));
+        }
+        assertEquals("next", c.functionalSlots.at(3, 0, 0).selectorTag);
+        for (int x = 3; x <= 5; x++) {
+            assertFalse(c.matcherAt(x, 0, 0).requiresTileNbt());
+            assertNull(c.matcherAt(x, 0, 0).match(Blocks.STONE.getStateFromMeta(1), null));
+            assertNull(c.matcherAt(x, 0, 0).match(Blocks.STONE.getDefaultState(), null));
+        }
     }
 
     @Test public void scriptsAndFurnaceRunOnOneController() throws Exception {

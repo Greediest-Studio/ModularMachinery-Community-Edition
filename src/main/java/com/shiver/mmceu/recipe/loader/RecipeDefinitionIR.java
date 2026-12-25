@@ -108,6 +108,14 @@ public final class RecipeDefinitionIR {
         this.commands = commands == null ? RecipeCommandContainer.EMPTY : commands;
     }
 
+    public RecipeDefinitionIR withModeMask(int mask) {
+        if (mask == requiredModeMask) return this;
+        return new RecipeDefinitionIR(sourceLocation, id.toString(), machineId.toString(), durationTicks, priority,
+                parallelized, multipleParallelism, maxParallelismModifier, recipeMaxParallelism, maxThreads, mask,
+                requirements, conditions, preChecks, recipeTick, factoryTick, jeiCategory, callbacks, visibleInJei,
+                threadName, tooltips, commands, modeSelections, smartInterfaces);
+    }
+
     public CompiledRecipe compile(ResourceTypeRegistry types) {
         CompiledRecipe.Builder builder = new CompiledRecipe.Builder(machineId, id).duration(durationTicks)
                 .priority(priority).parallelism(parallelized, multipleParallelism, maxParallelismModifier, recipeMaxParallelism)

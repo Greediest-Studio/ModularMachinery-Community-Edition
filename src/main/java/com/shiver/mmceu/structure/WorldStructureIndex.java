@@ -138,6 +138,7 @@ public final class WorldStructureIndex {
         final DynamicLookup lookup;
         LongOpenHashSet missing;
         SlicedScanSession scan;
+        int[] directions;
         java.util.Map<java.util.UUID, java.util.function.Consumer<com.shiver.mmceu.api.structure.StructureDiagnostic>> requests;
         boolean queued, diagnostic, dirtyWhileSuspended;
         int delay = 1, backoff = 20;
@@ -151,26 +152,36 @@ public final class WorldStructureIndex {
         }
     }
 
-    /** Shared reverse lookup for dynamic cells only. The high word selects the slice cell,
-     * the low word holds the pattern index and zero-based repeat. No per-controller copies. */
+    /** One reverse index per orientation. Body hits carry their cell and repeat. A cap is
+     * resolved at the active length only, so it can share keys with longer bodies. */
     static final class DynamicLookup {
+        static final int NO_BODY = 255;
         final Int2LongOpenHashMap cells;
+        private final Int2LongOpenHashMap[] alternatives = new Int2LongOpenHashMap[6];
         int users;
 
         static int key(int x, int y, int z) { return ((x + 160) << 18) | ((y + 160) << 9) | (z + 160); }
 
+        long body(int key, int direction) { return alternatives[direction].get(key); }
+
         DynamicLookup(CompiledStructure c) {
             cells = new Int2LongOpenHashMap(c.maxBlockCount - c.totalBlockCount);
             cells.defaultReturnValue(-1);
+            alternatives[0] = cells;
             for (int p = 0; p < c.dynamicPatternCount(); p++) {
+                final int patternId = p << 8;
                 CompiledDynamicPattern pattern = c.dynamicPattern(p);
-                CompiledDynamicPattern.RepeatableSlice slice = pattern.slice;
-                for (int i = 0; i < pattern.maxRepeats; i++) {
-                    int x = pattern.offsetX(i), y = pattern.offsetY(i), z = pattern.offsetZ(i);
-                    for (int j = 0; j < slice.size(); j++) {
-                        cells.put(key(x + slice.x(j), y + slice.y(j), z + slice.z(j)), ((long) j << 32) | (p << 8) | i);
+                pattern.visitPossible((d, r, x, y, z, slice) -> {
+                    if (alternatives[d] == null) {
+                        alternatives[d] = new Int2LongOpenHashMap();
+                        alternatives[d].defaultReturnValue(-1);
                     }
-                }
+                    for (int j = 0; j < slice.size(); j++) {
+                        int key = key(x + slice.x(j), y + slice.y(j), z + slice.z(j));
+                        if ((d != 0 || slice == pattern.end) && !cells.containsKey(key)) cells.put(key, patternId | NO_BODY);
+                        if (slice == pattern.slice) alternatives[d].put(key, ((long) j << 32) | patternId | r);
+                    }
+                });
             }
         }
     }

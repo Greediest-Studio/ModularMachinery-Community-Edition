@@ -32,7 +32,30 @@ public final class RegistrySnapshotCompiler {
         final List<AdapterBindingIR> machineBindings = new ArrayList<>();
         final LoadReport.Builder report = new LoadReport.Builder();
         CompletableFuture<MachineDefinition> structure;
-        Plan(MachineDefinitionIR ir) { machine = ir; }
+        final Map<String, Integer> modeMasks = new HashMap<>();
+
+        Plan(MachineDefinitionIR ir) {
+            machine = ir;
+            List<String> modes = ir.meta.modes;
+            boolean singleGroup = modes.stream().map(id -> id.substring(0, Math.max(0, id.lastIndexOf('='))))
+                    .distinct().limit(2).count() == 1;
+            for (int i = 0; i < modes.size(); i++)
+                modeMasks.put(modes.get(i), singleGroup && i < 32 ? 1 << i : ~0);
+        }
+
+        void addRecipe(RecipeDefinitionIR recipe, LoadReport.Builder report) {
+            int mask = recipe.requiredModeMask;
+            for (Map.Entry<String, Integer> selection : recipe.modeSelections.entrySet()) {
+                String key = selection.getKey() + "=" + selection.getValue();
+                Integer bit = modeMasks.get(key);
+                if (bit == null) {
+                    report.error(recipe.sourceLocation, "$.modes", "Unknown mode " + key + " for " + machine.meta.id);
+                    return;
+                }
+                mask = bit;
+            }
+            recipes.add(recipe.withModeMask(mask));
+        }
     }
 
     public RegistrySnapshot compile(DefinitionIRBundle bundle) {
@@ -165,13 +188,26 @@ public final class RegistrySnapshotCompiler {
 
     private Map<ResourceLocation, Plan> validate(DefinitionIRBundle bundle, LoadReport.Builder report) {
         Map<ResourceLocation, Plan> plans = new LinkedHashMap<>();
+        Map<ResourceLocation, MachineDefinitionIR> definitions = new LinkedHashMap<>();
         for (MachineDefinitionIR m : bundle.machines) {
+            MachineDefinitionIR previous = definitions.putIfAbsent(m.meta.id, m);
+            if (previous != null) report.error(m.sourceLocation, "$.registryname",
+                    "Duplicate machine " + m.meta.id + " first defined in " + previous.sourceLocation);
+        }
+        for (MachinePatchIR patch : bundle.machinePatches) {
+            MachineDefinitionIR target = definitions.get(patch.id);
+            if (target == null) {
+                report.warning("CT " + patch.id, "$.machine", "Unknown machine " + patch.id);
+                continue;
+            }
+            try { definitions.put(patch.id, patch.apply(target, 1)); }
+            catch (RuntimeException e) { report.error("CT " + patch.id, "$.machine", e.toString()); }
+        }
+        for (MachineDefinitionIR m : definitions.values()) {
             if (m.meta.modes.size() > 32 && m.meta.modes.stream().anyMatch(id -> !id.contains("="))
                     || new HashSet<>(m.meta.modes).size() != m.meta.modes.size())
                 report.error(m.sourceLocation, "$.modes", "Invalid mode list");
-            Plan previous = plans.putIfAbsent(m.meta.id, new Plan(m));
-            if (previous != null) report.error(m.sourceLocation, "$.registryname",
-                    "Duplicate machine " + m.meta.id + " first defined in " + previous.machine.sourceLocation);
+            plans.put(m.meta.id, new Plan(m));
         }
         Map<ResourceLocation, String> ids = new HashMap<>();
         for (RecipeDefinitionIR r : bundle.recipes) {
@@ -183,7 +219,7 @@ public final class RegistrySnapshotCompiler {
             if (r.recipeMaxParallelism < 1) report.error(r.sourceLocation, "$.maxParallel", "Expected positive parallel limit");
             if (r.requiredModeMask == 0) report.error(r.sourceLocation, "$.modes", "No permitted mode");
             if (plan != null && first == null && r.durationTicks > 0 && r.recipeMaxParallelism > 0 && r.requiredModeMask != 0)
-                plan.recipes.add(r);
+                plan.addRecipe(r, report);
         }
         for (AdapterBindingIR b : bundle.adapters) {
             if (!plans.containsKey(b.machineId)) report.error(b.sourceLocation, "$.machine", "Unknown machine " + b.machineId);

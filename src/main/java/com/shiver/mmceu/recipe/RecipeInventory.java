@@ -95,6 +95,8 @@ public final class RecipeInventory {
                     entry.provider.collectIsolatedSlotHandlers(slot, type, tmp);
                     for (int k = 0; k < tmp.size(); k++) {
                         builder.add(type, entry.role, entry.selector, isolatedGroupId, false, tmp.get(k));
+                        if (entry.alias != null)
+                            builder.add(type, entry.role, entry.alias, isolatedGroupId, false, tmp.get(k));
                         addedAny = true;
                     }
                 }

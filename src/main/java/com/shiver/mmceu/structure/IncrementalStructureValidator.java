@@ -41,18 +41,36 @@ public final class IncrementalStructureValidator {
             }
             int id = c.paletteIndexAt(x, y, z);
             FunctionalSlot slot;
+            int dynamicIndex = -1, segment = -1;
             if (id >= 0) {
                 slot = c.functionalSlots.at(x, y, z);
             } else if (r.lookup != null) {
-                long hit = r.lookup.cells.get(WorldStructureIndex.DynamicLookup.key(x, y, z));
+                int key = WorldStructureIndex.DynamicLookup.key(x, y, z);
+                long hit = r.lookup.cells.get(key);
                 if (hit < 0) continue;
-                int p = (int) hit >>> 8, repeat = (int) hit & 255;
+                int p = (int) hit >>> 8;
                 int[] active = host.activeDynamicRepeats();
-                if (p >= active.length || repeat >= active[p]) continue;
-                CompiledDynamicPattern.RepeatableSlice slice = c.dynamicPattern(p).slice;
-                int cell = (int) (hit >>> 32);
-                id = slice.paletteIndex(cell);
-                slot = slice.functionalSlots.at(slice.x(cell), slice.y(cell), slice.z(cell));
+                if (p >= active.length) continue;
+                int direction = r.directions == null ? host.activeDynamicDirection(p) : r.directions[p];
+                CompiledDynamicPattern pattern = c.dynamicPattern(p).direction(direction);
+                if (direction != 0) hit = r.lookup.body(key, direction);
+                int repeat = (int) hit & 255;
+                CompiledDynamicPattern.RepeatableSlice slice;
+                if (repeat < active[p]) {
+                    slice = pattern.slice;
+                    id = slice.paletteIndex((int) (hit >>> 32));
+                } else {
+                    if (pattern.end == null) continue;
+                    repeat = active[p];
+                    slice = pattern.end;
+                    id = slice.paletteIndexAt(x - pattern.offsetX(repeat), y - pattern.offsetY(repeat),
+                            z - pattern.offsetZ(repeat));
+                    if (id < 0) continue;
+                }
+                dynamicIndex = p;
+                segment = repeat;
+                slot = slice.functionalSlots.at(x - pattern.offsetX(repeat), y - pattern.offsetY(repeat),
+                        z - pattern.offsetZ(repeat));
             } else {
                 continue;
             }
@@ -72,7 +90,10 @@ public final class IncrementalStructureValidator {
                 broken(r, StructureDiagnostic.single(wx, wy, wz, failure, matcher));
             } else {
                 if (r.scan != null) refresh(r, r.diagnostic);
-                if (slot != null) host.onFunctionalSlotChanged(slot, wx, wy, wz);
+                if (slot != null) {
+                    if (dynamicIndex < 0) host.onFunctionalSlotChanged(slot, wx, wy, wz);
+                    else host.onDynamicSlotChanged(slot, wx, wy, wz, dynamicIndex, segment);
+                }
             }
         }
     }
@@ -194,7 +215,8 @@ public final class IncrementalStructureValidator {
                 broken(r, scan.diagnostic());
             } else {
                 r.backoff = 20;
-                r.host.onStructureFormed(scan.repeats());
+                r.directions = scan.directions();
+                r.host.onStructureFormed(scan.repeats(), r.directions);
                 r.host.onDiagnosticUpdated(scan.diagnostic());
             }
             if (requests != null) requests.values().forEach(callback -> callback.accept(scan.diagnostic()));

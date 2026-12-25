@@ -3,16 +3,16 @@ package com.shiver.mmceu.compat.crafttweaker.builder;
 import com.shiver.mmceu.api.structure.*;
 import com.shiver.mmceu.compat.crafttweaker.ScriptData;
 import com.shiver.mmceu.compat.crafttweaker.callback.AdvancedBlockCheckerCT;
-import com.shiver.mmceu.core.registry.LegacyBlockAliases;
-import com.shiver.mmceu.core.registry.NamespaceAliases;
+import com.shiver.mmceu.core.registry.BlockDescriptions;
 import crafttweaker.annotations.ZenRegister;
-import com.shiver.mmceu.api.structure.StructureAccess;
 import com.shiver.mmceu.structure.WorldStructureAccess;
 import crafttweaker.api.block.IBlockState;
 import crafttweaker.api.data.IData;
 import crafttweaker.api.item.IItemStack;
 import crafttweaker.api.minecraft.CraftTweakerMC;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.block.Block;
 import net.minecraft.item.ItemStack;
@@ -26,16 +26,17 @@ import stanhebben.zenscript.annotations.ZenMethod;
 @ZenClass("mods.modularmachinery.BlockArrayBuilder")
 public class BlockArrayBuilder {
     private final TaggedPositionBlockArray array;
-    private BlockArray.Cell last;
+    private final List<BlockArray.Cell> lastBatch = new ArrayList<>();
+    private boolean added;
 
     private BlockArrayBuilder(TaggedPositionBlockArray array) { this.array = array; }
 
-    private BlockArray.Cell last() {
-        if (last == null) throw new IllegalStateException("Add a block first");
-        return last;
+    private List<BlockArray.Cell> batch() {
+        if (!added) throw new IllegalStateException("Add a block first");
+        return lastBatch;
     }
 
-    private static java.util.List<net.minecraft.block.state.IBlockState> states(Object value) {
+    private static List<net.minecraft.block.state.IBlockState> states(Object value) {
         if (value instanceof IBlockState) return java.util.Collections.singletonList(CraftTweakerMC.getBlockState((IBlockState) value));
         if (value instanceof IItemStack) {
             ItemStack stack = (ItemStack) ((IItemStack) value).getInternal();
@@ -45,46 +46,51 @@ public class BlockArrayBuilder {
             }
             return java.util.Collections.singletonList(block.getStateFromMeta(stack.getMetadata()));
         }
-        String text = (String) value;
-        int split = text.lastIndexOf('@');
-        if (split < 0 && text.indexOf(':') != text.lastIndexOf(':')) split = text.lastIndexOf(':');
-        String id = split < 0 ? text : text.substring(0, split);
-        ResourceLocation key = NamespaceAliases.parse(id);
-        int meta = split < 0 ? -1 : Integer.parseInt(text.substring(split + 1));
-        if (!Block.REGISTRY.containsKey(key)) {
-            java.util.List<Block> resolved = LegacyBlockAliases.resolveBlocks(key, meta);
-            if (resolved.isEmpty()) throw new IllegalArgumentException("Unknown block " + key);
-            java.util.List<net.minecraft.block.state.IBlockState> out = new java.util.ArrayList<>();
-            for (Block b : resolved) out.addAll(b.getBlockState().getValidStates());
-            return out;
-        }
-        Block block = Block.REGISTRY.getObject(key);
-        if (split < 0) return block.getBlockState().getValidStates();
-        return java.util.Collections.singletonList(block.getStateFromMeta(meta));
+        throw new IllegalArgumentException("Expected a block state or item");
+    }
+
+    private static BlockMatcher matcher(Object[] choices) {
+        if (choices instanceof String[]) return BlockDescriptions.parse(Arrays.asList((String[]) choices));
+        List<net.minecraft.block.state.IBlockState> collected = new ArrayList<>();
+        for (Object choice : choices) collected.addAll(states(choice));
+        return BlockMatcher.of(collected.toArray(new net.minecraft.block.state.IBlockState[0]));
     }
 
     private BlockArrayBuilder add(int x, int y, int z, Object[] choices) {
-        BlockPos pos = new BlockPos(x, y, z);
-        java.util.List<net.minecraft.block.state.IBlockState> collected = new java.util.ArrayList<>();
-        for (Object choice : choices) collected.addAll(states(choice));
-        net.minecraft.block.state.IBlockState[] states = collected.toArray(new net.minecraft.block.state.IBlockState[0]);
-        last = new BlockArray.Cell(BlockMatcher.of(states));
-        for (net.minecraft.block.state.IBlockState state : states) {
-            if (state.getBlock() instanceof com.shiver.mmceu.hatch.BlockHatch) {
-                last.kind = FunctionalSlotKind.HATCH;
-                break;
-            }
+        return addBatch(new int[]{x}, new int[]{y}, new int[]{z}, null, null, null, choices);
+    }
+
+    private BlockArrayBuilder addBatch(int[] xs, int[] ys, int[] zs, IData nbt, IData preview,
+                                       AdvancedBlockCheckerCT checker, Object[] choices) {
+        lastBatch.clear();
+        added = true;
+        BlockMatcher matcher = matcher(choices);
+        FunctionalSlotKind kind = null;
+        for (net.minecraft.block.state.IBlockState state : matcher.variants()) {
             ResourceLocation key = state.getBlock().getRegistryName();
-            if (key != null && "mmceu".equals(key.getNamespace()) && state.getBlock().hasTileEntity(state)) {
-                last.kind = FunctionalSlotKind.HATCH;
+            if (state.getBlock() instanceof com.shiver.mmceu.hatch.BlockHatch
+                    || key != null && "mmceu".equals(key.getNamespace()) && state.getBlock().hasTileEntity(state)) {
+                kind = FunctionalSlotKind.HATCH;
                 break;
             }
         }
-        array.cells.put(pos, last);
+        for (int x : xs) for (int y : ys) for (int z : zs) {
+            if ((x | y | z) == 0) continue;
+            BlockArray.Cell cell = new BlockArray.Cell(matcher);
+            cell.kind = kind;
+            array.cells.put(new BlockPos(x, y, z), cell);
+            lastBatch.add(cell);
+        }
+        if (nbt != null) setNBT(nbt);
+        if (preview != null) setPreviewNBT(preview);
+        if (checker != null) setBlockChecker(checker);
         return this;
     }
 
-    public BlockArrayBuilder slot(FunctionalSlotKind kind) { last().kind = kind; return this; }
+    public BlockArrayBuilder slot(FunctionalSlotKind kind) {
+        for (BlockArray.Cell cell : batch()) cell.kind = kind;
+        return this;
+    }
 
     @ZenMethod
     public static BlockArrayBuilder newBuilder() {
@@ -103,13 +109,7 @@ public class BlockArrayBuilder {
 
     @ZenMethod
     public BlockArrayBuilder addBlock(int[] xList, int[] yList, int[] zList, @Nullable IData nbt, @Nullable IData previewNBT, @Nullable AdvancedBlockCheckerCT checker, IBlockState... ctBlockStates) {
-        for (int x : xList) for (int y : yList) for (int z : zList) {
-            add(x, y, z, ctBlockStates);
-            if (nbt != null) setNBT(nbt);
-            if (previewNBT != null) setPreviewNBT(previewNBT);
-            if (checker != null) setBlockChecker(checker);
-        }
-        return this;
+        return addBatch(xList, yList, zList, nbt, previewNBT, checker, ctBlockStates);
     }
 
     @ZenMethod
@@ -134,13 +134,7 @@ public class BlockArrayBuilder {
 
     @ZenMethod
     public BlockArrayBuilder addBlock(int[] xList, int[] yList, int[] zList, @Nullable IData nbt, @Nullable IData previewNBT, @Nullable AdvancedBlockCheckerCT checker, IItemStack... ctItemStacks) {
-        for (int x : xList) for (int y : yList) for (int z : zList) {
-            add(x, y, z, ctItemStacks);
-            if (nbt != null) setNBT(nbt);
-            if (previewNBT != null) setPreviewNBT(previewNBT);
-            if (checker != null) setBlockChecker(checker);
-        }
-        return this;
+        return addBatch(xList, yList, zList, nbt, previewNBT, checker, ctItemStacks);
     }
 
     @ZenMethod
@@ -165,13 +159,7 @@ public class BlockArrayBuilder {
 
     @ZenMethod
     public BlockArrayBuilder addBlock(int[] xList, int[] yList, int[] zList, @Nullable IData nbt, @Nullable IData previewNBT, @Nullable AdvancedBlockCheckerCT checker, String... blockNames) {
-        for (int x : xList) for (int y : yList) for (int z : zList) {
-            add(x, y, z, blockNames);
-            if (nbt != null) setNBT(nbt);
-            if (previewNBT != null) setPreviewNBT(previewNBT);
-            if (checker != null) setBlockChecker(checker);
-        }
-        return this;
+        return addBatch(xList, yList, zList, nbt, previewNBT, checker, blockNames);
     }
 
     @ZenMethod
@@ -191,20 +179,24 @@ public class BlockArrayBuilder {
 
     @ZenMethod
     public BlockArrayBuilder setNBT(IData data) {
-        last().matcher = last().matcher.withNbt(ScriptData.write(data));
+        NBTTagCompound nbt = ScriptData.write(data);
+        for (BlockArray.Cell cell : batch()) cell.matcher = cell.matcher.withNbt(nbt);
         return this;
     }
 
     @ZenMethod
     public BlockArrayBuilder setPreviewNBT(IData data) {
-        last().preview = ScriptData.write(data);
-        last().matcher = last().matcher.withPreviewNbt(last().preview);
+        NBTTagCompound preview = ScriptData.write(data);
+        for (BlockArray.Cell cell : batch()) {
+            cell.preview = preview;
+            cell.matcher = cell.matcher.withPreviewNbt(preview);
+        }
         return this;
     }
 
     @ZenMethod
     public BlockArrayBuilder setBlockChecker(AdvancedBlockCheckerCT checker) {
-        last().matcher = last().matcher.withPredicate("script", new BlockPredicate() {
+        BlockPredicate predicate = new BlockPredicate() {
             @Override public boolean requiresTileNbt() { return true; }
             @Override public boolean test(net.minecraft.block.state.IBlockState state, NBTTagCompound nbt) {
                 return test(null, 0, 0, 0, state, nbt);
@@ -216,13 +208,14 @@ public class BlockArrayBuilder {
                         CraftTweakerMC.getIBlockPos(new BlockPos(x, y, z)), CraftTweakerMC.getBlockState(state),
                         nbt == null ? ScriptData.empty() : ScriptData.read(nbt));
             }
-        });
+        };
+        for (BlockArray.Cell cell : batch()) cell.matcher = cell.matcher.withPredicate("script", predicate);
         return this;
     }
 
     @ZenMethod
     public BlockArrayBuilder setTag(String tag) {
-        last().tag = tag;
+        for (BlockArray.Cell cell : batch()) cell.tag = tag;
         return this;
     }
 

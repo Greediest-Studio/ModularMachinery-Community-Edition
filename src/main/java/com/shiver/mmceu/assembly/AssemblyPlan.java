@@ -17,6 +17,10 @@ public final class AssemblyPlan {
     private final Target[] palette;
 
     public AssemblyPlan(CompiledStructure structure, int... repeats) {
+        this(structure, repeats, null);
+    }
+
+    public AssemblyPlan(CompiledStructure structure, int[] repeats, int[] directions) {
         cells = new long[StructureMaterialAggregator.targetSize(structure, repeats)];
         palette = new Target[structure.paletteSize()];
         int cursor = 0;
@@ -28,9 +32,9 @@ public final class AssemblyPlan {
             }
         }
         for (int p = 0; p < repeats.length; p++) {
-            CompiledDynamicPattern pattern = structure.dynamicPattern(p);
-            CompiledDynamicPattern.RepeatableSlice slice = pattern.slice;
-            for (int r = 0; r < repeats[p]; r++) {
+            CompiledDynamicPattern pattern = structure.dynamicPattern(p).direction(directions == null ? 0 : directions[p]);
+            for (int r = 0; r < pattern.segmentCount(repeats[p]); r++) {
+                CompiledDynamicPattern.RepeatableSlice slice = pattern.segment(r, repeats[p]);
                 int x = pattern.offsetX(r), y = pattern.offsetY(r), z = pattern.offsetZ(r);
                 for (int i = 0; i < slice.size(); i++) {
                     cells[cursor++] = pack(x + slice.x(i), y + slice.y(i), z + slice.z(i), slice.paletteIndex(i));

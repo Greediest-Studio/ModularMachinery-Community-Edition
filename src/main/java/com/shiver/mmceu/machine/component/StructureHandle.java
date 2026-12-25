@@ -42,7 +42,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     private StructureState state = StructureState.UNFORMED, beforeUnload = StructureState.UNFORMED;
     private StructureDiagnostic diagnostic = new StructureDiagnostic.Builder().build();
     private long version;
-    private int[] repeats;
+    private int[] repeats, directions;
     private BlockPos origin = BlockPos.ORIGIN;
     private StructureAccess world;
     private boolean componentsSynced, componentsWorking;
@@ -55,7 +55,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
 
     private void updateComponents(boolean working) {
         if (world == null || compiled == null || !compiled.hasStatedComponents() || (componentsSynced && componentsWorking == working)) return;
-        compiled.updateStatedComponents(world, origin, repeats, working);
+        compiled.updateStatedComponents(world, origin, repeats, directions, working);
         componentsWorking = working;
         componentsSynced = true;
     }
@@ -70,6 +70,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         this.listener = listener;
         compiled = definition.compiled.get(facing);
         repeats = new int[compiled.dynamicPatternCount()];
+        directions = new int[repeats.length];
     }
 
     public boolean compatible(MachineDefinition next) {
@@ -101,6 +102,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         if (!keep) {
             state = beforeUnload = StructureState.UNFORMED;
             repeats = new int[compiled == null ? 0 : compiled.dynamicPatternCount()];
+            directions = new int[repeats.length];
             hatches.clear();
             modifiers.replaceStructure(java.util.Collections.emptyMap());
             onDiagnosticUpdated(new StructureDiagnostic.Builder().build());
@@ -137,6 +139,9 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     @Override public CompiledStructure compiledStructure() { return compiled; }
     @Override public StructureState structureState() { return state; }
     @Override public int[] activeDynamicRepeats() { return repeats; }
+    @Override public int activeDynamicDirection(int pattern) { return directions[pattern]; }
+    public int[] activeDynamicDirections() { return directions; }
+    public CompiledDynamicPattern activePattern(int i) { return compiled.dynamicPattern(i).direction(directions[i]); }
     public long version() { return version; }
     public StructureAccess access() { return world; }
 
@@ -146,18 +151,20 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     }
     public StructureDiagnostic diagnostic() { return diagnostic; }
 
-    private void collect(FunctionalSlotTable slots, int x, int y, int z, Map<Long, ModifierLedger.Factor> factors) {
+    private void collect(FunctionalSlotTable slots, int x, int y, int z, Map<Long, ModifierLedger.Factor> factors,
+                         String suffix) {
         for (int i = 0; i < slots.size(); i++) {
             FunctionalSlot slot = slots.get(i);
-            bind(slot, x + slot.rx, y + slot.ry, z + slot.rz, factors);
+            bind(slot, x + slot.rx, y + slot.ry, z + slot.rz, factors, suffix);
         }
     }
 
-    private void bind(FunctionalSlot slot, int x, int y, int z, Map<Long, ModifierLedger.Factor> factors) {
+    private void bind(FunctionalSlot slot, int x, int y, int z, Map<Long, ModifierLedger.Factor> factors,
+                      String suffix) {
         if (!world.isChunkLoaded(x >> 4, z >> 4)) throw new IllegalStateException("Unloaded functional slot");
         long key = new BlockPos(x, y, z).toLong();
         Object tile = world.getTileEntity(x, y, z);
-        if (slot.kind == FunctionalSlotKind.HATCH) hatches.bind(key, slot, tile);
+        if (slot.kind == FunctionalSlotKind.HATCH) hatches.bind(key, slot, tile, suffix);
         if (slot.kind == FunctionalSlotKind.MODIFIER) {
             ModifierLedger.Factor factor = listener.modifier(slot, tile);
             if (factors == null) modifiers.set(ModifierLedger.Layer.STRUCTURE, key, factor);
@@ -165,15 +172,22 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         }
     }
 
+    private String suffix(int pattern, int repeat) {
+        return "_" + compiled.dynamicPattern(pattern).name + "_"
+                + (repeat == repeats[pattern] ? "end" : Integer.toString(repeat));
+    }
+
     private void rebuild() {
         hatches.clear();
         Map<Long, ModifierLedger.Factor> factors = new LinkedHashMap<>();
-        collect(compiled.functionalSlots, originX(), originY(), originZ(), factors);
+        collect(compiled.functionalSlots, originX(), originY(), originZ(), factors, null);
         for (int i = 0; i < repeats.length; i++) {
-            CompiledDynamicPattern p = compiled.dynamicPattern(i);
-            for (int r = 0; r < repeats[i]; r++) {
-                collect(p.slice.functionalSlots, originX() + p.offsetX(r), originY() + p.offsetY(r),
-                        originZ() + p.offsetZ(r), factors);
+            CompiledDynamicPattern p = activePattern(i);
+            for (int r = 0; r < p.segmentCount(repeats[i]); r++) {
+                FunctionalSlotTable slots = p.segment(r, repeats[i]).functionalSlots;
+                if (slots.size() == 0) continue;
+                collect(slots, originX() + p.offsetX(r), originY() + p.offsetY(r), originZ() + p.offsetZ(r),
+                        factors, suffix(i, r));
             }
         }
         hatches.freeze();
@@ -193,13 +207,14 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         }
         int limit = Math.min(activeRepeats.length, compiled.dynamicPatternCount());
         for (int i = 0; i < limit; i++) {
-            CompiledDynamicPattern p = compiled.dynamicPattern(i);
-            for (int r = 0; r < activeRepeats[i]; r++) {
+            CompiledDynamicPattern p = activePattern(i);
+            for (int r = 0; r < p.segmentCount(activeRepeats[i]); r++) {
+                CompiledDynamicPattern.RepeatableSlice slice = p.segment(r, activeRepeats[i]);
                 int ox = originX() + p.offsetX(r);
                 int oy = originY() + p.offsetY(r);
                 int oz = originZ() + p.offsetZ(r);
-                for (int j = 0; j < p.slice.size(); j++) {
-                    updateCasingAt(ox + p.slice.x(j), oy + p.slice.y(j), oz + p.slice.z(j), apply, rgb);
+                for (int j = 0; j < slice.size(); j++) {
+                    updateCasingAt(ox + slice.x(j), oy + slice.y(j), oz + slice.z(j), apply, rgb);
                 }
             }
         }
@@ -219,9 +234,19 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     }
 
     @Override public void onStructureFormed(int[] counts) {
-        if (counts.length != compiled.dynamicPatternCount()) throw new IllegalArgumentException("Repeat count");
-        for (int i = 0; i < counts.length; i++) compiled.dynamicPattern(i).checkRepeats(counts[i]);
-        if (state == StructureState.FORMED && !java.util.Arrays.equals(repeats, counts)) updateComponents(false);
+        onStructureFormed(counts, new int[counts.length]);
+    }
+
+    @Override public void onStructureFormed(int[] counts, int[] selected) {
+        if (counts.length != compiled.dynamicPatternCount() || selected.length != counts.length) throw new IllegalArgumentException("Repeat count");
+        for (int i = 0; i < counts.length; i++) compiled.dynamicPattern(i).direction(selected[i]).checkRepeats(counts[i]);
+        if (state == StructureState.FORMED && (!java.util.Arrays.equals(repeats, counts)
+                || !java.util.Arrays.equals(directions, selected))) {
+            updateComponents(false);
+            if (MMCEUConfig.current.server.resetCasingColorOnUnform)
+                syncCasingColors(repeats, false, TileCasing.UNDYED);
+        }
+        directions = selected.clone();
         componentsSynced = false;
         repeats = counts.clone();
         version++;
@@ -232,24 +257,33 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     }
 
     @Override public void onStructureBroken(StructureDiagnostic faults) {
-        int[] previousRepeats = repeats;
         boolean wasFormed = state == StructureState.FORMED;
-        if (wasFormed) updateComponents(false);
+        if (wasFormed) {
+            updateComponents(false);
+            if (MMCEUConfig.current.server.resetCasingColorOnUnform)
+                syncCasingColors(repeats, false, TileCasing.UNDYED);
+        }
         version++;
         state = StructureState.UNFORMED;
         repeats = new int[compiled.dynamicPatternCount()];
+        directions = new int[repeats.length];
         hatches.clear();
         modifiers.replaceStructure(java.util.Collections.emptyMap());
-        if (wasFormed && MMCEUConfig.current.server.resetCasingColorOnUnform) {
-            syncCasingColors(previousRepeats, false, TileCasing.UNDYED);
-        }
         onDiagnosticUpdated(faults);
         listener.topologyChanged(true);
     }
 
     @Override public void onFunctionalSlotChanged(FunctionalSlot slot, int x, int y, int z) {
+        rebind(slot, x, y, z, null);
+    }
+
+    @Override public void onDynamicSlotChanged(FunctionalSlot slot, int x, int y, int z, int pattern, int repeat) {
+        rebind(slot, x, y, z, suffix(pattern, repeat));
+    }
+
+    private void rebind(FunctionalSlot slot, int x, int y, int z, String suffix) {
         version++;
-        bind(slot, x, y, z, null);
+        bind(slot, x, y, z, null, suffix);
         if (slot.kind == FunctionalSlotKind.HATCH) hatches.freeze();
         listener.topologyChanged(false);
     }
@@ -284,6 +318,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         tag.setString("Formation", state.name());
         tag.setString("BeforeUnload", beforeUnload.name());
         tag.setIntArray("Repeats", repeats.clone());
+        tag.setIntArray("DynamicDirections", directions.clone());
         tag.setInteger("Faults", diagnostic.totalFaults);
         int i = 0;
         for (StructureDiagnostic.Fault fault : diagnostic.faults) {
@@ -300,6 +335,12 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         state = StructureState.valueOf(tag.getString("Formation"));
         beforeUnload = StructureState.valueOf(tag.getString("BeforeUnload"));
         repeats = tag.getIntArray("Repeats").clone();
+        directions = tag.getIntArray("DynamicDirections").clone();
+        if (directions.length != repeats.length) directions = new int[repeats.length];
+        for (int i = 0; i < directions.length; i++) {
+            if (compiled == null || i >= compiled.dynamicPatternCount() || directions[i] < 0
+                    || directions[i] >= compiled.dynamicPattern(i).directionCount()) directions[i] = 0;
+        }
         int count = tag.getInteger("Faults");
         java.util.List<StructureDiagnostic.Fault> faults = new java.util.ArrayList<>();
         for (int i = 0; i < Math.min(count, StructureDiagnostic.LIMIT); i++) {

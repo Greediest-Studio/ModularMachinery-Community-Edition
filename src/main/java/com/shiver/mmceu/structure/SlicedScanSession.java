@@ -12,7 +12,12 @@ public final class SlicedScanSession {
     private final int ox, oy, oz;
     private final boolean diagnostic;
     private final StructureDiagnostic.Builder faults = new StructureDiagnostic.Builder();
-    private final int[] repeats;
+    private final int[] repeats, directions;
+    private int direction, best = -1, prefix;
+    private boolean checkingEnd, fallback;
+    private int faultX, faultY, faultZ;
+    private MatchFailure candidateFailure;
+    private BlockMatcher candidateMatcher;
     private int section, cursor, rank, pattern, repeat, cell;
     private boolean optional, failed, complete;
 
@@ -23,10 +28,12 @@ public final class SlicedScanSession {
         oz = host.originZ();
         this.diagnostic = diagnostic;
         repeats = new int[structure.dynamicPatternCount()];
+        directions = new int[repeats.length];
     }
 
     boolean complete() { return complete; }
     boolean failed() { return failed; }
+    int[] directions() { return directions; }
     int[] repeats() { return repeats; }
     StructureDiagnostic diagnostic() { return faults.build(); }
 
@@ -50,21 +57,31 @@ public final class SlicedScanSession {
             rank = 0;
             cursor = 0;
         }
-        // Finish every mandatory slice before probing any optional extensions.
+        // Only the first segment is common to all paths. Validate shared mandatory
+        // prefixes first, retaining the same early exit as fixed-direction layouts.
         while (pattern < repeats.length || !optional) {
             if (pattern == repeats.length) {
                 if (failed || repeats.length == 0) break;
                 optional = true;
                 pattern = 0;
-                repeat = repeats[0];
+                prefix = repeat = repeats[0];
             }
-            CompiledDynamicPattern part = structure.dynamicPattern(pattern);
-            if (repeat >= (optional ? part.maxRepeats : part.minRepeats)) {
+            CompiledDynamicPattern part = structure.dynamicPattern(pattern).direction(direction);
+            int mandatory = part.directionCount() == 1 ? part.minRepeats : Math.min(1, part.minRepeats);
+            if (!optional && repeat == mandatory) {
+                repeats[pattern] = repeat;
                 nextPattern();
                 continue;
             }
+            if (repeat == part.maxRepeats && !checkingEnd) {
+                if (part.end == null) {
+                    finishDirection(part, true);
+                    continue;
+                }
+                checkingEnd = true;
+            }
+            CompiledDynamicPattern.RepeatableSlice slice = checkingEnd ? part.end : part.slice;
             int x = ox + part.offsetX(repeat), y = oy + part.offsetY(repeat), z = oz + part.offsetZ(repeat);
-            CompiledDynamicPattern.RepeatableSlice slice = part.slice;
             while (cell < slice.size()) {
                 if (used == budget) return used;
                 used++;
@@ -75,20 +92,54 @@ public final class SlicedScanSession {
                 }
                 cell++;
             }
-            if (cell < slice.size()) {
-                nextPattern();
+            boolean matches = cell == slice.size();
+            cell = 0;
+            if (checkingEnd) {
+                // A cap may also match the body. Give back at most the last complete body.
+                if (!matches && !fallback && repeat > part.minRepeats) {
+                    repeat--;
+                    fallback = true;
+                } else {
+                    finishDirection(part, matches);
+                }
+            } else if (matches) {
+                repeat++;
+            } else if (repeat >= part.minRepeats && part.end != null) {
+                checkingEnd = true;
             } else {
-                repeats[pattern] = ++repeat;
-                cell = 0;
+                finishDirection(part, repeat >= part.minRepeats);
             }
+            if (complete) return used;
         }
         complete = true;
         return used;
     }
 
+    private void finishDirection(CompiledDynamicPattern part, boolean valid) {
+        if (valid && repeat > best) {
+            best = repeat;
+            directions[pattern] = direction;
+        }
+        checkingEnd = fallback = false;
+        if (best < part.maxRepeats && ++direction < part.directionCount()) {
+            repeat = prefix;
+            return;
+        }
+        if (best < 0) {
+            failed = true;
+            faults.add(faultX, faultY, faultZ, StructureDiagnostic.FaultKind.valueOf(candidateFailure.name()), candidateMatcher);
+            complete = !diagnostic;
+        } else {
+            repeats[pattern] = best;
+        }
+        nextPattern();
+    }
+
     private void nextPattern() {
         pattern++;
-        repeat = pattern < repeats.length ? repeats[pattern] : 0;
+        prefix = repeat = pattern < repeats.length ? repeats[pattern] : 0;
+        best = -1;
+        direction = 0;
         cell = 0;
     }
 
@@ -96,7 +147,16 @@ public final class SlicedScanSession {
         MatchFailure failure = matcher.match(world, x, y, z, world.getBlockState(x, y, z),
                 matcher.requiresTileNbt() ? world.getTileNbt(x, y, z) : null);
         if (failure == null) return true;
-        if (optional) return false;
+        if (optional) {
+            if (!fallback) {
+                faultX = x;
+                faultY = y;
+                faultZ = z;
+                candidateFailure = failure;
+                candidateMatcher = matcher;
+            }
+            return false;
+        }
         failed = true;
         faults.add(x, y, z, StructureDiagnostic.FaultKind.valueOf(failure.name()), matcher);
         complete = !diagnostic;

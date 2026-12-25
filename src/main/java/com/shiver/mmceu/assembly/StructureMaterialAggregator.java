@@ -38,6 +38,8 @@ public final class StructureMaterialAggregator {
         for (int p = 0; p < repeats.length; p++) {
             CompiledDynamicPattern.RepeatableSlice slice = structure.dynamicPattern(p).slice;
             for (int i = 0; i < slice.size(); i++) counts[slice.paletteIndex(i)] += repeats[p];
+            CompiledDynamicPattern.RepeatableSlice end = structure.dynamicPattern(p).end;
+            if (end != null) for (int i = 0; i < end.size(); i++) counts[end.paletteIndex(i)]++;
         }
 
         Map<Ingredient, Long> result = new LinkedHashMap<>();
@@ -59,7 +61,7 @@ public final class StructureMaterialAggregator {
         for (int i = 0; i < repeats.length; i++) {
             CompiledDynamicPattern pattern = structure.dynamicPattern(i);
             pattern.checkRepeats(repeats[i]);
-            size += pattern.slice.size() * repeats[i];
+            size += pattern.slice.size() * repeats[i] + (pattern.end == null ? 0 : pattern.end.size());
         }
         return size;
     }

@@ -21,8 +21,8 @@ final class PatternView implements IDynamicPatternInfo {
         this.index = index;
     }
 
-    @Override public CompiledDynamicPattern getPattern() { return structure.compiledStructure().dynamicPattern(index); }
-    @Override public EnumFacing getMatchFacing() { return structure.facing; }
+    @Override public CompiledDynamicPattern getPattern() { return structure.activePattern(index); }
+    @Override public EnumFacing getMatchFacing() { return getPattern().facing; }
     @Override public String getFacing() { return getMatchFacing().getName(); }
     @Override public String getPatternName() { return getPattern().name; }
     @Override public int getSize() { return structure.activeDynamicRepeats()[index]; }
@@ -38,11 +38,14 @@ final class PatternView implements IDynamicPatternInfo {
                 check(handle, filter, matches, section.offsetX + (j & 15), section.offsetY + (j >> 8), section.offsetZ + (j >> 4 & 15));
         }
         for (int i = 0; i < structure.dynamicPatternCount(); i++) {
-            CompiledDynamicPattern pattern = structure.dynamicPattern(i);
-            for (int r = 0; r < handle.activeDynamicRepeats()[i]; r++)
-                for (int j = 0; j < pattern.slice.size(); j++)
-                    check(handle, filter, matches, pattern.offsetX(r) + pattern.slice.x(j),
-                            pattern.offsetY(r) + pattern.slice.y(j), pattern.offsetZ(r) + pattern.slice.z(j));
+            CompiledDynamicPattern pattern = handle.activePattern(i);
+            int repeats = handle.activeDynamicRepeats()[i];
+            for (int r = 0; r < pattern.segmentCount(repeats); r++) {
+                CompiledDynamicPattern.RepeatableSlice slice = pattern.segment(r, repeats);
+                for (int j = 0; j < slice.size(); j++)
+                    check(handle, filter, matches, pattern.offsetX(r) + slice.x(j),
+                            pattern.offsetY(r) + slice.y(j), pattern.offsetZ(r) + slice.z(j));
+            }
         }
         return matches.toArray(new IBlockPos[0]);
     }

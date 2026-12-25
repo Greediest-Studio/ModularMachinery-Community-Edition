@@ -66,6 +66,7 @@ public final class CraftTweakerIRBridge {
     private final Set<CraftTweakerDriver> drivers = Collections.newSetFromMap(new WeakHashMap<>());
 
     public void stage(MachineDefinitionIR ir) { staging().definitions.add(ir); }
+    public void stage(MachinePatchIR patch) { staging().definitions.add(patch); }
     public void stage(RecipeDefinitionIR ir) { staging().definitions.add(ir); }
     public void stage(AdapterBindingIR ir) { staging().definitions.add(ir); }
     public DefinitionIRBundle snapshot() {

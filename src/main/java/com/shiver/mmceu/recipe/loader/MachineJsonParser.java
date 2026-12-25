@@ -2,13 +2,13 @@ package com.shiver.mmceu.recipe.loader;
 
 import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.api.structure.FunctionalSlotKind;
+import com.shiver.mmceu.core.registry.BlockDescriptions;
 import com.shiver.mmceu.core.registry.LegacyBlockAliases;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.structure.*;
-import net.minecraft.block.Block;
-import net.minecraft.block.properties.IProperty;
-import net.minecraft.block.state.IBlockState;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 
@@ -52,12 +52,27 @@ final class MachineJsonParser {
         StructureBlueprint.Builder blueprint = StructureBlueprint.builder();
         placements(root, blueprint);
         for (JsonField slice : root.entries("dynamic-patterns")) {
-            int[] start = slice.has("start") ? vector(slice.field("start")) : new int[]{0, 0, 0};
-            int[] step = slice.has("step") ? vector(slice.field("step")) : stepFromFaces(slice);
+            String startKey = slice.has("structure-size-offset-start") ? "structure-size-offset-start" : "start";
+            int[] start = slice.has(startKey) ? vector(slice.field(startKey)) : new int[3];
             DynamicPatternSpec.Builder pattern = DynamicPatternSpec.builder(slice.field("name").text())
-                    .start(start[0], start[1], start[2]).step(step[0], step[1], step[2])
+                    .start(start[0], start[1], start[2])
                     .repeats(slice.number("minSize", 0), slice.field("maxSize").integer());
+            if (slice.has("faces")) {
+                List<JsonField> faces = slice.field("faces").list();
+                if (faces.isEmpty()) throw slice.field("faces").error("Empty faces list");
+                for (JsonField face : faces) pattern.face(face.choice(EnumFacing.class));
+            }
+            String stepKey = slice.has("structure-size-offset") ? "structure-size-offset" : "step";
+            if (slice.has(stepKey)) {
+                int[] step = vector(slice.field(stepKey));
+                pattern.step(step[0], step[1], step[2]);
+            }
             placements(slice, pattern);
+            if (slice.has("parts-end")) {
+                List<JsonField> end = slice.field("parts-end").list();
+                if (end.isEmpty()) throw slice.field("parts-end").error("Empty end slice");
+                for (JsonField part : end) place(part, pattern.end(), false);
+            }
             blueprint.dynamic(slice.decode(pattern::build));
         }
         int parallel = root.number("maxParallel", root.number("max-parallelism", MachineBehaviorSpec.DEFAULT_MAX_PARALLELISM));
@@ -72,7 +87,9 @@ final class MachineJsonParser {
         ResourceLocation ctrlBg = optionalTexture(root, "controller-gui-background");
         ResourceLocation factoryBg = optionalTexture(root, "factory-gui-background");
         MachineVisualSpec visual = new MachineVisualSpec(root.has("model") ? root.field("model").id() : null,
-                root.flag("hide-structure", false), null, color, ctrlBg, factoryBg);
+                root.flag(root.has("hide-components-when-formed") ? "hide-components-when-formed" : "hide-structure", false),
+                root.has("controller-bounding-box") ? bounds(root.field("controller-bounding-box")) : null,
+                color, ctrlBg, factoryBg);
         return new MachineDefinitionIR(file, meta, root.field("parts").decode(blueprint::build), behavior, visual);
     }
 
@@ -89,7 +106,15 @@ final class MachineJsonParser {
         return value;
     }
 
+    private static AxisAlignedBB bounds(JsonField f) {
+        List<JsonField> values = f.list();
+        if (values.size() != 6) throw f.error("Expected six controller bounds");
+        return new AxisAlignedBB(values.get(0).decimal(), values.get(1).decimal(), values.get(2).decimal(),
+                values.get(3).decimal(), values.get(4).decimal(), values.get(5).decimal());
+    }
+
     private static int[] vector(JsonField f) {
+        if (f.value.isJsonObject()) return new int[]{axis(f, "x")[0], axis(f, "y")[0], axis(f, "z")[0]};
         List<JsonField> fields = f.list();
         if (fields.size() != 3) throw f.error("Expected [x,y,z]");
         return fields.stream().mapToInt(JsonField::integer).toArray();
@@ -119,6 +144,7 @@ final class MachineJsonParser {
         JsonField elements = part.field("elements");
         BlockMatcher matcher = elements.decode(() -> matcher(elements));
         if (part.has("nbt")) matcher = matcher.withNbt(part.field("nbt").nbt());
+        if (part.has("preview-nbt")) matcher = matcher.withPreviewNbt(part.field("preview-nbt").nbt());
         String tag = part.text("tag", part.text("selector-tag", null));
         Integer group = part.has("group") ? part.field("group").integer() : null;
         FunctionalSlotKind kind = modifier ? FunctionalSlotKind.MODIFIER : part.has("kind")
@@ -128,8 +154,8 @@ final class MachineJsonParser {
         NBTTagCompound data = kind == FunctionalSlotKind.MODIFIER ? modifierData(part) : null;
         int[] xs = axis(part, "x"), ys = axis(part, "y"), zs = axis(part, "z");
         for (int x : xs) for (int y : ys) for (int z : zs) {
-            if (kind == null) builder.place(x, y, z, matcher);
-            else builder.slot(x, y, z, matcher, kind, tag, group, data);
+            if (builder instanceof StructureBlueprint.Builder && (x | y | z) == 0) continue;
+            builder.replace(x, y, z, matcher, kind, tag, group, data);
         }
     }
 
@@ -174,67 +200,13 @@ final class MachineJsonParser {
                 input, output, duration, timeAdd, inAdd, outAdd, inChance, outChance, inScale, outScale).write();
     }
 
-    private static int[] stepFromFaces(JsonField slice) {
-        if (!slice.has("faces")) throw slice.error("Expected step or faces");
-        List<JsonField> faces = slice.field("faces").list();
-        if (faces.isEmpty()) throw slice.field("faces").error("Empty faces list");
-        String face = faces.get(0).text().toLowerCase(Locale.ROOT);
-        return switch (face) {
-            case "north" -> new int[]{0, 0, -1};
-            case "south" -> new int[]{0, 0, 1};
-            case "east" -> new int[]{1, 0, 0};
-            case "west" -> new int[]{-1, 0, 0};
-            case "up" -> new int[]{0, 1, 0};
-            case "down" -> new int[]{0, -1, 0};
-            default -> throw faces.get(0).error("Unknown face " + face);
-        };
-    }
-
     private BlockMatcher matcher(JsonField field) {
         List<JsonField> values = field.value.isJsonArray() ? field.list() : Collections.singletonList(field);
         List<String> expanded = new ArrayList<>();
         for (JsonField value : values) {
             expandVariable(value.text(), expanded, new HashSet<>(), value);
         }
-        List<IBlockState> states = new ArrayList<>();
-        for (String desc : expanded) {
-            int at = desc.indexOf('@'), bracket = desc.indexOf('[');
-            int sep = at >= 0 ? at : bracket;
-            String name = sep < 0 ? desc : desc.substring(0, sep);
-            ResourceLocation id = NamespaceAliases.parse(name);
-            boolean wildcard = sep < 0 || desc.endsWith("@*") || desc.endsWith("@-1") || desc.endsWith("[*]");
-            int meta = -1;
-            if (!wildcard && at >= 0) {
-                meta = field.decode(() -> Integer.parseInt(desc.substring(at + 1)));
-                if (meta < 0 || meta > 15) throw field.error("Metadata outside [0,15]");
-            }
-            if (!Block.REGISTRY.containsKey(id)) {
-                List<Block> resolved = LegacyBlockAliases.resolveBlocks(id, meta);
-                if (resolved.isEmpty()) throw field.error("Unknown block " + id);
-                if (expanded.size() == 1 && resolved.size() == 1) return BlockMatcher.wildcard(resolved.get(0));
-                for (Block b : resolved) states.addAll(b.getBlockState().getValidStates());
-                continue;
-            }
-            Block block = Block.REGISTRY.getObject(id);
-            if (wildcard) {
-                if (expanded.size() == 1) return BlockMatcher.wildcard(block);
-                states.addAll(block.getBlockState().getValidStates());
-            } else if (at >= 0) {
-                int parsedMeta = meta;
-                states.add(field.decode(() -> block.getStateFromMeta(parsedMeta)));
-            } else {
-                if (!desc.endsWith("]")) throw field.error("Unclosed block properties");
-                IBlockState state = block.getDefaultState();
-                for (String pair : desc.substring(bracket + 1, desc.length() - 1).split(",")) {
-                    String[] property = pair.trim().split("=", 2);
-                    IProperty<?> key = block.getBlockState().getProperty(property[0]);
-                    if (key == null || property.length != 2) throw field.error("Unknown property " + pair);
-                    state = apply(state, key, property[1], field);
-                }
-                states.add(state);
-            }
-        }
-        return BlockMatcher.of(states.toArray(new IBlockState[0]));
+        return BlockDescriptions.parse(expanded);
     }
 
     private void expandVariable(String entry, List<String> out, Set<String> visiting, JsonField field) {
@@ -251,11 +223,5 @@ final class MachineJsonParser {
         } finally {
             visiting.remove(entry);
         }
-    }
-
-    private static <T extends Comparable<T>> IBlockState apply(IBlockState state, IProperty<T> key, String name, JsonField field) {
-        T parsed = key.parseValue(name).orNull();
-        if (parsed == null) throw field.error("Invalid value " + name + " for " + key.getName());
-        return state.withProperty(key, parsed);
     }
 }

@@ -10,10 +10,11 @@ public final class PreviewPattern {
     public interface Visitor { void visit(int x, int y, int z, int palette); }
     public final CompiledStructure structure;
     public final int size;
-    private final int[] repeats;
+    private final int[] repeats, directions;
     public PreviewPattern(CompiledStructure structure, int requested) {
         this.structure = structure;
         repeats = new int[structure.dynamicPatternCount()];
+        directions = new int[repeats.length];
         int max = 0;
         for (int i = 0; i < repeats.length; i++) {
             CompiledDynamicPattern p = structure.dynamicPattern(i);
@@ -25,12 +26,17 @@ public final class PreviewPattern {
     public PreviewPattern(CompiledStructure structure, int[] active) {
         this.structure = structure;
         repeats = active.clone();
+        directions = new int[active.length];
         size = java.util.Arrays.stream(repeats).max().orElse(0);
+    }
+    public PreviewPattern(CompiledStructure structure, int[] active, int[] selectedDirections) {
+        this(structure, active);
+        System.arraycopy(selectedDirections, 0, directions, 0, directions.length);
     }
     public BlockMatcher at(int x, int y, int z) {
         int index = structure.paletteIndexAt(x, y, z);
         for (int i = 0; index < 0 && i < repeats.length; i++)
-            index = structure.dynamicPattern(i).paletteIndexAt(x, y, z, repeats[i]);
+            index = structure.dynamicPattern(i).direction(directions[i]).paletteIndexAt(x, y, z, repeats[i]);
         return index < 0 ? null : structure.matcher(index);
     }
     public boolean visit(Visitor sink, BooleanSupplier cancelled) {
@@ -42,12 +48,13 @@ public final class PreviewPattern {
                         section.offsetZ + (i >>> 4 & 15), section.paletteIndex(i));
         }
         for (int i = 0; i < repeats.length; i++) {
-            CompiledDynamicPattern p = structure.dynamicPattern(i);
-            for (int r = 0; r < repeats[i]; r++) {
+            CompiledDynamicPattern p = structure.dynamicPattern(i).direction(directions[i]);
+            for (int r = 0; r < p.segmentCount(repeats[i]); r++) {
+                CompiledDynamicPattern.RepeatableSlice slice = p.segment(r, repeats[i]);
                 if (cancelled.getAsBoolean()) return false;
-                for (int j = 0; j < p.slice.size(); j++)
-                    sink.visit(p.offsetX(r) + p.slice.x(j), p.offsetY(r) + p.slice.y(j),
-                            p.offsetZ(r) + p.slice.z(j), p.slice.paletteIndex(j));
+                for (int j = 0; j < slice.size(); j++)
+                    sink.visit(p.offsetX(r) + slice.x(j), p.offsetY(r) + slice.y(j),
+                            p.offsetZ(r) + slice.z(j), slice.paletteIndex(j));
             }
         }
         return true;

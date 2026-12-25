@@ -1,0 +1,75 @@
+package com.shiver.mmceu.recipe.loader;
+
+import com.shiver.mmceu.core.registry.NamespaceAliases;
+import com.shiver.mmceu.structure.MachineBehaviorSpec;
+import com.shiver.mmceu.structure.MachineMeta;
+import com.shiver.mmceu.structure.MachineVisualSpec;
+import net.minecraft.util.ResourceLocation;
+
+import java.util.*;
+
+/** One frozen set of script edits. Absent scalar values preserve the loaded definition. */
+public final class MachinePatchIR {
+    public final ResourceLocation id;
+    private final List<String> modes, threads, presets;
+    private final Map<String, String> labels, messages;
+    private final List<MachineMeta.JeiCategorySpec> categories;
+    private final Integer slots, limit, internal;
+    private final ResourceLocation model;
+    private final String prefix;
+
+    public MachinePatchIR(ResourceLocation id, List<String> modes, Map<String, String> labels,
+                          List<MachineMeta.JeiCategorySpec> categories, List<String> threads,
+                          Integer slots, Integer limit, Integer internal, List<String> presets,
+                          Map<String, String> messages, ResourceLocation model, String prefix) {
+        this.id = NamespaceAliases.normalize(id);
+        this.modes = DefinitionIRBundle.freeze(modes);
+        this.labels = new LinkedHashMap<>(labels);
+        this.categories = new ArrayList<>();
+        for (MachineMeta.JeiCategorySpec c : categories) this.categories.add(copy(c));
+        this.threads = DefinitionIRBundle.freeze(threads);
+        this.slots = slots;
+        this.limit = limit;
+        this.internal = internal;
+        this.presets = DefinitionIRBundle.freeze(presets);
+        this.messages = new LinkedHashMap<>(messages);
+        this.model = model;
+        this.prefix = prefix;
+    }
+
+    private static MachineMeta.JeiCategorySpec copy(MachineMeta.JeiCategorySpec c) {
+        return new MachineMeta.JeiCategorySpec(c.key, c.displayName, c.icon, c.priority);
+    }
+
+    public MachineDefinitionIR apply(MachineDefinitionIR base, int minimumSlots) {
+        MachineMeta m = base.meta;
+        if (!m.id.equals(id)) throw new IllegalArgumentException("Wrong patch target " + id);
+        Set<String> mergedModes = new LinkedHashSet<>(m.modes);
+        mergedModes.addAll(modes);
+        Map<String, String> mergedLabels = new LinkedHashMap<>(m.modeLabels);
+        mergedLabels.putAll(labels);
+        Map<String, MachineMeta.JeiCategorySpec> byKey = new LinkedHashMap<>();
+        for (MachineMeta.JeiCategorySpec c : m.jeiCategories) byKey.put(c.key, c);
+        for (MachineMeta.JeiCategorySpec c : categories) byKey.put(c.key, copy(c));
+        List<MachineMeta.JeiCategorySpec> ordered = new ArrayList<>(byKey.values());
+        ordered.sort(Comparator.comparingInt((MachineMeta.JeiCategorySpec c) -> c.priority).reversed());
+        List<String> core = new ArrayList<>(m.coreThreads);
+        core.addAll(threads);
+        int count = Math.max(Math.max(minimumSlots, core.size()), slots == null ? m.maxExecutionSlots : slots);
+        MachineMeta meta = new MachineMeta(id, prefix == null ? m.translationKey : prefix + id.getPath(),
+                m.displayName, m.color, new ArrayList<>(mergedModes), count, m.requiresBlueprint, ordered, core, mergedLabels);
+
+        MachineBehaviorSpec b = base.behavior;
+        Set<String> smart = new LinkedHashSet<>(b.smartInterfacePresets);
+        smart.addAll(presets);
+        Map<String, String> failures = new LinkedHashMap<>(b.smartFailures);
+        failures.putAll(messages);
+        MachineBehaviorSpec behavior = new MachineBehaviorSpec(b.parallelizable,
+                internal == null ? b.internalParallelism : internal, limit == null ? b.maxParallelism : limit,
+                b.failurePolicy, new ArrayList<>(smart), b.ignoreOutputOverflow, b.evenParallelismDistribution, failures);
+        MachineVisualSpec v = base.visual;
+        MachineVisualSpec visual = model == null ? v : new MachineVisualSpec(model, v.hideStructure,
+                v.controllerBounds, v.displayColor, v.controllerGuiBackground, v.factoryGuiBackground);
+        return new MachineDefinitionIR(base.sourceLocation, meta, base.blueprint, behavior, visual);
+    }
+}

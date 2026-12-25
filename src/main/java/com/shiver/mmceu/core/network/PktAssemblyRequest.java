@@ -51,7 +51,7 @@ public final class PktAssemblyRequest extends TileRequest<PktAssemblyRequest> {
                 ? CompositeMaterialSource.forPlayer(player, new AE2WirelessMaterialSource(player))
                 : CompositeMaterialSource.forPlayer(player);
         AssemblySession job = new AssemblySession(id, (action & 1) != 0 ? AssemblySession.Mode.DISASSEMBLE
-                : AssemblySession.Mode.ASSEMBLE, player.isCreative(), new AssemblyPlan(structure, repeats),
+                : AssemblySession.Mode.ASSEMBLE, player.isCreative(), new AssemblyPlan(structure, repeats, tile.structure().activeDynamicDirections()),
                 pos.getX(), pos.getY(), pos.getZ(), sources);
         queue.jobs.put(id, job);
         queue.manager.start(job);

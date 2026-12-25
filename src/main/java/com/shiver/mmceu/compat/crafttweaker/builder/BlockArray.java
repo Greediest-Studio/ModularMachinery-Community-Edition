@@ -34,6 +34,7 @@ public class BlockArray {
             modifier.getBlockArray().cells.forEach(all::putIfAbsent);
         all.forEach((pos, cell) -> {
             int x = pos.getX(), y = pos.getY(), z = pos.getZ();
+            if ((x | y | z) == 0) return;
             BlockMatcher matcher = cell.matcher;
             FunctionalSlotKind kind = cell.kind;
             String tag = cell.tag;

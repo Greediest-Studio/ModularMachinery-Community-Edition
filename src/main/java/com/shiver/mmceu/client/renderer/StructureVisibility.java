@@ -38,7 +38,8 @@ public final class StructureVisibility {
             List<BlockPos> positions = new ArrayList<>();
             positions.add(origin);
             if (machine.visual.hideStructure) {
-                new PreviewPattern(pattern, tile.structure().activeDynamicRepeats()).visit(
+                new PreviewPattern(pattern, tile.structure().activeDynamicRepeats(),
+                        tile.structure().activeDynamicDirections()).visit(
                         (x, y, z, palette) -> positions.add(origin.add(x, y, z)), () -> false);
             }
             dirty = BlockModelHider.CLIENT.hide(origin.toLong(), positions);

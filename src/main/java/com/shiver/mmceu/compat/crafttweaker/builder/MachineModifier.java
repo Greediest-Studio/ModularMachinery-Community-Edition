@@ -14,71 +14,71 @@ import stanhebben.zenscript.annotations.ZenMethod;
 public class MachineModifier {
     @ZenMethod
     public static void addJEICategory(String machineName, String key) {
-        MachineBuilder.getBuilder(machineName).category(MachineJEICategory.create(key, null, null, 0));
+        ScriptBuilders.current().edits(machineName).category(MachineJEICategory.create(key, null, null, 0));
     }
 
     @ZenMethod
     public static void addJEICategory(String machineName, String key, String displayName) {
-        MachineBuilder.getBuilder(machineName).category(MachineJEICategory.create(key, displayName, null, 0));
+        ScriptBuilders.current().edits(machineName).category(MachineJEICategory.create(key, displayName, null, 0));
     }
 
     @ZenMethod
     public static void addJEICategory(String machineName, String key, IItemStack icon) {
-        MachineBuilder.getBuilder(machineName).category(MachineJEICategory.create(key, null, icon, 0));
+        ScriptBuilders.current().edits(machineName).category(MachineJEICategory.create(key, null, icon, 0));
     }
 
     @ZenMethod
     public static void addJEICategory(String machineName, String key, String displayName, IItemStack icon) {
-        MachineBuilder.getBuilder(machineName).category(MachineJEICategory.create(key, displayName, icon, 0));
+        ScriptBuilders.current().edits(machineName).category(MachineJEICategory.create(key, displayName, icon, 0));
     }
 
     @ZenMethod
     public static void addJEICategory(String machineName, String key, String displayName, IItemStack icon, int priority) {
-        MachineBuilder.getBuilder(machineName).category(MachineJEICategory.create(key, displayName, icon, priority));
+        ScriptBuilders.current().edits(machineName).category(MachineJEICategory.create(key, displayName, icon, priority));
     }
 
     @ZenMethod
     public static void addJEICategory(String machineName, MachineJEICategory category) {
-        MachineBuilder.getBuilder(machineName).category(category);
+        ScriptBuilders.current().edits(machineName).category(category);
     }
 
     @ZenMethod
     public static void addControllerMode(String machineName, ControllerMode mode) {
-        MachineBuilder.getBuilder(machineName).mode(mode);
+        ScriptBuilders.current().edits(machineName).mode(mode);
     }
 
     @ZenMethod
     public static void addSmartInterfaceType(String machineName, SmartInterfaceType type) {
-        MachineBuilder.getBuilder(machineName).addSmartInterfaceType(type);
+        ScriptBuilders.current().edits(machineName).interfaces.put(type.getType(), type);
     }
 
     @ZenMethod
     public static void setMaxParallelism(String machineName, int maxParallelism) {
-        MachineBuilder.getBuilder(machineName).setMaxParallelism(maxParallelism);
+        ScriptBuilders.current().edits(machineName).limit = maxParallelism;
     }
 
     @ZenMethod
     public static void setInternalParallelism(String machineName, int parallelism) {
-        MachineBuilder.getBuilder(machineName).setInternalParallelism(parallelism);
+        ScriptBuilders.current().edits(machineName).internal = parallelism;
     }
 
     @ZenMethod
     public static void setMaxThreads(String machineName, int maxThreads) {
-        MachineBuilder.getBuilder(machineName).setMaxThreads(maxThreads);
+        ScriptBuilders.current().edits(machineName).maxSlots = maxThreads;
     }
 
     @ZenMethod
     public static void addCoreThread(String machineName, FactoryRecipeThread thread) {
-        MachineBuilder.getBuilder(machineName).addCoreThread(thread);
+        ScriptBuilders.current().edits(machineName).threads.add(thread);
     }
 
     @ZenMethod
     public static void setMachineGeoModel(String machineName, String modelName) {
-        MachineBuilder.getBuilder(machineName).model = NamespaceAliases.parse(modelName);
+        ScriptBuilders.current().edits(machineName).model = NamespaceAliases.parse(modelName);
     }
 
     @ZenMethod
     public static void setMachinePrefix(String machineName, String prefixName) {
-        MachineBuilder.getBuilder(machineName).prefix = prefixName;
+        ScriptBuilders.current().edits(machineName).prefix = prefixName;
     }
 }

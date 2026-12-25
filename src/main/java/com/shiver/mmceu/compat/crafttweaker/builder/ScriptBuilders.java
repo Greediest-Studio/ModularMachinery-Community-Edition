@@ -8,6 +8,7 @@ import java.util.*;
 
 /** Owned by one script generation. Mutable builders never enter the compiled registry. */
 public final class ScriptBuilders {
+    private final Map<ResourceLocation, MachineEdits> patches = new LinkedHashMap<>();
     final Map<ResourceLocation, MachineBuilder> machines = new LinkedHashMap<>();
     final Map<ResourceLocation, Boolean> components = new LinkedHashMap<>();
 
@@ -30,6 +31,17 @@ public final class ScriptBuilders {
         return builder == null ? Collections.emptyList() : builder.modifiers();
     }
 
+    MachineEdits edits(String name) {
+        ResourceLocation id = NamespaceAliases.parse(name);
+        MachineBuilder builder = machines.get(id);
+        return builder == null ? patches.computeIfAbsent(id, k -> new MachineEdits()) : builder.edits;
+    }
+
+    MachineEdits takeEdits(ResourceLocation id) {
+        MachineEdits pending = patches.remove(id);
+        return pending == null ? new MachineEdits() : pending;
+    }
+
     public MachineBuilder machine(String id) {
         MachineBuilder result = machines.get(NamespaceAliases.parse(id));
         if (result == null) throw new IllegalArgumentException("Unknown script machine " + id);
@@ -37,6 +49,10 @@ public final class ScriptBuilders {
     }
 
     public void export(DefinitionIRBundle.Builder target) {
+        patches.forEach((id, edits) -> {
+            try { target.add(edits.freeze(id)); }
+            catch (RuntimeException e) { target.report.error("CT " + id, "$.machine", e.toString()); }
+        });
         for (MachineBuilder builder : machines.values()) {
             try { target.add(builder.definition()); }
             catch (RuntimeException e) { target.report.error("CT " + builder.id, "$.machine", e.toString()); }

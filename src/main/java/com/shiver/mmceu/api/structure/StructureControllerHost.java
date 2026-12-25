@@ -11,12 +11,20 @@ public interface StructureControllerHost<C> {
     StructureState structureState();
     /** Borrowed array in compiled pattern order, one count per pattern. */
     int[] activeDynamicRepeats();
+    default int activeDynamicDirection(int pattern) { return 0; }
     /** Optional formation precondition (e.g., blueprint required on generic controllers). */
     default boolean canFormStructure() { return true; }
     void onStructureFormed(int[] dynamicRepeats);
+    default void onStructureFormed(int[] dynamicRepeats, int[] directions) {
+        onStructureFormed(dynamicRepeats);
+    }
     void onStructureBroken(StructureDiagnostic diagnostic);
     /** For repeated patterns the slot is slice-local. The world coordinates identify the occurrence. */
     void onFunctionalSlotChanged(FunctionalSlot slot, int worldX, int worldY, int worldZ);
+    default void onDynamicSlotChanged(FunctionalSlot slot, int worldX, int worldY, int worldZ,
+                                      int pattern, int repeat) {
+        onFunctionalSlotChanged(slot, worldX, worldY, worldZ);
+    }
     void onPartialUnloaded();
     void onChunksRestored();
     void onDiagnosticUpdated(StructureDiagnostic diagnostic);

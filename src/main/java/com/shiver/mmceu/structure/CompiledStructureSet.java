@@ -48,9 +48,14 @@ public final class CompiledStructureSet {
             this.source = source;
             MatcherPalette ids = new MatcherPalette();
             for (HorizontalRotation rotation : rotations) {
-                int[][] tables = new int[source.patterns.size() + 1][];
+                int[][] tables = new int[source.patterns.size() * 2 + 1][];
                 for (int i = 0; i < tables.length; i++) {
-                    StructureBlueprint.Cells cells = i == 0 ? source.core : source.patterns.get(i - 1).slice;
+                    StructureBlueprint.Cells cells = source.core;
+                    if (i != 0) {
+                        DynamicPatternSpec spec = source.patterns.get((i - 1) / 2);
+                        cells = i % 2 == 1 ? spec.slice : spec.end;
+                        if (cells == null) continue;
+                    }
                     tables[i] = new int[cells.paletteSize()];
                     for (int j = 0; j < tables[i].length; j++) {
                         BlockMatcher matcher = cells.matcher(j).rotated(rotation.rotation);

@@ -10,7 +10,6 @@ import com.shiver.mmceu.compat.crafttweaker.event.MachineStructureFormedEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.MachineStructureUpdateEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.MachineTickEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.SmartInterfaceUpdateEvent;
-import com.shiver.mmceu.compat.crafttweaker.value.ControllerMode;
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeFailureActions;
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import com.shiver.mmceu.compat.crafttweaker.value.SmartInterfaceType;
@@ -38,73 +37,31 @@ public class MachineBuilder {
     private final String name;
     private final BlockArrayBuilder blocks = BlockArrayBuilder.newBuilder();
     private final List<MultiBlockModifierReplacement> modifiers = new ArrayList<>();
-    private final List<FactoryRecipeThread> threads = new ArrayList<>();
-    private final Map<String, SmartInterfaceType> interfaces = new LinkedHashMap<>();
-    private final Map<String, ControllerMode> modes = new LinkedHashMap<>();
-    private final Map<String, MachineJEICategory> categories = new LinkedHashMap<>();
+    final MachineEdits edits;
     private boolean requires, factory, onlyFactory, even, parallel = true;
-    private int limit = MachineBehaviorSpec.DEFAULT_MAX_PARALLELISM, internal = 1, color = 0xffffff, maxSlots = 1;
+    private int color = 0xffffff;
     private RecipeFailureActions failure = RecipeFailureActions.STILL;
     private AxisAlignedBB bounds;
-    ResourceLocation model;
-    String prefix = "";
-
-    private MachineBuilder(ResourceLocation id, String name) { this.id = id; this.name = name; }
-
-    void category(MachineJEICategory category) { categories.put(category.getKey(), category); }
-    void mode(ControllerMode mode) {
-        if (!mode.getModes().containsKey(mode.getDefaultValue())) throw new IllegalArgumentException("Missing default mode");
-        modes.put(mode.getName(), mode);
-    }
-
-    private List<String> modeIds() {
-        List<String> result = new ArrayList<>();
-        for (ControllerMode mode : modes.values()) {
-            result.add(mode.getName() + "=" + mode.getDefaultValue());
-            for (int value : mode.getModes().keySet()) if (value != mode.getDefaultValue())
-                result.add(mode.getName() + "=" + value);
-        }
-        return result;
-    }
-
-    int mask(String name, int value) {
-        int index = modeIds().indexOf(name + "=" + value);
-        if (index < 0) throw new IllegalArgumentException("Unknown mode " + name + "=" + value);
-        return modes.size() == 1 && index < 32 ? 1 << index : ~0;
+    private MachineBuilder(ResourceLocation id, String name, MachineEdits edits) {
+        this.id = id;
+        this.name = name;
+        this.edits = edits;
     }
 
     public MachineDefinitionIR definition() {
-        int slots = Math.max(maxSlots, threads.size());
-        if (factory || onlyFactory) slots = Math.max(2, slots);
-        List<MachineJEICategory> ordered = new ArrayList<>(categories.values());
-        ordered.sort(Comparator.comparingInt(MachineJEICategory::getPriority).reversed());
-        List<MachineMeta.JeiCategorySpec> jeiSpecs = new ArrayList<>(ordered.size());
-        for (MachineJEICategory cat : ordered) {
-            jeiSpecs.add(new MachineMeta.JeiCategorySpec(cat.getKey(), cat.getDisplayName(), cat.getIcon(), cat.getPriority()));
-        }
-        List<String> coreThreadNames = new ArrayList<>(threads.size());
-        for (FactoryRecipeThread t : threads) {
-            coreThreadNames.add(t.getThreadName() == null ? "" : t.getThreadName());
-        }
-        Map<String, String> modeLabels = new LinkedHashMap<>();
-        modes.forEach((group, mode) -> mode.getModes().forEach((value, label) -> modeLabels.put(group + "=" + value, label)));
-        MachineMeta meta = new MachineMeta(id, prefix + id.getPath(), name, color, modeIds(), slots, requires,
-                jeiSpecs, coreThreadNames, modeLabels);
-        Map<String, String> messages = new LinkedHashMap<>();
-        interfaces.forEach((key, type) -> {
-            if (!type.getNotEqualMessage().isEmpty()) messages.put(key, type.getNotEqualMessage());
-        });
-        MachineBehaviorSpec behavior = new MachineBehaviorSpec(parallel, internal, limit,
-                MachineBehaviorSpec.FailurePolicy.valueOf(failure.name()), new ArrayList<>(interfaces.keySet()), false, even, messages);
-        return new MachineDefinitionIR("CT " + id, meta, getBlockArray().blueprint(modifiers), behavior,
-                new MachineVisualSpec(model, false, bounds, color));
+        MachineMeta meta = new MachineMeta(id, id.getPath(), name, color, Collections.emptyList(), 1, requires);
+        MachineBehaviorSpec behavior = new MachineBehaviorSpec(parallel, 1, MachineBehaviorSpec.DEFAULT_MAX_PARALLELISM,
+                MachineBehaviorSpec.FailurePolicy.valueOf(failure.name()), Collections.emptyList(), false, even);
+        MachineDefinitionIR base = new MachineDefinitionIR("CT " + id, meta, getBlockArray().blueprint(modifiers),
+                behavior, new MachineVisualSpec(null, false, bounds, color));
+        return edits.freeze(id).apply(base, factory || onlyFactory ? 2 : 1);
     }
 
-    public Collection<SmartInterfaceType> interfaces() { return Collections.unmodifiableCollection(interfaces.values()); }
+    public Collection<SmartInterfaceType> interfaces() { return Collections.unmodifiableCollection(edits.interfaces.values()); }
     public List<MultiBlockModifierReplacement> modifiers() { return Collections.unmodifiableList(modifiers); }
-    public List<FactoryRecipeThread> threads() { return Collections.unmodifiableList(threads); }
+    public List<FactoryRecipeThread> threads() { return Collections.unmodifiableList(edits.threads); }
     public boolean evenDistribution() { return even; }
-    public Collection<MachineJEICategory> categories() { return Collections.unmodifiableCollection(categories.values()); }
+    public Collection<MachineJEICategory> categories() { return Collections.unmodifiableCollection(edits.categories.values()); }
     public String localizedName() { return name; }
     public int machineColor() { return color; }
     public boolean hasFactory() { return factory; }
@@ -123,7 +80,7 @@ public class MachineBuilder {
     @ZenMethod
     public static void registerMachine( String registryName, String localizedName, boolean requiresBlueprint, RecipeFailureActions failureAction, int color, boolean hasFactory, boolean factoryOnly) {
         ResourceLocation id = NamespaceAliases.parse(registryName);
-        MachineBuilder builder = new MachineBuilder(id, localizedName);
+        MachineBuilder builder = new MachineBuilder(id, localizedName, ScriptBuilders.current().takeEdits(id));
         builder.setRequiresBlueprint(requiresBlueprint).setFailureAction(failureAction).setColor(color)
                 .setHasFactory(hasFactory).setFactoryOnly(factoryOnly);
         if (ScriptBuilders.current().machines.putIfAbsent(id, builder) != null)
@@ -158,13 +115,13 @@ public class MachineBuilder {
 
     @ZenMethod
     public MachineBuilder setMaxParallelism(int maxParallelism) {
-        limit = maxParallelism;
+        edits.limit = maxParallelism;
         return this;
     }
 
     @ZenMethod
     public MachineBuilder setInternalParallelism(int parallelism) {
-        internal = parallelism;
+        edits.internal = parallelism;
         return this;
     }
 
@@ -206,7 +163,7 @@ public class MachineBuilder {
 
     @ZenMethod
     public MachineBuilder addSmartInterfaceType(SmartInterfaceType type) {
-        interfaces.put(type.getType(), type);
+        edits.interfaces.put(type.getType(), type);
         return this;
     }
 
@@ -304,13 +261,13 @@ public class MachineBuilder {
 
     @ZenMethod
     public MachineBuilder setMaxThreads(int maxThreads) {
-        maxSlots = maxThreads;
+        edits.maxSlots = maxThreads;
         return this;
     }
 
     @ZenMethod
     public MachineBuilder addCoreThread(FactoryRecipeThread thread) {
-        threads.add(thread);
+        edits.threads.add(thread);
         return this;
     }
 
