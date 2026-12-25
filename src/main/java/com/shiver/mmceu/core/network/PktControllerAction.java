@@ -14,7 +14,7 @@ public final class PktControllerAction extends TileRequest<PktControllerAction> 
         if (!(target instanceof TileController tile) || tile.structure() == null || tile.structure().definition == null) return;
         if (action == REFRESH) StructureEventHook.forWorld(player.world).validator().requestRefresh(tile.structure(), true);
         else if (action == TOGGLE_MODEL) tile.toggleModel();
-        else if (action >= 0 && action < tile.structure().definition.meta.modes.size()) {
+        else if (action >= 0 && action < tile.modes().size()) {
             if (tile.selectMode(action)) {
                 tile.markDirty();
                 net.minecraft.block.state.IBlockState state = player.world.getBlockState(pos);

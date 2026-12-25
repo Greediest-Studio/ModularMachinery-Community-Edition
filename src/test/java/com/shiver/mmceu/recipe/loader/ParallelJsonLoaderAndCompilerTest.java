@@ -161,7 +161,7 @@ public class ParallelJsonLoaderAndCompilerTest {
             holder.swap(snapshot);
             HybridMultiStorage h = f.hatches[0].storage;
             h.getItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
-            h.getEnergy().setEnergyLong(15);
+            h.getEnergy().setEnergyLong(30);
             h.getFluids().fill(new FluidStack(FluidRegistry.WATER, 10), true);
             TileController tile = new TileController(press, EnumFacing.NORTH, types, new CompiledRecipeDriver(snapshot.books.get(ID)));
             tile.attach(f.scheduler, f.index, f, holder);
@@ -172,6 +172,7 @@ public class ParallelJsonLoaderAndCompilerTest {
                 f.scheduler.tick(tick);
                 f.scheduler.awaitIdle();
                 if (tick == 2) assertEquals(3, tile.slots().get(0).durationTicks());
+                if (tick >= 3) assertEquals(30 - (tick - 2) * 10, h.getEnergy().getEnergyLong());
             }
             assertEquals(1, f.scheduler.stats().committedCount);
             assertEquals(0, h.getEnergy().getEnergyLong());
@@ -235,6 +236,37 @@ public class ParallelJsonLoaderAndCompilerTest {
         assertThrows(ClassNotFoundException.class, () -> Class.forName("com.shiver.mmceu.hatch.HatchJsonLoader"));
         for (java.lang.reflect.Method m : ResourceType.class.getMethods()) {
             assertNotEquals("deserializeFromJson", m.getName());
+        }
+    }
+
+    @Test public void structureCanAddDurationAndInputAndOverrideOutputChance() throws Exception {
+        write("machinery/press.json", PRESS.replace("'modifier':{'target':'duration','multiplier':0.5}",
+                "'modifiers':[{'target':'duration','operation':0,'multiplier':-2},"
+                + "{'target':'item','operation':0,'multiplier':1},"
+                + "{'target':'item','io':'output','operation':1,'affectChance':true,'multiplier':0}]"));
+        RegistrySnapshot snapshot = compile(new DefinitionIRBundle.Builder().add(load())
+                .add(convertRecipe("convert", "press")).build());
+        assertTrue(snapshot.report.diagnostics.toString(), snapshot.report.valid());
+        try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
+            RegistryHolder holder = new RegistryHolder();
+            holder.swap(snapshot);
+            HybridMultiStorage h = f.hatches[0].storage;
+            h.getItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 2));
+            h.getEnergy().setEnergyLong(100);
+            h.getFluids().fill(new FluidStack(FluidRegistry.WATER, 10), true);
+            TileController tile = new TileController(snapshot.machines.get(ID), EnumFacing.NORTH, types,
+                    new CompiledRecipeDriver(snapshot.books.get(ID)));
+            tile.attach(f.scheduler, f.index, f, holder);
+            f.form();
+            for (int i = 1; i <= 6; i++) {
+                f.scheduler.tick(i);
+                f.scheduler.awaitIdle();
+                if (i == 2) assertEquals(4, tile.slots().get(0).durationTicks());
+            }
+            assertEquals(1, f.scheduler.stats().committedCount);
+            assertEquals(0, h.getItems().countItemMeta(Items.IRON_INGOT, 0));
+            assertEquals(0, h.getItems().countItemMeta(Items.GOLD_INGOT, 0));
+            tile.detach();
         }
     }
 }

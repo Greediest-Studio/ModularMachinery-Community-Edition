@@ -22,6 +22,7 @@ public final class MMCEUConfig {
     private Configuration file;
 
     public static final class ServerConfig {
+        public boolean enableDurationMultiplier = true;
         public int perfTopN = 10;
         public int commandPermission = 2;
         public boolean resetCasingColorOnUnform = true;
@@ -108,6 +109,7 @@ public final class MMCEUConfig {
         return next;
     }
     private void sync(boolean load) {
+        server.enableDurationMultiplier = flag(load, "server", "enableDurationMultiplier", server.enableDurationMultiplier);
         server.perfTopN = number(load, "server", "perfTopN", server.perfTopN, 1, 100);
         server.commandPermission = number(load, "server", "commandPermission", server.commandPermission, 0, 4);
         server.resetCasingColorOnUnform = flag(load, "server", "resetCasingColorOnUnform", server.resetCasingColorOnUnform);

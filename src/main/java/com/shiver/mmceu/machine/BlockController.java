@@ -181,7 +181,7 @@ public final class BlockController extends BlockHorizontal {
     }
 
     @SuppressWarnings("deprecation")
-    @Override public boolean isOpaqueCube(IBlockState state) { return false; }
+    @Override public boolean isOpaqueCube(IBlockState state) { return isFullCube(state); }
 
     @SuppressWarnings("deprecation")
     @Override public boolean isFullCube(IBlockState state) {

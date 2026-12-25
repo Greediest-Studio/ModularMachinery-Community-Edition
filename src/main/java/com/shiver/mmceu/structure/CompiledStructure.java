@@ -5,8 +5,12 @@ import com.shiver.mmceu.api.structure.MatchFailure;
 import com.shiver.mmceu.api.structure.StructureAccess;
 import com.shiver.mmceu.api.structure.StructureDiagnostic;
 import com.shiver.mmceu.api.structure.StructureDiagnostic.FaultKind;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.BlockPos;
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.annotation.Nullable;
 import java.util.BitSet;
@@ -22,6 +26,38 @@ public final class CompiledStructure {
     private final int width, depth;
     private final StructureSection[] sections, occupied;
     private final int[] covered;
+    private final BlockPos[] stated;
+    private final int[][] statedSlices;
+
+    public boolean hasStatedComponents() { return stated.length != 0 || statedSlices.length != 0; }
+
+    /** Fixed offsets and slice indices are shared by all controllers of this orientation. */
+    public void updateStatedComponents(StructureAccess world, BlockPos origin, int[] repeats, boolean working) {
+        for (BlockPos offset : stated)
+            updateComponent(world, origin.getX() + offset.getX(), origin.getY() + offset.getY(),
+                    origin.getZ() + offset.getZ(), working);
+        for (int i = 0; i < statedSlices.length; i++) {
+            if (statedSlices[i] == null) continue;
+            CompiledDynamicPattern pattern = dynamicPatterns[i];
+            for (int r = 0; r < repeats[i]; r++) {
+                int x = origin.getX() + pattern.offsetX(r);
+                int y = origin.getY() + pattern.offsetY(r);
+                int z = origin.getZ() + pattern.offsetZ(r);
+                for (int cell : statedSlices[i]) {
+                    updateComponent(world, x + pattern.slice.x(cell), y + pattern.slice.y(cell),
+                            z + pattern.slice.z(cell), working);
+                }
+            }
+        }
+    }
+
+    private static void updateComponent(StructureAccess world, int x, int y, int z, boolean working) {
+        if (!world.isChunkLoaded(x >> 4, z >> 4)) return;
+        IBlockState state = world.getBlockState(x, y, z);
+        if (state == null || !(state.getBlock() instanceof BlockMatcher.StatedComponent component)) return;
+        IBlockState next = component.withWorkingState(state, working);
+        if (next != state) world.setComponentState(x, y, z, next);
+    }
 
     public static CompiledStructure compile(StructureBlueprint blueprint, EnumFacing facing) {
         HorizontalRotation rotation = HorizontalRotation.of(facing);
@@ -35,23 +71,40 @@ public final class CompiledStructure {
         totalBlockCount = core.size();
         functionalSlots = new FunctionalSlotTable(core.slots, rotation, remap[0]);
         Bounds bounds = new Bounds();
+        boolean[] component = new boolean[palette.length];
+        for (int i = 0; i < palette.length; i++) component[i] = palette[i].acceptsStatedComponent();
+        List<BlockPos> offsets = new ArrayList<>();
         for (int i = 0; i < core.size(); i++) {
             int x = core.x(i), z = core.z(i);
             bounds.include(rotation.x(x, z), core.y(i), rotation.z(x, z));
+            if (component[remap[0][core.paletteIndex(i)]])
+                offsets.add(new BlockPos(rotation.x(x, z), core.y(i), rotation.z(x, z)));
         }
         dynamicPatterns = new CompiledDynamicPattern[source.patterns.size()];
+        stated = offsets.toArray(new BlockPos[0]);
+        int[][] sliceIndices = null;
         int count = totalBlockCount;
         for (int i = 0; i < dynamicPatterns.length; i++) {
             CompiledDynamicPattern pattern = new CompiledDynamicPattern(source.patterns.get(i), rotation, remap[i + 1], palette);
             dynamicPatterns[i] = pattern;
             count += pattern.maxRepeats * pattern.slice.size();
+            IntArrayList cells = null;
             for (int j = 0; j < pattern.slice.size(); j++) {
+                if (component[pattern.slice.paletteIndex(j)]) {
+                    if (cells == null) cells = new IntArrayList();
+                    cells.add(j);
+                }
                 int x = pattern.startX + pattern.slice.x(j), y = pattern.startY + pattern.slice.y(j);
                 int z = pattern.startZ + pattern.slice.z(j), last = pattern.maxRepeats - 1;
                 bounds.include(x, y, z);
                 bounds.include(x + last * pattern.dx, y + last * pattern.dy, z + last * pattern.dz);
             }
+            if (cells != null) {
+                if (sliceIndices == null) sliceIndices = new int[dynamicPatterns.length][];
+                sliceIndices[i] = cells.toIntArray();
+            }
         }
+        statedSlices = sliceIndices == null ? new int[0][] : sliceIndices;
         maxBlockCount = count;
         minX = bounds.minX;
         minY = bounds.minY;

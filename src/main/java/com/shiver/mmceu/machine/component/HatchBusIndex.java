@@ -7,6 +7,7 @@ import com.shiver.mmceu.api.machine.SearchVersionSnapshot.HatchVersions;
 import com.shiver.mmceu.api.resource.ResourceHandler;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.structure.FunctionalSlot;
+import com.shiver.mmceu.structure.MachineBehaviorSpec;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.TileHatch;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
@@ -36,6 +37,7 @@ public final class HatchBusIndex {
     private List<ParallelBehavior> parallelHatches = Collections.emptyList();
     private List<ParallelEqualizerBehavior> equalizerHatches = Collections.emptyList();
     private List<UpgradeBehavior> upgradeBuses = Collections.emptyList();
+    private int[] smartGroups = new int[0];
     private List<SmartInterfaceBehavior> smartInterfaces = Collections.emptyList();
     private List<TileHatch> smartInterfaceTiles = Collections.emptyList();
     private List<IsolatedProviderEntry> isolatedProviders = Collections.emptyList();
@@ -52,7 +54,13 @@ public final class HatchBusIndex {
         }
     }
 
+    private final Runnable controlsChanged;
     public HatchBusIndex(ResourceTypeRegistry registry, Runnable wakeup) {
+        this(registry, wakeup, null);
+    }
+
+    public HatchBusIndex(ResourceTypeRegistry registry, Runnable wakeup, Runnable controlsChanged) {
+        this.controlsChanged = controlsChanged;
         this.registry = registry;
         this.wakeup = wakeup;
         offsets = new int[registry.size() * ROLES + 1];
@@ -96,6 +104,8 @@ public final class HatchBusIndex {
                 rebuildBuckets();
             }
             versions.set(index, revision);
+            if (controlsChanged != null && (mask & com.shiver.mmceu.api.hatch.ResourceMask.UPGRADE) != 0)
+                controlsChanged.run();
             wakeup.run();
         }
     }
@@ -192,6 +202,7 @@ public final class HatchBusIndex {
         List<ParallelEqualizerBehavior> equalizers = new ArrayList<>();
         List<UpgradeBehavior> upgrades = new ArrayList<>();
         List<SmartInterfaceBehavior> smarts = new ArrayList<>();
+        smartGroups = new int[live.length];
         List<TileHatch> smartTiles = new ArrayList<>();
         List<IsolatedProviderEntry> isolated = new ArrayList<>();
         for (Binding binding : live) {
@@ -203,6 +214,7 @@ public final class HatchBusIndex {
             if (u != null && binding.tile.spec().role() == HatchRole.CONTROL) upgrades.add(u);
             SmartInterfaceBehavior s = binding.tile.behavior(SmartInterfaceBehavior.class);
             if (s != null) {
+                smartGroups[smarts.size()] = binding.group;
                 smarts.add(s);
                 smartTiles.add(binding.tile);
             }
@@ -219,22 +231,22 @@ public final class HatchBusIndex {
         isolatedProviders = isolated.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(isolated);
     }
 
-    /** When Parallel Controllers are attached, sum their configured parallel limits, capped by the machine limit. */
-    public int effectiveParallelLimit(int machineLimit) {
-        if (parallelHatches.isEmpty()) return Math.max(1, machineLimit);
-        long total = 0;
-        for (ParallelBehavior behavior : parallelHatches) {
-            total += Math.max(1, behavior.parallel());
+    public int effectiveParallelLimit(MachineBehaviorSpec spec) {
+        if (!spec.parallelizable) return 1;
+        long total = spec.internalParallelism;
+        for (int i = 0; i < parallelHatches.size() && total < spec.maxParallelism; i++) {
+            total += parallelHatches.get(i).parallel();
         }
-        return (int) Math.max(1L, Math.min(Math.max(1, machineLimit), total));
+        return (int) Math.min(spec.maxParallelism, total);
     }
 
     public List<ParallelBehavior> parallelHatches() { return parallelHatches; }
     public boolean hasParallelEqualizer() {
-        for (ParallelEqualizerBehavior eq : equalizerHatches) if (eq.enabled()) return true;
+        for (int i = 0; i < equalizerHatches.size(); i++) if (equalizerHatches.get(i).enabled()) return true;
         return false;
     }
     public List<UpgradeBehavior> upgradeBuses() { return upgradeBuses; }
+    public int smartGroup(int index) { return smartGroups[index]; }
     public List<SmartInterfaceBehavior> smartInterfaces() { return smartInterfaces; }
     public List<TileHatch> smartInterfaceTiles() { return smartInterfaceTiles; }
     public List<IsolatedProviderEntry> isolatedProviders() { return isolatedProviders; }

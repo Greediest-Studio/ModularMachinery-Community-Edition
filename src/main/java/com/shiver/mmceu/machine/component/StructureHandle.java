@@ -45,6 +45,20 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     private int[] repeats;
     private BlockPos origin = BlockPos.ORIGIN;
     private StructureAccess world;
+    private boolean componentsSynced, componentsWorking;
+
+    public void syncComponents(ExecutionSlotPool pool, boolean disabled) {
+        if (state == StructureState.FORMED && compiled.hasStatedComponents())
+            updateComponents(!disabled && (pool.has(ExecutionSlotPool.SlotState.ACTIVE_TICK)
+                    || pool.has(ExecutionSlotPool.SlotState.TIMED_WAIT)));
+    }
+
+    private void updateComponents(boolean working) {
+        if (world == null || compiled == null || !compiled.hasStatedComponents() || (componentsSynced && componentsWorking == working)) return;
+        compiled.updateStatedComponents(world, origin, repeats, working);
+        componentsWorking = working;
+        componentsSynced = true;
+    }
 
     public StructureHandle(MachineDefinition definition, EnumFacing facing, HatchBusIndex hatches,
                            ModifierLedger modifiers, Listener listener) {
@@ -75,19 +89,20 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         MachineDefinition replacement = next.machines.get(machineId);
         boolean keep = policy == ReloadPolicy.MIGRATE_IF_COMPATIBLE && compatible(replacement);
         if (index != null) index.unregister(this);
+        if (!keep && state != StructureState.UNFORMED) {
+            updateComponents(false);
+            if (MMCEUConfig.current.server.resetCasingColorOnUnform)
+                syncCasingColors(repeats, false, TileCasing.UNDYED);
+        }
+        componentsSynced = false;
         definition = replacement;
         compiled = replacement == null ? null : replacement.compiled.get(facing);
         version++;
         if (!keep) {
-            int[] previousRepeats = repeats;
-            boolean wasFormed = state == StructureState.FORMED;
             state = beforeUnload = StructureState.UNFORMED;
             repeats = new int[compiled == null ? 0 : compiled.dynamicPatternCount()];
             hatches.clear();
             modifiers.replaceStructure(java.util.Collections.emptyMap());
-            if (wasFormed && MMCEUConfig.current.server.resetCasingColorOnUnform) {
-                syncCasingColors(previousRepeats, false, TileCasing.UNDYED);
-            }
             onDiagnosticUpdated(new StructureDiagnostic.Builder().build());
         } else if (replacement != null) {
             syncCasingColors(repeats, true, replacement.visual.displayColor);
@@ -104,11 +119,13 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
 
     public void detach() {
         hatches.clear();
+        componentsSynced = false;
         world = null;
     }
 
     /** Clears machine-applied casing colors when the controller block itself is broken while formed. */
     public void resetCasingColorsIfFormed() {
+        if (state != StructureState.UNFORMED) updateComponents(false);
         if (state == StructureState.FORMED && MMCEUConfig.current.server.resetCasingColorOnUnform) {
             syncCasingColors(repeats, false, TileCasing.UNDYED);
         }
@@ -204,6 +221,8 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     @Override public void onStructureFormed(int[] counts) {
         if (counts.length != compiled.dynamicPatternCount()) throw new IllegalArgumentException("Repeat count");
         for (int i = 0; i < counts.length; i++) compiled.dynamicPattern(i).checkRepeats(counts[i]);
+        if (state == StructureState.FORMED && !java.util.Arrays.equals(repeats, counts)) updateComponents(false);
+        componentsSynced = false;
         repeats = counts.clone();
         version++;
         state = StructureState.FORMED;
@@ -215,6 +234,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     @Override public void onStructureBroken(StructureDiagnostic faults) {
         int[] previousRepeats = repeats;
         boolean wasFormed = state == StructureState.FORMED;
+        if (wasFormed) updateComponents(false);
         version++;
         state = StructureState.UNFORMED;
         repeats = new int[compiled.dynamicPatternCount()];
@@ -236,6 +256,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
 
     @Override public void onPartialUnloaded() {
         if (state == StructureState.PARTIAL_UNLOADED) return;
+        if (state == StructureState.FORMED) updateComponents(false);
         beforeUnload = state;
         state = StructureState.PARTIAL_UNLOADED;
         version++;
@@ -245,6 +266,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
 
     @Override public void onChunksRestored() {
         if (state != StructureState.PARTIAL_UNLOADED) return;
+        componentsSynced = false;
         state = beforeUnload;
         version++;
         if (state == StructureState.FORMED) rebuild();

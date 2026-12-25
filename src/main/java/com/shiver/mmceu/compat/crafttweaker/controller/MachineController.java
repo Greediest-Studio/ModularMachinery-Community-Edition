@@ -182,6 +182,8 @@ public final class MachineController implements IMachineController {
             upgrade.readNBT(entry.getCompoundTag("Data"));
             upgrades.add(upgrade);
         }
+        modifiers.forEach((key, value) -> put(modifiers, key, value, ModifierLedger.Layer.SCRIPT));
+        permanent.forEach((key, value) -> put(permanent, key, value, ModifierLedger.Layer.SCRIPT));
         rebuildUpgrades();
         NBTTagList states = tag.getTagList("ScriptThreads", 10);
         for (int i = 0; i < tile.slots().size(); i++) thread(i).read(states.getCompoundTagAt(i));
@@ -208,17 +210,10 @@ public final class MachineController implements IMachineController {
     }
     private void put(Map<String, RecipeModifier> target, String key, RecipeModifier modifier, ModifierLedger.Layer layer) {
         long id = ids.computeIfAbsent((target == permanent ? "p:" : "s:") + key, k -> (long) ids.size() + 1);
-        RecipeModifier previous = target.get(key);
-        tile.modifiers().set(layer, id, modifier == null || !modifier.multiplier() ? null : modifier.factor(driver.resources()));
+        ModifierLedger.Factor factor = modifier == null ? null : modifier.factor(driver.resources());
         if (modifier == null) target.remove(key);
         else target.put(key, modifier);
-        if (previous != null && !previous.multiplier() || modifier != null && !modifier.multiplier()) driver.refresh();
-    }
-
-    public void collectAdjustments(Map<String, RecipeModifier> target) {
-        upgradeFactors.forEach((key, value) -> { if (!value.multiplier()) target.put(key, value); });
-        permanent.forEach((key, value) -> { if (!value.multiplier()) target.put(key, value); });
-        modifiers.forEach((key, value) -> { if (!value.multiplier()) target.put(key, value); });
+        tile.modifiers().set(layer, id, factor);
     }
 
     public List<MachineUpgrade> installed() { return installedView; }
@@ -236,9 +231,10 @@ public final class MachineController implements IMachineController {
         rebuildUpgrades();
     }
     private void rebuildUpgrades() {
-        for (String key : new ArrayList<>(upgradeFactors.keySet())) put(upgradeFactors, key, null, ModifierLedger.Layer.UPGRADE);
         Map<String, RecipeModifier> factors = new LinkedHashMap<>();
         for (MachineUpgrade upgrade : upgrades) upgrade.collectStaticModifiers(factors);
+        for (String key : new ArrayList<>(upgradeFactors.keySet()))
+            if (!factors.containsKey(key)) put(upgradeFactors, key, null, ModifierLedger.Layer.UPGRADE);
         factors.forEach((key, value) -> put(upgradeFactors, key, value, ModifierLedger.Layer.UPGRADE));
         driver.refresh();
     }
@@ -269,16 +265,15 @@ public final class MachineController implements IMachineController {
     }
     @Override public boolean hasMachineUpgrade(String name) { return getMachineUpgrade(name).length > 0; }
     @Override public int getControllerMode(String name) {
-        List<String> modes = tile.structure().definition.meta.modes;
-        if (modes.contains(name)) return tile.mode();
-        if (tile.mode() >= modes.size()) return -1;
-        String selected = modes.get(tile.mode());
-        return selected.startsWith(name + "=") ? Integer.parseInt(selected.substring(name.length() + 1)) : -1;
+        return tile.modes().get(name);
     }
     @Override public boolean setControllerMode(String name, int value) {
-        List<String> modes = tile.structure().definition.meta.modes;
-        int index = modes.contains(name) ? value : modes.indexOf(name + "=" + value);
-        return index >= 0 && index < modes.size() && tile.selectMode(index);
+        boolean changed = tile.modes().select(name, value);
+        if (changed && tile.getWorld() != null && !tile.getWorld().isRemote) {
+            var state = tile.getWorld().getBlockState(tile.getPos());
+            tile.getWorld().notifyBlockUpdate(tile.getPos(), state, state, 2);
+        }
+        return changed;
     }
     public void update(SmartInterfaceData value) {
         smart.put(value.getType(), value);

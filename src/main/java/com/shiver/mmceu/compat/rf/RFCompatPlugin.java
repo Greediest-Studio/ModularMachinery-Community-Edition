@@ -24,7 +24,7 @@ public final class RFCompatPlugin implements ICompatPlugin {
 
     @Override
     public void init() {
-        AutoIOBehavior.registerEnergyPushHook(RF_PUSH_HOOK);
+        AutoIOBehavior.registerFallbackEnergyPushHook(RF_PUSH_HOOK);
     }
 
     public static long pushToRfReceiver(LongEnergyStorage local, ICapabilityProvider neighbor, EnumFacing face) {

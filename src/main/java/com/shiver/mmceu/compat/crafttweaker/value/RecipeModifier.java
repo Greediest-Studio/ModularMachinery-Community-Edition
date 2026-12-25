@@ -60,12 +60,16 @@ public final class RecipeModifier {
     public boolean multiplier() { return operation == 1 && !chance; }
 
     public ModifierLedger.Factor factor(ResourceTypeRegistry types) {
-        if (!multiplier()) throw new IllegalStateException("Expected a quantity multiplier");
         boolean time = target.equals(NamespaceAliases.parse("duration"));
         int index = time ? 0 : types.ordinalOf(target);
         if (index < 0 || index >= types.size()) throw new IllegalArgumentException("Unknown resource " + target);
-        double scale = value;
+        double scale = multiplier() ? value : 1;
+        double add = operation == 0 && !chance ? value : 0;
+        double chanceAdd = !time && chance && operation == 0 ? value : 0;
+        double chanceScale = !time && chance && operation == 1 ? value : 1;
         boolean input = "input".equalsIgnoreCase(io);
-        return new ModifierLedger.Factor(index, !time && input ? scale : 1, !time && !input ? scale : 1, time ? scale : 1);
+        return new ModifierLedger.Factor(index, !time && input ? scale : 1, !time && !input ? scale : 1, time ? scale : 1,
+                time ? add : 0, !time && input ? add : 0, !time && !input ? add : 0,
+                input ? chanceAdd : 0, input ? 0 : chanceAdd, input ? chanceScale : 1, input ? 1 : chanceScale);
     }
 }

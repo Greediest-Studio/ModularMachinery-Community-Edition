@@ -2,6 +2,8 @@ package com.shiver.mmceu.recipe.adapter;
 
 import com.shiver.mmceu.api.recipe.*;
 import com.shiver.mmceu.compat.adapter.VanillaFurnaceAdapter;
+import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
+import com.shiver.mmceu.compat.crafttweaker.builder.RecipeAdapterBuilder;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.*;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
@@ -52,6 +54,45 @@ public class RecipeAdapterEngineTest {
                 row.id(new ResourceLocation("pack:anneal/7")).mod("origin").duration(80).energyPerTick(30)
                         .input(dye(3)).input(new ItemRequirementStack("oreTest", 1)).input(water())
                         .output(new ItemStack(Items.GOLD_INGOT, 3)).output(lava())));
+    }
+
+    @Test public void scriptAdapterInheritsGlobalOptionsAndAppliesOnlyExplicitRuleOverrides() {
+        table();
+        CraftTweakerIRBridge bridge = CraftTweakerIRBridge.GLOBAL;
+        bridge.beginReload();
+        try {
+            RecipeAdapterBuilder adapter = RecipeAdapterBuilder.create("machine", SOURCE);
+            adapter.setLoadJEI(false).setJEICategory("hidden").setParallelized(false).setMultipleParallelism(3)
+                    .addMaxParallelism(1).setMaxParallelism(50).setThreadName("global").setMaxThreads(4)
+                    .addRecipeTooltip("global tip").addStartCommand("say start");
+            adapter.forInputItemTypes(2).setParallelized(true).setMaxParallelism(12).setThreadName("core")
+                    .setMaxThreads(2).addRecipeTooltip("local tip").addProcessingCommand("say tick", 3, true)
+                    .addFinishCommand("say end").build();
+            adapter.forOutputItemTypes(1).addRecipeTooltip("extra tip").build();
+            adapter.build();
+            CompiledRecipe r = engine.adapt(bridge.snapshot().adapters.get(0).binding).get(0);
+            assertFalse(r.visibleInJei);
+            assertEquals("hidden", r.jeiCategory);
+            assertEquals("core", r.threadName);
+            assertEquals(2, r.maxThreads);
+            assertEquals(10, r.calculateEffectiveMaxParallelism(3));
+            assertEquals(12, r.calculateEffectiveMaxParallelism(40));
+            assertEquals(Arrays.asList("global tip", "local tip", "extra tip"), r.tooltips);
+            assertEquals(Collections.singletonList("say start"), r.commands.startCommands);
+            assertEquals(Collections.singletonList("say tick"), r.commands.processingCommandsAt(6));
+            assertEquals(Collections.singletonList("say end"), r.commands.finishCommands);
+        } finally { bridge.abortReload(); }
+    }
+
+    @Test public void adapterSumsBeforeMultiplyingAcrossGlobalAndFilteredRules() {
+        table();
+        ResourceLocation duration = new ResourceLocation("mmceu:duration");
+        AdapterRuleSpec global = builder().scaleDuration(0.5).scaleEnergy(0.5).build();
+        AdapterRuleSpec rule = builder().forInputItemTypes(2).modify(ENERGY.id(), true, 3, false, false)
+                .modify(duration, true, 3, false, false).build();
+        CompiledRecipe recipe = engine.adapt(binding().global(global).rule(rule).build()).get(0);
+        assertEquals(42, recipe.durationTicks);
+        assertEquals(17, ((EnergyRequirementStack) recipe.input(2).get(0).stack).amount());
     }
 
     @Test public void conjunctionUsesOriginalFeaturesAndComposesGlobalAndLocalEdits() {
@@ -326,5 +367,26 @@ public class RecipeAdapterEngineTest {
         in.setStackInSlot(0, exact);
         execute(book.find(q, null), inv);
         assertEquals(2, out.countItemMeta(Items.EMERALD, 0));
+    }
+
+    @Test public void explicitUnlimitedThreadsOverridesMachineRecipeAndKeepsInterfaceRequirements() {
+        CraftTweakerIRBridge bridge = CraftTweakerIRBridge.GLOBAL;
+        bridge.beginReload();
+        try {
+            ResourceLocation source = new ResourceLocation("mmceu", "original");
+            CompiledRecipe original = new CompiledRecipe.Builder(source, new ResourceLocation("mmceu", "row"))
+                    .maxThreads(2).add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Items.DYE, 0, 1)))
+                    .add(new RecipeRequirement<>(ITEM, OUTPUT, new ItemRequirementStack(Items.GOLD_INGOT, 0, 1)))
+                    .build(types::ordinalOf);
+            RecipeAdapterBuilder adapter = RecipeAdapterBuilder.create("machine", source.toString());
+            adapter.forInputItemTypes(1).setMaxThreads(-1).addSmartInterfaceDataInput("heat", 2, 5).build();
+            adapter.build();
+            CompiledRecipeBook book = new CompiledRecipeBook(types, source, Collections.singletonList(original));
+            CompiledRecipe derived = engine.adapt(bridge.snapshot().adapters.get(0).binding,
+                    engine.prototypesFromMachine(source, book)).get(0);
+            assertEquals(Integer.MAX_VALUE, derived.maxThreads);
+            assertEquals("heat", derived.smartInterfaces.get(0).type);
+            assertFalse(derived.hasPreCheckMutator);
+        } finally { bridge.abortReload(); }
     }
 }

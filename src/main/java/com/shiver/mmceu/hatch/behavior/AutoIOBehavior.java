@@ -42,6 +42,12 @@ public final class AutoIOBehavior implements HatchBehavior {
 
     private static final CopyOnWriteArrayList<EnergyPushHook> ENERGY_PUSH_HOOKS = new CopyOnWriteArrayList<>();
 
+    private static final CopyOnWriteArrayList<EnergyPushHook> FALLBACK_PUSH_HOOKS = new CopyOnWriteArrayList<>();
+
+    public static void registerFallbackEnergyPushHook(EnergyPushHook hook) {
+        FALLBACK_PUSH_HOOKS.addIfAbsent(Objects.requireNonNull(hook));
+    }
+
     public static void registerEnergyPushHook(EnergyPushHook hook) {
         Objects.requireNonNull(hook);
         if (!ENERGY_PUSH_HOOKS.contains(hook)) ENERGY_PUSH_HOOKS.add(hook);
@@ -49,6 +55,7 @@ public final class AutoIOBehavior implements HatchBehavior {
 
     public static void unregisterEnergyPushHook(EnergyPushHook hook) {
         ENERGY_PUSH_HOOKS.remove(hook);
+        FALLBACK_PUSH_HOOKS.remove(hook);
     }
 
     private final int interval;
@@ -181,6 +188,19 @@ public final class AutoIOBehavior implements HatchBehavior {
         boolean energyDone = energies.isEmpty() || (!pull && allEnergiesEmpty());
         if (itemDone && fluidDone && energyDone) return;
 
+        if (!pull && !energyDone) {
+            for (int i = 0; i < energies.size(); i++)
+                if (energies.get(i) instanceof LongEnergyStorage storage) storage.beginPush();
+            try {
+                transfer(ctx, false, itemDone, fluidDone, false);
+            } finally {
+                for (int i = 0; i < energies.size(); i++)
+                    if (energies.get(i) instanceof LongEnergyStorage storage) storage.endPush();
+            }
+        } else transfer(ctx, pull, itemDone, fluidDone, energyDone);
+    }
+
+    private void transfer(HatchContext ctx, boolean pull, boolean itemDone, boolean fluidDone, boolean energyDone) {
         for (EnumFacing side : EnumFacing.VALUES) {
             if (itemDone && fluidDone && energyDone) break;
             ICapabilityProvider neighbor = ctx.neighbor(side);
@@ -203,21 +223,16 @@ public final class AutoIOBehavior implements HatchBehavior {
             if (!energyDone) {
                 for (int i = 0; !energyDone && i < energies.size(); i++) {
                     IEnergyStorage local = energies.get(i);
+                    if (!pull && local instanceof LongEnergyStorage buffer && buffer.maxExtractLong() == 0) continue;
                     boolean moved = false;
-                    if (CapabilityEnergy.ENERGY != null) {
+                    if (!pull && local instanceof LongEnergyStorage storage)
+                        moved = push(ENERGY_PUSH_HOOKS, storage, neighbor, face);
+                    if (!moved && CapabilityEnergy.ENERGY != null && (pull || local.getEnergyStored() > 0)) {
                         IEnergyStorage other = neighbor.getCapability(CapabilityEnergy.ENERGY, face);
-                        if (other != null) {
-                            moved = pull ? moveEnergy(other, local) : moveEnergy(local, other);
-                        }
+                        if (other != null) moved = pull ? moveEnergy(other, local) : moveEnergy(local, other);
                     }
-                    if (!pull && !moved && local instanceof LongEnergyStorage les && les.getEnergyLong() > 0L) {
-                        for (int h = 0; h < ENERGY_PUSH_HOOKS.size(); h++) {
-                            if (ENERGY_PUSH_HOOKS.get(h).push(les, neighbor, face) > 0L) {
-                                moved = true;
-                                break;
-                            }
-                        }
-                    }
+                    if (!moved && !pull && local instanceof LongEnergyStorage storage)
+                        moved = push(FALLBACK_PUSH_HOOKS, storage, neighbor, face);
                     if (moved) {
                         if (mode == PushMode.CONFIGURED_ENERGY) {
                             energyDone = allEnergiesEmpty();
@@ -228,6 +243,14 @@ public final class AutoIOBehavior implements HatchBehavior {
                 }
             }
         }
+    }
+
+    private static boolean push(List<EnergyPushHook> hooks, LongEnergyStorage local,
+                                ICapabilityProvider neighbor, EnumFacing face) {
+        for (int i = 0; i < hooks.size() && local.getEnergyLong() > 0; i++) {
+            if (hooks.get(i).push(local, neighbor, face) > 0) return true;
+        }
+        return false;
     }
 
     private static boolean moveItems(IItemHandler from, IItemHandler to, HatchContext ctx, boolean pull) {

@@ -1,8 +1,10 @@
 package com.shiver.mmceu.recipe.adapter;
 
+import com.shiver.mmceu.api.recipe.SmartInterfaceRequirement;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.recipe.RecipeCallbacks;
+import com.shiver.mmceu.api.recipe.RecipeCommandContainer;
 import com.shiver.mmceu.api.recipe.PreCheckHook;
 import com.shiver.mmceu.api.recipe.RecipeCondition;
 import com.shiver.mmceu.api.recipe.RecipeStack;
@@ -34,8 +36,14 @@ public final class AdapterRuleSpec {
     final List<Adjustment> adjustments;
     final boolean remove;
     final double input, output, duration, energy;
+    public final java.util.Map<String, Integer> modeSelections;
+    public final List<SmartInterfaceRequirement> smartInterfaces;
     final Integer priority, modes;
-    final String category;
+    final String category, threadName;
+    final Boolean parallelized, visibleInJei;
+    final Integer multipleParallelism, maxParallelismModifier, recipeMaxParallelism, maxThreads;
+    final List<String> tooltips;
+    final RecipeCommandContainer commands;
     final List<Replacement> replacements;
     final List<RecipeRequirement<?, ?, ?>> additions;
 
@@ -57,7 +65,20 @@ public final class AdapterRuleSpec {
         energy = b.energy;
         priority = b.priority;
         modes = b.modes;
+        modeSelections = b.modeSelections.isEmpty() ? java.util.Collections.emptyMap()
+                : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(b.modeSelections));
+        smartInterfaces = b.smartInterfaces.isEmpty() ? java.util.Collections.emptyList()
+                : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(b.smartInterfaces));
         category = b.category;
+        threadName = b.threadName;
+        parallelized = b.parallelized;
+        visibleInJei = b.visibleInJei;
+        multipleParallelism = b.multipleParallelism;
+        maxParallelismModifier = b.maxParallelismModifier;
+        recipeMaxParallelism = b.recipeMaxParallelism;
+        maxThreads = b.maxThreads;
+        tooltips = freeze(b.tooltips);
+        commands = b.commands;
         replacements = freeze(b.replacements);
         additions = freeze(b.additions);
     }
@@ -104,8 +125,6 @@ public final class AdapterRuleSpec {
             this.multiply = multiply;
             this.chance = chance;
         }
-
-        double apply(double base) { return multiply ? base * value : base + value; }
     }
 
     public static Builder builder() { return new Builder(); }
@@ -140,8 +159,24 @@ public final class AdapterRuleSpec {
         private final List<RecipeRequirement<?, ?, ?>> additions = new ArrayList<>();
         private boolean remove;
         private double input = 1, output = 1, duration = 1, energy = 1;
+        private java.util.Map<String, Integer> modeSelections = java.util.Collections.emptyMap();
+        private List<SmartInterfaceRequirement> smartInterfaces = java.util.Collections.emptyList();
         private Integer priority, modes;
-        private String category;
+        private String category, threadName;
+        private Boolean parallelized, visibleInJei;
+        private Integer multipleParallelism, maxParallelismModifier, recipeMaxParallelism, maxThreads;
+        private List<String> tooltips = Collections.emptyList();
+        private RecipeCommandContainer commands = RecipeCommandContainer.EMPTY;
+
+        public Builder tooltips(List<String> values) { tooltips = values; return this; }
+        public Builder commands(RecipeCommandContainer value) { commands = value; return this; }
+        public Builder visibleInJei(boolean value) { visibleInJei = value; return this; }
+        public Builder parallelized(boolean value) { parallelized = value; return this; }
+        public Builder multipleParallelism(int value) { multipleParallelism = Math.max(1, value); return this; }
+        public Builder maxParallelismModifier(int value) { maxParallelismModifier = value; return this; }
+        public Builder recipeMaxParallelism(int value) { recipeMaxParallelism = value; return this; }
+        public Builder threadName(String value) { threadName = value; return this; }
+        public Builder maxThreads(int value) { maxThreads = value; return this; }
 
         private Builder has(HatchRole role, RecipeStack<?> stack) {
             Key key = Key.of(stack);
@@ -207,6 +242,11 @@ public final class AdapterRuleSpec {
         }
         public Builder add(RecipeRequirement<?, ?, ?> r) { additions.add(Objects.requireNonNull(r)); return this; }
         public Builder priority(int value) { priority = value; return this; }
+        public Builder controls(java.util.Map<String, Integer> modes, List<SmartInterfaceRequirement> interfaces) {
+            modeSelections = modes;
+            smartInterfaces = interfaces;
+            return this;
+        }
         public Builder modeMask(int mask) { modes = mask; return this; }
         public Builder jeiCategory(String value) { category = Objects.requireNonNull(value); return this; }
         public Builder remove() { remove = true; return this; }

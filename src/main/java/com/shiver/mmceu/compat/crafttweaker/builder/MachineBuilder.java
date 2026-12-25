@@ -43,7 +43,7 @@ public class MachineBuilder {
     private final Map<String, ControllerMode> modes = new LinkedHashMap<>();
     private final Map<String, MachineJEICategory> categories = new LinkedHashMap<>();
     private boolean requires, factory, onlyFactory, even, parallel = true;
-    private int limit = 1, internal = 1, color = 0xffffff, maxSlots = 1;
+    private int limit = MachineBehaviorSpec.DEFAULT_MAX_PARALLELISM, internal = 1, color = 0xffffff, maxSlots = 1;
     private RecipeFailureActions failure = RecipeFailureActions.STILL;
     private AxisAlignedBB bounds;
     ResourceLocation model;
@@ -69,8 +69,8 @@ public class MachineBuilder {
 
     int mask(String name, int value) {
         int index = modeIds().indexOf(name + "=" + value);
-        if (index < 0 || index >= 32) throw new IllegalArgumentException("Unknown mode " + name + "=" + value);
-        return 1 << index;
+        if (index < 0) throw new IllegalArgumentException("Unknown mode " + name + "=" + value);
+        return modes.size() == 1 && index < 32 ? 1 << index : ~0;
     }
 
     public MachineDefinitionIR definition() {
@@ -87,8 +87,12 @@ public class MachineBuilder {
             coreThreadNames.add(t.getThreadName() == null ? "" : t.getThreadName());
         }
         MachineMeta meta = new MachineMeta(id, prefix + id.getPath(), name, color, modeIds(), slots, requires, jeiSpecs, coreThreadNames);
-        MachineBehaviorSpec behavior = new MachineBehaviorSpec(parallel ? Math.max(limit, internal) : 1,
-                MachineBehaviorSpec.FailurePolicy.valueOf(failure.name()), new ArrayList<>(interfaces.keySet()), false, even);
+        Map<String, String> messages = new LinkedHashMap<>();
+        interfaces.forEach((key, type) -> {
+            if (!type.getNotEqualMessage().isEmpty()) messages.put(key, type.getNotEqualMessage());
+        });
+        MachineBehaviorSpec behavior = new MachineBehaviorSpec(parallel, internal, limit,
+                MachineBehaviorSpec.FailurePolicy.valueOf(failure.name()), new ArrayList<>(interfaces.keySet()), false, even, messages);
         return new MachineDefinitionIR("CT " + id, meta, getBlockArray().blueprint(modifiers), behavior,
                 new MachineVisualSpec(model, false, bounds, color));
     }
@@ -121,7 +125,6 @@ public class MachineBuilder {
                 .setHasFactory(hasFactory).setFactoryOnly(factoryOnly);
         if (ScriptBuilders.current().machines.putIfAbsent(id, builder) != null)
             throw new IllegalArgumentException("Duplicate machine " + id);
-        com.shiver.mmceu.core.block.ModContent.registerDedicatedController(id, localizedName, color, hasFactory, factoryOnly);
     }
 
     @ZenMethod
@@ -287,18 +290,12 @@ public class MachineBuilder {
     @ZenMethod
     public MachineBuilder setHasFactory(boolean hasFactory) {
         factory = hasFactory;
-        if (hasFactory) {
-            com.shiver.mmceu.core.block.ModContent.registerDedicatedController(id, name, color, true, onlyFactory);
-        }
         return this;
     }
 
     @ZenMethod
     public MachineBuilder setFactoryOnly(boolean factoryOnly) {
         onlyFactory = factoryOnly;
-        if (factoryOnly) {
-            com.shiver.mmceu.core.block.ModContent.registerDedicatedController(id, name, color, factory, true);
-        }
         return this;
     }
 

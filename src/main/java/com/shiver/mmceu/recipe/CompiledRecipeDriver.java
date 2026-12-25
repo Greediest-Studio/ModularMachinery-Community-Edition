@@ -13,6 +13,7 @@ import com.shiver.mmceu.core.registry.ReloadPolicy;
 import com.shiver.mmceu.machine.component.ModifierLedger;
 import com.shiver.mmceu.machine.RecipeDriver;
 import com.shiver.mmceu.machine.TileController;
+import com.shiver.mmceu.machine.component.ExecutionSlotPool;
 import com.shiver.mmceu.machine.component.ExecutionSlotPool.TickCost;
 import com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers;
 import com.shiver.mmceu.recipe.ParallelRecipeSolver.Match;
@@ -63,8 +64,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
     @Override public ModifierLedger.Factor modifier(FunctionalSlot slot, Object tile) {
         NBTTagCompound data = slot.metadata();
         if (data == null || !data.hasKey("Duration")) return null;
-        return new ModifierLedger.Factor(data.getInteger("Type"), data.getDouble("Input"),
-                data.getDouble("Output"), data.getDouble("Duration"));
+        return ModifierLedger.Factor.read(data);
     }
 
     /** Recreate paid executions with the same rolls and frozen multipliers, never a second startup debit. */
@@ -113,6 +113,8 @@ public class CompiledRecipeDriver implements RecipeDriver {
     @Override public void bound(TileController tile) { owner = tile; }
     protected long[] extraCandidates(int slot) { return null; }
     protected com.shiver.mmceu.api.recipe.PreCheckHook preCheck(int slot, CompiledRecipe recipe) { return null; }
+    protected boolean postCheck(int slot, Match match) { return true; }
+    protected com.shiver.mmceu.api.recipe.ResultChance chance(int slot, RecipeExecution batch, boolean input) { return null; }
     protected RecipeExecution execution(int slot) { return running.get(slot); }
     @Override public boolean recipeEvents(ResourceLocation id) {
         CompiledRecipe recipe = book == null ? null : book.get(id);
@@ -128,15 +130,20 @@ public class CompiledRecipeDriver implements RecipeDriver {
     }
     @Override public boolean factoryEvents(ResourceLocation id) { return book != null && book.get(id) != null && book.get(id).factoryTick; }
 
+    protected static int availableParallelism(TileController tile, int slot) {
+        MachineBehaviorSpec spec = tile.structure().definition.behavior;
+        return ExecutionSlotPool.availableParallelism(tile.slots(), tile.hatches().effectiveParallelLimit(spec),
+                slot, spec.evenParallelismDistribution || tile.hatches().hasParallelEqualizer());
+    }
+
     private RecipeQuery query(TileController tile, int slot) {
         MachineBehaviorSpec spec = tile.structure().definition.behavior;
-        int parallelCap = tile.hatches().effectiveParallelLimit(spec.defaultParallelLimit);
-        if (tile.hatches().hasParallelEqualizer() || spec.evenParallelismDistribution) {
-            parallelCap = com.shiver.mmceu.machine.component.ExecutionSlotPool.equalizedParallelCap(tile.slots(), parallelCap);
-        }
+        int parallelCap = availableParallelism(tile, slot);
         RecipeQuery query = new RecipeQuery(inventory(tile), tile.mode(), tile.modeVersion(), tile.modifiers().resolved(),
                 parallelCap, spec.ignoreOutputOverflow, environment.apply(tile));
         query.machine = tile;
+        query.selections = tile.modes().snapshot();
+        query.smartFailures = spec.smartFailures;
         if (slot >= 0 && slot < tile.slots().size()) {
             query.threadName = tile.slots().get(slot).threadName();
         }
@@ -147,6 +154,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
         final ResourceLedgerView<?, ?>[][] groups;
         final ResolvedModifiers modifiers;
         final int mode, cap, slot;
+        final Map<String, Integer> selections;
         final String threadName;
         final CompiledRecipe cached;
         final long[] extra;
@@ -154,6 +162,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
             super(versions);
             this.slot = slot;
             mode = q.mode;
+            selections = q.selections;
             cap = q.cap;
             threadName = q.threadName == null ? "" : q.threadName;
             modifiers = q.modifiers;
@@ -200,11 +209,8 @@ public class CompiledRecipeDriver implements RecipeDriver {
         CompiledRecipeBook index = book;
         return () -> {
             long[][] candidates = input.cached != null ? null
-                    : index.shortlist(input.groups, input.mode, input.modifiers, input.cap, input.threadName);
-            // A precheck may supply a missing input or reduce its cost to zero.
-            if (input.extra != null) for (long[] group : candidates) {
-                for (int i = 0; i < input.extra.length; i++) group[i] |= input.extra[i];
-            }
+                    : index.shortlist(input.groups, input.mode, input.modifiers, input.cap, input.threadName,
+                            input.selections, input.extra);
             return new Pending(input, candidates);
         };
     }
@@ -213,13 +219,16 @@ public class CompiledRecipeDriver implements RecipeDriver {
         Pending pending = (Pending) result;
         RecipeQuery q = query(tile, result.slotIndex);
         CompiledRecipeBook.Cache cache = caches.get(result.slotIndex);
-        if (extraCandidates(result.slotIndex) != null)
+        if (extraCandidates(result.slotIndex) != null) {
+            q.postCheck = match -> postCheck(result.slotIndex, match);
             q.hooks = (recipe, context) -> {
                 com.shiver.mmceu.api.recipe.PreCheckHook hook = preCheck(result.slotIndex, recipe);
                 if (hook != null) hook.check(context);
             };
+        }
         Match match = pending.candidates == null ? book.find(q, cache) : book.choose(q, pending.candidates);
         if (q.hooks == null && !book.dynamic(q.mode)) cache.record(book, q, match);
+        tile.metrics().recipeFailure(match == null ? q.failure() : null);
         if (match == null) {
             // Sweep forward to the next idle slot whose threadName has not yet been tried in this pass.
             java.util.List<com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot> slots = tile.slots();
@@ -262,7 +271,6 @@ public class CompiledRecipeDriver implements RecipeDriver {
                     execution.executeTriggers(inventory(tile), nextElapsed);
             if (reason != com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason.NONE) {
                 if (slot instanceof com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot s) s.stall(reason);
-                stalled(slot, reason.name());
                 return;
             }
         }
@@ -272,13 +280,23 @@ public class CompiledRecipeDriver implements RecipeDriver {
         }
     }
 
+    @Override public long recalculate(ExecutionSlotView slot, ModifierLedger.ResolvedModifiers modifiers) {
+        RecipeExecution execution = running.get(slot.slotIndex());
+        return execution == null ? slot.durationTicks() : execution.recalculate(modifiers, book.registry);
+    }
+
+    @Override public void progressChanged(ExecutionSlotView slot) {
+        RecipeExecution batch = running.get(slot.slotIndex());
+        if (batch != null) batch.progressChanged(slot.elapsedTicks(), slot.durationTicks());
+    }
+
     @Override public TickCost bindStart(TileController tile, Start proposal) {
         return ((Launch) proposal).execution.bind(inventory(tile));
     }
     @Override public boolean commit(TileController tile, Start proposal) {
         RecipeInventory inv = inventory(tile);
         RecipeExecution execution = ((Launch) proposal).execution;
-        if (!execution.start()) return false;
+        if (!execution.start(chance(proposal.slotIndex, execution, true))) return false;
         running.put(proposal.slotIndex, execution);
         boundInventories.put(proposal.slotIndex, inv);
         inv.notifyRecipeStarted(execution.group);
@@ -289,7 +307,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
     }
     @Override public boolean finish(TileController tile, ExecutionSlotView slot) {
         RecipeExecution execution = running.get(slot.slotIndex());
-        if (!execution.finish(inventory(tile))) return false;
+        if (!execution.finish(inventory(tile), execution.outputsRolled() ? null : chance(slot.slotIndex(), execution, false))) return false;
         if (!execution.recipe.commands.finishCommands.isEmpty()) {
             com.shiver.mmceu.machine.ControllerCommandSender.execute(tile, execution.recipe.commands.finishCommands);
         }

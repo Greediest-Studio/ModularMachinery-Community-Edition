@@ -18,6 +18,7 @@ import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
 import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.recipe.CompiledRecipeBook;
+import com.shiver.mmceu.structure.MachineBehaviorSpec;
 import com.shiver.mmceu.structure.MachineDefinition;
 import com.shiver.mmceu.structure.MachineMeta;
 import crafttweaker.api.data.DataString;
@@ -92,13 +93,25 @@ public class CraftTweakerRuntimeFacadeTest {
     }
 
     private void attach(int slots, int iron) {
+        attach(slots, iron, false);
+    }
+
+    private void attach(int slots, int iron, boolean energy) {
         fixture = new ControllerFixture(1, slots, 0);
         MachineDefinition base = fixture.definition;
         MachineMeta meta = new MachineMeta(MACHINE, "machine.test", "Test", 123, base.meta.modes, slots, false);
-        MachineDefinition definition = new MachineDefinition(meta, base.blueprint, base.behavior, base.visual);
-        CompiledRecipe recipe = new CompiledRecipe.Builder(MACHINE, RECIPE).duration(10).parallel(4)
+        MachineBehaviorSpec behavior = new MachineBehaviorSpec(true, 4, 16, base.behavior.failurePolicy,
+                Collections.emptyList(), false, false);
+        MachineDefinition definition = new MachineDefinition(meta, base.blueprint, behavior, base.visual);
+        CompiledRecipe.Builder builder = new CompiledRecipe.Builder(MACHINE, RECIPE).duration(10).parallel(4)
                 .add(new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.INPUT,
-                        new ItemRequirementStack(Items.IRON_INGOT, 0, 2))).build(fixture.types::ordinalOf);
+                        new ItemRequirementStack(Items.IRON_INGOT, 0, 2)));
+        if (energy) {
+            builder.add(new RecipeRequirement<>(BuiltinResources.ENERGY, HatchRole.INPUT,
+                    new com.shiver.mmceu.hatch.resource.EnergyRequirementStack(3, true), true, 1, "", true, false));
+            fixture.hatches[0].storage.getEnergy().setEnergyLong(20);
+        }
+        CompiledRecipe recipe = builder.build(fixture.types::ordinalOf);
         CompiledRecipeBook book = new CompiledRecipeBook(fixture.types, MACHINE, Collections.singletonList(recipe));
         tile = new TileController(definition, EnumFacing.NORTH, fixture.types, bridge.driver(book));
         controller = MachineController.of(tile);
@@ -162,6 +175,7 @@ public class CraftTweakerRuntimeFacadeTest {
         assertNotNull(active);
         assertEquals(5, active.getTotalTick());
         assertEquals(3, active.getParallelism());
+        assertEquals(3, active.getMaxParallelism());
         assertEquals(2, fixture.hatches[0].storage.getItems().getSlotDirect(0).getCount());
         assertFalse(controller.hasModifier("time"));
         assertEquals(1, tile.modifiers().resolved().duration, 0);
@@ -380,6 +394,183 @@ public class CraftTweakerRuntimeFacadeTest {
             assertEquals(2, matcher.previewNbt().getInteger("value"));
             assertNull(matcher.match(matcher.representativeState(), match));
             assertNotNull(matcher.match(matcher.representativeState(), preview));
+        }
+    }
+
+    @Test public void postCheckRequiresSolvedInputsAndCanVetoTheRealMatch() throws Exception {
+        List<Phase> events = new ArrayList<>();
+        bridge.onRecipe("iron", RecipeCheckEvent.class, event -> {
+            events.add(event.phase);
+            if (event.phase == Phase.START) {
+                event.setParallelism(3);
+                event.addModifier("duration", factor("duration", .5f));
+            } else {
+                ActiveMachineRecipe found = event.getActiveRecipe();
+                assertEquals(2, found.getParallelism());
+                assertEquals(3, found.getMaxParallelism());
+                assertEquals(5, found.getTotalTick());
+                assertEquals(7, found.getGroupId());
+                event.setFailed("veto");
+            }
+        });
+        attach(1, 0);
+        tick(3);
+        assertTrue(events.contains(Phase.START));
+        assertFalse(events.contains(Phase.END));
+        fixture.hatches[0].storage.getItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 4));
+        tick(3);
+        assertTrue(events.contains(Phase.END));
+        assertFalse(controller.isWorking());
+        assertEquals(4, fixture.hatches[0].storage.getItems().countItemMeta(Items.IRON_INGOT, 0));
+    }
+
+    @Test public void preTickCanBlockBothFactoryAndNormalCostsAndPostTickSeesDebit() throws Exception {
+        List<String> events = new ArrayList<>();
+        AtomicInteger pass = new AtomicInteger();
+        bridge.onRecipe("iron", RecipeTickEvent.class, event -> {
+            events.add("r" + event.phase + fixture.hatches[0].storage.getEnergy().getEnergyLong());
+            if (event.phase == Phase.START && pass.getAndIncrement() == 0) event.preventProgressing("wait");
+        });
+        bridge.onRecipe("iron", FactoryRecipeTickEvent.class, event -> {
+            events.add("f" + event.phase + fixture.hatches[0].storage.getEnergy().getEnergyLong());
+            if (event.phase == Phase.START && pass.get() == 2) event.preventProgressing("hold");
+        });
+        attach(2, 2, true);
+        tick(5);
+        assertEquals(Arrays.asList("rSTART20", "rSTART20", "fSTART20", "rSTART20", "fSTART20", "rEND17", "fEND17"), events);
+        assertEquals(1, tile.slots().get(0).elapsedTicks());
+    }
+
+    @Test public void resultChanceCanSuppressStartupAndTimedModifiersCanFinishImmediately() throws Exception {
+        List<Phase> phases = new ArrayList<>();
+        bridge.onRecipe("iron", ResultChanceCreateEvent.class, event -> {
+            phases.add(event.phase);
+            event.setResultChance(new com.shiver.mmceu.api.recipe.ResultChance(0) {
+                @Override public boolean canWork(float chance) { return false; }
+            });
+        });
+        attach(1, 2);
+        tick(5);
+        assertEquals(2, fixture.hatches[0].storage.getItems().countItemMeta(Items.IRON_INGOT, 0));
+        assertTrue(tile.slots().get(0).timedWait());
+        assertEquals(3, tile.slots().get(0).elapsedTicks());
+        controller.addModifier("speed", factor("duration", .5f));
+        assertEquals(5, controller.getActiveRecipe().getTotalTick());
+        controller.removeModifier("speed");
+        tick(3);
+        assertEquals(6, tile.slots().get(0).elapsedTicks());
+        controller.addModifier("speed", factor("duration", .5f));
+        assertFalse(tile.slots().get(0).active());
+        assertEquals(Arrays.asList(Phase.START, Phase.END), phases);
+    }
+
+    @Test public void independentControllerModesAndSmartInterfacesRespectIngredientGroups() throws Exception {
+        fixture = new ControllerFixture(1, 1, 0);
+        var smart = new com.shiver.mmceu.hatch.TileHatchStatic(com.shiver.mmceu.api.hatch.HatchSpec
+                .builder("test_smart").role(HatchRole.CONTROL)
+                .behavior(new com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior()).build());
+        var behavior = smart.behavior(com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior.class);
+        behavior.set("heat", 5);
+        var matcher = com.shiver.mmceu.api.structure.BlockMatcher.wildcard(net.minecraft.init.Blocks.STONE);
+        var hatch = com.shiver.mmceu.api.structure.FunctionalSlotKind.HATCH;
+        var blueprint = com.shiver.mmceu.structure.StructureBlueprint.builder()
+                .slot(1, 0, 0, matcher, hatch, "", 7, null)
+                .slot(2, 0, 0, matcher, hatch, "", 9, null)
+                .slot(3, 0, 0, matcher, hatch, "", 9, null).build();
+        MachineMeta meta = new MachineMeta(MACHINE, "test", "test", 0, Arrays.asList("a=0","a=1","b=0","b=1","b=2"), 1, false);
+        MachineBehaviorSpec spec = new MachineBehaviorSpec(true, 1, 1, fixture.definition.behavior.failurePolicy,
+                Collections.singletonList("heat"), false, false, Collections.singletonMap("heat", "wrong heat"));
+        MachineDefinition definition = new MachineDefinition(meta, blueprint, spec, fixture.definition.visual);
+        Map<String, Integer> modes = new HashMap<>();
+        modes.put("a", 1);
+        modes.put("b", 2);
+        CompiledRecipe recipe = new CompiledRecipe.Builder(MACHINE, RECIPE).duration(10)
+                .controls(modes, Collections.singletonList(new com.shiver.mmceu.api.recipe.SmartInterfaceRequirement("heat", 5, 5)))
+                .add(new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.INPUT,
+                        new ItemRequirementStack(Items.IRON_INGOT, 0, 1))).build(fixture.types::ordinalOf);
+        tile = new TileController(definition, EnumFacing.NORTH, fixture.types,
+                bridge.driver(new CompiledRecipeBook(fixture.types, MACHINE, Collections.singletonList(recipe))));
+        controller = MachineController.of(tile);
+        fixture.hatches[0].storage.getItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
+        com.shiver.mmceu.api.structure.StructureAccess world = new com.shiver.mmceu.api.structure.StructureAccess() {
+            public boolean isChunkLoaded(int x, int z) { return true; }
+            public net.minecraft.block.state.IBlockState getBlockState(int x, int y, int z) { return fixture.getBlockState(x, y, z); }
+            public NBTTagCompound getTileNbt(int x, int y, int z) { return null; }
+            public Object getTileEntity(int x, int y, int z) {
+                return x == 3 ? smart : x == 2 ? fixture.dynamic[0] : fixture.hatches[0];
+            }
+        };
+        tile.attach(fixture.scheduler, fixture.index, world);
+        while (fixture.index.pendingCount() > 0) assertTrue(fixture.validator.tick(world) > 0);
+        assertTrue(controller.setControllerMode("a", 1));
+        assertEquals(0, controller.getControllerMode("b"));
+        tick(3);
+        assertFalse(controller.isWorking());
+        assertTrue(controller.setControllerMode("b", 2));
+        assertEquals(1, controller.getControllerMode("a"));
+        tick(3);
+        assertFalse(controller.isWorking());
+        assertEquals("wrong heat", tile.metrics().recipeFailure());
+        fixture.dynamic[0].storage.getItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
+        tick(3);
+        assertEquals(9, controller.getActiveRecipe().getGroupId());
+        assertEquals(1, fixture.hatches[0].storage.getItems().countItemMeta(Items.IRON_INGOT, 0));
+    }
+
+    @Test public void physicalUpgradeEditsRefreshFullyOccupiedSlotsWithoutWaitingForSearch() throws Exception {
+        MachineUpgradeBuilder.newBuilder("fast", "Fast", 1, 1).addCompatibleMachines(LEGACY)
+                .addModifier(false, "speed", factor("duration", .5f)).buildAndRegister();
+        ItemStack card = new ItemStack(Items.EMERALD);
+        bridge.support(card, RegistryUpgrade.getUpgrade("fast"));
+        for (boolean active : new boolean[]{false, true}) {
+            fixture = new ControllerFixture(1, 1, 0);
+            var bus = new com.shiver.mmceu.hatch.TileHatchStatic(com.shiver.mmceu.api.hatch.HatchSpec.builder("speed_test")
+                    .role(HatchRole.CONTROL).behavior(new com.shiver.mmceu.hatch.behavior.UpgradeBehavior(1)).build());
+            var cards = bus.behavior(com.shiver.mmceu.hatch.behavior.UpgradeBehavior.class).handler();
+            var matcher = com.shiver.mmceu.api.structure.BlockMatcher.wildcard(net.minecraft.init.Blocks.STONE);
+            var hatch = com.shiver.mmceu.api.structure.FunctionalSlotKind.HATCH;
+            var blueprint = com.shiver.mmceu.structure.StructureBlueprint.builder()
+                    .slot(1, 0, 0, matcher, hatch, "", 7, null).slot(2, 0, 0, matcher, hatch, "", 0, null).build();
+            MachineMeta meta = new MachineMeta(MACHINE, "test", "test", 0, Collections.emptyList(), 1, false);
+            MachineDefinition definition = new MachineDefinition(meta, blueprint, fixture.definition.behavior, fixture.definition.visual);
+            CompiledRecipe.Builder recipe = new CompiledRecipe.Builder(MACHINE, RECIPE).duration(12)
+                    .add(new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.INPUT, new ItemRequirementStack(Items.IRON_INGOT, 0, 1)));
+            if (active) recipe.add(new RecipeRequirement<>(BuiltinResources.ENERGY, HatchRole.INPUT,
+                    new com.shiver.mmceu.hatch.resource.EnergyRequirementStack(5, true), true, 1, "", true, false));
+            tile = new TileController(definition, EnumFacing.NORTH, fixture.types, bridge.driver(new CompiledRecipeBook(
+                    fixture.types, MACHINE, Collections.singletonList(recipe.build(fixture.types::ordinalOf)))));
+            var storage = fixture.hatches[0].storage;
+            storage.getItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
+            storage.getEnergy().setEnergyLong(100);
+            com.shiver.mmceu.api.structure.StructureAccess world = new com.shiver.mmceu.api.structure.StructureAccess() {
+                public boolean isChunkLoaded(int x, int z) { return true; }
+                public net.minecraft.block.state.IBlockState getBlockState(int x, int y, int z) { return fixture.getBlockState(x, y, z); }
+                public NBTTagCompound getTileNbt(int x, int y, int z) { return null; }
+                public Object getTileEntity(int x, int y, int z) { return x == 2 ? bus : fixture.hatches[0]; }
+            };
+            tile.attach(fixture.scheduler, fixture.index, world);
+            while (fixture.index.pendingCount() > 0) assertTrue(fixture.validator.tick(world) > 0);
+            tick(3);
+            var slot = tile.slots().get(0);
+            assertEquals(!active, slot.timedWait());
+            cards.setStackInSlot(0, card.copy());
+            assertEquals(6, slot.durationTicks());
+            assertEquals(1, slot.elapsedTicks());
+            tick(1);
+            assertEquals(active ? 85 : 100, storage.getEnergy().getEnergyLong());
+            cards.setStackInSlot(0, ItemStack.EMPTY);
+            assertEquals(12, slot.durationTicks());
+            assertEquals(2, slot.elapsedTicks());
+            tick(5);
+            assertTrue(slot.active());
+            assertEquals(active ? 60 : 100, storage.getEnergy().getEnergyLong());
+            assertEquals(active ? 7 : 0, tile.metrics().activeCalls());
+            tick(5);
+            assertFalse(slot.active());
+            tile.detach();
+            fixture.close();
+            tile = null;
+            fixture = null;
         }
     }
 }

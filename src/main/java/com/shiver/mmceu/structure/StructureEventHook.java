@@ -3,6 +3,7 @@ package com.shiver.mmceu.structure;
 import com.shiver.mmceu.MMCEUConstants;
 import com.shiver.mmceu.api.structure.StructureControllerHost;
 import net.minecraft.block.state.IBlockState;
+import com.shiver.mmceu.core.block.BlockStatedComponent;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.SoundCategory;
@@ -119,6 +120,8 @@ public final class StructureEventHook implements IWorldEventListener {
     }
 
     @Override public void notifyBlockUpdate(World world, BlockPos pos, IBlockState oldState, IBlockState newState, int flags) {
+        if (oldState != newState && oldState.getBlock() instanceof BlockStatedComponent
+                && oldState.getBlock() == newState.getBlock()) return;
         int x = pos.getX(), y = pos.getY(), z = pos.getZ();
         WorldServer server = (WorldServer) world;
         if (!server.isCallingFromMinecraftThread()) {

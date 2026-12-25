@@ -37,6 +37,7 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
     protected int scrollOffset;
     protected int maxScroll;
     protected boolean controllerScrollHandled;
+    private int modeGroup;
     protected GuiButton btnRefresh, btnModel, btnMode, btnHighlight;
 
     public GuiMachineController(ControllerContainer container) {
@@ -66,10 +67,7 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
     protected String modeLabel() {
         TileController tile = container.controller();
         if (tile.structure() == null || tile.structure().definition == null) return "-";
-        List<String> modes = tile.structure().definition.meta.modes;
-        if (modes.isEmpty()) return "-";
-        int idx = Math.max(0, Math.min(tile.mode(), modes.size() - 1));
-        return modes.get(idx);
+        return tile.structure().definition.meta.modes.isEmpty() ? "-" : tile.modes().current(modeGroup).id;
     }
 
     @Override
@@ -81,10 +79,8 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
             MMCEUNetwork.CHANNEL.sendToServer(new PktControllerAction(tile.getPos(), PktControllerAction.TOGGLE_MODEL));
         } else if (button.id == 2) {
             if (tile.structure() != null && tile.structure().definition != null) {
-                int count = tile.structure().definition.meta.modes.size();
-                if (count > 1) {
-                    MMCEUNetwork.CHANNEL.sendToServer(new PktControllerAction(tile.getPos(), (tile.mode() + 1) % count));
-                }
+                if (isShiftKeyDown()) modeGroup = (modeGroup + 1) % tile.modes().groupCount();
+                else MMCEUNetwork.CHANNEL.sendToServer(new PktControllerAction(tile.getPos(), tile.modes().next(modeGroup)));
             }
         } else if (button.id == 3) {
             projectOrHighlight();
@@ -256,7 +252,14 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
             return;
         }
         if (btnMode != null && btnMode.isMouseOver()) {
-            drawHoveringText(Collections.singletonList(I18n.format("gui.controller.mode.current", modeLabel())), mouseX, mouseY);
+            TileController machine = container.controller();
+            List<String> help = new java.util.ArrayList<>();
+            help.add(I18n.format("gui.controller.mode.current", modeLabel()));
+            if (machine.structure() != null && machine.modes().groupCount() > 1) {
+                help.add(I18n.format("gui.controller.mode.group"));
+                for (int i = 0; i < machine.modes().groupCount(); i++) help.add(machine.modes().current(i).id);
+            }
+            drawHoveringText(help, mouseX, mouseY);
             return;
         }
         if (btnHighlight != null && btnHighlight.isMouseOver()) {

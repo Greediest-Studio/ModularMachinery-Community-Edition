@@ -120,6 +120,9 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
         writeResourceLocation(buf, d.machine);
         buf.writeByte(d.facing.getHorizontalIndex()).writeByte(d.state.ordinal()).writeByte(d.reason.ordinal());
         buf.writeDouble(d.avgMicros).writeDouble(d.p95Micros).writeDouble(d.p99Micros).writeInt(d.mode);
+        writeUtf8(buf, d.recipeFailure);
+        writeVarLong(buf, d.selectedModes.size());
+        for (String selection : d.selectedModes) writeUtf8(buf, selection);
         writeModifiers(buf, d.modifierEntries);
         writeSlots(buf, d.slotEntries);
         StructureDiagnosticCodec.write(buf, d.diagnostic);
@@ -143,7 +146,15 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
         diagnostic = new ControllerDiagnosticModel(pos, machine, facing,
                 machineStates[stateOrd], reasons[reasonOrd],
                 buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readInt(),
-                readModifiers(buf), readSlots(buf), StructureDiagnosticCodec.read(buf));
+                readUtf8(buf), readModes(buf), readModifiers(buf), readSlots(buf), StructureDiagnosticCodec.read(buf));
+    }
+
+    private static List<String> readModes(ByteBuf buf) {
+        int count = Math.toIntExact(readVarLong(buf));
+        if (count < 0 || count > MAX_ENTRIES || count > buf.readableBytes()) throw new IllegalArgumentException("Invalid modes");
+        List<String> modes = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) modes.add(readUtf8(buf));
+        return modes;
     }
 
     @Override public IMessage onMessage(PanelSnapshot message, MessageContext context) {

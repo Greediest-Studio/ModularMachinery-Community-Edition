@@ -29,6 +29,10 @@ public final class WorldStructureAccess implements StructureAccess {
         return y < 0 || y >= 256 ? Blocks.AIR.getDefaultState() : chunk.getBlockState(x, y, z);
     }
 
+    @Override public void setComponentState(int x, int y, int z, IBlockState state) {
+        if (!world.isRemote) world.setBlockState(new BlockPos(x, y, z), state, 2);
+    }
+
     @Override @Nullable public TileEntity getTileEntity(int x, int y, int z) {
         Chunk chunk = world.getChunkProvider().getLoadedChunk(x >> 4, z >> 4);
         return chunk == null ? null : chunk.getTileEntity(new BlockPos(x, y, z), Chunk.EnumCreateEntityType.CHECK);

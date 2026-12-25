@@ -31,7 +31,7 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
     private CompiledRecipeBook indexed;
     private ResourceTypeRegistry resources;
     private long[] checks;
-    private boolean formed;
+    private boolean formed, hadUpgradeBus;
     private int structureModifiers;
     private long lastControlFingerprint = Long.MIN_VALUE;
 
@@ -91,10 +91,8 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
             indexed = book();
             resources = indexed.resources();
             checks = null;
-            Map<String, RecipeModifier> adjustments = new LinkedHashMap<>();
-            controller.collectAdjustments(adjustments);
             for (int i = 0; i < indexed.size(); i++) {
-                if (adjustments.isEmpty() && !handles(indexed.at(i).id, RecipeCheckEvent.class)) continue;
+                if (!handles(indexed.at(i).id, RecipeCheckEvent.class)) continue;
                 if (checks == null) checks = new long[(indexed.size() + 63) >>> 6];
                 checks[i >>> 6] |= 1L << i;
             }
@@ -112,31 +110,27 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
     private void applyCheck(int index, CompiledRecipe recipe, PreCheckContext context) {
         RecipeThread thread = controller.thread(index);
         Map<String, RecipeModifier> scoped = new LinkedHashMap<>();
-        controller.collectAdjustments(scoped);
         thread.collect(scoped);
         if (handles(recipe.id, RecipeCheckEvent.class)) {
-            int cap = Math.min(recipe.maxParallel, effectiveParallel(controller.getController()));
+            int cap = recipe.calculateEffectiveMaxParallelism(availableParallelism(controller.getController(), index));
             ActiveMachineRecipe preview = new ActiveMachineRecipe(recipe.id, recipe.durationTicks, cap, context.groupId());
             controller.beginCheck(scoped);
             try {
-                for (Phase phase : Phase.values()) {
-                    RecipeCheckEvent event = new RecipeCheckEvent(controller, thread, preview, phase);
-                    InternalMachineEvent result = bridge.post(RECIPE_CHECK, event);
-                    if (result.cancelled()) {
-                        context.cancel(result.failureReason() == null ? "script.cancelled" : result.failureReason());
-                        return;
-                    }
+                RecipeCheckEvent event = new RecipeCheckEvent(controller, thread, preview, Phase.START);
+                InternalMachineEvent result = bridge.post(RECIPE_CHECK, event);
+                if (result.cancelled()) {
+                    context.cancel(result.failureReason() == null ? "script.cancelled" : result.failureReason());
+                    return;
                 }
                 context.limitParallelism(Math.min(preview.getParallelism(), preview.getMaxParallelism()));
             } finally { controller.endCheck(); }
         }
-        double durationAdd = 0;
         for (RecipeModifier modifier : scoped.values()) {
             if (modifier.multiplier()) {
                 ModifierLedger.Factor f = modifier.factor(resources);
                 context.multiply(resources.getByOrdinal(f.ordinal), f.input, f.output, f.duration);
             } else if (modifier.target.equals(new ResourceLocation("mmceu", "duration"))) {
-                if (!modifier.chance) durationAdd += modifier.value;
+                if (!modifier.chance) context.addDuration(modifier.value);
             } else {
                 context.adjust(resources.getById(modifier.target), "input".equalsIgnoreCase(modifier.io),
                         modifier.chance ? 0 : modifier.value,
@@ -144,10 +138,32 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
                         modifier.chance && modifier.operation == 1 ? modifier.value : 1);
             }
         }
-        if (durationAdd != 0) {
-            double time = Math.max(1, recipe.durationTicks + durationAdd) / recipe.durationTicks;
-            context.multiply(resources.getByOrdinal(0), 1, 1, time);
-        }
+    }
+
+    private ActiveMachineRecipe preview(ResourceLocation id, long duration, int parallel, int limit, int group) {
+        ActiveMachineRecipe active = new ActiveMachineRecipe(id, (int) Math.min(Integer.MAX_VALUE, duration), parallel, group);
+        active.setMaxParallelism(limit);
+        return active;
+    }
+
+    @Override protected boolean postCheck(int slot, ParallelRecipeSolver.Match match) {
+        if (!handles(match.recipe.id, RecipeCheckEvent.class)) return true;
+        ActiveMachineRecipe active = preview(match.recipe.id, match.duration, match.parallel, match.parallelLimit, match.group);
+        controller.beginCheck(new LinkedHashMap<>());
+        try {
+            return !bridge.post(RECIPE_CHECK, new RecipeCheckEvent(controller, controller.thread(slot), active, Phase.END)).cancelled();
+        } finally { controller.endCheck(); }
+    }
+
+    @Override protected ResultChance chance(int slot, RecipeExecution batch, boolean input) {
+        if (!handles(batch.recipe.id, ResultChanceCreateEvent.class)) return null;
+        RecipeThread thread = controller.thread(slot);
+        ActiveMachineRecipe active = input ? preview(batch.recipe.id, batch.duration, batch.parallel, batch.parallelLimit, batch.group)
+                : thread.getActiveRecipe();
+        ResultChanceCreateEvent event = new ResultChanceCreateEvent(controller, thread, active,
+                new ResultChance(java.util.concurrent.ThreadLocalRandom.current().nextLong()), input ? Phase.START : Phase.END);
+        bridge.post(RESULT_CHANCE_CREATE, event);
+        return event.getResultChance();
     }
 
     @Override public void structureChanged(boolean now) {
@@ -164,14 +180,11 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         }
         for (int i = count; i < structureModifiers; i++) controller.removeModifier("mmceu:structure/" + i);
         structureModifiers = count;
-        if (now && !formed) bridge.post(STRUCTURE_FORMED, new MachineStructureFormedEvent(controller));
-        else if (formed) bridge.post(now ? STRUCTURE_UPDATE : STRUCTURE_BROKEN, new MachineStructureUpdateEvent(controller));
+        if (now && !formed && handles(null, MachineStructureFormedEvent.class))
+            bridge.post(STRUCTURE_FORMED, new MachineStructureFormedEvent(controller));
+        else if (formed && handles(null, MachineStructureUpdateEvent.class))
+            bridge.post(now ? STRUCTURE_UPDATE : STRUCTURE_BROKEN, new MachineStructureUpdateEvent(controller));
         formed = now;
-    }
-
-    private static int effectiveParallel(TileController tile) {
-        int base = tile.structure().definition.behavior.defaultParallelLimit;
-        return tile.hatches().effectiveParallelLimit(base);
     }
 
     @Override public com.shiver.mmceu.api.machine.SearchProposal prepare(TileController tile, int slot,
@@ -185,6 +198,8 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         java.util.List<com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior> smarts = tile.hatches().smartInterfaces();
         java.util.List<com.shiver.mmceu.hatch.TileHatch> smartTiles = tile.hatches().smartInterfaceTiles();
         java.util.List<com.shiver.mmceu.hatch.behavior.UpgradeBehavior> buses = tile.hatches().upgradeBuses();
+        if (force && buses.isEmpty() && hadUpgradeBus) controller.syncBusUpgrades(java.util.Collections.emptyList());
+        hadUpgradeBus = !buses.isEmpty();
         if (smarts.isEmpty() && buses.isEmpty()) return;
 
         long fp = tile.hatches().routingVersion() * 31L;
@@ -222,6 +237,7 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
             }
         }
     }
+    @Override public void controlsChanged(TileController tile) { syncHatchControls(tile, false); }
     @Override public void machineTick(TileController tile, long tick) {
         syncHatchControls(tile, false);
         bridge.post(MACHINE_TICK, new MachineTickEvent(controller, Phase.START));
@@ -231,50 +247,57 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         super.started(slot);
         RecipeThread thread = controller.thread(slot.slotIndex());
         RecipeExecution execution = execution(slot.slotIndex());
-        thread.started(Math.min(execution.recipe.maxParallel, effectiveParallel(controller.getController())),
-                execution.group);
-        bridge.post(RECIPE_START, new RecipeStartEvent(controller, thread));
-        if (thread instanceof FactoryRecipeThread)
+        thread.started(execution.parallelLimit, execution.group);
+        if (handles(slot.recipeId(), RecipeStartEvent.class))
+            bridge.post(RECIPE_START, new RecipeStartEvent(controller, thread));
+        if (thread instanceof FactoryRecipeThread && handles(slot.recipeId(), FactoryRecipeStartEvent.class))
             bridge.post(FACTORY_RECIPE_START, new FactoryRecipeStartEvent((FactoryRecipeThread) thread, controller));
     }
+    @Override public void beforeRecipeTick(ExecutionSlotView slot) { recipePhase(slot, Phase.START); }
+    @Override public void beforeFactoryTick(ExecutionSlotView slot) { factoryPhase(slot, Phase.START); }
+
     @Override public void recipeTick(TileController tile, ExecutionSlotView slot, long tick) {
         super.recipeTick(tile, slot, tick);
-        if (!slot.active()
-                || (slot instanceof com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot s && s.isProgressPrevented())) {
-            return;
-        }
+        if (slot.active() && !((com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot) slot).isProgressPrevented())
+            recipePhase(slot, Phase.END);
+    }
+
+    @Override public void factoryTick(TileController tile, ExecutionSlotView slot, long tick) {
+        factoryPhase(slot, Phase.END);
+    }
+
+    private void recipePhase(ExecutionSlotView slot, Phase phase) {
+        if (!handles(slot.recipeId(), RecipeTickEvent.class)) return;
         RecipeThread thread = controller.thread(slot.slotIndex());
-        for (Phase phase : Phase.values()) {
-            RecipeTickEvent event = new RecipeTickEvent(controller, thread, phase);
-            if (bridge.post(RECIPE_TICK, event).cancelled()) {
-                thread.slot().preventProgress();
-                thread.setStatusInfo(event.getFailureReason());
-                if (event.isFailure()) failure(thread, event.getFailureReason(), event.isDestructRecipe());
-                break;
-            }
+        RecipeTickEvent event = new RecipeTickEvent(controller, thread, phase);
+        if (bridge.post(RECIPE_TICK, event).cancelled()) {
+            thread.slot().preventProgress();
+            thread.setStatusInfo(event.getFailureReason());
+            if (event.isFailure()) failure(thread, event.getFailureReason(), event.isDestructRecipe());
         }
     }
-    @Override public void factoryTick(TileController tile, ExecutionSlotView slot, long tick) {
-        RecipeThread thread = controller.thread(slot.slotIndex());
-        if (!(thread instanceof FactoryRecipeThread)) return;
-        for (Phase phase : Phase.values()) {
-            FactoryRecipeTickEvent event = new FactoryRecipeTickEvent((FactoryRecipeThread) thread, controller, phase);
-            if (bridge.post(FACTORY_RECIPE_TICK, event).cancelled()) {
-                thread.slot().preventProgress();
-                thread.setStatusInfo(event.getFailureReason());
-                if (event.isFailure()) failure(thread, event.getFailureReason(), event.isDestructRecipe());
-                break;
-            }
+
+    private void factoryPhase(ExecutionSlotView slot, Phase phase) {
+        if (!handles(slot.recipeId(), FactoryRecipeTickEvent.class)) return;
+        if (!(controller.thread(slot.slotIndex()) instanceof FactoryRecipeThread thread)) return;
+        FactoryRecipeTickEvent event = new FactoryRecipeTickEvent(thread, controller, phase);
+        if (bridge.post(FACTORY_RECIPE_TICK, event).cancelled()) {
+            thread.slot().preventProgress();
+            thread.setStatusInfo(event.getFailureReason());
+            if (event.isFailure()) failure(thread, event.getFailureReason(), event.isDestructRecipe());
         }
     }
     @Override public void stalled(ExecutionSlotView slot, String reason) {
         failure(controller.thread(slot.slotIndex()), reason, false);
     }
     private void failure(RecipeThread thread, String reason, boolean destruct) {
-        RecipeFailureEvent event = new RecipeFailureEvent(controller, thread, reason, destruct);
-        bridge.post(RECIPE_FAILURE, event);
-        destruct = event.isDestructRecipe();
-        if (thread instanceof FactoryRecipeThread) {
+        ResourceLocation id = thread.slot().recipeId();
+        if (handles(id, RecipeFailureEvent.class)) {
+            RecipeFailureEvent event = new RecipeFailureEvent(controller, thread, reason, destruct);
+            bridge.post(RECIPE_FAILURE, event);
+            destruct = event.isDestructRecipe();
+        }
+        if (thread instanceof FactoryRecipeThread && handles(id, FactoryRecipeFailureEvent.class)) {
             FactoryRecipeFailureEvent factory = new FactoryRecipeFailureEvent((FactoryRecipeThread) thread, controller, reason, destruct);
             bridge.post(FACTORY_RECIPE_FAILURE, factory);
             destruct = factory.isDestructRecipe();
@@ -284,8 +307,9 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
     @Override public boolean finish(TileController tile, ExecutionSlotView slot) {
         if (!super.finish(tile, slot)) return false;
         RecipeThread thread = controller.thread(slot.slotIndex());
-        bridge.post(RECIPE_FINISH, new RecipeFinishEvent(controller, thread));
-        if (thread instanceof FactoryRecipeThread)
+        if (handles(slot.recipeId(), RecipeFinishEvent.class))
+            bridge.post(RECIPE_FINISH, new RecipeFinishEvent(controller, thread));
+        if (thread instanceof FactoryRecipeThread && handles(slot.recipeId(), FactoryRecipeFinishEvent.class))
             bridge.post(FACTORY_RECIPE_FINISH, new FactoryRecipeFinishEvent((FactoryRecipeThread) thread, controller));
         return true;
     }
@@ -305,7 +329,7 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
     @Override public void restore(int index, ResourceLocation recipe, int parallel, NBTTagCompound tag) {
         super.restore(index, recipe, parallel, tag);
         RecipeThread thread = controller.thread(index);
-        thread.started(execution(index).recipe.maxParallel, tag.getLong("ScriptGroup"));
+        thread.started(execution(index).parallelLimit, tag.getLong("ScriptGroup"));
         thread.getActiveRecipe().restoreData(tag.getCompoundTag("ScriptData"));
     }
 }

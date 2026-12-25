@@ -35,6 +35,7 @@ public class ControllerDiagnosticModelTest {
             StructureDiagnostic.Builder faults = new StructureDiagnostic.Builder();
             faults.add(-17, 77, 403, StructureDiagnostic.FaultKind.WRONG_STATE, "stone");
             tile.structure().onDiagnosticUpdated(faults.build());
+            tile.metrics().recipeFailure("wrong heat");
             PanelSnapshot packet = new PanelSnapshot(new PanelContainer(tile));
             ByteBuf buf = Unpooled.buffer();
             PanelSnapshot decoded = new PanelSnapshot();
@@ -44,6 +45,7 @@ public class ControllerDiagnosticModelTest {
                 assertEquals(0, buf.readableBytes());
             } finally { buf.release(); }
             ControllerDiagnosticModel data = decoded.diagnostic;
+            assertEquals("wrong heat", data.bottleneckKey());
             assertEquals(50.5, data.avgMicros, .001);
             assertEquals(95, data.p95Micros, .001);
             assertEquals(99, data.p99Micros, .001);

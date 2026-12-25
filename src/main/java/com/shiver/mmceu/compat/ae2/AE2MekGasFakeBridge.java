@@ -21,10 +21,8 @@ final class AE2MekGasFakeBridge {
             if (!FakeGases.isGasFakeItem(stack)) return null;
             GasStack gas = FakeItemRegister.getStack(stack);
             if (gas == null || gas.getGas() == null || gas.amount <= 0) return null;
-            GasStack copy = gas.copy();
-            long total = (long) copy.amount * stack.getCount();
-            copy.amount = (int) Math.min(Integer.MAX_VALUE, total);
-            return copy;
+            // FakeGases decodes the full stack, including the drop count.
+            return gas.copy();
         } catch (LinkageError | RuntimeException ignored) {
             return null;
         }

@@ -21,10 +21,8 @@ final class AE2FluidCraftingBridge {
             if (!FakeFluids.isFluidFakeItem(stack)) return null;
             FluidStack fluid = FakeItemRegister.getStack(stack);
             if (fluid == null || fluid.amount <= 0) return null;
-            FluidStack copy = fluid.copy();
-            long total = (long) copy.amount * stack.getCount();
-            copy.amount = (int) Math.min(Integer.MAX_VALUE, total);
-            return copy;
+            // AE2FC already decodes the full drop count or the packet's stored amount.
+            return fluid.copy();
         } catch (LinkageError | RuntimeException ignored) {
             return null;
         }

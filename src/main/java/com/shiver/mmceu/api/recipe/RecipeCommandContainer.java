@@ -110,6 +110,13 @@ public final class RecipeCommandContainer {
         private final List<ProcessingCommand> processing = new ArrayList<>();
         private final List<String> finish = new ArrayList<>();
 
+        public Builder addAll(RecipeCommandContainer other) {
+            start.addAll(other.startCommands);
+            processing.addAll(other.processingCommands);
+            finish.addAll(other.finishCommands);
+            return this;
+        }
+
         public Builder addStart(String command) { start.add(command); return this; }
         public Builder addProcessing(String command) { return addProcessing(command, 0, false); }
         public Builder addProcessing(String command, int triggerTick, boolean repeatable) {

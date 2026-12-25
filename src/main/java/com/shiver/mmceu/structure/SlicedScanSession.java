@@ -13,7 +13,7 @@ public final class SlicedScanSession {
     private final boolean diagnostic;
     private final StructureDiagnostic.Builder faults = new StructureDiagnostic.Builder();
     private final int[] repeats;
-    private int section, cursor, pattern, repeat, cell;
+    private int section, cursor, rank, pattern, repeat, cell;
     private boolean optional, failed, complete;
 
     SlicedScanSession(StructureControllerHost<CompiledStructure> host, boolean diagnostic) {
@@ -42,11 +42,12 @@ public final class SlicedScanSession {
                 int y = oy + s.offsetY + (local >>> 8);
                 int z = oz + s.offsetZ + ((local >>> 4) & 15);
                 used++;
-                if (!accept(world, x, y, z, structure.matcher(s.paletteIndex(local)))) return used;
+                if (!accept(world, x, y, z, structure.matcher(s.paletteAtRank(rank++)))) return used;
                 cursor = local + 1;
                 local = s.nextIndex(cursor);
             }
             section++;
+            rank = 0;
             cursor = 0;
         }
         // Finish every mandatory slice before probing any optional extensions.

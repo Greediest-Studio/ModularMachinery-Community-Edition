@@ -14,6 +14,9 @@ public final class DiagnosticMetrics {
     private MachineState state = MachineState.UNFORMED;
     private BlockingReason reason = BlockingReason.UNFORMED;
     private long calls;
+    private String recipeFailure;
+    public String recipeFailure() { return recipeFailure; }
+    public void recipeFailure(String message) { recipeFailure = message; }
 
     public MachineState state() { return state; }
     public BlockingReason reason() { return reason; }

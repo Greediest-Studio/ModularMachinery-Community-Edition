@@ -15,6 +15,7 @@ public interface PreCheckContext {
     default void require(RecipeRequirement<?, ?, ?> line) { throw new UnsupportedOperationException(); }
     int groupId();
     void cancel(String reasonKey);
+    default void addDuration(double ticks) { throw new UnsupportedOperationException(); }
     default void limitParallelism(int limit) { throw new UnsupportedOperationException(); }
     default void adjust(ResourceType<?, ?, ?> type, boolean input, double add, double chanceAdd, double chanceScale) {
         throw new UnsupportedOperationException();

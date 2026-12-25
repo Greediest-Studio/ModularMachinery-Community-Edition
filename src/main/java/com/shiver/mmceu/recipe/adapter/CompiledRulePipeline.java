@@ -1,7 +1,9 @@
 package com.shiver.mmceu.recipe.adapter;
 
+import com.shiver.mmceu.api.recipe.SmartInterfaceRequirement;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.RecipeCallbacks;
+import com.shiver.mmceu.api.recipe.RecipeCommandContainer;
 import com.shiver.mmceu.api.recipe.PreCheckHook;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.recipe.RecipeStack;
@@ -17,7 +19,7 @@ import java.util.List;
 import static com.shiver.mmceu.api.hatch.HatchRole.INPUT;
 import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
 
-/** Filters inspect original features. Modifiers compose in declaration order, rounding once. */
+/** Filters inspect original features. Sum additions before multiplying, then round once. */
 public final class CompiledRulePipeline {
     private final AdapterBinding binding;
     private final ResourceTypeRegistry types;
@@ -39,6 +41,7 @@ public final class CompiledRulePipeline {
         if (inherited != null) {
             mods.priority = inherited.priority;
             mods.modes = inherited.requiredModeMask;
+            mods.controls(inherited.modeSelections, inherited.smartInterfaces);
             mods.category = inherited.jeiCategory;
             mods.recipeTick = inherited.recipeTick;
             mods.factoryTick = inherited.factoryTick;
@@ -51,14 +54,18 @@ public final class CompiledRulePipeline {
                 mods.checks.add(inherited.preCheck);
             }
             for (int c = 0; c < inherited.conditionCount(); c++) out.when(inherited.condition(c));
-            out.parallel(inherited.maxParallel)
-                    .visibleInJei(inherited.visibleInJei)
-                    .threadName(inherited.threadName)
-                    .tooltips(inherited.tooltips)
-                    .commands(inherited.commands);
+            mods.parallelized = inherited.parallelized;
+            mods.multiple = inherited.multipleParallelism;
+            mods.bonus = inherited.maxParallelismModifier;
+            mods.limit = inherited.recipeMaxParallelism;
+            mods.append(inherited.tooltips, inherited.commands);
+            out.visibleInJei(inherited.visibleInJei).threadName(inherited.threadName).maxThreads(inherited.maxThreads);
         }
         mods.apply(binding.global);
         for (AdapterRuleSpec r : changes) if (r.matches(p)) mods.apply(r);
+        out.parallelism(mods.parallelized, mods.multiple, mods.bonus, mods.limit);
+        if (mods.tooltips != null) out.tooltips(mods.tooltips);
+        if (mods.commands != null) out.commands(mods.commands.build());
         if (mods.callbacks != null) out.callbacks(mods.callbacks.build());
         if (mods.checks != null) {
             List<PreCheckHook> hooks = mods.checks;
@@ -69,7 +76,8 @@ public final class CompiledRulePipeline {
                 }
             });
         }
-        out.events(mods.recipeTick, mods.factoryTick).duration(Math.max(1, mods.duration(p.baseDuration)))
+        if (mods.selections != null) out.controls(mods.selections, mods.interfaces);
+        out.events(mods.recipeTick, mods.factoryTick).duration(mods.duration(p.baseDuration))
                 .priority(mods.priority).modes(mods.modes).jeiCategory(mods.category);
         for (int i = 0; i < p.size(); i++) {
             RecipeRequirement<?, ?, ?> r = mods.rewrite(p.get(i));
@@ -82,6 +90,33 @@ public final class CompiledRulePipeline {
     private static final class Modifiers {
         double input = 1, output = 1, duration = 1, energy = 1;
         int priority, modes = ~0;
+        java.util.Map<String, Integer> selections;
+        List<SmartInterfaceRequirement> interfaces;
+
+        void controls(java.util.Map<String, Integer> values, List<SmartInterfaceRequirement> smart) {
+            if (values.isEmpty() && smart.isEmpty()) return;
+            if (selections == null) {
+                selections = new java.util.LinkedHashMap<>();
+                interfaces = new ArrayList<>();
+            }
+            selections.putAll(values);
+            interfaces.addAll(smart);
+        }
+        boolean parallelized = true;
+        int multiple = 1, bonus, limit = Integer.MAX_VALUE;
+        List<String> tooltips;
+        RecipeCommandContainer.Builder commands;
+
+        void append(List<String> tips, RecipeCommandContainer actions) {
+            if (!tips.isEmpty()) {
+                if (tooltips == null) tooltips = new ArrayList<>();
+                tooltips.addAll(tips);
+            }
+            if (!actions.isEmpty()) {
+                if (commands == null) commands = new RecipeCommandContainer.Builder();
+                commands.addAll(actions);
+            }
+        }
         String category = "";
         final CompiledRecipe.Builder out;
         RecipeCallbacks.Builder callbacks;
@@ -95,13 +130,15 @@ public final class CompiledRulePipeline {
         List<RecipeRequirement<?, ?, ?>> extra;
 
         int duration(int base) {
-            double result = base * duration;
+            double add = 0, factor = duration;
             if (adjustments != null) for (AdapterRuleSpec.Adjustment a : adjustments) {
-                if ("mmceu".equals(a.type.getNamespace()) && "duration".equals(a.type.getPath()) && !a.chance)
-                    result = a.apply(result);
+                if (!"mmceu".equals(a.type.getNamespace()) || !"duration".equals(a.type.getPath()) || a.chance) continue;
+                if (a.multiply) factor *= a.value;
+                else add += a.value;
             }
+            double result = (base + add) * factor;
             if (!Double.isFinite(result)) throw new ArithmeticException("Invalid duration");
-            return Math.toIntExact(Math.round(result));
+            return Math.toIntExact(Math.max(1L, Math.round(result)));
         }
 
         void apply(AdapterRuleSpec r) {
@@ -125,8 +162,20 @@ public final class CompiledRulePipeline {
             duration *= r.duration;
             energy *= r.energy;
             if (r.priority != null) priority = r.priority;
-            if (r.modes != null) modes = r.modes;
+            if (r.modes != null) {
+                modes = r.modes;
+                if (r.modeSelections.isEmpty() && selections != null) selections.clear();
+            }
+            controls(r.modeSelections, r.smartInterfaces);
             if (r.category != null) category = r.category;
+            if (r.parallelized != null) parallelized = r.parallelized;
+            if (r.multipleParallelism != null) multiple = r.multipleParallelism;
+            if (r.maxParallelismModifier != null) bonus = r.maxParallelismModifier;
+            if (r.recipeMaxParallelism != null) limit = r.recipeMaxParallelism;
+            if (r.maxThreads != null) out.maxThreads(r.maxThreads);
+            if (r.threadName != null) out.threadName(r.threadName);
+            if (r.visibleInJei != null) out.visibleInJei(r.visibleInJei);
+            append(r.tooltips, r.commands);
             if (!r.replacements.isEmpty()) {
                 if (replace == null) replace = new ArrayList<>();
                 replace.addAll(r.replacements);
@@ -145,13 +194,17 @@ public final class CompiledRulePipeline {
             if (factor == 1 && adjustments == null) return r;
             if (!(r.stack instanceof RecipeStack)) throw new IllegalArgumentException("Cannot scale " + r.type.id());
             RecipeStack<?> stack = (RecipeStack<?>) r.stack;
-            double amount = stack.amount() * factor;
-            double chance = r.chance;
+            double add = 0, chanceAdd = 0, chanceScale = 1;
             if (adjustments != null) for (AdapterRuleSpec.Adjustment a : adjustments) {
                 if (a.role != r.io || !a.type.equals(r.type.id())) continue;
-                if (a.chance) chance = a.apply(chance);
-                else amount = a.apply(amount);
+                if (a.chance) {
+                    if (a.multiply) chanceScale *= a.value;
+                    else chanceAdd += a.value;
+                } else if (a.multiply) factor *= a.value;
+                else add += a.value;
             }
+            double amount = (stack.amount() + add) * factor;
+            double chance = (r.chance + chanceAdd) * chanceScale;
             if (!Double.isFinite(amount) || amount >= 0x1p63) throw new ArithmeticException("Adapter amount overflow");
             long count = Math.round(amount);
             if (count == stack.amount() && chance == r.chance) return r;
@@ -162,7 +215,8 @@ public final class CompiledRulePipeline {
     @SuppressWarnings("unchecked")
     private static <K, S, H> RecipeRequirement<K, S, H> resize(RecipeRequirement<K, S, H> r, long amount, float chance) {
         S stack = ((RecipeStack<S>) r.stack).withAmount(amount);
-        return new RecipeRequirement<>(r.type, r.io, stack, r.perTick, chance, r.selectorTag, r.indexable, r.zeroable);
+        return new RecipeRequirement<>(r.type, r.io, stack, r.perTick, chance, r.selectorTag, r.indexable, r.zeroable,
+                r.fixedAmount, r.triggerTime, r.triggerRepeatable, r.ignoreOutputCheck);
     }
 
     private static RecipeRequirement<?, ?, ?> replace(RecipeRequirement<?, ?, ?> r, Replacement change) {

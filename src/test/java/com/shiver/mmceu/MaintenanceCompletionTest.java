@@ -3,6 +3,9 @@ package com.shiver.mmceu;
 import cofh.redstoneflux.api.IEnergyReceiver;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
+import com.shiver.mmceu.api.hatch.HatchGuiSchema;
+import com.shiver.mmceu.api.hatch.HatchTier;
+import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
 import com.shiver.mmceu.api.nbt.NBTPatternString;
 import com.shiver.mmceu.api.nbt.NbtMatcher;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
@@ -19,6 +22,8 @@ import com.shiver.mmceu.compat.crafttweaker.CraftTweakerDriver;
 import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
 import com.shiver.mmceu.compat.crafttweaker.GeckoModelEventBridge;
 import com.shiver.mmceu.compat.crafttweaker.builder.MachineBuilder;
+import com.shiver.mmceu.compat.crafttweaker.builder.ScriptBuilders;
+import com.shiver.mmceu.structure.DynamicPatternSpec;
 import com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder;
 import com.shiver.mmceu.compat.crafttweaker.builder.StatedMachineComponentBuilder;
 import com.shiver.mmceu.compat.crafttweaker.controller.MachineController;
@@ -254,7 +259,7 @@ public class MaintenanceCompletionTest {
             MMCEUConfig.current.server.outputHatchAutoPush = true;
             MMCEUConfig.current.server.itemOutputPushInterval = 5;
             MMCEUConfig.current.server.energyOutputPushInterval = 1;
-            AutoIOBehavior.registerEnergyPushHook(RFCompatPlugin.RF_PUSH_HOOK);
+            AutoIOBehavior.registerFallbackEnergyPushHook(RFCompatPlugin.RF_PUSH_HOOK);
             AutoIOBehavior.registerEnergyPushHook(FluxNetworksCompatPlugin.FLUX_PUSH_HOOK);
 
             AtomicInteger itemNeighborScans = new AtomicInteger();
@@ -310,7 +315,13 @@ public class MaintenanceCompletionTest {
 
             // FluxNetworks ITileEnergyHandler push
             long[] fluxReceived = {0};
-            TileEntity fluxSink = new TileEntity() {};
+            TileEntity fluxSink = new TileEntity() {
+                @Override public <T> T getCapability(Capability<T> capability, EnumFacing side) {
+                    if (capability == CapabilityEnergy.ENERGY)
+                        return CapabilityEnergy.ENERGY.cast(new net.minecraftforge.energy.EnergyStorage(Integer.MAX_VALUE));
+                    return super.getCapability(capability, side);
+                }
+            };
             ITileEnergyHandler mockFluxHandler = new ITileEnergyHandler() {
                 @Override public boolean hasCapability(TileEntity t, EnumFacing side) { return t == fluxSink; }
                 @Override public boolean canAddEnergy(TileEntity t, EnumFacing side) { return t == fluxSink; }
@@ -323,24 +334,134 @@ public class MaintenanceCompletionTest {
             };
             TileEntityHandler.tileEnergyHandlers.add(mockFluxHandler);
             try {
-                TileHatchTickable fluxEnergyOut = new TileHatchTickable(hatches.getById("mmceu:energy_output_ultimate")) {
+                HatchSpec highCapacity = HatchSpec.builder("flux_output").role(HatchRole.OUTPUT).tier(HatchTier.ULTIMATE)
+                        .resource(BuiltinResources.ENERGY).guiSchema(HatchGuiSchema.energyBar())
+                        .behavior(StorageBehaviors.energy(Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE))
+                        .behavior(AutoIOBehavior.configuredEnergyPush()).build();
+                TileHatchTickable fluxEnergyOut = new TileHatchTickable(highCapacity) {
                     @Override public long currentTick() { return 1; }
                     @Override public ICapabilityProvider neighbor(EnumFacing side) {
                         return side == EnumFacing.NORTH ? fluxSink : null;
                     }
                 };
-                fluxEnergyOut.findStorageHandler(LongEnergyStorage.class).setEnergyLong(100_000L);
+                long amount = (long) Integer.MAX_VALUE + 100_000;
+                fluxEnergyOut.findStorageHandler(LongEnergyStorage.class).setEnergyLong(amount);
                 fluxEnergyOut.update();
-                assertEquals(100_000L, fluxReceived[0]);
+                assertEquals(amount, fluxReceived[0]);
+                HatchSpec limited = HatchSpec.builder("limited").role(HatchRole.OUTPUT).tier(HatchTier.ULTIMATE)
+                        .resource(BuiltinResources.ENERGY).guiSchema(HatchGuiSchema.energyBar())
+                        .behavior(StorageBehaviors.energy(1000, 1000, 100))
+                        .behavior(AutoIOBehavior.configuredEnergyPush()).build();
+                AtomicInteger feLookups = new AtomicInteger(), fallback = new AtomicInteger();
+                TileEntity sink = new TileEntity() {
+                    @Override public <T> T getCapability(Capability<T> capability, EnumFacing side) {
+                        if (capability != CapabilityEnergy.ENERGY) return null;
+                        feLookups.incrementAndGet();
+                        return CapabilityEnergy.ENERGY.cast(new net.minecraftforge.energy.EnergyStorage(35));
+                    }
+                };
+                AutoIOBehavior.EnergyPushHook partial = (local, neighbor, side) ->
+                        neighbor == sink && side == EnumFacing.UP ? local.extractEnergyLong(40, false) : 0;
+                AutoIOBehavior.EnergyPushHook rf = (local, neighbor, side) -> {
+                    fallback.incrementAndGet();
+                    return local.extractEnergyLong(100, false);
+                };
+                AutoIOBehavior.registerEnergyPushHook(partial);
+                AutoIOBehavior.registerFallbackEnergyPushHook(rf);
+                try {
+                    TileHatchTickable push = new TileHatchTickable(limited) {
+                        @Override public long currentTick() { return 1; }
+                        @Override public ICapabilityProvider neighbor(EnumFacing side) { return sink; }
+                    };
+                    LongEnergyStorage local = push.findStorageHandler(LongEnergyStorage.class);
+                    local.setEnergyLong(600);
+                    push.update();
+                    assertEquals(500, local.getEnergyLong());
+                    assertEquals(100, local.maxExtractLong());
+                    assertEquals(2, feLookups.get());
+                    assertEquals(0, fallback.get());
+                } finally {
+                    AutoIOBehavior.unregisterEnergyPushHook(partial);
+                    AutoIOBehavior.unregisterEnergyPushHook(rf);
+                }
+                assertEquals(0L, fluxEnergyOut.findStorageHandler(LongEnergyStorage.class).getEnergyLong());
             } finally {
                 TileEntityHandler.tileEnergyHandlers.remove(mockFluxHandler);
             }
         } finally {
+            AutoIOBehavior.unregisterEnergyPushHook(RFCompatPlugin.RF_PUSH_HOOK);
+            AutoIOBehavior.unregisterEnergyPushHook(FluxNetworksCompatPlugin.FLUX_PUSH_HOOK);
             CapabilityItemHandler.ITEM_HANDLER_CAPABILITY = oldItemCap;
             CapabilityEnergy.ENERGY = oldEnergyCap;
             MMCEUConfig.current.server.outputHatchAutoPush = prevPush;
             MMCEUConfig.current.server.itemOutputPushInterval = prevItemInterval;
             MMCEUConfig.current.server.energyOutputPushInterval = prevEnergyInterval;
+        }
+    }
+
+    @Test public void statedComponentsFollowSleepingRecipePauseAndBreakWithoutPolling() throws Exception {
+        BlockStatedComponent block = new BlockStatedComponent(new ResourceLocation("mmceu:test_rotor"), false);
+        IBlockState idle = block.getDefaultState(), running = block.getStateFromMeta(1);
+        BlockMatcher rotor = BlockMatcher.of(idle);
+        assertNull(rotor.match(running, null));
+        assertNull(BlockMatcher.of(running).match(idle, null));
+        try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
+            StructureBlueprint blueprint = StructureBlueprint.builder().place(1, 0, 0, rotor)
+                    .place(2, 0, 0, BlockMatcher.of(Blocks.STONE.getDefaultState()))
+                    .dynamic(DynamicPatternSpec.builder("rotors").start(3, 0, 0).step(1, 0, 0).repeats(1, 2)
+                            .place(0, 0, 0, rotor).build()).build();
+            MachineDefinition def = new MachineDefinition(f.definition.meta, blueprint, f.definition.behavior, f.definition.visual);
+            ControllerFixture.Driver driver = new ControllerFixture.Driver();
+            driver.automatic = true;
+            TileController tile = new TileController(def, EnumFacing.NORTH, f.types, driver);
+            IBlockState[] states = {idle, idle, Blocks.STONE.getDefaultState(), idle, idle};
+            AtomicInteger reads = new AtomicInteger();
+            com.shiver.mmceu.core.block.TileCasing casing = new com.shiver.mmceu.core.block.TileCasing();
+            StructureAccess world = new StructureAccess() {
+                public boolean isChunkLoaded(int x, int z) { return true; }
+                public IBlockState getBlockState(int x, int y, int z) { reads.incrementAndGet(); return states[x]; }
+                public NBTTagCompound getTileNbt(int x, int y, int z) { return null; }
+                public Object getTileEntity(int x, int y, int z) { return x == 2 ? casing : null; }
+                public void setComponentState(int x, int y, int z, IBlockState state) {
+                    states[x] = state;
+                }
+            };
+            tile.attach(f.scheduler, f.index, world);
+            while (f.index.pendingCount() > 0) assertTrue(f.validator.tick(world) > 0);
+            reads.set(0);
+            f.scheduler.tick(1);
+            f.scheduler.awaitIdle();
+            f.scheduler.tick(2);
+            assertEquals(3, reads.get());
+            for (int x : new int[]{1, 3, 4}) {
+                assertSame(running, states[x]);
+                f.validator.onBlockChanged(world, x, 0, 0);
+            }
+            assertEquals(StructureState.FORMED, tile.structure().structureState());
+            int before = reads.get();
+            f.scheduler.tick(3);
+            assertEquals(before, reads.get());
+            tile.setDisabled(true);
+            assertSame(idle, states[3]);
+            tile.setDisabled(false);
+            assertSame(running, states[4]);
+            states[2] = Blocks.AIR.getDefaultState();
+            f.validator.onBlockChanged(world, 2, 0, 0);
+            assertEquals(StructureState.UNFORMED, tile.structure().structureState());
+            for (int x : new int[]{1, 3, 4}) assertSame(idle, states[x]);
+            states[2] = Blocks.STONE.getDefaultState();
+            f.validator.requestRefresh(tile.structure(), true);
+            while (f.index.pendingCount() > 0) assertTrue(f.validator.tick(world) > 0);
+            f.scheduler.tick(4);
+            f.scheduler.awaitIdle();
+            f.scheduler.tick(5);
+            assertSame(running, states[1]);
+            assertEquals(def.visual.displayColor, casing.machineColor());
+            java.lang.reflect.Method unbind = TileController.class.getDeclaredMethod("unbindBlueprint");
+            unbind.setAccessible(true);
+            unbind.invoke(tile);
+            for (int x : new int[]{1, 3, 4}) assertSame(idle, states[x]);
+            assertEquals(com.shiver.mmceu.core.block.TileCasing.UNDYED, casing.machineColor());
         }
     }
 
@@ -355,9 +476,20 @@ public class MaintenanceCompletionTest {
         assertTrue(rotor.isColourable());
         assertEquals(BlockStatedComponent.WorkingState.IDLE, rotor.getDefaultState().getValue(BlockStatedComponent.WORKING_STATE));
 
+        int before = ModContent.DEDICATED_CONTROLLERS.size();
         MachineBuilder.registerMachine("ct_only_press_test", "CT Press", true, false);
-        assertNotNull(ModContent.DEDICATED_CONTROLLER_MAP.get(new ResourceLocation("mmceu", "ct_only_press_test_controller")));
+        MachineBuilder press = MachineBuilder.getBuilder("ct_only_press_test").setHasFactory(true).setFactoryOnly(true)
+                .setInternalParallelism(3).setMaxParallelism(18);
+        press.getBlockArrayBuilder().addBlock(1, 0, 0, "minecraft:stone");
+        assertEquals(3, press.definition().behavior.internalParallelism);
+        assertEquals(18, press.definition().behavior.maxParallelism);
+        assertThrows(IllegalArgumentException.class, () -> MachineBuilder.registerMachine("ct_only_press_test", "Duplicate"));
+        assertEquals(before, ModContent.DEDICATED_CONTROLLERS.size());
+        ScriptBuilders.syncPreInitBlocks();
+        assertEquals(before + 1, ModContent.DEDICATED_CONTROLLERS.size());
+        assertNull(ModContent.DEDICATED_CONTROLLER_MAP.get(new ResourceLocation("mmceu", "ct_only_press_test_controller")));
         assertNotNull(ModContent.DEDICATED_CONTROLLER_MAP.get(new ResourceLocation("mmceu", "ct_only_press_test_factory_controller")));
+        assertTrue(ModContent.CONTROLLER.isOpaqueCube(ModContent.CONTROLLER.getDefaultState()));
 
         // 6-2: ControllerModelGetEvent & ControllerModelAnimationEvent bridge
         GeckoModelEventBridge.install();
@@ -560,5 +692,19 @@ public class MaintenanceCompletionTest {
         assertThrows(IllegalStateException.class, tx::commit);
         assertEquals(2, fuelBus.getSlotDirect(0).getCount());
         assertEquals(2, fuelBus.getSlotDirect(1).getCount());
+    }
+
+    @Test public void lockedStatedComponentsAreReadOnlyAndCannotAcquireNewIds() throws Exception {
+        java.lang.reflect.Field lock = ModContent.class.getDeclaredField("controllersLocked");
+        lock.setAccessible(true);
+        boolean previous = lock.getBoolean(null);
+        try {
+            lock.setBoolean(null, true);
+            ResourceLocation id = new ResourceLocation("mmceu", "late_rotor");
+            assertNull(ModContent.registerStatedComponent(id, true));
+            assertFalse(ModContent.STATED_COMPONENT_MAP.containsKey(id));
+            assertThrows(UnsupportedOperationException.class, ModContent.STATED_COMPONENT_MAP::clear);
+            assertThrows(UnsupportedOperationException.class, ModContent.STATED_COMPONENTS::clear);
+        } finally { lock.setBoolean(null, previous); }
     }
 }

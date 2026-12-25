@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -35,10 +36,15 @@ public final class ModContent {
     public static final BlockCasing CASING = new BlockCasing();
     public static final BlockController CONTROLLER = new BlockController(false);
     public static final BlockController FACTORY_CONTROLLER = new BlockController(true);
-    public static final List<BlockController> DEDICATED_CONTROLLERS = new ArrayList<>();
-    public static final Map<ResourceLocation, BlockController> DEDICATED_CONTROLLER_MAP = new LinkedHashMap<>();
-    public static final List<BlockStatedComponent> STATED_COMPONENTS = new ArrayList<>();
-    public static final Map<ResourceLocation, BlockStatedComponent> STATED_COMPONENT_MAP = new LinkedHashMap<>();
+    private static final List<BlockController> dedicatedControllers = new ArrayList<>();
+    private static final Map<ResourceLocation, BlockController> dedicatedById = new LinkedHashMap<>();
+    private static boolean controllersLocked;
+    public static final List<BlockController> DEDICATED_CONTROLLERS = Collections.unmodifiableList(dedicatedControllers);
+    public static final Map<ResourceLocation, BlockController> DEDICATED_CONTROLLER_MAP = Collections.unmodifiableMap(dedicatedById);
+    private static final List<BlockStatedComponent> statedComponents = new ArrayList<>();
+    private static final Map<ResourceLocation, BlockStatedComponent> statedById = new LinkedHashMap<>();
+    public static final List<BlockStatedComponent> STATED_COMPONENTS = Collections.unmodifiableList(statedComponents);
+    public static final Map<ResourceLocation, BlockStatedComponent> STATED_COMPONENT_MAP = Collections.unmodifiableMap(statedById);
     public static final List<BlockHatch> HATCHES = new ArrayList<>();
     public static final ItemModularium MODULARIUM = new ItemModularium();
     public static final Item[] TOOLS = {new ItemBlueprint(), MODULARIUM, new ItemConstructTool(), new ItemMachineProjector()};
@@ -50,10 +56,10 @@ public final class ModContent {
     public static BlockStatedComponent registerStatedComponent(ResourceLocation id, boolean colourable) {
         ResourceLocation normalized = NamespaceAliases.normalize(id);
         BlockStatedComponent existing = STATED_COMPONENT_MAP.get(normalized);
-        if (existing != null) return existing;
+        if (existing != null || controllersLocked) return existing;
         BlockStatedComponent block = new BlockStatedComponent(normalized, colourable);
-        STATED_COMPONENT_MAP.put(normalized, block);
-        STATED_COMPONENTS.add(block);
+        statedById.put(normalized, block);
+        statedComponents.add(block);
         return block;
     }
 
@@ -73,6 +79,7 @@ public final class ModContent {
 
     public static List<BlockController> registerDedicatedController(ResourceLocation machineId, String displayName,
                                                                     int color, boolean hasFactory, boolean factoryOnly) {
+        if (controllersLocked) return Collections.emptyList();
         List<BlockController> created = buildDedicatedControllers(machineId, displayName, color, hasFactory, factoryOnly);
         for (BlockController block : created) {
             addDedicatedController(block);
@@ -81,10 +88,11 @@ public final class ModContent {
     }
 
     private static void addDedicatedController(BlockController block) {
+        if (controllersLocked) return;
         ResourceLocation reg = block.getRegistryName();
         if (reg == null || DEDICATED_CONTROLLER_MAP.containsKey(reg)) return;
-        DEDICATED_CONTROLLER_MAP.put(reg, block);
-        DEDICATED_CONTROLLERS.add(block);
+        dedicatedById.put(reg, block);
+        dedicatedControllers.add(block);
     }
 
     /** Pure discovery helper (does not mutate global lists) for unit testing and pre-init scanning. */
@@ -178,6 +186,7 @@ public final class ModContent {
         for (BlockController dedicated : DEDICATED_CONTROLLERS) {
             event.getRegistry().register(dedicated.setCreativeTab(TAB));
         }
+        controllersLocked = true;
         for (BlockStatedComponent component : STATED_COMPONENTS) {
             event.getRegistry().register(component.setCreativeTab(TAB));
         }

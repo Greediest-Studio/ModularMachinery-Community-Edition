@@ -131,10 +131,6 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
         items.registerItemColorHandler((stack, tint) ->
                 tint == 0 ? casingColor() : -1, ModContent.MODULARIUM);
 
-        for (BlockStatedComponent component : ModContent.STATED_COMPONENTS) {
-            ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(component), 0,
-                    new ModelResourceLocation(component.getRegistryName(), "inventory"));
-        }
         for (BlockHatch hatch : ModContent.HATCHES) {
             blocks.registerBlockColorHandler((state, world, pos, tint) -> {
                 if (tint != 1) return -1;

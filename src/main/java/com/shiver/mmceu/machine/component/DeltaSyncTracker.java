@@ -95,6 +95,7 @@ public final class DeltaSyncTracker {
         public DiagnosticMetrics.BlockingReason reason;
         public StructureDiagnostic diagnostic;
         public int mode, color, zeroCostMask;
+        public int[] modeIndices;
         public long modeVersion, structureVersion, modifierVersion;
         public Progress[] slots;
 
@@ -105,6 +106,7 @@ public final class DeltaSyncTracker {
             if (has(STRUCTURE)) structureVersion = tile.structureVersion();
             if (has(MODE)) {
                 mode = tile.mode();
+                modeIndices = tile.modes().indices();
                 modeVersion = tile.modeVersion();
             }
             if (has(MODIFIERS)) {
@@ -130,7 +132,8 @@ public final class DeltaSyncTracker {
             if (has(STATE)) buf.writeByte(state.ordinal());
             if (has(STRUCTURE)) PacketBufUtil.writeVarLong(buf, structureVersion);
             if (has(MODE)) {
-                buf.writeByte(mode);
+                PacketBufUtil.writeVarLong(buf, modeIndices.length);
+                for (int selected : modeIndices) PacketBufUtil.writeVarLong(buf, selected);
                 PacketBufUtil.writeVarLong(buf, modeVersion);
             }
             if (has(MODIFIERS)) {
@@ -155,7 +158,11 @@ public final class DeltaSyncTracker {
             if (has(STATE)) state = value(MachineState.values(), buf.readUnsignedByte());
             if (has(STRUCTURE)) structureVersion = PacketBufUtil.readVarLong(buf);
             if (has(MODE)) {
-                mode = buf.readUnsignedByte();
+                int count = Math.toIntExact(PacketBufUtil.readVarLong(buf));
+                if (count < 1 || count > buf.readableBytes()) throw new IllegalArgumentException("Invalid mode groups");
+                modeIndices = new int[count];
+                for (int i = 0; i < count; i++) modeIndices[i] = Math.toIntExact(PacketBufUtil.readVarLong(buf));
+                mode = modeIndices[0];
                 modeVersion = PacketBufUtil.readVarLong(buf);
             }
             if (has(MODIFIERS)) {

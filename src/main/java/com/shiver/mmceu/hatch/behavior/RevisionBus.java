@@ -51,7 +51,8 @@ public final class RevisionBus {
             lastTick = tick;
             sent = 0;
         }
-        int fresh = mask & ~sent;
+        // A second upgrade edit can change a fully occupied controller without a subsequent search.
+        int fresh = mask & (~sent | com.shiver.mmceu.api.hatch.ResourceMask.UPGRADE);
         if (fresh == 0) return;
         sent |= fresh;
         for (RevisionListener listener : subscribers) listener.onHatchChanged(current, fresh);

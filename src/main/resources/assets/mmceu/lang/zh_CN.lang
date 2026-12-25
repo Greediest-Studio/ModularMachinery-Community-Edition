@@ -45,6 +45,7 @@ gui.controller.parallelism=并行数：%s
 gui.controller.max_parallelism=最大并行数：%s
 gui.controller.mode.switch=按下按钮切换运行模式
 gui.controller.mode.current=当前模式：%s
+gui.controller.mode.group=Shift + 单击切换模式组，单击切换组内选项
 gui.controller.mode.title=选择%s
 gui.controller.mode.unavailable=不可用
 gui.controller.mode.unknown=未定义（%s）

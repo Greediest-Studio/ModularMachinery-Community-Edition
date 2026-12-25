@@ -5,6 +5,7 @@ import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
 import com.shiver.mmceu.hatch.resource.FluidLedger;
 import com.shiver.mmceu.hatch.resource.ItemLedger;
@@ -36,6 +37,39 @@ public final class CompiledRecipeBook {
     private final Index[] indices;
     private final int words;
     private int dynamicModes;
+    private final Map<String, Map<Integer, Integer>> groupValues = new java.util.LinkedHashMap<>();
+    private final long[][][] compatibleModes;
+
+    private long[][][] compileModes() {
+        for (CompiledRecipe recipe : recipes) recipe.modeSelections.forEach((group, value) -> {
+            Map<Integer, Integer> values = groupValues.computeIfAbsent(group, ignored -> new HashMap<>());
+            values.putIfAbsent(value, values.size() + 1);
+        });
+        long[][][] result = new long[groupValues.size()][][];
+        int group = 0;
+        for (Map.Entry<String, Map<Integer, Integer>> entry : groupValues.entrySet()) {
+            // Value zero in the index covers undeclared values and missing groups.
+            long[][] masks = result[group++] = new long[entry.getValue().size() + 1][words];
+            for (int rank = 0; rank < recipes.length; rank++) {
+                Integer value = recipes[rank].modeSelections.get(entry.getKey());
+                if (value == null) set(masks[0], rank);
+                else set(masks[entry.getValue().get(value)], rank);
+            }
+            for (int j = 1; j < masks.length; j++)
+                for (int w = 0; w < words; w++) masks[j][w] |= masks[0][w];
+        }
+        return result;
+    }
+
+    private void intersectModes(long[] target, Map<String, Integer> selected) {
+        if (compatibleModes.length == 0) return;
+        int g = 0;
+        for (Map.Entry<String, Map<Integer, Integer>> entry : groupValues.entrySet()) {
+            Integer index = entry.getValue().get(selected.get(entry.getKey()));
+            long[] mask = compatibleModes[g++][index == null ? 0 : index];
+            for (int w = 0; w < words; w++) target[w] &= mask[w];
+        }
+    }
     private final ThreadLocal<Scratch> buffers;
     public final ResourceLocation machineId;
     final ResourceTypeRegistry registry;
@@ -68,6 +102,7 @@ public final class CompiledRecipeBook {
         words = (recipes.length + 63) >>> 6;
         alwaysEvaluateMask = new long[words];
         modes = new long[32][words];
+        compatibleModes = compileModes();
         resourceRequiredMask = new long[registry.size()][words];
         indices = new Index[registry.size()];
         for (int i = 0; i < indices.length; i++) indices[i] = new Index(words);
@@ -76,7 +111,7 @@ public final class CompiledRecipeBook {
             if (!machine.equals(r.machineId) || byId.put(r.id, r) != null) throw new IllegalArgumentException("Invalid recipe " + r.id);
             if (r.threadName.isEmpty()) hasUnboundThreadRecipe = true;
             else boundThreads.add(r.threadName);
-            for (int m = 0; m < 32; m++) if ((r.requiredModeMask & (1 << m)) != 0) set(modes[m], rank);
+            for (int m = 0; m < 32; m++) if (!r.modeSelections.isEmpty() || (r.requiredModeMask & (1 << m)) != 0) set(modes[m], rank);
             boolean indexed = false;
             for (int i = 0; i < r.inputCount(); i++) {
                 CompiledRecipe.Bucket b = r.input(i);
@@ -103,7 +138,8 @@ public final class CompiledRecipeBook {
                 set(alwaysEvaluateMask, rank);
                 dynamicModes |= r.requiredModeMask;
             }
-            if (r.conditional()) dynamicModes |= r.requiredModeMask;
+            if (r.conditional() || r.maxThreads != Integer.MAX_VALUE || !r.smartInterfaces.isEmpty() || r.hasPreCheckMutator)
+                dynamicModes |= r.modeSelections.isEmpty() ? r.requiredModeMask : ~0;
         }
         // Expand each ore ID once at freeze time, sharing wildcard metadata across all actual variants.
         for (Index index : indices) index.ores.forEach((id, mask) -> {
@@ -194,8 +230,9 @@ public final class CompiledRecipeBook {
         private RecipeInventory inventory;
         private long modeVersion, revision, modifierVersion;
         private int mode, cap;
+        private Map<String, Integer> selections;
         private ResolvedModifiers modifiers;
-        private boolean ignoreOverflow;
+        private boolean ignoreOverflow, durationMultiplier;
         private String threadName = "";
         private CompiledRecipe last;
         private long l1, l2;
@@ -204,8 +241,9 @@ public final class CompiledRecipeBook {
 
         boolean valid(CompiledRecipeBook book, RecipeQuery q) {
             return owner == book && inventory == q.inventory && revision == inventory.revision()
-                    && modeVersion == q.modeVersion && mode == q.mode && modifiers == q.modifiers
+                    && modeVersion == q.modeVersion && mode == q.mode && selections.equals(q.selections) && modifiers == q.modifiers
                     && modifierVersion == modifiers.modifierVersion && cap == q.cap && ignoreOverflow == q.ignoreOverflow
+                    && durationMultiplier == MMCEUConfig.current.server.enableDurationMultiplier
                     && threadName.equals(q.threadName == null ? "" : q.threadName);
         }
 
@@ -214,13 +252,15 @@ public final class CompiledRecipeBook {
             inventory = q.inventory;
             revision = inventory.revision();
             modeVersion = q.modeVersion;
+            selections = q.selections;
             mode = q.mode;
             modifiers = q.modifiers;
             modifierVersion = modifiers.modifierVersion;
             cap = q.cap;
             ignoreOverflow = q.ignoreOverflow;
+            durationMultiplier = MMCEUConfig.current.server.enableDurationMultiplier;
             threadName = q.threadName == null ? "" : q.threadName;
-            last = result == null ? null : result.recipe;
+            last = result == null ? null : book.get(result.recipe.id);
         }
     }
 
@@ -229,6 +269,7 @@ public final class CompiledRecipeBook {
     }
 
     public Match find(RecipeQuery q, Cache cache) {
+        q.failure = null;
         q.inventory.refresh();
         boolean cacheable = cache != null && !dynamic(q.mode);
         if (cacheable && cache.valid(this, q)) {
@@ -245,7 +286,8 @@ public final class CompiledRecipeBook {
         Scratch scratch = buffers.get();
         long[][] candidates = scratch.acquire(q.inventory.scopes.length);
         for (int g = 0; g < candidates.length; g++) {
-            filter(q.inventory.scopes[g].balances, q.mode, q.modifiers.zeroCostInputResourceMask, candidates[g], scratch.hit);
+            filter(q.inventory.scopes[g].balances, q.mode, q.modifiers.potentiallyFreeInputMask, candidates[g], scratch.hit);
+            intersectModes(candidates[g], q.selections);
         }
         Match result = choose(q, candidates);
         if (cacheable) cache.record(this, q, result);
@@ -258,17 +300,25 @@ public final class CompiledRecipeBook {
     }
 
     long[][] shortlist(ResourceLedgerView[][] groups, int mode, ResolvedModifiers modifiers, int cap, String threadName) {
+        return shortlist(groups, mode, modifiers, cap, threadName, java.util.Collections.emptyMap(), null);
+    }
+
+    long[][] shortlist(ResourceLedgerView[][] groups, int mode, ResolvedModifiers modifiers, int cap,
+                       String threadName, Map<String, Integer> selections, long[] extra) {
         String thread = threadName == null ? "" : threadName;
         long[][] result = new long[groups.length][words];
         for (int g = 0; g < groups.length; g++) {
             long[] bits = result[g];
-            filter(groups[g], mode, modifiers.zeroCostInputResourceMask, bits, buffers.get().hit);
+            filter(groups[g], mode, modifiers.potentiallyFreeInputMask, bits, buffers.get().hit);
+            if (extra != null) for (int w = 0; w < words; w++) bits[w] |= extra[w];
+            intersectModes(bits, selections);
             for (int w = 0; w < words; w++) {
                 for (long mask = bits[w]; mask != 0; mask &= mask - 1) {
                     int bit = Long.numberOfTrailingZeros(mask);
                     CompiledRecipe r = recipes[(w << 6) + bit];
                     if ((!r.threadName.isEmpty() && !r.threadName.equals(thread))
-                            || (!r.hasPreCheckMutator && solver.inputs(r, modifiers, null, groups[g], cap) == 0))
+                            || (!r.hasPreCheckMutator && modifiers.adjustments.isEmpty() && (extra == null || (extra[w] & (1L << bit)) == 0)
+                            && solver.inputs(r, modifiers, null, groups[g], cap) == 0))
                         bits[w] &= ~(1L << bit);
                 }
             }

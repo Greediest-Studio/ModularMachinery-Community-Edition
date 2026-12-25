@@ -59,13 +59,14 @@ public final class ExecutionSlotPool {
         private long start, duration, elapsed, resumed;
         private boolean perTick, recipeEvent, factoryEvent;
         private TickCost cost;
-        private boolean skipProgress;
+        private boolean skipProgress, completing;
 
         public void progress(long value, long total) {
             if (!active() || total < 1 || value < 0 || state == SlotState.OUTPUT_BLOCKED) return;
             duration = total;
             elapsed = Math.min(value, total);
             resumed = tile.currentTick();
+            driver.progressChanged(this);
             if (timedWait()) tile.refreshEvents();
             tile.slotsChanged();
         }
@@ -73,7 +74,11 @@ public final class ExecutionSlotPool {
         public boolean isProgressPrevented() { return skipProgress; }
         public void stall(BlockingReason reason) {
             skipProgress = true;
-            if (reason != null && reason != BlockingReason.NONE) stalled = reason;
+            if (reason != null && reason != BlockingReason.NONE) {
+                stalled = reason;
+                applyFailurePolicy(this);
+                driver.stalled(this, reason.name());
+            }
         }
         public void modifiersChanged() {
             driver.invalidateInventory();
@@ -165,24 +170,20 @@ public final class ExecutionSlotPool {
     public List<Slot> view() { return view; }
     public BlockingReason stalled() { return stalled; }
 
-    /**
-     * Dynamically allocates an equalized per-slot parallel cap from {@code totalCap} across remaining idle
-     * slots, accounting for parallelism already consumed by active threads.
-     */
-    public static int equalizedParallelCap(List<Slot> slots, int totalCap) {
-        int cap = Math.max(1, totalCap);
-        if (slots == null || slots.size() <= 1) return cap;
-        long used = 0;
-        int idle = 0;
-        for (Slot slot : slots) {
-            if (slot.active()) used += Math.max(0, slot.parallelism());
-            else idle++;
+    /** Each slot owns its first operation. Only extra operations draw on the shared budget. */
+    public static int availableParallelism(List<Slot> slots, int total, int target, boolean even) {
+        if (slots.size() <= 1) return Math.max(1, total);
+        if (even) return Math.max(1, total / slots.size() + (target < total % slots.size() ? 1 : 0));
+        for (int i = 0; i < slots.size(); i++) {
+            Slot slot = slots.get(i);
+            if (i != target && slot.active()) total -= Math.max(0, slot.parallelism() - 1);
+            if (total <= 1) return 1;
         }
-        int remainingSlots = Math.max(1, idle);
-        long remainingBudget = cap - used;
-        if (remainingBudget <= 0) return 1;
-        long share = (remainingBudget + remainingSlots - 1) / remainingSlots;
-        return (int) Math.max(1L, Math.min(remainingBudget, share));
+        return total;
+    }
+
+    public static int equalizedParallelCap(List<Slot> slots, int totalCap) {
+        return availableParallelism(slots, totalCap, 0, true);
     }
 
     public int equalizedParallelCap(int totalCap) {
@@ -255,10 +256,33 @@ public final class ExecutionSlotPool {
         if (scheduler != null) rebind(scheduler);
     }
 
+    public void onModifiersChanged(ModifierLedger.ResolvedModifiers modifiers, MachineRuntimeScheduler scheduler) {
+        for (Slot slot : slots) {
+            if (!slot.active() || slot.completing || slot.state == SlotState.OUTPUT_BLOCKED) continue;
+            long elapsed = slot.elapsedTicks();
+            long duration = driver.recalculate(slot, modifiers);
+            if (slot.timedWait() && scheduler != null) scheduler.cancelTimedSlot(tile, slot.index);
+            slot.duration = duration;
+            slot.elapsed = Math.min(duration, elapsed);
+            slot.resumed = tile.currentTick();
+            if (elapsed >= duration && tile.canRun()) completeSlot(slot.index);
+            else if (slot.timedWait()) {
+                if (scheduler != null) scheduler.restoreSlots(tile, has(SlotState.ACTIVE_TICK), slot.index, duration - slot.elapsed);
+            } else if (slot.perTick && tile.canRun()) {
+                slot.cost = driver.bind(tile, slot.recipe, slot.index, slot.parallel);
+            }
+        }
+        tile.slotsChanged();
+    }
+
     public boolean tickActiveSlots(long tick) {
         stalled = BlockingReason.NONE;
         for (Slot slot : slots) {
             if (slot.state != SlotState.ACTIVE_TICK || slot.start == tick) continue;
+            slot.skipProgress = false;
+            if (slot.recipeEvent) driver.beforeRecipeTick(slot);
+            if (!slot.skipProgress && slot.active() && slot.factoryEvent) driver.beforeFactoryTick(slot);
+            if (slot.skipProgress || slot.state != SlotState.ACTIVE_TICK) continue;
             if (slot.perTick) {
                 BlockingReason reason = slot.cost == null ? BlockingReason.MISSING_INPUT : slot.cost.debit();
                 if (reason != BlockingReason.NONE) {
@@ -268,9 +292,8 @@ public final class ExecutionSlotPool {
                     continue;
                 }
             }
-            slot.skipProgress = false;
             if (slot.recipeEvent) driver.recipeTick(tile, slot, tick);
-            if (slot.active() && slot.factoryEvent) driver.factoryTick(tile, slot, tick);
+            if (!slot.skipProgress && slot.active() && slot.factoryEvent) driver.factoryTick(tile, slot, tick);
             if (slot.skipProgress) continue;
             if (slot.state == SlotState.ACTIVE_TICK && ++slot.elapsed >= slot.duration) completeSlot(slot.index);
         }
@@ -286,12 +309,14 @@ public final class ExecutionSlotPool {
             case RESET:
                 if (slot.elapsed != 0) {
                     slot.elapsed = 0;
+                    driver.progressChanged(slot);
                     tile.slotsChanged();
                 }
                 break;
             case DECREASE:
                 if (slot.elapsed > 0) {
                     slot.elapsed--;
+                    driver.progressChanged(slot);
                     tile.slotsChanged();
                 }
                 break;
@@ -303,11 +328,15 @@ public final class ExecutionSlotPool {
 
     public void completeSlot(int index) {
         Slot slot = slots[index];
-        if (!slot.active()) return;
+        if (!slot.active() || slot.completing) return;
         boolean wasActive = slot.state == SlotState.ACTIVE_TICK;
         slot.elapsed = slot.duration;
         boolean blocked = slot.state == SlotState.OUTPUT_BLOCKED;
-        if (driver.finish(tile, slot)) slot.clear();
+        slot.completing = true;
+        boolean finished;
+        try { finished = driver.finish(tile, slot); }
+        finally { slot.completing = false; }
+        if (finished) slot.clear();
         else {
             slot.state = SlotState.OUTPUT_BLOCKED;
             slot.cost = null;

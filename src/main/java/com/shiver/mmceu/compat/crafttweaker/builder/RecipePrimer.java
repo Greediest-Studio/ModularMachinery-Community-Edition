@@ -20,9 +20,9 @@ import com.shiver.mmceu.compat.crafttweaker.event.RecipeFinishEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.RecipeStartEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.RecipeTickEvent;
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
-import com.shiver.mmceu.compat.crafttweaker.value.SmartInterfaceData;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.hatch.resource.*;
+import com.shiver.mmceu.recipe.adapter.AdapterRuleSpec;
 import com.shiver.mmceu.recipe.loader.RecipeDefinitionIR;
 import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.data.IData;
@@ -49,12 +49,15 @@ import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
 public class RecipePrimer {
     protected final ResourceLocation id, machine;
     private final int duration, priority;
-    private int maxParallel = 1, multiplier = 1, bonus, maxThreads = Integer.MAX_VALUE;
-    private boolean parallel = true, recipeTick, factoryTick;
+    private int multipleParallelism = 1, maxParallelismModifier, recipeMaxParallelism = Integer.MAX_VALUE;
+    private int maxThreads = Integer.MAX_VALUE;
+    private boolean parallelized = true, recipeTick, factoryTick;
+    private boolean parallelSet, multipleSet, bonusSet, capSet, maxThreadsSet, visibilitySet;
     protected boolean loadJei = true;
     protected String category = "";
     private String thread = "";
     private final boolean cancelOnFailure;
+    private final List<SmartInterfaceRequirement> smart = new ArrayList<>();
     private final Map<String, Integer> modes = new LinkedHashMap<>();
     private final List<RecipeCondition> conditions = new ArrayList<>();
     private final List<PreCheckHook> hooks = new ArrayList<>();
@@ -114,10 +117,14 @@ public class RecipePrimer {
     }
 
     protected int modeMask() {
-        int mask = 0;
-        for (Map.Entry<String, Integer> entry : modes.entrySet())
-            mask |= MachineBuilder.getBuilder(machine.toString()).mask(entry.getKey(), entry.getValue());
-        return modes.isEmpty() ? ~0 : mask;
+        if (modes.isEmpty()) return ~0;
+        MachineBuilder builder = MachineBuilder.getBuilder(machine.toString());
+        if (modes.size() == 1) {
+            Map.Entry<String, Integer> entry = modes.entrySet().iterator().next();
+            return builder.mask(entry.getKey(), entry.getValue());
+        }
+        modes.forEach(builder::mask);
+        return ~0;
     }
 
     protected void category(String key, String name, IItemStack icon) {
@@ -138,8 +145,25 @@ public class RecipePrimer {
     }
     public RecipePrimer addFinishCommand(String command) { commands.addFinish(command); return this; }
 
+    /** An adapter only overrides explicitly configured properties of its source. */
+    final void exportRule(AdapterRuleSpec.Builder rule) {
+        RecipeDefinitionIR ir = definition();
+        ir.requirements.forEach(rule::add);
+        rule.behavior(ir.callbacks, ir.preChecks, ir.conditions, ir.recipeTick, ir.factoryTick)
+                .tooltips(ir.tooltips).commands(ir.commands);
+        rule.controls(ir.modeSelections, ir.smartInterfaces);
+        if (ir.requiredModeMask != ~0) rule.modeMask(ir.requiredModeMask);
+        if (!ir.jeiCategory.isEmpty()) rule.jeiCategory(ir.jeiCategory);
+        if (visibilitySet) rule.visibleInJei(ir.visibleInJei);
+        if (parallelSet) rule.parallelized(ir.parallelized);
+        if (multipleSet) rule.multipleParallelism(ir.multipleParallelism);
+        if (bonusSet) rule.maxParallelismModifier(ir.maxParallelismModifier);
+        if (capSet) rule.recipeMaxParallelism(ir.recipeMaxParallelism);
+        if (!ir.threadName.isEmpty()) rule.threadName(ir.threadName);
+        if (maxThreadsSet) rule.maxThreads(ir.maxThreads);
+    }
+
     public RecipeDefinitionIR definition() {
-        int limit = parallel ? Math.addExact(Math.multiplyExact(maxParallel, multiplier), bonus) : 1;
         List<RecipeRequirement<?, ?, ?>> fixed = new ArrayList<>();
         List<PreCheckHook> checks = new ArrayList<>(hooks);
         for (int i = 0; i < requirements.size(); i++) {
@@ -147,7 +171,7 @@ public class RecipePrimer {
             RecipeOptions option = options.get(i);
             if (option.catalyst || option.random != null || option.min >= 0
                     || option.checker != null || !option.modifiers.isEmpty() || option.durability > 0) {
-                checks.add(new ScriptItemCheck(line, option, duration));
+                checks.add(new ScriptItemCheck(line, option));
             } else {
                 fixed.add(option.unaffected || option.trigger > 0 || option.ignoreOutput
                         ? line.withExecutionOptions(option.unaffected, option.trigger, option.repeatable, option.ignoreOutput)
@@ -155,20 +179,10 @@ public class RecipePrimer {
             }
         }
         for (DynamicOutputAdder adder : dynamic) checks.add(ScriptItemCheck.outputs(adder));
-        if (maxThreads != Integer.MAX_VALUE) {
-            int threadLimit = maxThreads;
-            ResourceLocation recipeId = id;
-            checks.add(context -> {
-                if (context.machine() == null) return;
-                int busy = 0;
-                for (com.shiver.mmceu.api.machine.ExecutionSlotView slot : context.machine().slots())
-                    if (slot.active() && recipeId.equals(slot.recipeId())) busy++;
-                if (busy >= threadLimit) context.cancel("mmceu.thread_limit");
-            });
-        }
-        return new RecipeDefinitionIR("CT " + id, id.toString(), machine.toString(), duration, priority, limit,
+        return new RecipeDefinitionIR("CT " + id, id.toString(), machine.toString(), duration, priority,
+                parallelized, multipleParallelism, maxParallelismModifier, recipeMaxParallelism, maxThreads,
                 modeMask(), fixed, conditions, checks, recipeTick, factoryTick, category, callbacks.build(),
-                loadJei, thread, tooltips, commands.build());
+                loadJei, thread, tooltips, commands.build(), modes, smart);
     }
 
     @ZenMethod
@@ -257,10 +271,8 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer addSmartInterfaceDataInput(String typeStr, float minValue, float maxValue) {
-        return addPreCheckHandler(event -> {
-            SmartInterfaceData data = event.getIMachineController().getSmartInterfaceData(typeStr);
-            if (data == null || data.getValue() < minValue || data.getValue() > maxValue) event.setFailed(typeStr);
-        });
+        smart.add(new SmartInterfaceRequirement(typeStr, minValue, maxValue));
+        return this;
     }
 
     @ZenMethod
@@ -600,31 +612,36 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer setParallelized(boolean isParallelized) {
-        parallel = isParallelized;
+        parallelSet = true;
+        parallelized = isParallelized;
         return this;
     }
 
     @ZenMethod
     public RecipePrimer setMultipleParallelism(int multiplier) {
-        this.multiplier = multiplier;
+        multipleSet = true;
+        multipleParallelism = Math.max(1, multiplier);
         return this;
     }
 
     @ZenMethod
     public RecipePrimer addMaxParallelism(int amount) {
-        bonus += amount;
+        bonusSet = true;
+        maxParallelismModifier += amount;
         return this;
     }
 
     @ZenMethod
     public RecipePrimer setMaxParallelism(int maxParallelism) {
-        this.maxParallel = maxParallelism;
+        capSet = true;
+        recipeMaxParallelism = maxParallelism > 0 ? maxParallelism : Integer.MAX_VALUE;
         return this;
     }
 
     @ZenMethod
     public RecipePrimer setMaxThreads(int maxThreads) {
-        this.maxThreads = maxThreads;
+        maxThreadsSet = true;
+        this.maxThreads = maxThreads == -1 ? Integer.MAX_VALUE : maxThreads;
         return this;
     }
 
@@ -636,6 +653,7 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer setLoadJEI(boolean load) {
+        visibilitySet = true;
         loadJei = load;
         return this;
     }

@@ -58,11 +58,15 @@ final class MachineJsonParser {
             placements(slice, pattern);
             blueprint.dynamic(slice.decode(pattern::build));
         }
-        int parallel = root.has("maxParallel") ? root.number("maxParallel", 1) : root.number("max-parallelism", 1);
+        int parallel = root.number("maxParallel", root.number("max-parallelism", MachineBehaviorSpec.DEFAULT_MAX_PARALLELISM));
+        int internal = root.number("internalParallelism", root.number("internal-parallelism", 1));
+        if (internal < 1) throw root.field(root.has("internalParallelism") ? "internalParallelism" : "internal-parallelism").error("Expected positive internal parallelism");
         if (parallel < 1) throw root.field(root.has("maxParallel") ? "maxParallel" : "max-parallelism").error("Expected positive parallel limit");
-        MachineBehaviorSpec behavior = new MachineBehaviorSpec(parallel, root.has("failure-action")
+        MachineBehaviorSpec behavior = new MachineBehaviorSpec(root.flag("parallelizable", true),
+                internal, parallel, root.has("failure-action")
                 ? root.field("failure-action").choice(MachineBehaviorSpec.FailurePolicy.class)
-                : MachineBehaviorSpec.FailurePolicy.STILL, Collections.emptyList(), root.flag("ignore-output-overflow", false));
+                : MachineBehaviorSpec.FailurePolicy.STILL, Collections.emptyList(), root.flag("ignore-output-overflow", false),
+                root.flag("evenParallelismDistribution", root.flag("even-parallelism-distribution", false)));
         ResourceLocation ctrlBg = optionalTexture(root, "controller-gui-background");
         ResourceLocation factoryBg = optionalTexture(root, "factory-gui-background");
         MachineVisualSpec visual = new MachineVisualSpec(root.has("model") ? root.field("model").id() : null,
@@ -132,9 +136,11 @@ final class MachineJsonParser {
         List<JsonField> factors = f.value.isJsonArray() ? f.list() : Collections.singletonList(f);
         int ordinal = -1;
         double input = 1, output = 1, duration = 1;
+        double timeAdd = 0, inAdd = 0, outAdd = 0, inChance = 0, outChance = 0, inScale = 1, outScale = 1;
         for (JsonField factor : factors) {
-            if (factor.number("operation", 1) != 1 || factor.flag("affectChance", false))
-                throw factor.error("Structure factors support multiplicative amount or duration modifiers only");
+            int operation = factor.number("operation", 1);
+            if (operation != 0 && operation != 1) throw factor.error("Expected operation 0 or 1");
+            boolean add = operation == 0, chance = factor.flag("affectChance", false);
             ResourceLocation id = factor.has("target") ? factor.field("target").id()
                     : factor.has("type") ? factor.field("type").id() : NamespaceAliases.parse("item");
             int index = types.ordinalOf(id);
@@ -144,24 +150,26 @@ final class MachineJsonParser {
                     throw factor.error("Expected a single registered resource per modifier slot");
                 ordinal = index;
             }
-            if (factor.has("input")) input *= factor.field("input").decimal();
-            if (factor.has("output")) output *= factor.field("output").decimal();
-            if (factor.has("duration")) duration *= factor.field("duration").decimal();
-            if (factor.has("multiplier")) {
-                double amount = factor.field("multiplier").decimal();
-                if (time) duration *= amount;
-                else if ("output".equalsIgnoreCase(factor.text("io-type", factor.text("io", "input")))) output *= amount;
-                else input *= amount;
+            double neutral = add ? 0 : 1;
+            double in = factor.has("input") ? factor.field("input").decimal() : neutral;
+            double out = factor.has("output") ? factor.field("output").decimal() : neutral;
+            double ticks = factor.has("duration") ? factor.field("duration").decimal() : neutral;
+            if (factor.has("multiplier") || factor.has("value")) {
+                double amount = factor.field(factor.has("multiplier") ? "multiplier" : "value").decimal();
+                if (time) ticks = add ? ticks + amount : ticks * amount;
+                else if ("output".equalsIgnoreCase(factor.text("io-type", factor.text("io", "input"))))
+                    out = add ? out + amount : out * amount;
+                else in = add ? in + amount : in * amount;
             }
+            if (chance && add) { inChance += in; outChance += out; }
+            else if (chance) { inScale *= in; outScale *= out; }
+            else if (add) { inAdd += in; outAdd += out; timeAdd += ticks; }
+            else { input *= in; output *= out; duration *= ticks; }
         }
         if (input < 0 || output < 0 || duration <= 0 || !Double.isFinite(input + output + duration))
             throw f.error("Invalid modifier factors");
-        NBTTagCompound data = new NBTTagCompound();
-        data.setInteger("Type", Math.max(0, ordinal));
-        data.setDouble("Input", input);
-        data.setDouble("Output", output);
-        data.setDouble("Duration", duration);
-        return data;
+        return new com.shiver.mmceu.machine.component.ModifierLedger.Factor(Math.max(0, ordinal),
+                input, output, duration, timeAdd, inAdd, outAdd, inChance, outChance, inScale, outScale).write();
     }
 
     private static int[] stepFromFaces(JsonField slice) {

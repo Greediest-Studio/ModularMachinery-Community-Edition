@@ -217,6 +217,7 @@ public abstract class ControllerSync extends TileEntity {
         tag.setInteger("Facing", tile.facing().getHorizontalIndex());
         tag.setInteger("Color", tile.color());
         tag.setInteger("SelectedMode", tile.mode());
+        tile.modes().write(tag);
         tag.setBoolean("Running", tile.slots().stream().anyMatch(slot -> slot.active()));
         tile.structure().write(tag);
         writeVisual(tag);
@@ -254,7 +255,8 @@ public abstract class ControllerSync extends TileEntity {
         boolean enabled = modelEnabled();
         tile.structure().read(tag);
         int mode = tag.getInteger("SelectedMode");
-        if (mode >= 0 && mode < tile.structure().definition.meta.modes.size()) tile.selectMode(mode);
+        if (tag.hasKey("ModeGroups")) tile.modes().read(tag);
+        else if (mode >= 0 && mode < tile.modes().size()) tile.selectMode(mode);
         tile.setColor(tag.getInteger("Color") & 0xffffff);
         clientRunning = tag.getBoolean("Running");
         readVisual(tag);

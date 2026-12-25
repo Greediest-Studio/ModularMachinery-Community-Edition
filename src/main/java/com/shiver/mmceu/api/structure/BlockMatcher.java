@@ -17,10 +17,12 @@ import java.util.Set;
 public final class BlockMatcher {
     private final Set<IBlockState> states;
     private final Block wildcard;
+    private final IBlockState firstState;
     private final NBTTagCompound subset, preview;
     private final BlockPredicate predicate;
     private final String description;
     private final int hash;
+    private final boolean stated;
     private final BlockMatcher alternative;
     private volatile String expectedSummary;
 
@@ -34,18 +36,38 @@ public final class BlockMatcher {
         this.preview = preview;
         this.alternative = alternative;
         this.states = states;
+        firstState = states.isEmpty() ? null : states.iterator().next();
         this.wildcard = wildcard;
         this.subset = subset;
         this.predicate = predicate;
         this.description = description;
+        boolean component = wildcard instanceof StatedComponent;
+        for (IBlockState state : states) component |= state.getBlock() instanceof StatedComponent;
+        stated = component;
         hash = Objects.hash(states, wildcard, subset, System.identityHashCode(predicate), description, alternative, preview);
     }
 
     public static BlockMatcher of(IBlockState... allowed) {
         if (allowed.length == 0) throw new IllegalArgumentException("Empty state set");
-        Set<IBlockState> states = new java.util.LinkedHashSet<>(Arrays.asList(allowed));
-        if (states.contains(null)) throw new IllegalArgumentException("Null block state");
+        Set<IBlockState> states = new java.util.LinkedHashSet<>();
+        for (IBlockState state : allowed) {
+            if (state == null) throw new IllegalArgumentException("Null block state");
+            states.add(structuralState(state));
+        }
         return new BlockMatcher(Collections.unmodifiableSet(states), null, null, null, null);
+    }
+
+    /** Visual changes of a working component do not change the structure's identity. */
+    public interface StatedComponent {
+        IBlockState withWorkingState(IBlockState state, boolean working);
+    }
+
+    private static IBlockState structuralState(IBlockState state) {
+        return state.getBlock() instanceof StatedComponent component ? component.withWorkingState(state, false) : state;
+    }
+
+    public boolean acceptsStatedComponent() {
+        return stated || alternative != null && alternative.acceptsStatedComponent();
     }
 
     public static BlockMatcher wildcard(Block block) {
@@ -123,7 +145,8 @@ public final class BlockMatcher {
                               @Nullable IBlockState state, @Nullable NBTTagCompound tileNbt) {
         if (alternative != null && alternative.match(access, x, y, z, state, tileNbt) == null) return null;
         if (state == null) return MatchFailure.MISSING;
-        if (state.getBlock() != wildcard && !states.contains(state)) {
+        if (stated) state = structuralState(state);
+        if (state != firstState && state.getBlock() != wildcard && !states.contains(state)) {
             if (state.getMaterial() == Material.AIR) return MatchFailure.MISSING;
             for (IBlockState candidate : states) {
                 if (candidate.getBlock() == state.getBlock()) return MatchFailure.WRONG_STATE;

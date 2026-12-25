@@ -10,6 +10,7 @@ public final class ControllerDiagnosticGui extends PixelGuiHost {
     private final UiTabBar tabs;
     private final UiScrollList list;
     private final UiButton highlight;
+    private int modeGroup;
     private ControllerDiagnosticModel shown;
 
     public ControllerDiagnosticGui(PanelContainer container) {
@@ -27,8 +28,8 @@ public final class ControllerDiagnosticGui extends PixelGuiHost {
         panel.add(new UiButton(new UiRect(204, 145, 44, 22), () -> I18n.format("gui.diagnostic.button.mode"), () -> {
             com.shiver.mmceu.machine.TileController tile = (com.shiver.mmceu.machine.TileController) container.tile;
             if (tile.structure().definition == null) return;
-            int count = tile.structure().definition.meta.modes.size();
-            if (count > 1) action((tile.mode() + 1) % count);
+            if (isShiftKeyDown()) modeGroup = (modeGroup + 1) % tile.modes().groupCount();
+            else if (tile.modes().size() > 1) action(tile.modes().next(modeGroup));
         }));
     }
 
@@ -61,6 +62,12 @@ public final class ControllerDiagnosticGui extends PixelGuiHost {
             highlight.enabled = shown.canHighlight();
         }
         super.drawScreen(x, y, ticks);
+        if (x - guiLeft >= 204 && x - guiLeft < 248 && y - guiTop >= 145 && y - guiTop < 167) {
+            com.shiver.mmceu.machine.TileController tile = (com.shiver.mmceu.machine.TileController) container.tile;
+            if (tile.structure() != null && tile.modes().groupCount() > 1)
+                drawHoveringText(java.util.Arrays.asList(tile.modes().current(modeGroup).id,
+                        I18n.format("gui.controller.mode.group")), x, y);
+        }
         String row = list.rowAt(x - guiLeft, y - guiTop);
         if (fontRenderer.getStringWidth(row) > list.bounds.width - 10) drawHoveringText(row, x, y);
     }

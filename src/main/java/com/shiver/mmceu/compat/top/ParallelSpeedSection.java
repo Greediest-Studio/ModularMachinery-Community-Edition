@@ -13,7 +13,7 @@ public final class ParallelSpeedSection implements ITopSectionProvider {
         long current = 0;
         for (ExecutionSlotPool.Slot slot : tile.slots()) if (slot.active()) current += slot.parallelism();
         int limit = tile.structure().definition == null ? 0
-                : tile.hatches().effectiveParallelLimit(tile.structure().definition.behavior.defaultParallelLimit);
+                : tile.hatches().effectiveParallelLimit(tile.structure().definition.behavior);
         double duration = tile.modifiers().resolved().duration;
         String eq = tile.hatches().hasParallelEqualizer() ? " [" + loc("top.mmceu.parallel_equalizer") + "]" : "";
         out.line(String.format(Locale.ROOT, "%s %d/%d%s  %s ×%.2f  %s",

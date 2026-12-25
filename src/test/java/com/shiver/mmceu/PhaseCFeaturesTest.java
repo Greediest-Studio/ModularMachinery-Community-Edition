@@ -94,7 +94,7 @@ public class PhaseCFeaturesTest {
                     .build();
             MachineDefinition def = new MachineDefinition(f.definition.meta, bp, f.definition.behavior, f.definition.visual);
 
-            // Duration 6 ticks: consumes 1 iron at start; emits 1 gold every 2 ticks (ticks 2, 4, 6);
+            // Gold rearms only after retreating below tick 2. Diamond remains spent across the retreat.
             // emits 1 diamond once at tick 3; emits 1 emerald at finish.
             CompiledRecipe recipe = new CompiledRecipe.Builder(def.meta.id, new ResourceLocation("mmceu", "trigger_test"))
                     .duration(6)
@@ -123,12 +123,13 @@ public class PhaseCFeaturesTest {
             f.scheduler.tick(2);
             assertEquals(ExecutionSlotPool.SlotState.ACTIVE_TICK, ctrl.slots().get(0).state());
 
-            // Advance 6 ticks after start (start=2 -> ticks 3..8 execute elapsed 1..6)
-            for (long t = 3; t <= 8; t++) {
-                f.scheduler.tick(t);
-            }
+            for (long t = 3; t <= 6; t++) f.scheduler.tick(t);
+            assertEquals(1, countItem(outStore, Items.GOLD_INGOT));
+            assertEquals(1, countItem(outStore, Items.DIAMOND));
+            ctrl.slots().get(0).progress(1, 6);
+            for (long t = 7; t <= 11; t++) f.scheduler.tick(t);
             assertEquals(ExecutionSlotPool.SlotState.IDLE, ctrl.slots().get(0).state());
-            assertEquals(3, countItem(outStore, Items.GOLD_INGOT));
+            assertEquals(2, countItem(outStore, Items.GOLD_INGOT));
             assertEquals(1, countItem(outStore, Items.DIAMOND));
             assertEquals(1, countItem(outStore, Items.EMERALD));
             ctrl.detach();

@@ -166,7 +166,8 @@ public final class RegistrySnapshotCompiler {
     private Map<ResourceLocation, Plan> validate(DefinitionIRBundle bundle, LoadReport.Builder report) {
         Map<ResourceLocation, Plan> plans = new LinkedHashMap<>();
         for (MachineDefinitionIR m : bundle.machines) {
-            if (m.meta.modes.size() > 32 || new HashSet<>(m.meta.modes).size() != m.meta.modes.size())
+            if (m.meta.modes.size() > 32 && m.meta.modes.stream().anyMatch(id -> !id.contains("="))
+                    || new HashSet<>(m.meta.modes).size() != m.meta.modes.size())
                 report.error(m.sourceLocation, "$.modes", "Invalid mode list");
             Plan previous = plans.putIfAbsent(m.meta.id, new Plan(m));
             if (previous != null) report.error(m.sourceLocation, "$.registryname",
@@ -179,9 +180,9 @@ public final class RegistrySnapshotCompiler {
             if (first != null) report.error(r.sourceLocation, "$.registryName", "Duplicate recipe " + r.id + " first defined in " + first);
             if (plan == null) report.error(r.sourceLocation, "$.machine", "Unknown machine " + r.machineId);
             if (r.durationTicks < 1) report.error(r.sourceLocation, "$.recipeTime", "Expected positive duration");
-            if (r.maxParallel < 1) report.error(r.sourceLocation, "$.maxParallel", "Expected positive parallel limit");
+            if (r.recipeMaxParallelism < 1) report.error(r.sourceLocation, "$.maxParallel", "Expected positive parallel limit");
             if (r.requiredModeMask == 0) report.error(r.sourceLocation, "$.modes", "No permitted mode");
-            if (plan != null && first == null && r.durationTicks > 0 && r.maxParallel > 0 && r.requiredModeMask != 0)
+            if (plan != null && first == null && r.durationTicks > 0 && r.recipeMaxParallelism > 0 && r.requiredModeMask != 0)
                 plan.recipes.add(r);
         }
         for (AdapterBindingIR b : bundle.adapters) {

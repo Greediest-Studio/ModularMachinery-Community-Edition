@@ -31,7 +31,11 @@ public final class StructureSection {
 
     public int paletteIndex(int index) {
         if (!contains(index)) return -1;
-        int rank = rank(nonEmptyMask, prefix, index);
+        return paletteAtRank(rank(nonEmptyMask, prefix, index));
+    }
+
+    /** Sequential scans already know the dense rank, including when resuming a partial section. */
+    int paletteAtRank(int rank) {
         if (bytes != null) return bytes[rank] & 255;
         if (shorts != null) return shorts[rank] & 65535;
         return ints[rank];

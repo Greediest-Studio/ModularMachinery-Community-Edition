@@ -1,5 +1,6 @@
 package com.shiver.mmceu.core.block;
 
+import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
@@ -16,7 +17,7 @@ import java.util.Locale;
  * Declarative stated machine component block (e.g. {@code mmceu:crushing_wheels} or blocks built via
  * {@code StatedMachineComponentBuilder}) with {@code working_state=idle|working} and optional casing tinting.
  */
-public final class BlockStatedComponent extends Block {
+public final class BlockStatedComponent extends Block implements BlockMatcher.StatedComponent {
     public enum WorkingState implements IStringSerializable {
         IDLE, WORKING;
 
@@ -39,6 +40,10 @@ public final class BlockStatedComponent extends Block {
         setTranslationKey(normalized.getNamespace() + "." + normalized.getPath());
         setHardness(3.0F);
         setDefaultState(blockState.getBaseState().withProperty(WORKING_STATE, WorkingState.IDLE));
+    }
+
+    @Override public IBlockState withWorkingState(IBlockState state, boolean working) {
+        return state.withProperty(WORKING_STATE, working ? WorkingState.WORKING : WorkingState.IDLE);
     }
 
     public boolean isColourable() {

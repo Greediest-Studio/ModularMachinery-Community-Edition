@@ -8,6 +8,7 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.energy.IEnergyStorage;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 public final class EnergyResourceType extends BaseResourceType<ResourceLocation, EnergyRequirementStack, IEnergyStorage> {
@@ -49,6 +50,12 @@ public final class EnergyResourceType extends BaseResourceType<ResourceLocation,
     public int computeMaxInputParallel(EnergyRequirementStack cost, int cap,
                                        ResourceLedgerView<ResourceLocation, EnergyRequirementStack> ledger) {
         return ResourceAmounts.parallel(ledger.available(id()), cost.amount(), cap);
+    }
+
+    /** Probe scaled energy without allocating a stack for every binary-search step. */
+    public boolean reserveEnergy(EnergyRequirementStack stack, long unit, int parallel, List<IEnergyStorage> handlers,
+                                 boolean output, TransactionLog tx) {
+        return reserveAmount(stack, ResourceAmounts.required(unit, parallel), handlers, output, tx);
     }
 
     private static long stored(IEnergyStorage handler) {

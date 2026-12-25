@@ -18,6 +18,11 @@ public final class LongEnergyStorage implements ResourceHandler, IEnergyStorage,
 
     private final long capacity, maxReceive, maxExtract;
     private long energy, revision;
+    private long pushRemaining = -1;
+
+    /** Bound simulations and actual transfers across all protocols and faces of an auto-push pass. */
+    public void beginPush() { pushRemaining = maxExtract; }
+    public void endPush() { pushRemaining = -1; }
 
     public LongEnergyStorage(long capacity) { this(capacity, capacity, capacity); }
 
@@ -38,7 +43,7 @@ public final class LongEnergyStorage implements ResourceHandler, IEnergyStorage,
     @Override public long getRevision() { return revision; }
     public long getEnergyLong() { return energy; }
     public long maxReceiveLong() { return maxReceive; }
-    public long maxExtractLong() { return maxExtract; }
+    public long maxExtractLong() { return pushRemaining < 0 ? maxExtract : pushRemaining; }
     public long getCapacityLong() { return capacity; }
 
     public long receiveEnergyLong(long requested, boolean simulate) {
@@ -50,8 +55,11 @@ public final class LongEnergyStorage implements ResourceHandler, IEnergyStorage,
 
     public long extractEnergyLong(long requested, boolean simulate) {
         if (requested <= 0) return 0;
-        long extracted = Math.min(Math.min(requested, maxExtract), energy);
-        if (!simulate) setEnergyLong(energy - extracted);
+        long extracted = Math.min(Math.min(requested, maxExtractLong()), energy);
+        if (!simulate) {
+            if (pushRemaining >= 0) pushRemaining -= extracted;
+            setEnergyLong(energy - extracted);
+        }
         return extracted;
     }
 

@@ -20,9 +20,11 @@ final class RecipeCheck implements PreCheckContext {
     private String cancellation;
     private List<RecipeInventory.Source> added;
     private double[] inputs, outputs;
-    double time = 1;
+    double time = 1, durationAdd;
+    @Override public void addDuration(double ticks) { durationAdd += ticks; }
     int limit = Integer.MAX_VALUE;
-    CostAdjustments adjustments;
+    CostAdjustments adjustments, localAdjustments;
+    com.shiver.mmceu.api.recipe.CompiledRecipe base;
     @Override public void adjust(ResourceType<?, ?, ?> type, boolean input, double add, double chanceAdd, double chanceScale) {
         ordinal(type);
         if (adjustments == null) adjustments = new CostAdjustments();
@@ -55,7 +57,7 @@ final class RecipeCheck implements PreCheckContext {
     @Override public void cancel(String reason) { cancellation = Objects.requireNonNull(reason); }
     @Override public String cancellation() { return cancellation; }
     @Override public boolean inputsMutated() { return added != null; }
-    @Override public boolean modifiersMutated() { return inputs != null || adjustments != null; }
+    @Override public boolean modifiersMutated() { return inputs != null || adjustments != null || durationAdd != 0; }
 
     private int ordinal(ResourceType<?, ?, ?> type) {
         int index = scope.registry.ordinalOf(type);

@@ -28,16 +28,15 @@ import static com.shiver.mmceu.hatch.resource.BuiltinResources.ITEM;
 final class ScriptItemCheck implements PreCheckHook {
     private final RecipeRequirement<?, ?, ?> line;
     private final IngredientArrayPrimer random;
-    private final int min, max, damage, duration, trigger;
+    private final int min, max, damage, trigger;
     private final boolean catalyst, fixed, repeatable, ignoreOutput;
     private final AdvancedItemCheckerCT checker;
     private final AdvancedItemModifierCT[] modifiers;
     private final RecipeModifier[] factors;
 
-    ScriptItemCheck(RecipeRequirement<?, ?, ?> line, RecipeOptions options, int duration) {
+    ScriptItemCheck(RecipeRequirement<?, ?, ?> line, RecipeOptions options) {
         if (line.type != ITEM) throw new IllegalArgumentException("Expected an item requirement");
         this.line = line;
-        this.duration = duration;
         random = options.random;
         min = options.min;
         max = options.max;
@@ -67,8 +66,9 @@ final class ScriptItemCheck implements PreCheckHook {
 
     private void apply(PreCheckContext context, RecipeModifier modifier) {
         if (modifier.target.equals(NamespaceAliases.parse("duration"))) {
-            double time = modifier.multiplier() ? modifier.value : (duration + (double) modifier.value) / duration;
-            context.multiply(ITEM, 1, 1, Math.max(1.0 / duration, time));
+            if (modifier.chance) return;
+            if (modifier.multiplier()) context.multiply(ITEM, 1, 1, modifier.value);
+            else context.addDuration(modifier.value);
             return;
         }
         ResourceType<?, ?, ?> type = context.resource(modifier.target);

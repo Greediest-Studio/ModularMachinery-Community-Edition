@@ -102,12 +102,15 @@ public final class ControllerDiagnosticModel {
     public final BlockingReason reason;
     public final double avgMicros, p95Micros, p99Micros;
     public final int mode;
+    public final String recipeFailure;
+    public final List<String> selectedModes;
     public final List<ModifierEntry> modifierEntries;
     public final List<SlotEntry> slotEntries;
     public final StructureDiagnostic diagnostic;
 
     ControllerDiagnosticModel(BlockPos origin, ResourceLocation machine, EnumFacing facing, MachineState state,
                               BlockingReason reason, double avg, double p95, double p99, int mode,
+                              String recipeFailure, List<String> selectedModes,
                               List<ModifierEntry> modifierEntries, List<SlotEntry> slotEntries,
                               StructureDiagnostic diagnostic) {
         this.origin = origin;
@@ -119,6 +122,8 @@ public final class ControllerDiagnosticModel {
         this.p95Micros = p95;
         this.p99Micros = p99;
         this.mode = mode;
+        this.recipeFailure = recipeFailure;
+        this.selectedModes = Collections.unmodifiableList(new ArrayList<>(selectedModes));
         this.modifierEntries = Collections.unmodifiableList(new ArrayList<>(modifierEntries));
         this.slotEntries = Collections.unmodifiableList(new ArrayList<>(slotEntries));
         this.diagnostic = diagnostic;
@@ -139,9 +144,14 @@ public final class ControllerDiagnosticModel {
                     slot.active() ? slot.durationTicks() : 0L,
                     slot.active() ? slot.recipeId() : null));
         }
+        List<String> selected = new ArrayList<>();
+        if (tile.modes().groupCount() > 1) {
+            for (int group = 0; group < tile.modes().groupCount(); group++) selected.add(tile.modes().current(group).id);
+        }
+        String failure = tile.metrics().recipeFailure();
         return new ControllerDiagnosticModel(tile.getPos(), tile.machineId(), tile.facing(), tile.state(),
                 tile.metrics().reason(), timing.avgMicros, timing.p95Micros, timing.p99Micros, tile.mode(),
-                modifiers, slots, tile.structure().diagnostic());
+                failure == null ? "" : failure, selected, modifiers, slots, tile.structure().diagnostic());
     }
 
     public static String bottleneckKey(BlockingReason reason) {
@@ -197,7 +207,7 @@ public final class ControllerDiagnosticModel {
     }
 
     public String bottleneckKey() {
-        return bottleneckKey(reason);
+        return reason == BlockingReason.MISSING_INPUT && !recipeFailure.isEmpty() ? recipeFailure : bottleneckKey(reason);
     }
 
     public String bottleneck(Translator tr) {
@@ -241,7 +251,8 @@ public final class ControllerDiagnosticModel {
         if (tab == 0) {
             lines.add(machine.toString());
             lines.add(tr.format("gui.diagnostic.row.state", tr.format(stateKey(state))));
-            lines.add(tr.format("gui.diagnostic.row.mode", mode));
+            if (selectedModes.isEmpty()) lines.add(tr.format("gui.diagnostic.row.mode", mode));
+            else lines.addAll(selectedModes);
             lines.add(tr.format("gui.diagnostic.row.timing",
                     String.format(Locale.ROOT, "%.2f", avgMicros),
                     String.format(Locale.ROOT, "%.2f", p95Micros),

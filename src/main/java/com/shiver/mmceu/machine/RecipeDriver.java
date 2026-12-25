@@ -34,6 +34,13 @@ public interface RecipeDriver {
     default long registryVersion() { return 0; }
     default boolean machineTickEvent() { return false; }
     default void machineTick(TileController tile, long tick) {}
+    default void beforeRecipeTick(ExecutionSlotView slot) {}
+    default void beforeFactoryTick(ExecutionSlotView slot) {}
+    default long recalculate(ExecutionSlotView slot, com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers modifiers) {
+        return slot.durationTicks();
+    }
+    default void controlsChanged(TileController tile) {}
+    default void progressChanged(ExecutionSlotView slot) {}
     default void recipeTick(TileController tile, ExecutionSlotView slot, long tick) {}
     default void factoryTick(TileController tile, ExecutionSlotView slot, long tick) {}
     @Nullable default Factor modifier(FunctionalSlot slot, Object tile) { return null; }

@@ -44,6 +44,29 @@ final class CostAdjustments {
         additional.add(line);
     }
 
+    static CostAdjustments combine(CostAdjustments local,
+            com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers modifiers, ResourceTypeRegistry types) {
+        if (modifiers.adjustments.isEmpty()) return local;
+        CostAdjustments result = new CostAdjustments();
+        if (local != null) {
+            result.registry = local.registry;
+            result.additional.addAll(local.additional);
+            local.entries.forEach((key, old) -> {
+                Change c = new Change();
+                c.add = old.add;
+                c.chanceAdd = old.chanceAdd;
+                c.chanceScale = old.chanceScale;
+                result.entries.put(key, c);
+            });
+        }
+        for (var f : modifiers.adjustments) {
+            ResourceType<?, ?, ?> type = types.getByOrdinal(f.ordinal);
+            result.adjust(type, true, f.inputAdd, f.inputChanceAdd, f.inputChanceScale);
+            result.adjust(type, false, f.outputAdd, f.outputChanceAdd, f.outputChanceScale);
+        }
+        return result;
+    }
+
     CompiledRecipe apply(CompiledRecipe recipe) {
         if (!additional.isEmpty()) recipe = recipe.withAdditional(additional, registry::ordinalOf);
         return entries.isEmpty() ? recipe : new CompiledRecipe(recipe, this::applyLine);

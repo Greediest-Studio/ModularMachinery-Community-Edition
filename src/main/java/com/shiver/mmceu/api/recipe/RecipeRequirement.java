@@ -11,6 +11,8 @@ public final class RecipeRequirement<K, S, H> {
     public final S stack;
     public final boolean perTick, indexable, zeroable, fixedAmount, triggerRepeatable, ignoreOutputCheck;
     public final int triggerTime;
+    /** Retain fractional adjustments until the combined multiplier is known. */
+    public final double amountAdd;
     public final float chance;
     public final String selectorTag;
 
@@ -31,6 +33,14 @@ public final class RecipeRequirement<K, S, H> {
     public RecipeRequirement(ResourceType<K, S, H> type, HatchRole io, S stack, boolean perTick, float chance,
                              String selectorTag, boolean indexable, boolean zeroable, boolean fixedAmount,
                              int triggerTime, boolean triggerRepeatable, boolean ignoreOutputCheck) {
+        this(type, io, stack, perTick, chance, selectorTag, indexable, zeroable, fixedAmount, triggerTime,
+                triggerRepeatable, ignoreOutputCheck, 0);
+    }
+
+    private RecipeRequirement(ResourceType<K, S, H> type, HatchRole io, S stack, boolean perTick, float chance,
+                              String selectorTag, boolean indexable, boolean zeroable, boolean fixedAmount,
+                              int triggerTime, boolean triggerRepeatable, boolean ignoreOutputCheck, double amountAdd) {
+        this.amountAdd = amountAdd;
         this.fixedAmount = fixedAmount;
         if (io != HatchRole.INPUT && io != HatchRole.OUTPUT) throw new IllegalArgumentException("Expected input or output");
         if (!(chance >= 0 && chance <= 1)) throw new IllegalArgumentException("Chance outside [0,1]");
@@ -52,26 +62,20 @@ public final class RecipeRequirement<K, S, H> {
 
     public RecipeRequirement<K, S, H> withExecutionOptions(boolean fixed, int trigger, boolean repeatable, boolean ignoreOutput) {
         return new RecipeRequirement<>(type, io, stack, perTick, chance, selectorTag,
-                trigger > 0 ? false : indexable, zeroable, fixed, trigger, repeatable, ignoreOutput);
+                trigger > 0 ? false : indexable, zeroable, fixed, trigger, repeatable, ignoreOutput, amountAdd);
     }
 
     public int specificity() { return stack instanceof RecipeStack ? ((RecipeStack<?>) stack).specificity() : 0; }
 
-    @SuppressWarnings("unchecked")
     public RecipeRequirement<K, S, H> adjusted(double add, double chanceAdd, double chanceScale) {
-        S value = stack;
-        if (add != 0 && stack instanceof RecipeStack) {
-            RecipeStack<S> original = (RecipeStack<S>) stack;
-            value = original.withAmount(Math.max(0, (long) Math.ceil(original.amount() + add)));
-        }
         float probability = (float) Math.max(0, Math.min(1, (chance + chanceAdd) * chanceScale));
-        return new RecipeRequirement<>(type, io, value, perTick, probability, selectorTag, indexable, zeroable,
-                fixedAmount, triggerTime, triggerRepeatable, ignoreOutputCheck);
+        return new RecipeRequirement<>(type, io, stack, perTick, probability, selectorTag, indexable, zeroable,
+                fixedAmount, triggerTime, triggerRepeatable, ignoreOutputCheck, amountAdd + add);
     }
 
     @SuppressWarnings("unchecked")
     RecipeRequirement<K, S, H> merge(RecipeRequirement<?, ?, ?> other) {
-        if (fixedAmount || other.fixedAmount || triggerTime > 0 || other.triggerTime > 0
+        if (amountAdd != 0 || other.amountAdd != 0 || fixedAmount || other.fixedAmount || triggerTime > 0 || other.triggerTime > 0
                 || ignoreOutputCheck || other.ignoreOutputCheck
                 || type != other.type || !(stack instanceof RecipeStack) || !stack.getClass().isInstance(other.stack)
                 || !selectorTag.equals(other.selectorTag) || !indexable || !other.indexable || perTick || other.perTick

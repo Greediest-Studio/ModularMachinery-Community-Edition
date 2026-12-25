@@ -14,9 +14,25 @@ public final class ModifierLedger {
 
     public static final class Factor {
         public final int ordinal;
-        public final double input, output, duration;
+        public final double input, output, duration, durationAdd;
+        public final double inputAdd, outputAdd, inputChanceAdd, outputChanceAdd, inputChanceScale, outputChanceScale;
 
         public Factor(int ordinal, double input, double output, double duration) {
+            this(ordinal, input, output, duration, 0, 0, 0, 0, 0, 1, 1);
+        }
+
+        public Factor(int ordinal, double input, double output, double duration, double durationAdd,
+                      double inputAdd, double outputAdd, double inputChanceAdd, double outputChanceAdd,
+                      double inputChanceScale, double outputChanceScale) {
+            if (!Double.isFinite(durationAdd + inputAdd + outputAdd + inputChanceAdd + outputChanceAdd
+                    + inputChanceScale + outputChanceScale)) throw new IllegalArgumentException("Invalid adjustment");
+            this.durationAdd = durationAdd;
+            this.inputAdd = inputAdd;
+            this.outputAdd = outputAdd;
+            this.inputChanceAdd = inputChanceAdd;
+            this.outputChanceAdd = outputChanceAdd;
+            this.inputChanceScale = inputChanceScale;
+            this.outputChanceScale = outputChanceScale;
             if (ordinal < 0 || input < 0 || output < 0 || duration <= 0
                     || !Double.isFinite(input + output + duration)) throw new IllegalArgumentException("Invalid modifier");
             this.ordinal = ordinal;
@@ -25,18 +41,53 @@ public final class ModifierLedger {
             this.duration = duration;
         }
 
+        public boolean adjustsLines() {
+            return inputAdd != 0 || outputAdd != 0 || inputChanceAdd != 0 || outputChanceAdd != 0
+                    || inputChanceScale != 1 || outputChanceScale != 1;
+        }
+
+        public NBTTagCompound write() {
+            NBTTagCompound data = new NBTTagCompound();
+            data.setInteger("Type", ordinal);
+            data.setDouble("Input", input);
+            data.setDouble("Output", output);
+            data.setDouble("Duration", duration);
+            data.setDouble("DurationAdd", durationAdd);
+            data.setDouble("InputAdd", inputAdd);
+            data.setDouble("OutputAdd", outputAdd);
+            data.setDouble("InputChanceAdd", inputChanceAdd);
+            data.setDouble("OutputChanceAdd", outputChanceAdd);
+            data.setDouble("InputChanceScale", inputChanceScale);
+            data.setDouble("OutputChanceScale", outputChanceScale);
+            return data;
+        }
+
+        public static Factor read(NBTTagCompound data) {
+            return new Factor(data.getInteger("Type"), data.getDouble("Input"), data.getDouble("Output"),
+                    data.getDouble("Duration"), data.getDouble("DurationAdd"), data.getDouble("InputAdd"),
+                    data.getDouble("OutputAdd"), data.getDouble("InputChanceAdd"), data.getDouble("OutputChanceAdd"),
+                    data.hasKey("InputChanceScale") ? data.getDouble("InputChanceScale") : 1,
+                    data.hasKey("OutputChanceScale") ? data.getDouble("OutputChanceScale") : 1);
+        }
+
         @Override public boolean equals(Object o) {
             if (!(o instanceof Factor)) return false;
             Factor f = (Factor) o;
-            return ordinal == f.ordinal && input == f.input && output == f.output && duration == f.duration;
+            return ordinal == f.ordinal && input == f.input && output == f.output && duration == f.duration
+                    && durationAdd == f.durationAdd && inputAdd == f.inputAdd && outputAdd == f.outputAdd
+                    && inputChanceAdd == f.inputChanceAdd && outputChanceAdd == f.outputChanceAdd
+                    && inputChanceScale == f.inputChanceScale && outputChanceScale == f.outputChanceScale;
         }
-        @Override public int hashCode() { return Objects.hash(ordinal, input, output, duration); }
+        @Override public int hashCode() { return Objects.hash(ordinal, input, output, duration, durationAdd, inputAdd, outputAdd,
+                inputChanceAdd, outputChanceAdd, inputChanceScale, outputChanceScale); }
     }
 
     public static final class ResolvedModifiers {
         private final double[] inputs, outputs;
-        public final double duration;
+        public final double duration, durationAdd;
+        public final java.util.List<Factor> adjustments;
         public final int zeroCostInputResourceMask;
+        public final int potentiallyFreeInputMask;
         public final long modifierVersion;
 
         private ResolvedModifiers(int size, Iterable<Map<Long, Factor>> layers, long version) {
@@ -44,16 +95,27 @@ public final class ModifierLedger {
             outputs = new double[size];
             Arrays.fill(inputs, 1);
             Arrays.fill(outputs, 1);
-            double time = 1;
+            double time = 1, added = 0;
+            java.util.List<Factor> costs = new java.util.ArrayList<>();
             int mask = 0;
             for (Map<Long, Factor> layer : layers) {
                 for (Factor f : layer.values()) {
                     inputs[f.ordinal] *= f.input;
                     outputs[f.ordinal] *= f.output;
                     time *= f.duration;
-                    if (inputs[f.ordinal] == 0) mask |= 1 << f.ordinal;
+                    added += f.durationAdd;
+                    if (f.adjustsLines()) costs.add(f);
                 }
             }
+            int rounded = 0;
+            for (int i = 0; i < size; i++) {
+                if (inputs[i] == 0) mask |= 1 << i;
+                if (inputs[i] < 0.5) rounded |= 1 << i;
+            }
+            for (Factor f : costs) if (f.inputAdd < 0) rounded |= 1 << f.ordinal;
+            adjustments = java.util.Collections.unmodifiableList(costs);
+            durationAdd = added;
+            potentiallyFreeInputMask = rounded;
             duration = time;
             zeroCostInputResourceMask = mask;
             modifierVersion = version;
@@ -107,12 +169,8 @@ public final class ModifierLedger {
         for (Layer layer : Layer.values()) {
             NBTTagList list = new NBTTagList();
             layers.get(layer).forEach((key, f) -> {
-                NBTTagCompound data = new NBTTagCompound();
+                NBTTagCompound data = f.write();
                 data.setLong("Key", key);
-                data.setInteger("Type", f.ordinal);
-                data.setDouble("Input", f.input);
-                data.setDouble("Output", f.output);
-                data.setDouble("Duration", f.duration);
                 list.appendTag(data);
             });
             tag.setTag(layer.name(), list);
@@ -127,8 +185,7 @@ public final class ModifierLedger {
             for (int i = 0; i < list.tagCount(); i++) {
                 NBTTagCompound data = list.getCompoundTagAt(i);
                 int type = data.getInteger("Type");
-                if (type >= 0 && type < size) entries.put(data.getLong("Key"), new Factor(type, data.getDouble("Input"),
-                        data.getDouble("Output"), data.getDouble("Duration")));
+                if (type >= 0 && type < size) entries.put(data.getLong("Key"), Factor.read(data));
             }
         }
         frozen = new ResolvedModifiers(size, layers.values(), Math.max(frozen.modifierVersion, tag.getLong("ModifierVersion")));

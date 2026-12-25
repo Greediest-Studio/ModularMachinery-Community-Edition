@@ -101,7 +101,7 @@ public final class RecipeInventory {
                 if (addedAny) isolatedMap.put(isolatedGroupId, new IsolatedSlotRef(entry.provider, slot));
             }
         }
-        return new RecipeInventory(registry, builder.sources, isolatedMap, providers);
+        return new RecipeInventory(registry, builder.sources, isolatedMap, providers, bus);
     }
 
     static final class Scope {
@@ -157,17 +157,31 @@ public final class RecipeInventory {
     private final ResourceHandler[] tracked;
     private final boolean untracked;
     private final long[] revisions;
+    private final HatchBusIndex controls;
+
+    boolean accepts(int group, com.shiver.mmceu.api.recipe.SmartInterfaceRequirement requirement) {
+        if (controls == null) return false;
+        for (int i = 0; i < controls.smartInterfaces().size(); i++) {
+            int owner = controls.smartGroup(i);
+            if (owner != 0 && owner != group) continue;
+            var smart = controls.smartInterfaces().get(i);
+            if (!smart.isStringMode() && requirement.type.equals(smart.typeKey()) && requirement.accepts(smart.value())) return true;
+        }
+        return false;
+    }
+
     private final Map<Integer, IsolatedSlotRef> isolatedGroups;
     private final List<IsolatedSlotProvider> isolatedProviders;
     private long version;
 
     private RecipeInventory(ResourceTypeRegistry registry, List<Source> all) {
-        this(registry, all, Collections.emptyMap(), Collections.emptyList());
+        this(registry, all, Collections.emptyMap(), Collections.emptyList(), null);
     }
 
     private RecipeInventory(ResourceTypeRegistry registry, List<Source> all,
                             Map<Integer, IsolatedSlotRef> isolatedGroups,
-                            List<IsolatedSlotProvider> isolatedProviders) {
+                            List<IsolatedSlotProvider> isolatedProviders, HatchBusIndex controls) {
+        this.controls = controls;
         this.isolatedGroups = isolatedGroups;
         this.isolatedProviders = isolatedProviders;
         Source[] sources = all.toArray(new Source[0]);
@@ -181,6 +195,9 @@ public final class RecipeInventory {
         for (Source s : sources) {
             if (!s.shared) ids.add(s.group);
             else shared = true;
+        }
+        if (controls != null) for (int i = 0; i < controls.smartInterfaces().size(); i++) {
+            if (controls.smartGroup(i) != 0) ids.add(controls.smartGroup(i));
         }
         boolean isolated = !ids.isEmpty();
         localOnlyScopes = isolated && shared ? ids.size() : 0;

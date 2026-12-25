@@ -15,7 +15,17 @@ public final class RecipeQuery {
         void check(com.shiver.mmceu.api.recipe.CompiledRecipe recipe, com.shiver.mmceu.api.recipe.PreCheckContext context);
     }
     Hooks hooks;
+    java.util.function.Predicate<ParallelRecipeSolver.Match> postCheck;
     com.shiver.mmceu.api.machine.MachineHandle machine;
+    java.util.Map<String, Integer> selections = java.util.Collections.emptyMap();
+    java.util.Map<String, String> smartFailures = java.util.Collections.emptyMap();
+    String failure;
+    public String failure() { return failure; }
+
+    public RecipeQuery modes(java.util.Map<String, Integer> values) {
+        selections = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(values));
+        return this;
+    }
     public String threadName = "";
 
     public RecipeQuery(RecipeInventory inventory, int mode, long modeVersion, ResolvedModifiers modifiers,

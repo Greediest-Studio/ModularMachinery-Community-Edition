@@ -53,7 +53,7 @@ public class TopSectionChainTest {
             assertTrue(server, server.contains("{*top.mmceu.side.server*} #1") && server.contains("0.0%")
                     && server.contains("{*top.mmceu.remaining*} 5 {*top.mmceu.ticks*}"));
             assertTrue(lines.contains("0/5"));
-            assertTrue(server.contains("{*top.mmceu.parallel*} 1/16") && server.contains("×1.00"));
+            assertTrue(server.contains("{*top.mmceu.parallel*} 1/1") && server.contains("×1.00"));
             assertFalse(server.contains("top.mmceu.perf.avg"));
             assertTrue(render(tile, new TopContext(false, false, true)).contains("{*top.mmceu.side.client*} #1"));
             f.scheduler.tick(4);

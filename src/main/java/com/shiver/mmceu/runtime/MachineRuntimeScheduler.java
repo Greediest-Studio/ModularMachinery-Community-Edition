@@ -325,11 +325,11 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
             }
             committed++;
             if (entry.removed) return;
-            if (result.timedWait()) {
+            if (result.timedWait() && !entry.timers.containsKey(result.slotIndex)) {
                 Timer timer = new Timer(entry, result.slotIndex);
                 entry.timers.put(timer.slot, timer);
                 wheel.schedule(finish, timer);
-            } else {
+            } else if (!result.timedWait()) {
                 entry.activeSlots = true;
             }
             refresh(entry);

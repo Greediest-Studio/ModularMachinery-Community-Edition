@@ -40,12 +40,11 @@ public final class TileController extends ControllerSync implements ScheduledMac
     public TileController(MachineDefinition definition, EnumFacing facing, ResourceTypeRegistry types, RecipeDriver driver) {
         bind(definition, facing, types, driver);
     }
-
     void bind(MachineDefinition definition, EnumFacing facing, ResourceTypeRegistry types, RecipeDriver driver) {
         this.driver = driver;
         color = definition.visual.displayColor;
         modes = new ModeState(definition.meta.modes, () -> changed(MODE));
-        hatches = new HatchBusIndex(types, this::hatchChanged);
+        hatches = new HatchBusIndex(types, this::hatchChanged, () -> driver.controlsChanged(this));
         modifiers = new ModifierLedger(types.size(), () -> changed(MODIFIERS));
         structure = new StructureHandle(definition, facing, hatches, modifiers, this);
         pool = new ExecutionSlotPool(this, driver, definition.meta.maxExecutionSlots);
@@ -60,6 +59,7 @@ public final class TileController extends ControllerSync implements ScheduledMac
     public DeltaSyncTracker sync() { return sync; }
     public int color() { return color; }
     void unbindBlueprint() {
+        if (structure != null) structure.resetCasingColorsIfFormed();
         clearPendingNbt(); clearPendingListener(this, registry); detach();
         structure = null; driver = null; hatches = null; modifiers = null; pool = null; modes = null; color = 0xffffff;
         syncFormedState();
@@ -76,7 +76,8 @@ public final class TileController extends ControllerSync implements ScheduledMac
     @Override public ResourceLocation machineId() { return structure.machineId; }
     @Override public EnumFacing facing() { return structure.facing; }
     @Override public MachineState state() { return metrics.state(); }
-    @Override public int mode() { return modes.current().bitIndex; }
+    public ModeState modes() { return modes; }
+    @Override public int mode() { return Math.min(31, modes.current().bitIndex); }
     @Override public long modeVersion() { return modes.version(); }
     @Override public List<ExecutionSlotPool.Slot> slots() { return pool.view(); }
     public int baseExecutionSlots() { return pool == null ? 0 : pool.baseCapacity(); }
@@ -121,7 +122,7 @@ public final class TileController extends ControllerSync implements ScheduledMac
         if (!keep) pool.cancelAll(scheduler);
         if (resize) {
             hatches.clear();
-            hatches = new HatchBusIndex(types, this::hatchChanged);
+            hatches = new HatchBusIndex(types, this::hatchChanged, () -> driver.controlsChanged(this));
             modifiers = new ModifierLedger(types.size(), () -> changed(MODIFIERS));
             structure.replaceResources(hatches, modifiers);
         }
@@ -175,7 +176,6 @@ public final class TileController extends ControllerSync implements ScheduledMac
     }
     @Override public void onChunkUnload() { detach(); super.onChunkUnload(); }
     @Override public void invalidate() { detach(); super.invalidate(); }
-
     public boolean selectMode(int mode) { return modes.select(mode); }
     public void setColor(int value) {
         if ((value & 0xff000000) != 0) throw new IllegalArgumentException("Invalid RGB");
@@ -183,10 +183,13 @@ public final class TileController extends ControllerSync implements ScheduledMac
     }
     public void setDisabled(boolean next) {
         if (disabled == next) return;
-        disabled = next; pool.pause(!canRun()); updateState(); changed(STATE | SLOTS);
+        disabled = next; pool.pause(!canRun()); slotsChanged(); changed(STATE);
     }
     private void dirty(int mask) { if (mask != 0 && !loading) { sync.mark(mask); markDirty(); } }
-    private void changed(int mask) { dirty(mask); requestSearch(); }
+    private void changed(int mask) {
+        if (!loading && mask == MODIFIERS && pool != null) pool.onModifiersChanged(modifiers.resolved(), scheduler);
+        dirty(mask); requestSearch();
+    }
     private void hatchChanged() { if (!processing) requestSearch(); }
     public void requestSearch() { if (pool != null) pool.resetSearchCursor(); if (scheduler != null) scheduler.notifyWakeup(this); }
     public void continueThreadSearch(int nextSlot) { if (pool != null) pool.advanceSearchCursor(nextSlot); if (scheduler != null) scheduler.notifyWakeup(this); }
@@ -199,6 +202,7 @@ public final class TileController extends ControllerSync implements ScheduledMac
         else pool.unbind();
         scheduler.notifyTopologyChanged(this);
         updateState();
+        structure.syncComponents(pool, disabled);
         dirty(STRUCTURE | SLOTS);
         if (!loading) syncVisual();
         driver.structureChanged(structure.structureState() == StructureState.FORMED);
@@ -206,15 +210,17 @@ public final class TileController extends ControllerSync implements ScheduledMac
 
     @Override public void diagnosticChanged() { dirty(DIAGNOSTIC); }
     @Override public ModifierLedger.Factor modifier(FunctionalSlot slot, Object tile) { return driver.modifier(slot, tile); }
-
-    public void slotsChanged() { updateState(); dirty(SLOTS); }
+    public void slotsChanged() {
+        updateState();
+        if (!loading) structure.syncComponents(pool, disabled);
+        dirty(SLOTS);
+    }
 
     private void updateState() {
         int delta = metrics.evaluate(structure.structureState(), disabled, pool, hasMachineTickEvent());
         dirty(delta);
         if (!loading && (delta & STATE) != 0 && scheduler != null) syncVisual();
     }
-
     @Override public boolean needsRecipeSearch() {
         return canRun() && (pool.freeSlot() >= 0 || pool.has(SlotState.OUTPUT_BLOCKED));
     }
@@ -252,7 +258,6 @@ public final class TileController extends ControllerSync implements ScheduledMac
         metrics.recordActive(System.nanoTime() - start);
         return pool.has(SlotState.ACTIVE_TICK);
     }
-
     @Override public void onTimedSlotComplete(int slot, long tick) {
         if (canRun() && slots().get(slot).timedWait()) pool.completeSlot(slot);
     }
@@ -265,7 +270,6 @@ public final class TileController extends ControllerSync implements ScheduledMac
         writeVisual(tag); modes.write(tag); structure.write(tag); modifiers.write(tag); driver.saveController(tag); pool.write(tag);
         return tag;
     }
-
     @Override public void readFromNBT(NBTTagCompound tag) {
         if (scheduler != null) throw new IllegalStateException("Detach before loading a controller");
         super.readFromNBT(tag); readMetaNbt(tag); clearPendingNbt();

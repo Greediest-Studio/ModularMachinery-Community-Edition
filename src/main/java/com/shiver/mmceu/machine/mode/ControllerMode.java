@@ -7,7 +7,7 @@ public final class ControllerMode {
     public final int bitIndex;
 
     public ControllerMode(String id, int bitIndex, String displayName) {
-        if (id.isEmpty() || bitIndex < 0 || bitIndex >= Integer.SIZE) throw new IllegalArgumentException("Invalid mode");
+        if (id.isEmpty() || bitIndex < 0) throw new IllegalArgumentException("Invalid mode");
         this.id = id;
         this.bitIndex = bitIndex;
         this.displayName = Objects.requireNonNull(displayName);

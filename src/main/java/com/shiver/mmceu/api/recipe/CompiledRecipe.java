@@ -11,12 +11,16 @@ import java.util.Objects;
 import java.util.function.ToIntFunction;
 
 public final class CompiledRecipe {
+    public final java.util.Map<String, Integer> modeSelections;
+    public final List<SmartInterfaceRequirement> smartInterfaces;
     public final ResourceLocation id, machineId;
     public final String jeiCategory, threadName;
     public final boolean visibleInJei;
     public final List<String> tooltips;
     public final RecipeCommandContainer commands;
     public final int durationTicks, priority, maxParallel, requiredModeMask, requiredInputResourceMask;
+    public final boolean parallelized;
+    public final int multipleParallelism, maxParallelismModifier, recipeMaxParallelism, maxThreads;
     public final boolean hasPerTickRequirement, hasTriggerRequirement, hasRecipeOrFactoryTickEvent, recipeTick, factoryTick;
     public final boolean hasPreCheckMutator, hasZeroableInput, hasOverlappingInputs;
     public final RecipeCallbacks callbacks;
@@ -60,6 +64,12 @@ public final class CompiledRecipe {
     }
 
     private final Bucket[] inputs, outputs;
+    public int calculateEffectiveMaxParallelism(int machineParallel) {
+        if (!parallelized) return 1;
+        long limit = (long) machineParallel * multipleParallelism + maxParallelismModifier;
+        return (int) Math.max(1L, Math.min(recipeMaxParallelism, limit));
+    }
+
     public int inputCount() { return inputs.length; }
     public int outputCount() { return outputs.length; }
     public Bucket input(int index) { return inputs[index]; }
@@ -86,8 +96,15 @@ public final class CompiledRecipe {
         commands = base.commands;
         durationTicks = base.durationTicks;
         priority = base.priority;
+        parallelized = base.parallelized;
+        multipleParallelism = base.multipleParallelism;
+        maxParallelismModifier = base.maxParallelismModifier;
+        recipeMaxParallelism = base.recipeMaxParallelism;
+        maxThreads = base.maxThreads;
         maxParallel = base.maxParallel;
         requiredModeMask = base.requiredModeMask;
+        modeSelections = base.modeSelections;
+        smartInterfaces = base.smartInterfaces;
         callbacks = base.callbacks;
         preCheck = base.preCheck;
         hasPreCheckMutator = base.hasPreCheckMutator;
@@ -117,8 +134,17 @@ public final class CompiledRecipe {
         commands = b.commands;
         durationTicks = b.duration;
         priority = b.priority;
-        maxParallel = b.cap;
+        parallelized = b.parallelized;
+        multipleParallelism = b.multipleParallelism;
+        maxParallelismModifier = b.maxParallelismModifier;
+        recipeMaxParallelism = b.cap;
+        maxParallel = parallelized ? recipeMaxParallelism : 1;
+        maxThreads = b.maxThreads;
         requiredModeMask = b.modes;
+        modeSelections = b.modeSelections.isEmpty() ? java.util.Collections.emptyMap()
+                : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(b.modeSelections));
+        smartInterfaces = b.smartInterfaces.isEmpty() ? java.util.Collections.emptyList()
+                : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(b.smartInterfaces));
         callbacks = b.callbacks;
         preCheck = b.hook;
         hasPreCheckMutator = preCheck != null;
@@ -199,8 +225,9 @@ public final class CompiledRecipe {
     /** Rebuild only a winning candidate with script-supplied lines. The index retains the original definition. */
     public CompiledRecipe withAdditional(List<RecipeRequirement<?, ?, ?>> extra,
                                          ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
-        Builder builder = new Builder(machineId, id).priority(priority).duration(durationTicks).parallel(maxParallel)
-                .events(recipeTick, factoryTick).modes(requiredModeMask).jeiCategory(jeiCategory)
+        Builder builder = new Builder(machineId, id).priority(priority).duration(durationTicks)
+                .parallelism(parallelized, multipleParallelism, maxParallelismModifier, recipeMaxParallelism).maxThreads(maxThreads)
+                .events(recipeTick, factoryTick).modes(requiredModeMask).controls(modeSelections, smartInterfaces).jeiCategory(jeiCategory)
                 .visibleInJei(visibleInJei).threadName(threadName).tooltips(tooltips).commands(commands)
                 .preCheck(preCheck).callbacks(callbacks);
         for (RecipeCondition condition : conditions) builder.when(condition);
@@ -218,7 +245,11 @@ public final class CompiledRecipe {
         private RecipeCommandContainer commands = RecipeCommandContainer.EMPTY;
         private final List<RecipeRequirement<?, ?, ?>> lines = new ArrayList<>();
         private final List<RecipeCondition> conditions = new ArrayList<>();
+        private java.util.Map<String, Integer> modeSelections = java.util.Collections.emptyMap();
+        private List<SmartInterfaceRequirement> smartInterfaces = java.util.Collections.emptyList();
         private int duration = 1, priority, cap = Integer.MAX_VALUE, modes = ~0;
+        private boolean parallelized = true;
+        private int multipleParallelism = 1, maxParallelismModifier, maxThreads = Integer.MAX_VALUE;
         private boolean recipeTick, factoryTick;
         private RecipeCallbacks callbacks = RecipeCallbacks.EMPTY;
         private PreCheckHook hook;
@@ -241,7 +272,19 @@ public final class CompiledRecipe {
             commands = value == null ? RecipeCommandContainer.EMPTY : value;
             return this;
         }
+        public Builder parallelism(boolean enabled, int multiple, int bonus, int limit) {
+            parallelized = enabled;
+            multipleParallelism = Math.max(1, multiple);
+            maxParallelismModifier = bonus;
+            return parallel(limit);
+        }
+        public Builder maxThreads(int value) { maxThreads = value; return this; }
         public Builder parallel(int value) { cap = value; return this; }
+        public Builder controls(java.util.Map<String, Integer> modes, List<SmartInterfaceRequirement> interfaces) {
+            modeSelections = modes;
+            smartInterfaces = interfaces;
+            return this;
+        }
         public Builder modes(int mask) { modes = mask; return this; }
         public Builder events(boolean recipe, boolean factory) { recipeTick = recipe; factoryTick = factory; return this; }
         public Builder add(RecipeRequirement<?, ?, ?> line) { lines.add(Objects.requireNonNull(line)); return this; }

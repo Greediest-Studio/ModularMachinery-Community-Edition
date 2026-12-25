@@ -1,6 +1,7 @@
 package com.shiver.mmceu.recipe.loader;
 
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.api.recipe.SmartInterfaceRequirement;
 import com.shiver.mmceu.api.recipe.PreCheckHook;
 import com.shiver.mmceu.api.recipe.RecipeCallbacks;
 import com.shiver.mmceu.api.recipe.RecipeCommandContainer;
@@ -15,9 +16,13 @@ import java.util.List;
 import java.util.Objects;
 
 public final class RecipeDefinitionIR {
+    public final java.util.Map<String, Integer> modeSelections;
+    public final List<SmartInterfaceRequirement> smartInterfaces;
     public final String sourceLocation, jeiCategory, threadName;
     public final ResourceLocation id, machineId;
-    public final int durationTicks, priority, maxParallel, requiredModeMask;
+    public final int durationTicks, priority, recipeMaxParallelism, requiredModeMask;
+    public final boolean parallelized;
+    public final int multipleParallelism, maxParallelismModifier, maxThreads;
     public final List<RecipeRequirement<?, ?, ?>> requirements;
     public final List<RecipeCondition> conditions;
     public final List<PreCheckHook> preChecks;
@@ -50,13 +55,45 @@ public final class RecipeDefinitionIR {
                               boolean recipeTick, boolean factoryTick, String jeiCategory, RecipeCallbacks callbacks,
                               boolean visibleInJei, String threadName, List<String> tooltips,
                               RecipeCommandContainer commands) {
+        this(sourceLocation, id, machine, durationTicks, priority, true, 1, 0, maxParallel, Integer.MAX_VALUE,
+                requiredModeMask, requirements, conditions, preChecks, recipeTick, factoryTick, jeiCategory, callbacks,
+                visibleInJei, threadName, tooltips, commands);
+    }
+
+    public RecipeDefinitionIR(String sourceLocation, String id, String machine, int durationTicks, int priority,
+                              boolean parallelized, int multipleParallelism, int maxParallelismModifier,
+                              int recipeMaxParallelism, int maxThreads, int requiredModeMask,
+                              List<RecipeRequirement<?, ?, ?>> requirements, List<RecipeCondition> conditions,
+                              List<PreCheckHook> preChecks, boolean recipeTick, boolean factoryTick, String jeiCategory,
+                              RecipeCallbacks callbacks, boolean visibleInJei, String threadName, List<String> tooltips,
+                              RecipeCommandContainer commands) {
+        this(sourceLocation, id, machine, durationTicks, priority, parallelized, multipleParallelism, maxParallelismModifier,
+                recipeMaxParallelism, maxThreads, requiredModeMask, requirements, conditions, preChecks, recipeTick,
+                factoryTick, jeiCategory, callbacks, visibleInJei, threadName, tooltips, commands,
+                Collections.emptyMap(), Collections.emptyList());
+    }
+
+    public RecipeDefinitionIR(String sourceLocation, String id, String machine, int durationTicks, int priority,
+                              boolean parallelized, int multipleParallelism, int maxParallelismModifier,
+                              int recipeMaxParallelism, int maxThreads, int requiredModeMask,
+                              List<RecipeRequirement<?, ?, ?>> requirements, List<RecipeCondition> conditions,
+                              List<PreCheckHook> preChecks, boolean recipeTick, boolean factoryTick, String jeiCategory,
+                              RecipeCallbacks callbacks, boolean visibleInJei, String threadName, List<String> tooltips,
+                              RecipeCommandContainer commands, java.util.Map<String, Integer> modes,
+                              List<SmartInterfaceRequirement> interfaces) {
+        modeSelections = Collections.unmodifiableMap(new java.util.LinkedHashMap<>(modes));
+        smartInterfaces = DefinitionIRBundle.freeze(interfaces);
         this.callbacks = Objects.requireNonNull(callbacks);
         this.sourceLocation = Objects.requireNonNull(sourceLocation);
         this.id = NamespaceAliases.parse(id);
         this.machineId = NamespaceAliases.parse(machine);
         this.durationTicks = durationTicks;
         this.priority = priority;
-        this.maxParallel = maxParallel;
+        this.parallelized = parallelized;
+        this.multipleParallelism = Math.max(1, multipleParallelism);
+        this.maxParallelismModifier = maxParallelismModifier;
+        this.recipeMaxParallelism = recipeMaxParallelism == -1 ? Integer.MAX_VALUE : recipeMaxParallelism;
+        this.maxThreads = maxThreads;
         this.requiredModeMask = requiredModeMask;
         this.requirements = DefinitionIRBundle.freeze(requirements);
         this.conditions = DefinitionIRBundle.freeze(conditions);
@@ -73,7 +110,8 @@ public final class RecipeDefinitionIR {
 
     public CompiledRecipe compile(ResourceTypeRegistry types) {
         CompiledRecipe.Builder builder = new CompiledRecipe.Builder(machineId, id).duration(durationTicks)
-                .priority(priority).parallel(maxParallel).modes(requiredModeMask).events(recipeTick, factoryTick)
+                .priority(priority).parallelism(parallelized, multipleParallelism, maxParallelismModifier, recipeMaxParallelism)
+                .maxThreads(maxThreads).modes(requiredModeMask).controls(modeSelections, smartInterfaces).events(recipeTick, factoryTick)
                 .jeiCategory(jeiCategory).visibleInJei(visibleInJei).threadName(threadName)
                 .tooltips(tooltips).commands(commands).callbacks(callbacks);
         requirements.forEach(builder::add);

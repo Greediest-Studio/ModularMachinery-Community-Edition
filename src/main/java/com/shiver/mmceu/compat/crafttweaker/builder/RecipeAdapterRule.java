@@ -1,7 +1,6 @@
 package com.shiver.mmceu.compat.crafttweaker.builder;
 
 import com.shiver.mmceu.recipe.adapter.*;
-import com.shiver.mmceu.recipe.loader.RecipeDefinitionIR;
 import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.item.IIngredient;
 import crafttweaker.api.item.IItemStack;
@@ -109,11 +108,7 @@ public class RecipeAdapterRule extends RecipePrimer {
     @ZenMethod
     public void build() {
         if (!filtered) throw new IllegalArgumentException("Adapter rule needs a filter");
-        RecipeDefinitionIR ir = definition();
-        ir.requirements.forEach(rule::add);
-        rule.behavior(ir.callbacks, ir.preChecks, ir.conditions, ir.recipeTick, ir.factoryTick);
-        if (modeMask() != ~0) rule.modeMask(modeMask());
-        if (!category.isEmpty() || !loadJei) rule.jeiCategory(loadJei ? category : "");
+        exportRule(rule);
         parent.rule(rule.build());
     }
 }

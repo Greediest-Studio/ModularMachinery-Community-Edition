@@ -4,7 +4,6 @@ import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.recipe.adapter.*;
-import com.shiver.mmceu.recipe.loader.RecipeDefinitionIR;
 import com.shiver.mmceu.recipe.loader.AdapterBindingIR;
 import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.item.IIngredient;
@@ -73,10 +72,7 @@ public class RecipeAdapterBuilder extends RecipePrimer {
     @ZenMethod
     public void build() {
         AdapterBinding.Builder binding = AdapterBinding.builder(machine.toString(), source.toString());
-        RecipeDefinitionIR ir = definition();
-        ir.requirements.forEach(global::add);
-        global.behavior(ir.callbacks, ir.preChecks, ir.conditions, ir.recipeTick, ir.factoryTick);
-        global.modeMask(modeMask()).jeiCategory(loadJei ? category : "");
+        exportRule(global);
         binding.global(global.build());
         rules.forEach(binding::rule);
         CraftTweakerIRBridge.GLOBAL.stage(new AdapterBindingIR("CT " + machine + "/" + source, binding.build()));

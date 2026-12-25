@@ -45,6 +45,7 @@ gui.controller.parallelism=Parallelism：%s
 gui.controller.max_parallelism=Max Parallelism：%s
 gui.controller.mode.switch=Click to change the operating mode
 gui.controller.mode.current=Current mode: %s
+gui.controller.mode.group=Shift-click to change groups. Click to cycle values.
 gui.controller.mode.title=Select %s
 gui.controller.mode.unavailable=Unavailable
 gui.controller.mode.unknown=Undefined (%s)

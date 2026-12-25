@@ -69,9 +69,12 @@ public abstract class BaseResourceType<K, S, H> implements ResourceType<K, S, H>
     }
 
     private boolean reserve(S stack, int parallel, List<H> handlers, boolean output, TransactionLog tx) {
+        return reserveAmount(stack, ResourceAmounts.required(amount(stack), parallel), handlers, output, tx);
+    }
+
+    protected final boolean reserveAmount(S stack, long target, List<H> handlers, boolean output, TransactionLog tx) {
         tx.requireOpen();
         try {
-            long target = ResourceAmounts.required(amount(stack), parallel);
             if (target >= 0 && plan(stack, target, handlers, output, tx) == target) return true;
         } catch (RuntimeException | Error ex) {
             try {

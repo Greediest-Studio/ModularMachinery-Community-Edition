@@ -33,6 +33,12 @@ import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
 import com.shiver.mmceu.recipe.loader.ParallelJsonDefinitionLoader;
 import com.shiver.mmceu.structure.MachineDefinition;
+import com.shiver.mmceu.structure.MachineBehaviorSpec;
+import com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder;
+import com.shiver.mmceu.api.recipe.ConditionContext;
+import com.shiver.mmceu.recipe.RecipeInventory;
+import com.shiver.mmceu.recipe.RecipeQuery;
+import com.shiver.mmceu.recipe.ParallelRecipeSolver;
 import com.shiver.mmceu.structure.StructureBlueprint;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.InventoryPlayer;
@@ -215,7 +221,10 @@ public class AuditRemediationAndRestoreTest {
             TileController ctrl = new TileController(
                     new MachineDefinition(def.meta, bp, def.behavior, def.visual),
                     EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
-            assertEquals(16, ctrl.hatches().effectiveParallelLimit(16));
+            assertEquals(1, ctrl.hatches().effectiveParallelLimit(def.behavior));
+            MachineBehaviorSpec spec = new MachineBehaviorSpec(true, 3, 20,
+                    def.behavior.failurePolicy, java.util.Collections.emptyList(), false, false);
+            assertEquals(3, ctrl.hatches().effectiveParallelLimit(spec));
             StructureAccess world = new StructureAccess() {
                 public boolean isChunkLoaded(int x, int z) { return true; }
                 public IBlockState getBlockState(int x, int y, int z) { return f.getBlockState(x, y, z); }
@@ -224,8 +233,28 @@ public class AuditRemediationAndRestoreTest {
             };
             ctrl.attach(f.scheduler, f.index, world);
             while (f.index.pendingCount() > 0) assertTrue(f.validator.tick(world) > 0);
-            assertEquals(12, ctrl.hatches().effectiveParallelLimit(64));
-            assertEquals(8, ctrl.hatches().effectiveParallelLimit(8));
+            assertEquals(13, ctrl.hatches().effectiveParallelLimit(def.behavior));
+            assertEquals(8, ctrl.hatches().effectiveParallelLimit(new MachineBehaviorSpec(
+                    8, def.behavior.failurePolicy, java.util.Collections.emptyList(), false)));
+            assertEquals(1, ctrl.hatches().effectiveParallelLimit(new MachineBehaviorSpec(false, 3, 20,
+                    def.behavior.failurePolicy, java.util.Collections.emptyList(), false, false)));
+            int cap = ctrl.hatches().effectiveParallelLimit(spec);
+            assertEquals(15, cap);
+            var query = new RecipeQuery(new RecipeInventory.Builder(f.types).build(), 0, 0,
+                    ctrl.modifiers().resolved(), cap, false, ConditionContext.EMPTY);
+            var solver = new ParallelRecipeSolver();
+            var primer = RecipeBuilder.newBuilder("ct_default", def.meta.id.toString(), 10);
+            assertEquals(15, solver.solve(primer.definition().compile(f.types), query).parallel);
+            primer.setMultipleParallelism(3).addMaxParallelism(5).addMaxParallelism(-2);
+            assertEquals(48, solver.solve(primer.definition().compile(f.types), query).parallel);
+            primer.setMaxParallelism(40);
+            assertEquals(40, solver.solve(primer.definition().compile(f.types), query).parallel);
+            primer.setParallelized(false);
+            assertEquals(1, solver.solve(primer.definition().compile(f.types), query).parallel);
+            primer.setParallelized(true).setMultipleParallelism(Integer.MAX_VALUE);
+            assertEquals(40, solver.solve(primer.definition().compile(f.types), query).parallel);
+            primer.setMultipleParallelism(0).addMaxParallelism(-100);
+            assertEquals(1, solver.solve(primer.definition().compile(f.types), query).parallel);
             ctrl.detach();
         }
 
