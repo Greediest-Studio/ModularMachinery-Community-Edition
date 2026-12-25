@@ -88,16 +88,49 @@ public final class PatternProviderTile extends TileHatchStatic implements Patter
     }
     @Override public void dropContents(net.minecraft.world.World world, net.minecraft.util.math.BlockPos pos) {
         super.dropContents(world, pos);
-        for (int i = 0; i < patterns.getSlots(); i++) {
-            ItemStack stack = patterns.getStackInSlot(i);
-            if (!stack.isEmpty()) net.minecraft.inventory.InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack.copy());
+        dropAll(patterns, provider(), stack -> net.minecraft.inventory.InventoryHelper.spawnItemStack(
+                world, pos.getX(), pos.getY(), pos.getZ(), stack));
+    }
+
+    public static void dropAll(@javax.annotation.Nullable net.minecraftforge.items.IItemHandlerModifiable patterns,
+                               @javax.annotation.Nullable MEPatternProviderBehavior prov,
+                               java.util.function.Consumer<ItemStack> dropper) {
+        if (patterns != null) {
+            for (int i = 0; i < patterns.getSlots(); i++) {
+                ItemStack stack = patterns.getStackInSlot(i);
+                if (!stack.isEmpty()) {
+                    patterns.setStackInSlot(i, ItemStack.EMPTY);
+                    dropper.accept(stack.copy());
+                }
+            }
         }
-        MEPatternProviderBehavior prov = provider();
         if (prov != null) {
-            com.shiver.mmceu.hatch.storage.FlatItemStorage single = prov.table().singleItems();
-            for (int i = 0; i < single.getSlots(); i++) {
-                ItemStack stack = single.getSlotDirect(i);
-                if (!stack.isEmpty()) net.minecraft.inventory.InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack.copy());
+            PatternSlotTable table = prov.table();
+            drainItemStorage(table.singleItems(), dropper);
+            drainItemStorage(table.existingItems(), dropper);
+            for (int i = 0; i < table.size(); i++) {
+                PatternSlotTable.SlotBuffer slot = table.get(i);
+                if (slot != null) {
+                    drainItemStorage(slot.itemStorage(), dropper);
+                }
+            }
+        }
+    }
+
+    private static void drainItemStorage(@javax.annotation.Nullable com.shiver.mmceu.hatch.storage.FlatItemStorage storage,
+                                         java.util.function.Consumer<ItemStack> dropper) {
+        if (storage == null) return;
+        for (int i = 0; i < storage.getSlots(); i++) {
+            ItemStack stack = storage.getSlotDirect(i);
+            if (stack.isEmpty()) continue;
+            ItemStack copy = stack.copy();
+            storage.setStackInSlot(i, ItemStack.EMPTY);
+            int max = Math.max(1, copy.getMaxStackSize());
+            int remaining = copy.getCount();
+            while (remaining > 0) {
+                int take = Math.min(remaining, max);
+                dropper.accept(net.minecraftforge.items.ItemHandlerHelper.copyStackWithSize(copy, take));
+                remaining -= take;
             }
         }
     }
@@ -119,7 +152,7 @@ public final class PatternProviderTile extends TileHatchStatic implements Patter
     @Override public void jobStateChange(ICraftingLink link) { duality.jobStateChange(link); }
     @Override public void onChangeInventory(IItemHandler inv, int slot, InvOperation op, ItemStack removed, ItemStack added) {
         if (slot >= 0 && slot < patterns.getSlots()) updatePattern(slot);
-        duality.onChangeInventory(inv, slot, op, removed, added);
+        if (duality != null) duality.onChangeInventory(inv, slot, op, removed, added);
         markDirty();
     }
     private void updatePattern(int slot) {

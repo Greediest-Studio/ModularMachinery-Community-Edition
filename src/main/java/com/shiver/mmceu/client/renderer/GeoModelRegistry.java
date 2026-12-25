@@ -6,7 +6,6 @@ import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.structure.MachineDefinition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.fml.common.Loader;
 import software.bernie.geckolib3.core.*;
 import software.bernie.geckolib3.core.builder.*;
 import software.bernie.geckolib3.core.controller.AnimationController;
@@ -60,7 +59,7 @@ public final class GeoModelRegistry {
         eventBridge = bridge;
     }
 
-    public static boolean available() { return Loader.isModLoaded("geckolib3"); }
+    public static boolean available() { return GeckoSupport.available(); }
     public static void register(String name, ResourceLocation model, ResourceLocation texture, ResourceLocation animation) {
         ResourceLocation key = NamespaceAliases.parse(name);
         MODELS.put(key, new Descriptor(key, model, texture, animation));

@@ -6,8 +6,8 @@ import com.shiver.mmceu.client.preview.world.WorldPreviewInputHandler;
 import com.shiver.mmceu.client.preview.world.WorldPreviewManager;
 import com.shiver.mmceu.client.renderer.BlockModelHider;
 import com.shiver.mmceu.client.renderer.ConstructSelectionRenderer;
-import com.shiver.mmceu.client.renderer.GeckoControllerPipeline;
-import com.shiver.mmceu.client.renderer.GeoModelRegistry;
+import com.shiver.mmceu.client.renderer.GeckoClientBridge;
+import com.shiver.mmceu.client.renderer.GeckoSupport;
 import com.shiver.mmceu.client.renderer.HatchModelMapper;
 import com.shiver.mmceu.client.renderer.StructureVisibility;
 import com.shiver.mmceu.core.block.BlockCasing;
@@ -25,7 +25,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.client.renderer.color.BlockColors;
 import net.minecraft.client.renderer.color.ItemColors;
-import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
 import net.minecraft.client.resources.IReloadableResourceManager;
 import net.minecraft.item.Item;
 import net.minecraft.tileentity.TileEntity;
@@ -61,7 +60,7 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
     @Override public void preInit() {
         MinecraftForge.EVENT_BUS.register(this);
         com.shiver.mmceu.machine.ControllerSync.visualListener((tile, attached) -> {
-            if (!GeoModelRegistry.available()) return;
+            if (!GeckoSupport.available()) return;
             if (attached) {
                 controllers.add(tile);
                 if (tile.structure() != null) StructureVisibility.update(tile);
@@ -72,20 +71,8 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
         Minecraft mc = Minecraft.getMinecraft();
         ((IReloadableResourceManager) mc.getResourceManager()).registerReloadListener(resources -> reload());
         RegistryHolder.GLOBAL.register(next -> mc.addScheduledTask(this::reload));
-        if (GeoModelRegistry.available()) {
-            if (net.minecraftforge.fml.common.Loader.isModLoaded("crafttweaker")) {
-                com.shiver.mmceu.compat.crafttweaker.GeckoModelEventBridge.install();
-            }
-            ClientRegistry.bindTileEntitySpecialRenderer(TileController.class,
-                new TileEntitySpecialRenderer<TileController>() {
-                    @Override public boolean isGlobalRenderer(TileController tile) { return StructureVisibility.visible(tile); }
-                    @Override public void render(TileController tile, double x, double y, double z, float ticks, int stage, float alpha) {
-                        if (StructureVisibility.visible(tile)) {
-                            GeoModelRegistry.Model resolved = GeoModelRegistry.model(tile);
-                            if (resolved != null) GeckoControllerPipeline.INSTANCE.collect(tile, resolved);
-                        }
-                    }
-                });
+        if (GeckoSupport.available()) {
+            GeckoClientBridge.init();
         }
         if (net.minecraftforge.fml.common.Loader.isModLoaded("thaumcraft")) MagicRenderers.bindThaumcraft();
         if (net.minecraftforge.fml.common.Loader.isModLoaded("bloodmagic")) MagicRenderers.bindBloodMagic();
@@ -157,9 +144,11 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
     private void reload() {
         PreviewSceneCache.clearAll();
         WorldPreviewManager.INSTANCE.onResourceReload();
-        GeoModelRegistry.reload();
-        for (TileController tile : controllers) {
-            if (tile.structure() != null) StructureVisibility.update(tile);
+        if (GeckoSupport.available()) {
+            GeckoClientBridge.reload();
+            for (TileController tile : controllers) {
+                if (tile.structure() != null) StructureVisibility.update(tile);
+            }
         }
     }
 
@@ -228,7 +217,7 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
         BlockModelHider.CLIENT.clear();
         PreviewSceneCache.clearAll();
         WorldPreviewManager.INSTANCE.onWorldUnload();
-        if (GeoModelRegistry.available()) GeckoControllerPipeline.INSTANCE.clear();
+        if (GeckoSupport.available()) GeckoClientBridge.clear();
     }
 
     @SubscribeEvent public void disconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {

@@ -73,11 +73,11 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
             List<RecipeRequirement<?, ?, ?>> items = new ArrayList<>(), fluids = new ArrayList<>();
             itemGroup.addTooltipCallback((index, input, stack, tips) -> {
                 tips.addAll(options(items.get(index), FlowRecipeWrapper::translate));
-                if (stack.hasTagCompound()) tips.add(stack.getTagCompound().toString());
+                if (stack.hasTagCompound() && advancedTooltipsEnabled()) tips.add(stack.getTagCompound().toString());
             });
             fluidGroup.addTooltipCallback((index, input, stack, tips) -> {
                 tips.addAll(options(fluids.get(index), FlowRecipeWrapper::translate));
-                if (stack.tag != null) tips.add(stack.tag.toString());
+                if (stack.tag != null && advancedTooltipsEnabled()) tips.add(stack.tag.toString());
             });
             int itemIdx = 0;
             int fluidIdx = 0;
@@ -315,8 +315,21 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
         } finally { GlStateManager.color(1, 1, 1, 1); }
     }
 
+    static boolean advancedTooltipsEnabled() {
+        try {
+            Minecraft mc = Minecraft.getMinecraft();
+            return mc != null && mc.gameSettings != null && mc.gameSettings.advancedItemTooltips;
+        } catch (LinkageError | RuntimeException headless) {
+            return false;
+        }
+    }
+
     static String translate(String key, Object... values) {
-        return I18n.hasKey(key) ? I18n.format(key, values) : key;
+        try {
+            return I18n.hasKey(key) ? I18n.format(key, values) : key;
+        } catch (NullPointerException headless) {
+            return key;
+        }
     }
 
     private static String range(ItemRequirementStack stack) {
@@ -336,7 +349,7 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
         if (line.chance < 1) tips.add(tr.apply("jei.mmceu.chance", new Object[]{percent(line.chance)}));
         if (line.stack instanceof MagicResourceType.Cost c) {
             if (!c.variant.isEmpty()) tips.add(tr.apply(c.variant, new Object[0]));
-            if (c.min > 0 || c.max < Integer.MAX_VALUE)
+            if (c.min > Integer.MIN_VALUE || c.max < Integer.MAX_VALUE)
                 tips.add(tr.apply("jei.mmceu.bounds", new Object[]{c.min, c.max}));
         }
         if (!(line.stack instanceof ItemRequirementStack s)) return tips;

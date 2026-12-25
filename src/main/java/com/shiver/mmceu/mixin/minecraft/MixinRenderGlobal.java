@@ -1,9 +1,8 @@
 package com.shiver.mmceu.mixin.minecraft;
 
-import com.shiver.mmceu.client.renderer.GeoModelRegistry;
-
 import com.shiver.mmceu.client.preview.world.WorldPreviewManager;
-import com.shiver.mmceu.client.renderer.GeckoControllerPipeline;
+import com.shiver.mmceu.client.renderer.GeckoClientBridge;
+import com.shiver.mmceu.client.renderer.GeckoSupport;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.culling.ICamera;
@@ -30,8 +29,8 @@ public class MixinRenderGlobal {
     )
     private void hookTESRComplete(final Entity renderViewEntity, final ICamera camera, final float partialTicks, final CallbackInfo ci) {
         // Use RenderPass 0, prevent twice render.
-        if (GeoModelRegistry.available() && MinecraftForgeClient.getRenderPass() == 0) {
-            GeckoControllerPipeline.INSTANCE.draw(camera);
+        if (GeckoSupport.available() && MinecraftForgeClient.getRenderPass() == 0) {
+            GeckoClientBridge.draw(camera);
         }
     }
 

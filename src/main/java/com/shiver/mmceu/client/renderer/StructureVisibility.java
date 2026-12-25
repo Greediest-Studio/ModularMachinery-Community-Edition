@@ -18,7 +18,8 @@ public final class StructureVisibility {
     public static boolean visible(TileController tile) {
         return !tile.isInvalid() && tile.modelEnabled() && tile.structure() != null
                 && tile.structure().structureState() == com.shiver.mmceu.api.structure.StructureState.FORMED
-                && GeoModelRegistry.model(tile) != null;
+                && GeckoSupport.available()
+                && GeckoClientBridge.hasModel(tile);
     }
     public static void update(TileController tile) {
         Minecraft mc = Minecraft.getMinecraft();

@@ -230,30 +230,31 @@ public final class HatchContainer extends PanelContainer {
             ParallelBehavior parallel = hatch.behavior(ParallelBehavior.class);
             GroupInputBehavior group = hatch.behavior(GroupInputBehavior.class);
             SmartInterfaceBehavior smart = hatch.behavior(SmartInterfaceBehavior.class);
+            if (index == 2) {
+                if (smart != null) {
+                    float decoded = Float.intBitsToFloat(amount);
+                    if (Float.isFinite(decoded)) smart.set(smart.typeKey(), decoded);
+                }
+                return;
+            }
+            if (index == 3) {
+                if (group != null) group.setIsolated(amount != 0);
+                return;
+            }
             if (parallel != null) {
                 int target = exact ? amount : parallel.parallel() + step;
                 parallel.setParallel(Math.min(parallel.maxParallel(), Math.max(1, target)));
             }
             if (group != null) {
-                if (index == 3) {
-                    group.setIsolated(amount != 0);
-                } else {
-                    int next = exact ? Math.max(0, amount)
-                            : (int) Math.min(Integer.MAX_VALUE, Math.max(0L, (long) group.groupId() + step));
-                    if (next != group.groupId()) {
-                        hatch.resetCoalescingWindow();
-                        group.setGroupId(next);
-                    }
+                int next = exact ? Math.max(0, amount)
+                        : (int) Math.min(Integer.MAX_VALUE, Math.max(0L, (long) group.groupId() + step));
+                if (next != group.groupId()) {
+                    hatch.resetCoalescingWindow();
+                    group.setGroupId(next);
                 }
             }
-            if (smart != null) {
-                float next;
-                if (index == 2) {
-                    float decoded = Float.intBitsToFloat(amount);
-                    next = Float.isFinite(decoded) ? decoded : smart.value();
-                } else {
-                    next = exact ? (float) amount : smart.value() + step;
-                }
+            if (smart != null && group == null) {
+                float next = exact ? (float) amount : smart.value() + step;
                 smart.set(smart.typeKey(), next);
             }
         }

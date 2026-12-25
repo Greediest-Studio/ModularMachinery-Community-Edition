@@ -51,9 +51,12 @@ public final class BuiltinHatches {
         upgradeTier(registry, "ultimate",   HatchTier.ULTIMATE,   18);
 
         registry.register(HatchSpec.builder("smart_interface").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
-                .behavior(SmartInterfaceBehavior::new).guiSchema(HatchGuiSchema.smartInterface()).build());
+                .behavior(SmartInterfaceBehavior::new)
+                .behavior(GroupInputBehavior::new)
+                .guiSchema(HatchGuiSchema.smartInterface()).build());
         registry.register(HatchSpec.builder("smart_interface_string").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
                 .behavior(() -> new SmartInterfaceBehavior(SmartInterfaceBehavior.ValueMode.STRING))
+                .behavior(GroupInputBehavior::new)
                 .guiSchema(HatchGuiSchema.smartInterface()).build());
         HatchGuiSchema group = HatchGuiSchema.groupInput();
         registry.register(HatchSpec.builder("group_input").role(HatchRole.INPUT).tier(HatchTier.NORMAL)

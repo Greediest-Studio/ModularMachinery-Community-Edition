@@ -14,6 +14,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.WorldServer;
 
@@ -30,6 +31,19 @@ public final class CommandDiagnose extends CommandBase {
         if (tile.isInvalid() || tile.structure() == null || tile.structure().compiledStructure() == null) return false;
         return validator.requestDiagnostic(tile.structure(), id, faults ->
                 reply.accept(new PktStructureDiagnostic(tile.getPos(), tile.machineId(), tile.facing(), faults)));
+    }
+
+    public static ITextComponent formatCause(String key, String detail) {
+        TextComponentTranslation reason = new TextComponentTranslation(key);
+        if (detail != null && !detail.isEmpty()) {
+            boolean translatable = detail.startsWith("mmceu.")
+                    || detail.startsWith("craftcheck.")
+                    || detail.equals("script.cancelled");
+            reason.appendText(" · ");
+            if (translatable) reason.appendSibling(new TextComponentTranslation(detail));
+            else reason.appendText(detail);
+        }
+        return reason;
     }
 
     @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
@@ -52,9 +66,7 @@ public final class CommandDiagnose extends CommandBase {
             MMCEUNetwork.CHANNEL.sendTo(packet, target);
             var cause = com.shiver.mmceu.recipe.RecipeDiagnosticProbe.request(controller);
             if (!cause.key.isEmpty()) {
-                TextComponentTranslation reason = new TextComponentTranslation(cause.key);
-                if (!cause.detail.isEmpty()) reason.appendText(" · ").appendSibling(new TextComponentTranslation(cause.detail));
-                target.sendMessage(reason);
+                target.sendMessage(formatCause(cause.key, cause.detail));
             }
             target.sendMessage(new TextComponentTranslation("command.mmceu.diagnose.result",
                     packet.machineId().toString(), packet.diagnostic().totalFaults));

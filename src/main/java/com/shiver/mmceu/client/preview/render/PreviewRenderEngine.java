@@ -4,9 +4,9 @@ import com.shiver.mmceu.structure.MachineDefinition;
 
 import com.shiver.mmceu.machine.TileController;
 
-import com.shiver.mmceu.client.renderer.GeckoControllerPipeline;
+import com.shiver.mmceu.client.renderer.GeckoClientBridge;
 
-import com.shiver.mmceu.client.renderer.GeoModelRegistry;
+import com.shiver.mmceu.client.renderer.GeckoSupport;
 
 import com.shiver.mmceu.core.config.MMCEUConfig;
 
@@ -676,8 +676,8 @@ public final class PreviewRenderEngine {
         camera.computeMatrices(pixelW, pixelH, projMatrix, modelViewMatrix);
 
         boolean hasAnimatedContent = forceDynamicRedraw
-            || (structureFormed && machine != null && GeoModelRegistry.available()
-                && GeoModelRegistry.model(machine) != null)
+            || (structureFormed && machine != null && GeckoSupport.available()
+                && GeckoClientBridge.hasModel(machine))
             || lastRenderedTesrCount > 0;
 
         if (hasAnimatedContent) {
@@ -762,7 +762,7 @@ public final class PreviewRenderEngine {
             }
 
             // Formed GeckoLib custom controller model
-            if (structureFormed && machine != null && GeoModelRegistry.available()) {
+            if (structureFormed && machine != null && GeckoSupport.available()) {
                 renderFormedGeoController(viewMode, currentWorldY);
             }
 
@@ -1020,19 +1020,10 @@ public final class PreviewRenderEngine {
         if (!(te instanceof TileController ctrl)) {
             return;
         }
-        GeoModelRegistry.Model model = GeoModelRegistry.model(machine);
-        if (model == null) {
-            return;
-        }
         try {
-            RenderHelper.enableStandardItemLighting();
-            GlStateManager.pushMatrix();
-            GlStateManager.translate(ctrlPos.getX(), ctrlPos.getY(), ctrlPos.getZ());
-            GeckoControllerPipeline.INSTANCE.renderDummy(ctrl, model);
-            GlStateManager.popMatrix();
-            RenderHelper.disableStandardItemLighting();
+            GeckoClientBridge.renderPreviewDummy(ctrl, machine, ctrlPos);
         } catch (Throwable t) {
-            if (LOGGED_TESR_ERRORS.add(GeckoControllerPipeline.class)) {
+            if (LOGGED_TESR_ERRORS.add(GeckoClientBridge.class)) {
                 MMCEUMod.LOG.warn("[MMCE-Preview] Failed to render formed controller GeoModel: {}", t.getMessage());
             }
         }
