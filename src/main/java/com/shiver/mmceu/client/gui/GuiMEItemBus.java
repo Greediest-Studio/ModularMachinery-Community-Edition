@@ -7,12 +7,14 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.resources.I18n;
+import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 import org.lwjgl.input.Mouse;
 
 import java.io.IOException;
 import java.util.Collections;
+import java.util.List;
 
 /**
  * Restored original MMCE ME Item Input/Output Bus GUI:
@@ -91,7 +93,7 @@ public final class GuiMEItemBus extends GuiContainerBase<HatchContainer> {
     public void dropGhost(int index, ItemStack stack) {
         if (output || index < 0 || index >= container.filterCount) return;
         ItemStack copy = stack.copy();
-        int count = copy.isEmpty() ? 0 : Math.max(1, copy.getCount());
+        int count = copy.isEmpty() ? 0 : Math.min(65535, Math.max(1, copy.getCount()));
         if (!copy.isEmpty()) copy.setCount(1);
         container.filters.drop(index, copy.isEmpty() ? null : copy, copy.isEmpty() ? "" : copy.getDisplayName(), count);
         MMCEUNetwork.CHANNEL.sendToServer(new HatchAction(container.windowId, HatchAction.Kind.TEMPLATE, index, count, copy));
@@ -102,7 +104,8 @@ public final class GuiMEItemBus extends GuiContainerBase<HatchContainer> {
         int idx = configSlotAt(mouseX, mouseY);
         if (idx >= 0) {
             if (mouseButton == 1) {
-                dropGhost(idx, ItemStack.EMPTY);
+                if (container.filters.count(idx) <= 1 || isShiftKeyDown()) dropGhost(idx, ItemStack.EMPTY);
+                else adjustMarked(idx, -1, false, false);
                 return;
             }
             ItemStack carried = mc.player.inventory.getItemStack();
@@ -122,12 +125,50 @@ public final class GuiMEItemBus extends GuiContainerBase<HatchContainer> {
             int mx = Mouse.getEventX() * this.width / this.mc.displayWidth;
             int my = this.height - Mouse.getEventY() * this.height / this.mc.displayHeight - 1;
             int idx = configSlotAt(mx, my);
-            if (idx >= 0 && container.filters.adjust(idx, wheel, isShiftKeyDown())) {
-                ItemStack template = container.filters.template(idx);
-                MMCEUNetwork.CHANNEL.sendToServer(new HatchAction(container.windowId, HatchAction.Kind.TEMPLATE,
-                        idx, container.filters.count(idx), template == null ? ItemStack.EMPTY : template));
-            }
+            if (idx >= 0) adjustMarked(idx, wheel, isShiftKeyDown(), isCtrlKeyDown());
         }
+    }
+
+    private void adjustMarked(int index, int wheel, boolean shift, boolean ctrl) {
+        ItemStack template = container.filters.template(index);
+        if (template == null) return;
+        int old = container.filters.count(index);
+        int next = GhostFilterModel.adjustMarkedItems(old, wheel, shift, ctrl);
+        if (next == old) return;
+        container.filters.drop(index, template, template.getDisplayName(), next);
+        MMCEUNetwork.CHANNEL.sendToServer(new HatchAction(container.windowId, HatchAction.Kind.TEMPLATE,
+                index, next, template));
+    }
+
+    @Override
+    public List<String> getItemToolTip(ItemStack stack) {
+        List<String> lines = super.getItemToolTip(stack);
+        Slot slot = getSlotUnderMouse();
+        if (slot != null && slot.slotNumber >= 0 && slot.slotNumber < container.hatchItemSlots()
+                && slot.getStack() == stack) {
+            lines.add("§7" + I18n.format("gui.meitembus.item_cached", formatNumber(container.bufferCount(slot.slotNumber))));
+        }
+        return lines;
+    }
+
+    private void drawMarkedTooltip(ItemStack ghost, int index, int x, int y) {
+        List<String> lines = super.getItemToolTip(ghost);
+        lines.add("§7" + I18n.format("gui.meiteminputbus.items_marked", formatNumber(container.filters.count(index))));
+        lines.add("§7" + I18n.format("gui.meiteminputbus.inv_action"));
+        boolean shift = isShiftKeyDown(), ctrl = isCtrlKeyDown();
+        if (shift && ctrl) {
+            lines.add("§7" + I18n.format("gui.meiteminputbus.inv_action.multiply", "Shift + Ctrl"));
+            lines.add("§7" + I18n.format("gui.meiteminputbus.inv_action.divide", "Shift + Ctrl"));
+        } else if (shift || ctrl) {
+            String key = ctrl ? "Ctrl" : "Shift";
+            int step = ctrl ? 100 : 10;
+            lines.add("§7" + I18n.format("gui.meiteminputbus.inv_action.increase", key, step));
+            lines.add("§7" + I18n.format("gui.meiteminputbus.inv_action.decrease", key, step));
+        } else {
+            lines.add("§7" + I18n.format("gui.meiteminputbus.inv_action.increase.normal"));
+            lines.add("§7" + I18n.format("gui.meiteminputbus.inv_action.decrease.normal"));
+        }
+        drawHoveringText(lines, x, y);
     }
 
     @Override
@@ -144,7 +185,7 @@ public final class GuiMEItemBus extends GuiContainerBase<HatchContainer> {
         if (idx >= 0) {
             ItemStack ghost = container.filters.template(idx);
             if (ghost != null) {
-                drawHoveringText(Collections.singletonList(ghost.getDisplayName() + " x" + container.filters.count(idx)), mouseX, mouseY);
+                drawMarkedTooltip(ghost, idx, mouseX, mouseY);
                 return;
             }
         }
@@ -154,12 +195,18 @@ public final class GuiMEItemBus extends GuiContainerBase<HatchContainer> {
     @Override
     protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
         super.drawGuiContainerForegroundLayer(mouseX, mouseY);
+        for (int i = 0; i < container.hatchItemSlots(); i++) {
+            Slot slot = container.getSlot(i);
+            if (slot.isEnabled() && slot.getHasStack()) drawCount(container.bufferCount(i), slot.xPos, slot.yPos);
+        }
         if (output) {
             fontRenderer.drawString(I18n.format("gui.meitemoutputbus.title"), 8, 8, 0x404040);
             fontRenderer.drawString(I18n.format("container.inventory"), 8, ySize - 94, 0x404040);
             return;
         }
         fontRenderer.drawString(I18n.format("gui.meiteminputbus.title"), 8, 8, 0x404040);
+        fontRenderer.drawString(I18n.format("gui.meiteminputbus.config"), 8, 24, 0x404040);
+        fontRenderer.drawString(I18n.format("gui.meiteminputbus.stored"), 97, 24, 0x404040);
         fontRenderer.drawString(I18n.format("container.inventory"), 8, ySize - 93, 0x404040);
 
         for (int i = 0; i < Math.min(16, container.filterCount); i++) {
@@ -170,12 +217,18 @@ public final class GuiMEItemBus extends GuiContainerBase<HatchContainer> {
             RenderHelper.enableGUIStandardItemLighting();
             itemRender.renderItemAndEffectIntoGUI(ghost, sx, sy);
             RenderHelper.disableStandardItemLighting();
-            GlStateManager.pushMatrix();
-            GlStateManager.translate(sx + 1, sy + 11, 200);
-            GlStateManager.scale(0.5F, 0.5F, 1.0F);
-            fontRenderer.drawStringWithShadow(String.valueOf(container.filters.count(i)), 0, 0, 0xFFFFFFFF);
-            GlStateManager.popMatrix();
+            drawCount(container.filters.count(i), sx, sy);
         }
+    }
+
+    private void drawCount(int count, int x, int y) {
+        if (count <= 0) return;
+        String label = GuiMETankBus.compactAmount(count);
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(x + 16, y + 11, 200);
+        GlStateManager.scale(0.5F, 0.5F, 1);
+        fontRenderer.drawStringWithShadow(label, -fontRenderer.getStringWidth(label), 0, 0xFFFFFF);
+        GlStateManager.popMatrix();
     }
 
     @Override

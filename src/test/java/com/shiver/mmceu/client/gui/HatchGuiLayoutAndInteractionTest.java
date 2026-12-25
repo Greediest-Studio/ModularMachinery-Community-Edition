@@ -7,6 +7,9 @@ import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
 import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.structure.MachineDefinition;
+import com.shiver.mmceu.structure.MachineBehaviorSpec;
+import net.minecraft.util.math.BlockPos;
+import java.util.Collections;
 import com.shiver.mmceu.structure.StructureBlueprint;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.InventoryPlayer;
@@ -132,6 +135,59 @@ public class HatchGuiLayoutAndInteractionTest {
             f.hatches[0].setIoRole(HatchRole.INPUT);
             assertEquals(-1, tile.hatches().bucket(0, HatchRole.OUTPUT, "primary", 7));
             assertTrue(tile.hatches().bucket(0, HatchRole.INPUT, "primary", 7) >= 0);
+        }
+    }
+
+    @Test public void bindingStatusRequiresTheActualFormedHatchAndDoesNotReadTheWorld() {
+        HatchRegistry registry = new HatchRegistry();
+        BuiltinHatches.registerAll(registry);
+        TileHatchStatic bus = new TileHatchStatic(registry.getById("mmceu:upgrade_bus"));
+        TileHatchStatic smart = new TileHatchStatic(registry.getById("mmceu:smart_interface"));
+        bus.setPos(new BlockPos(1, 0, 0));
+        smart.setPos(new BlockPos(2, 0, 0));
+        HatchContainer upgrades = new HatchContainer(bus, new InventoryPlayer(null));
+        HatchContainer sensor = new HatchContainer(smart, new InventoryPlayer(null));
+        sensor.changeText(0, "heat");
+        try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
+            StructureBlueprint blueprint = StructureBlueprint.builder()
+                    .slot(1, 0, 0, BlockMatcher.wildcard(Blocks.STONE), FunctionalSlotKind.HATCH)
+                    .slot(2, 0, 0, BlockMatcher.wildcard(Blocks.STONE), FunctionalSlotKind.HATCH).build();
+            MachineBehaviorSpec spec = new MachineBehaviorSpec(true, 1, 4, MachineBehaviorSpec.FailurePolicy.STILL,
+                    Collections.singletonList("heat"), false, false, Collections.emptyMap(),
+                    Collections.singletonMap("heat", new MachineBehaviorSpec.SmartInfo("title", "%.2f", "note", 5F)));
+            TileController tile = new TileController(new MachineDefinition(f.definition.meta, blueprint, spec,
+                    f.definition.visual), EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
+            StructureAccess world = new StructureAccess() {
+                public boolean isChunkLoaded(int cx, int cz) { return true; }
+                public IBlockState getBlockState(int x, int y, int z) { return f.getBlockState(x, y, z); }
+                public NBTTagCompound getTileNbt(int x, int y, int z) { return null; }
+                public Object getTileEntity(int x, int y, int z) { f.reads++; return x == 1 ? bus : smart; }
+            };
+            tile.attach(f.scheduler, f.index, world);
+            assertTrue(upgrades.status(f.index).getTagList("BoundMachines", 10).isEmpty());
+            assertFalse(sensor.status(f.index).hasKey("SmartBoundMachine"));
+            while (f.index.pendingCount() > 0) assertTrue(f.validator.tick(world) > 0);
+            int reads = f.reads;
+            var machines = upgrades.status(f.index).getTagList("BoundMachines", 10);
+            assertEquals(1, machines.tagCount());
+            assertEquals(f.definition.meta.localizedName(), machines.getCompoundTagAt(0).getString("Name"));
+            assertEquals("0, 0, 0", machines.getCompoundTagAt(0).getString("Pos"));
+            sensor.accept(sensor.status(f.index));
+            NBTTagCompound data = sensor.syncedData();
+            assertEquals(f.definition.meta.localizedName(), data.getString("SmartBoundMachine"));
+            assertEquals("0, 0, 0", data.getString("SmartBoundPos"));
+            assertEquals("title", data.getString("SmartHeader"));
+            assertEquals("%.2f", data.getString("SmartValueFmt"));
+            assertEquals("note", data.getString("SmartFooter"));
+            assertEquals(5F, data.getFloat("SmartDefaultValue"), 0F);
+            TileHatchStatic replacement = new TileHatchStatic(registry.getById("mmceu:upgrade_bus"));
+            replacement.setPos(bus.getPos());
+            assertTrue(new HatchContainer(replacement, new InventoryPlayer(null))
+                    .status(f.index).getTagList("BoundMachines", 10).isEmpty());
+            assertEquals(reads, f.reads);
+            tile.detach();
+            assertTrue(upgrades.status(f.index).getTagList("BoundMachines", 10).isEmpty());
+            assertFalse(sensor.status(f.index).hasKey("SmartBoundMachine"));
         }
     }
 

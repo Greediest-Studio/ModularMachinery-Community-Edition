@@ -9,7 +9,9 @@ import net.minecraft.util.ResourceLocation;
 public final class GuiContainerItemBus extends GuiContainerBase<HatchContainer> {
     private static final int PAGE_SIZE = 32;
     private int page;
-    private int pages;
+    private final int pages;
+
+    public int pages() { return pages; }
     private GuiButton prevBtn, nextBtn;
 
     public GuiContainerItemBus(HatchContainer container) {

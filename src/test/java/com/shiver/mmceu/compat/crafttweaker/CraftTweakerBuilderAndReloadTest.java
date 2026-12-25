@@ -169,6 +169,7 @@ public class CraftTweakerBuilderAndReloadTest {
         assertEquals(2, live.machines.size());
         assertTrue(live.machines.containsKey(new ResourceLocation("mmceu:json_machine")));
         assertEquals(Collections.singletonList("heat"), live.machines.get(MACHINE).behavior.smartInterfacePresets);
+        assertFalse(live.machines.get(MACHINE).meta.modeButton("mode").visible);
         CompiledRecipeBook book = live.books.get(MACHINE);
         if (version == 1) bookSize = book.size();
         assertEquals(bookSize, book.size());
@@ -327,8 +328,10 @@ public class CraftTweakerBuilderAndReloadTest {
         RecipeBuilder.newBuilder("smelt", id, 3, 100).addItemInput(item(Items.IRON_INGOT))
                 .addItemOutput(item(Items.DIAMOND)).addModeSelect("heat", 3).build();
         MachineModifier.addControllerMode("modularmachinery:" + id, ControllerMode.create("heat", 7)
-                .addMode(3, "Hot").addMode(7, "Cold"));
-        MachineModifier.addSmartInterfaceType(id, SmartInterfaceType.create("sensor", 1).setNotEqualMessage("Too low"));
+                .addMode(3, "Hot").addMode(7, "Cold").setControllerButtonVisible(true)
+                .setControllerButtonTooltip("switch.heat", "Heat %s"));
+        MachineModifier.addSmartInterfaceType(id, SmartInterfaceType.create("sensor", 1).setNotEqualMessage("Too low")
+                .setHeaderInfo("sensor.title").setValueInfo("Heat %.1f").setFooterInfo("sensor.note"));
         MachineModifier.addJEICategory(id, "normal");
         MachineModifier.addJEICategory(id, "hot", "Hot", item(Items.DIAMOND), 5);
         MachineModifier.setMaxParallelism("mmceu:" + id, 8);
@@ -345,6 +348,14 @@ public class CraftTweakerBuilderAndReloadTest {
         MachineDefinition machine = holder.current().machines.get(key);
         assertEquals(Arrays.asList("heat=7", "heat=3"), machine.meta.modes);
         assertEquals("Hot", machine.meta.modeLabels.get("heat=3"));
+        assertTrue(machine.meta.modeButton("heat").visible);
+        assertEquals("switch.heat", machine.meta.modeButton("heat").tooltip);
+        assertEquals("Heat %s", machine.meta.modeButton("heat").currentModeTooltip);
+        var sensor = machine.behavior.smartInfo.get("sensor");
+        assertEquals("sensor.title", sensor.headerInfo);
+        assertEquals("Heat %.1f", sensor.valueInfo);
+        assertEquals("sensor.note", sensor.footerInfo);
+        assertEquals(1F, sensor.defaultValue, 0F);
         assertEquals("hot", machine.meta.jeiCategories.get(0).key);
         assertEquals("normal", machine.meta.jeiCategories.get(1).key);
         assertSame(Items.DIAMOND, machine.meta.jeiCategories.get(0).icon.getItem());

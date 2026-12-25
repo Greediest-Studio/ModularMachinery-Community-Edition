@@ -53,6 +53,8 @@ public final class ModeState {
     public Map<String, Integer> snapshot() { return snapshot; }
     public int size() { return modes.length; }
     public int groupCount() { return names.length; }
+    public String groupName(int group) { return names[group]; }
+    public List<Integer> groupOptions(int group) { return Collections.unmodifiableList(groups.get(names[group])); }
     public ControllerMode current() { return current(0); }
     public ControllerMode current(int group) { return modes[selected.get(names[group % names.length])]; }
     public long version() { return version; }

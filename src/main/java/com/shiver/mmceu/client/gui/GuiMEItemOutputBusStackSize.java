@@ -46,25 +46,18 @@ public final class GuiMEItemOutputBusStackSize extends GuiScreen {
         sizeField = new GuiTextField(0, fontRenderer, guiLeft + 62, guiTop + 57, 72, 10);
         sizeField.setEnableBackgroundDrawing(false);
         sizeField.setTextColor(0xFFFFFF);
-        sizeField.setMaxStringLength(10);
+        sizeField.setMaxStringLength(MathExpr.MAX_LENGTH);
         sizeField.setFocused(true);
         sizeField.setText(Integer.toString(currentValue));
 
-        // Top row: +1, +10, +100, +1000
-        addButton(new GuiButton(1, guiLeft + 12, guiTop + 22, 36, 20, "+1"));
-        addButton(new GuiButton(2, guiLeft + 51, guiTop + 22, 36, 20, "+10"));
-        addButton(new GuiButton(3, guiLeft + 90, guiTop + 22, 36, 20, "+100"));
-        addButton(new GuiButton(4, guiLeft + 129, guiTop + 22, 36, 20, "+1000"));
-
-        // Middle row flanking the recessed box: Back (left) & Done (right)
-        addButton(new GuiButton(11, guiLeft + 8, guiTop + 51, 48, 20, I18n.format("gui.meitembus.stack_size.back")));
-        addButton(new GuiButton(10, guiLeft + 138, guiTop + 51, 32, 20, I18n.format("gui.done")));
-
-        // Bottom row: -1, -10, -100, -1000
-        addButton(new GuiButton(5, guiLeft + 12, guiTop + 78, 36, 20, "-1"));
-        addButton(new GuiButton(6, guiLeft + 51, guiTop + 78, 36, 20, "-10"));
-        addButton(new GuiButton(7, guiLeft + 90, guiTop + 78, 36, 20, "-100"));
-        addButton(new GuiButton(8, guiLeft + 129, guiTop + 78, 36, 20, "-1000"));
+        int[] xs = {20, 48, 82, 120};
+        int[] widths = {22, 28, 32, 38};
+        for (int i = 0, step = 1; i < xs.length; i++, step *= 10) {
+            addButton(new GuiButton(1 + i, guiLeft + xs[i], guiTop + 32, widths[i], 20, "+" + step));
+            addButton(new GuiButton(5 + i, guiLeft + xs[i], guiTop + 69, widths[i], 20, "-" + step));
+        }
+        addButton(new GuiButton(11, guiLeft + 127, guiTop + 6, 42, 18, I18n.format("gui.meitembus.stack_size.back")));
+        addButton(new GuiButton(10, guiLeft + 138, guiTop + 53, 32, 15, I18n.format("gui.done")));
     }
 
     private void adjust(long delta) {
@@ -74,17 +67,12 @@ public final class GuiMEItemOutputBusStackSize extends GuiScreen {
         sizeField.setText(Integer.toString(currentValue));
     }
 
-    private long parseCurrent() {
-        try {
-            long parsed = Long.parseLong(sizeField.getText().trim());
-            return Math.max(1L, Math.min((long) Integer.MAX_VALUE, parsed));
-        } catch (NumberFormatException ignored) {
-            return currentValue;
-        }
+    private int parseCurrent() {
+        return MathExpr.evaluate(sizeField.getText(), currentValue);
     }
 
     private void commitAndReturn() {
-        int committed = (int) parseCurrent();
+        int committed = parseCurrent();
         currentValue = committed;
         MMCEUNetwork.CHANNEL.sendToServer(new PktMEStackSize(container.hatch().getPos(), committed));
         mc.displayGuiScreen(parent);
@@ -123,12 +111,7 @@ public final class GuiMEItemOutputBusStackSize extends GuiScreen {
             commitAndReturn();
             return;
         }
-        if (Character.isDigit(typedChar)
-                || keyCode == Keyboard.KEY_BACK || keyCode == Keyboard.KEY_DELETE
-                || keyCode == Keyboard.KEY_LEFT || keyCode == Keyboard.KEY_RIGHT
-                || keyCode == Keyboard.KEY_HOME || keyCode == Keyboard.KEY_END) {
-            sizeField.textboxKeyTyped(typedChar, keyCode);
-        }
+        sizeField.textboxKeyTyped(typedChar, keyCode);
     }
 
     @Override
@@ -143,7 +126,8 @@ public final class GuiMEItemOutputBusStackSize extends GuiScreen {
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         mc.getTextureManager().bindTexture(TEXTURE_STACK_SIZE);
         drawTexturedModalRect(guiLeft, guiTop, 0, 0, GUI_WIDTH, GUI_HEIGHT);
-        fontRenderer.drawString(I18n.format("gui.meitembus.stack_size.name"), guiLeft + 8, guiTop + 7, 0x404040);
+        String title = I18n.format("gui.meitembus.stack_size.name");
+        fontRenderer.drawString(fontRenderer.trimStringToWidth(title, 116), guiLeft + 8, guiTop + 11, 0x404040);
         sizeField.drawTextBox();
         super.drawScreen(mouseX, mouseY, partialTicks);
     }

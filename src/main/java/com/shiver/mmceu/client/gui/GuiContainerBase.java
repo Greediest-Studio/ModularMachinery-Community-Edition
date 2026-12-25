@@ -27,6 +27,12 @@ public abstract class GuiContainerBase<T extends Container> extends GuiContainer
         this.renderHoveredToolTip(mouseX, mouseY);
     }
 
+    protected static String boundMachineName(String id, String fallback) {
+        if (id.isEmpty()) return fallback;
+        var machine = PreviewMachineBridge.resolve(new ResourceLocation(id));
+        return machine == null ? fallback : machine.meta.localizedName();
+    }
+
     protected static String formatNumber(long value) {
         return NUMBER_FMT.format(value);
     }

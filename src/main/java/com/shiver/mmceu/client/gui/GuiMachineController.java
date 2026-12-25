@@ -5,13 +5,10 @@ import com.shiver.mmceu.api.machine.MachineState;
 import com.shiver.mmceu.api.structure.StructureState;
 import com.shiver.mmceu.client.preview.world.WorldPreviewManager;
 import com.shiver.mmceu.core.item.ItemBlueprint;
-import com.shiver.mmceu.core.network.MMCEUNetwork;
-import com.shiver.mmceu.core.network.PktControllerAction;
 import com.shiver.mmceu.machine.TileController;
-import com.shiver.mmceu.machine.component.ExecutionSlotPool;
+import com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason;
 import com.shiver.mmceu.structure.MachineDefinition;
 import net.minecraft.client.gui.Gui;
-import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.renderer.texture.TextureUtil;
@@ -21,6 +18,7 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.common.Loader;
 import org.lwjgl.input.Mouse;
 
+import java.awt.Rectangle;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,11 +35,12 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
     protected int scrollOffset;
     protected int maxScroll;
     protected boolean controllerScrollHandled;
-    private int modeGroup;
-    protected GuiButton btnRefresh, btnModel, btnMode, btnHighlight;
+    protected final GuiControllerModeSelector selector;
+    private boolean selectorPressed;
 
     public GuiMachineController(ControllerContainer container) {
         super(container);
+        selector = new GuiControllerModeSelector(container, this::projectOrHighlight);
         this.xSize = 176;
         this.ySize = 213;
     }
@@ -49,42 +48,32 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
     @Override
     public void initGui() {
         super.initGui();
-        buttonList.clear();
-        // Original MMCE right-column 18x18 buttons positioned directly below the Blueprint slot (xSize - 26).
-        int colX = guiLeft + xSize - 26;
-        btnHighlight = addButton(new GuiButton(3, colX, guiTop + 46, 18, 18, "P"));
-        btnModel = addButton(new GuiButton(1, colX, guiTop + 66, 18, 18, "G"));
-        btnMode = addButton(new GuiButton(2, colX, guiTop + 86, 18, 18, "M"));
-        btnRefresh = addButton(new GuiButton(0, colX, guiTop + 106, 18, 18, "R"));
+        selector.close();
+        selectorPressed = false;
     }
 
-    protected String modelLabel() {
-        TileController tile = container.controller();
-        return I18n.format("gui.controller.settings.geo_model",
-                I18n.format(tile.modelEnabled() ? "gui.controller.settings.enabled" : "gui.controller.settings.disabled"));
-    }
+    public Rectangle popupBounds() { return selector.popupBounds(); }
 
-    protected String modeLabel() {
-        TileController tile = container.controller();
-        if (tile.structure() == null || tile.structure().definition == null) return "-";
-        return tile.structure().definition.meta.modes.isEmpty() ? "-" : tile.modes().current(modeGroup).id;
+    @Override
+    protected void mouseClicked(int x, int y, int button) throws IOException {
+        selectorPressed = selector.mouseClicked(x, y, button);
+        if (!selectorPressed) super.mouseClicked(x, y, button);
     }
 
     @Override
-    protected void actionPerformed(GuiButton button) {
-        TileController tile = container.controller();
-        if (button.id == 0) {
-            MMCEUNetwork.CHANNEL.sendToServer(new PktControllerAction(tile.getPos(), PktControllerAction.REFRESH));
-        } else if (button.id == 1) {
-            MMCEUNetwork.CHANNEL.sendToServer(new PktControllerAction(tile.getPos(), PktControllerAction.TOGGLE_MODEL));
-        } else if (button.id == 2) {
-            if (tile.structure() != null && tile.structure().definition != null) {
-                if (isShiftKeyDown()) modeGroup = (modeGroup + 1) % tile.modes().groupCount();
-                else MMCEUNetwork.CHANNEL.sendToServer(new PktControllerAction(tile.getPos(), tile.modes().next(modeGroup)));
-            }
-        } else if (button.id == 3) {
-            projectOrHighlight();
-        }
+    protected void mouseClickMove(int x, int y, int button, long elapsed) {
+        if (!selectorPressed && !selector.isOpen()) super.mouseClickMove(x, y, button, elapsed);
+    }
+
+    @Override
+    protected void mouseReleased(int x, int y, int button) {
+        if (!selectorPressed && !selector.isOpen()) super.mouseReleased(x, y, button);
+        selectorPressed = false;
+    }
+
+    @Override
+    protected void keyTyped(char typed, int key) throws IOException {
+        if (!selector.keyTyped(key)) super.keyTyped(typed, key);
     }
 
     protected ControllerDiagnosticModel activeDiagnostic() {
@@ -117,10 +106,14 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
         super.handleMouseInput();
         controllerScrollHandled = false;
         int wheel = Mouse.getEventDWheel();
-        if (wheel != 0 && maxScroll > 0) {
+        if (wheel != 0) {
             int rx = Mouse.getEventX() * this.width / this.mc.displayWidth - guiLeft;
             int ry = this.height - Mouse.getEventY() * this.height / this.mc.displayHeight - 1 - guiTop;
-            if (rx >= statusPanelX() && rx < statusPanelX() + PANEL_W && ry >= PANEL_Y && ry < PANEL_Y + PANEL_H) {
+            if (selector.mouseScrolled(rx + guiLeft, ry + guiTop, wheel)) {
+                controllerScrollHandled = true;
+                return;
+            }
+            if (maxScroll > 0 && rx >= statusPanelX() && rx < statusPanelX() + PANEL_W && ry >= PANEL_Y && ry < PANEL_Y + PANEL_H) {
                 scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset + (wheel > 0 ? -1 : 1)));
                 controllerScrollHandled = true;
             }
@@ -154,67 +147,60 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
         TileController tile = container.controller();
         ControllerDiagnosticModel diag = activeDiagnostic();
 
+        MachineState state = diag == null ? tile.state() : diag.state;
+        if (state == MachineState.REDSTONE_DISABLED) {
+            return Collections.singletonList("§c" + localizeState(state));
+        }
         ItemStack bpStack = tile.getBlueprintStack();
-        MachineDefinition bpMachine = bpStack.isEmpty() ? null : ItemBlueprint.getAssociatedMachine(bpStack);
-        if (bpMachine != null) {
-            lines.add(I18n.format("gui.controller.blueprint", ""));
-            lines.add(" " + bpMachine.meta.localizedName());
-            lines.add("");
-        } else if (tile.structure() == null || tile.structure().structureState() != StructureState.FORMED) {
-            lines.add(I18n.format("gui.controller.blueprint", I18n.format("gui.controller.blueprint.none")));
-            lines.add("");
+        MachineDefinition blueprint = bpStack.isEmpty() ? null : ItemBlueprint.getAssociatedMachine(bpStack);
+        boolean formed = tile.structure() != null && tile.structure().definition != null
+                && tile.structure().structureState() == StructureState.FORMED;
+        if (blueprint != null || !formed) {
+            lines.add(I18n.format("gui.controller.blueprint", blueprint == null
+                    ? I18n.format("gui.controller.blueprint.none") : blueprint.meta.localizedName()));
         }
-
-        if (tile.structure() != null && tile.structure().definition != null && tile.structure().structureState() == StructureState.FORMED) {
-            lines.add(I18n.format("gui.controller.structure", ""));
-            lines.add(" " + tile.structure().definition.meta.localizedName());
-            if (Loader.isModLoaded("crafttweaker")) {
-                List<String> extra = CraftTweakerGuiHook.collectExtraInfo(tile);
-                if (!extra.isEmpty()) {
-                    lines.add("");
-                    lines.addAll(extra);
-                }
-            }
-            lines.add("");
-        } else {
-            lines.add(I18n.format("gui.controller.structure", I18n.format("gui.controller.structure.none")));
-            lines.add("");
+        lines.add(I18n.format("gui.controller.structure", formed
+                ? tile.structure().definition.meta.localizedName() : I18n.format("gui.controller.structure.none")));
+        if (formed && Loader.isModLoaded("crafttweaker")) {
+            lines.addAll(CraftTweakerGuiHook.collectExtraInfo(tile));
         }
-
-        lines.add(I18n.format("gui.controller.status"));
-        MachineState state = diag != null ? diag.state : (tile.structure() == null ? MachineState.UNFORMED : tile.state());
-        lines.add(" " + localizeState(state));
-
+        lines.add("");
+        boolean explainIdle = diag != null && state == MachineState.SLEEP
+                && (!diag.recipeFailure.isEmpty() || diag.reason != BlockingReason.NONE);
+        lines.add(I18n.format("gui.controller.status") + " "
+                + (explainIdle ? "§c" + diag.bottleneck(I18n::format) : localizeState(state)));
         if (diag != null) {
-            if (!diag.recipeFailure.isEmpty() || diag.reason != com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason.NONE) {
-                lines.add("§c" + diag.bottleneck(I18n::format));
-            }
-            if (!diag.slotEntries.isEmpty()) {
-                lines.add("");
-                for (ControllerDiagnosticModel.SlotEntry s : diag.slotEntries) {
-                    lines.add(diag.formatSlot(s, I18n::format));
-                }
-            }
+            addExecutionStatus(lines, diag);
             if (diag.diagnostic.totalFaults > 0) {
-                lines.add("");
                 lines.add(I18n.format("gui.diagnostic.faults", diag.diagnostic.totalFaults));
             }
             lines.add("");
             lines.add(I18n.format("gui.diagnostic.timing_short",
                     String.format(Locale.ROOT, "%.1f", diag.avgMicros),
                     String.format(Locale.ROOT, "%.1f", diag.p99Micros)));
-        } else if (tile.structure() != null) {
-            for (ExecutionSlotPool.Slot slot : tile.slots()) {
-                if (slot.active() && slot.durationTicks() > 0) {
-                    int pct = (int) ((slot.elapsedTicks() * 100L) / slot.durationTicks());
-                    lines.add(I18n.format("gui.controller.status.crafting.progress", pct + "%"));
-                    if (slot.parallelism() > 1) {
-                        lines.add(I18n.format("gui.controller.parallelism", slot.parallelism()));
-                    }
-                }
-            }
         }
         return lines;
+    }
+
+    protected void addExecutionStatus(List<String> lines, ControllerDiagnosticModel diag) {
+        for (ControllerDiagnosticModel.SlotEntry slot : diag.slotEntries) {
+            if (!slot.active) continue;
+            lines.add(progressLine(slot));
+            addParallelism(lines, slot.parallelism, diag.maxParallelism);
+            break;
+        }
+    }
+
+    protected static String progressLine(ControllerDiagnosticModel.SlotEntry slot) {
+        int percent = slot.durationTicks <= 0 ? 0 : (int) Math.min(100, slot.elapsedTicks * 100.0 / slot.durationTicks);
+        return I18n.format("gui.controller.status.crafting.progress", percent + "%");
+    }
+
+    protected static void addParallelism(List<String> lines, long active, int maximum) {
+        if (active > 1) {
+            lines.add(I18n.format("gui.controller.parallelism", active));
+            lines.add(I18n.format("gui.controller.max_parallelism", maximum));
+        }
     }
 
     private static final class CraftTweakerGuiHook {
@@ -242,42 +228,19 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
 
     @Override
     protected void renderHoveredToolTip(int mouseX, int mouseY) {
-        if (btnRefresh != null && btnRefresh.isMouseOver()) {
-            drawHoveringText(Collections.singletonList(I18n.format("gui.controller.settings.refresh")), mouseX, mouseY);
-            return;
+        selector.draw(guiLeft, guiTop, xSize, width, height, mouseX, mouseY);
+        if (!selector.isOpen() && !selector.isMouseOverButtons(mouseX, mouseY)) {
+            drawPanelTooltip(mouseX, mouseY);
         }
-        if (btnModel != null && btnModel.isMouseOver()) {
-            drawHoveringText(Collections.singletonList(modelLabel()), mouseX, mouseY);
-            return;
-        }
-        if (btnMode != null && btnMode.isMouseOver()) {
-            TileController machine = container.controller();
-            List<String> help = new java.util.ArrayList<>();
-            help.add(I18n.format("gui.controller.mode.current", modeLabel()));
-            if (machine.structure() != null && machine.modes().groupCount() > 1) {
-                help.add(I18n.format("gui.controller.mode.group"));
-                for (int i = 0; i < machine.modes().groupCount(); i++) help.add(machine.modes().current(i).id);
-            }
-            drawHoveringText(help, mouseX, mouseY);
-            return;
-        }
-        if (btnHighlight != null && btnHighlight.isMouseOver()) {
-            drawHoveringText(Collections.singletonList(I18n.format("gui.preview.button.project")), mouseX, mouseY);
-            return;
-        }
+    }
+
+    protected void drawPanelTooltip(int mouseX, int mouseY) {
         super.renderHoveredToolTip(mouseX, mouseY);
     }
 
     @Override
     protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
         super.drawGuiContainerForegroundLayer(mouseX, mouseY);
-        TileController tile = container.controller();
-        boolean bound = tile.structure() != null && tile.structure().definition != null;
-        btnRefresh.enabled = bound || !tile.isDedicatedController() && tile.getBlueprintStack().isEmpty();
-        btnModel.enabled = bound;
-        btnMode.enabled = bound && tile.structure().definition.meta.modes.size() > 1;
-        btnHighlight.enabled = bound;
-
         List<String> raw = buildStatusLines();
         List<String> wrapped = new ArrayList<>();
         int maxTextWidth = (int) ((PANEL_W - 8) / FONT_SCALE);

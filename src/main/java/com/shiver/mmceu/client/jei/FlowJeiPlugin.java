@@ -2,6 +2,8 @@ package com.shiver.mmceu.client.jei;
 
 import com.shiver.mmceu.MMCEUMod;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.client.gui.GuiContainerItemBus;
+import com.shiver.mmceu.client.gui.GuiMachineController;
 import com.shiver.mmceu.client.gui.GuiMEFluidBus;
 import com.shiver.mmceu.client.gui.GuiMEGasBus;
 import com.shiver.mmceu.client.gui.GuiMEItemBus;
@@ -19,7 +21,9 @@ import mezz.jei.api.IJeiRuntime;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.IModRegistry;
 import mezz.jei.api.JEIPlugin;
+import mezz.jei.api.gui.IAdvancedGuiHandler;
 import mezz.jei.api.gui.IDrawable;
+import net.minecraft.client.gui.inventory.GuiContainer;
 import mezz.jei.api.gui.IGhostIngredientHandler;
 import mezz.jei.api.recipe.IRecipeCategoryRegistration;
 import net.minecraft.client.Minecraft;
@@ -39,6 +43,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 @JEIPlugin
 public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
@@ -176,7 +181,30 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         return result.toArray(new String[0]);
     }
 
+    private static <T extends GuiContainer> IAdvancedGuiHandler<T> extraArea(Class<T> type, Function<T, Rectangle> area) {
+        return new IAdvancedGuiHandler<T>() {
+            @Override public Class<T> getGuiContainerClass() { return type; }
+            @Override public List<Rectangle> getGuiExtraAreas(T gui) {
+                Rectangle bounds = area.apply(gui);
+                return bounds == null ? Collections.emptyList() : Collections.singletonList(bounds);
+            }
+        };
+    }
+
+    static Rectangle pageArea(int left, int top, int width, int pages) {
+        return pages > 1 ? new Rectangle(left + width, top + 6, 26, 62) : null;
+    }
+
+    static Rectangle outputArea(int left, int top, boolean output) {
+        return output ? new Rectangle(left - 20, top + 6, 20, 40) : null;
+    }
+
     @Override public void register(IModRegistry registry) {
+        registry.addAdvancedGuiHandlers(
+                extraArea(GuiContainerItemBus.class, g -> pageArea(g.getGuiLeft(), g.getGuiTop(), g.getXSize(), g.pages())),
+                extraArea(GuiMEItemBus.class, g -> outputArea(g.getGuiLeft(), g.getGuiTop(), g.isOutput())),
+                extraArea(GuiMEFluidBus.class, g -> outputArea(g.getGuiLeft(), g.getGuiTop(), g.isOutput())),
+                extraArea(GuiMachineController.class, GuiMachineController::popupBounds));
         registry.addGhostIngredientHandler(HatchGui.class, new HatchGhostHandler());
         registry.addGhostIngredientHandler(GuiMEItemBus.class, new IGhostIngredientHandler<GuiMEItemBus>() {
             @Override public <I> List<Target<I>> getTargets(GuiMEItemBus gui, I ingredient, boolean doStart) {
@@ -260,6 +288,8 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
 
     private static final class MekGasGhostSupport {
         static void register(IModRegistry registry) {
+            registry.addAdvancedGuiHandlers(extraArea(GuiMEGasBus.class,
+                    g -> outputArea(g.getGuiLeft(), g.getGuiTop(), g.isOutput())));
             registry.addGhostIngredientHandler(GuiMEGasBus.class, new IGhostIngredientHandler<GuiMEGasBus>() {
                 @Override public <I> List<Target<I>> getTargets(GuiMEGasBus gui, I ingredient, boolean doStart) {
                     if (gui.isOutput()) return Collections.emptyList();

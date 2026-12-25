@@ -80,6 +80,8 @@ gui.groupinputconfig.close=禁用组
 
 gui.meitemoutputbus.title=ME 机械物品输出总线
 gui.meiteminputbus.title=ME 机械物品输入总线
+gui.meiteminputbus.config=配置
+gui.meiteminputbus.stored=已存储物品
 
 gui.meiteminputbus.inv_action=使用滚轮，SHIFT和CONTROL组合键修改标记物品的数量。
 gui.meiteminputbus.inv_action.increase.normal=滚轮向上滚动增加 1 个物品数量。

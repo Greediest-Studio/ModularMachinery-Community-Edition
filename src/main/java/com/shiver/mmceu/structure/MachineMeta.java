@@ -30,6 +30,24 @@ public final class MachineMeta {
     public final int color, maxExecutionSlots;
     public final List<String> modes;
     public final java.util.Map<String, String> modeLabels;
+    public final java.util.Map<String, ModeButton> modeButtons;
+
+    public static final class ModeButton {
+        public static final ModeButton DEFAULT = new ModeButton(true, "gui.controller.mode.switch", "gui.controller.mode.current");
+        public final boolean visible;
+        public final String tooltip, currentModeTooltip;
+
+        public ModeButton(boolean visible, String tooltip, String currentModeTooltip) {
+            this.visible = visible;
+            this.tooltip = tooltip;
+            this.currentModeTooltip = currentModeTooltip;
+        }
+    }
+
+    public ModeButton modeButton(String group) {
+        return modeButtons.getOrDefault(group, ModeButton.DEFAULT);
+    }
+
     public final boolean requiresBlueprint, hasFactory, factoryOnly;
     public final List<JeiCategorySpec> jeiCategories;
     public final List<String> coreThreads;
@@ -66,6 +84,16 @@ public final class MachineMeta {
                        List<String> modes, int maxExecutionSlots, boolean requiresBlueprint,
                        List<JeiCategorySpec> jeiCategories, List<String> coreThreads,
                        java.util.Map<String, String> modeLabels, boolean hasFactory, boolean factoryOnly) {
+        this(id, translationKey, displayName, color, modes, maxExecutionSlots, requiresBlueprint,
+                jeiCategories, coreThreads, modeLabels, hasFactory, factoryOnly, Collections.emptyMap());
+    }
+
+    public MachineMeta(ResourceLocation id, String translationKey, String displayName, int color,
+                       List<String> modes, int maxExecutionSlots, boolean requiresBlueprint,
+                       List<JeiCategorySpec> jeiCategories, List<String> coreThreads,
+                       java.util.Map<String, String> modeLabels, boolean hasFactory, boolean factoryOnly,
+                       java.util.Map<String, ModeButton> modeButtons) {
+        this.modeButtons = Collections.unmodifiableMap(new java.util.LinkedHashMap<>(modeButtons));
         this.hasFactory = hasFactory;
         this.factoryOnly = factoryOnly;
         this.modeLabels = Collections.unmodifiableMap(new java.util.LinkedHashMap<>(modeLabels));

@@ -6,6 +6,13 @@ import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason;
 import com.shiver.mmceu.machine.component.ModifierLedger;
+import com.shiver.mmceu.machine.mode.ModeState;
+import com.shiver.mmceu.structure.MachineBehaviorSpec;
+import com.shiver.mmceu.structure.MachineDefinition;
+import com.shiver.mmceu.structure.MachineMeta;
+import net.minecraft.util.EnumFacing;
+import java.util.Arrays;
+import java.util.Collections;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.minecraft.init.Bootstrap;
@@ -18,6 +25,63 @@ import static org.junit.Assert.*;
 
 public class ControllerDiagnosticModelTest {
     @BeforeClass public static void init() { Bootstrap.register(); }
+
+    @Test public void sharedPanelClassesRemainFreeOfClientAndJeiLinkage() throws Exception {
+        for (Class<?> type : new Class<?>[]{ControllerDiagnosticModel.class, ControllerDiagnosticModel.SlotEntry.class,
+                MachineBehaviorSpec.SmartInfo.class, MachineMeta.ModeButton.class, PanelSnapshot.class,
+                ControllerContainer.class, HatchContainer.class, PanelContainer.class, ModeState.class}) {
+            String path = type.getName().replace('.', '/') + ".class";
+            String bytes = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("build/classes/java/main", path)),
+                    java.nio.charset.StandardCharsets.ISO_8859_1);
+            for (String forbidden : Arrays.asList("net/minecraft/client/", "mezz/jei/", "com/shiver/mmceu/client/jei/",
+                    "com/shiver/mmceu/client/gui/Gui", "appeng/", "mekanism/api/", "software/bernie/", "crafttweaker/api/")) {
+                assertFalse(path + " references " + forbidden, bytes.contains(forbidden));
+            }
+        }
+    }
+
+    @Test public void interleavedGroupsRetainGlobalOptionIndicesAndDoNotExposeMutableLists() {
+        ModeState modes = new ModeState(Arrays.asList("heat=2", "slow", "power=8", "heat=7", "fast"), () -> {});
+        assertEquals("heat", modes.groupName(0));
+        assertEquals("", modes.groupName(1));
+        assertEquals("power", modes.groupName(2));
+        assertEquals(Arrays.asList(0, 3), modes.groupOptions(0));
+        assertEquals(Arrays.asList(1, 4), modes.groupOptions(1));
+        assertThrows(UnsupportedOperationException.class, () -> modes.groupOptions(0).clear());
+        assertTrue(modes.select(modes.groupOptions(0).get(1)));
+        assertArrayEquals(new int[]{3, 1, 2}, modes.indices());
+    }
+
+    @Test public void idleCoreAndAllSelectionsSurvivePanelSnapshot() {
+        try (ControllerFixture f = new ControllerFixture(1, 2, 6)) {
+            MachineMeta meta = new MachineMeta(f.definition.meta.id, "", "Test", 0,
+                    Arrays.asList("heat=1", "power=2", "heat=3"), 2, false,
+                    Collections.emptyList(), Collections.singletonList("core.smelter"));
+            assertTrue(meta.modeButton("heat").visible);
+            assertEquals("gui.controller.mode.switch", meta.modeButton("heat").tooltip);
+            assertEquals("gui.controller.mode.current", meta.modeButton("heat").currentModeTooltip);
+            MachineBehaviorSpec spec = new MachineBehaviorSpec(true, 7, 16, MachineBehaviorSpec.FailurePolicy.STILL,
+                    Collections.emptyList(), false, false);
+            TileController tile = new TileController(new MachineDefinition(meta, f.definition.blueprint, spec,
+                    f.definition.visual), EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
+            tile.attach(f.scheduler, f.index, f);
+            f.form();
+            assertTrue(tile.selectMode(2));
+            PanelSnapshot decoded = new PanelSnapshot();
+            ByteBuf buf = Unpooled.buffer();
+            try {
+                new PanelSnapshot(new PanelContainer(tile)).toBytes(buf);
+                decoded.fromBytes(buf);
+                assertEquals(0, buf.readableBytes());
+            } finally { buf.release(); }
+            assertEquals(Arrays.asList("heat=3", "power=2"), decoded.diagnostic.selectedModes);
+            assertEquals(7, decoded.diagnostic.maxParallelism);
+            assertEquals("core.smelter", decoded.diagnostic.slotEntries.get(0).threadName);
+            assertEquals("", decoded.diagnostic.slotEntries.get(1).threadName);
+            assertFalse(decoded.diagnostic.slotEntries.get(0).active);
+            assertEquals(ControllerDiagnosticModel.capture(tile).slotEntries, decoded.diagnostic.slotEntries);
+        }
+    }
 
     @Test public void realControllerTimingSourcesAndProjectionSurviveWireRoundTrip() {
         try (ControllerFixture fixture = new ControllerFixture(1, 4, 6)) {
@@ -56,6 +120,7 @@ public class ControllerDiagnosticModelTest {
             for (ModifierLedger.Layer layer : ModifierLedger.Layer.values())
                 assertTrue(data.modifierEntries.stream().anyMatch(e -> e.layer == layer && e.sourceKey == 42L));
             assertEquals(4, data.slotEntries.size());
+            assertEquals(Collections.singletonList("first"), data.selectedModes);
             // Verify client-side translator formats all tabs cleanly without server-side hardcoded language
             ControllerDiagnosticModel.Translator echo = (k, a) -> a.length == 0 ? k : k + ":" + java.util.Arrays.toString(a);
             assertFalse(data.rows(0, echo).isEmpty());

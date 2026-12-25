@@ -206,6 +206,19 @@ public class LocalizationParityTest {
         assertTrue("TOP zero-arg keys must not contain printf specifiers:\n" + String.join("\n", badTopKeys), badTopKeys.isEmpty());
     }
 
+    @Test public void formatArgumentsMatchAcrossLanguages() {
+        for (String key : enMap.keySet()) {
+            assertEquals(key, placeholders(enMap.get(key)), placeholders(zhMap.get(key)));
+        }
+    }
+
+    private static List<String> placeholders(String value) {
+        List<String> formats = new ArrayList<>();
+        Matcher m = FORMAT_SPECIFIER.matcher(value.replace("%%", ""));
+        while (m.find()) formats.add(m.group());
+        return formats;
+    }
+
     @Test public void machineNameFollowsPackPriorityAndKeepsLiteralPercentText() {
         String keys = "pack.machine.hammer=Custom\nmodularmachinery.test_hammer=Legacy\n"
                 + "mmceu.test_hammer=Current\nmmceu.test_forge=Forge\npack.machine.fallback=Fallback\n";

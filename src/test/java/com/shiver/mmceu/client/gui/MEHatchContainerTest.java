@@ -46,6 +46,35 @@ public class MEHatchContainerTest {
         return new HatchContainer(tile, new InventoryPlayer(null));
     }
 
+    @Test public void markedItemWheelUsesModifiersAndSaturatesWithoutWrapping() {
+        assertEquals(501, GhostFilterModel.adjustMarkedItems(500, 120, false, false));
+        assertEquals(499, GhostFilterModel.adjustMarkedItems(500, -120, false, false));
+        assertEquals(510, GhostFilterModel.adjustMarkedItems(500, 1, true, false));
+        assertEquals(490, GhostFilterModel.adjustMarkedItems(500, -1, true, false));
+        assertEquals(600, GhostFilterModel.adjustMarkedItems(500, 1, false, true));
+        assertEquals(400, GhostFilterModel.adjustMarkedItems(500, -1, false, true));
+        assertEquals(1000, GhostFilterModel.adjustMarkedItems(500, 1, true, true));
+        assertEquals(250, GhostFilterModel.adjustMarkedItems(501, -1, true, true));
+        assertEquals(1, GhostFilterModel.adjustMarkedItems(1, -1, true, true));
+        assertEquals(1, GhostFilterModel.adjustMarkedItems(20, -1, false, true));
+        assertEquals(65535, GhostFilterModel.adjustMarkedItems(Integer.MAX_VALUE, 1, true, true));
+        assertEquals(65535, GhostFilterModel.adjustMarkedItems(65530, 1, false, true));
+    }
+
+    @Test public void stackExpressionsHandlePrecedenceInvalidInputAndLargeIntermediateValues() {
+        assertEquals(1024, MathExpr.evaluate("64*16", 17));
+        assertEquals(160, MathExpr.evaluate("100+20*3", 17));
+        assertEquals(1536, MathExpr.evaluate("1024 + 512", 17));
+        assertEquals(1024, MathExpr.evaluate("2048/2", 17));
+        assertEquals(360, MathExpr.evaluate("(100 + 20) * 3", 17));
+        assertEquals(1, MathExpr.evaluate("3 - 9", 17));
+        assertEquals(13, MathExpr.evaluate("99999999999999999999 + 13 - 99999999999999999999", 17));
+        assertEquals(Integer.MAX_VALUE, MathExpr.evaluate("2147483647*2147483647*3", 17));
+        for (String bad : new String[]{null, "", "3/0", "17/(3-3)", "30+", "2(2)", "4)", "(8", "x", "2.0", "3 ** 5"}) {
+            assertEquals(bad, 17, MathExpr.evaluate(bad, 17));
+        }
+    }
+
     @Test public void inventoryClicksAndQuickMovesCannotChangeVirtualStacks() {
         for (String name : new String[]{"item_input", "item_output"}) {
             TileHatch tile = bus(name);
@@ -55,6 +84,9 @@ public class MEHatchContainerTest {
             buffer.setStackInSlot(0, new ItemStack(Items.COAL, Integer.MAX_VALUE));
             HatchContainer panel = new HatchContainer(tile, player);
             Slot first = panel.getSlot(0);
+            assertEquals(1, first.getStack().getCount());
+            assertEquals(Integer.MAX_VALUE, panel.bufferCount(0));
+            assertEquals(10, panel.getSlot(panel.hatchItemSlots()).getStack().getCount());
             assertFalse(first.canTakeStack(null));
             assertTrue(panel.slotClick(0, 0, net.minecraft.inventory.ClickType.PICKUP, null).isEmpty());
             assertFalse(panel.getSlot(1).isItemValid(new ItemStack(Items.APPLE)));
@@ -65,6 +97,16 @@ public class MEHatchContainerTest {
             assertEquals(Integer.MAX_VALUE, buffer.getSlotDirect(0).getCount());
             assertTrue(buffer.getSlotDirect(1).isEmpty());
             assertEquals(10, player.mainInventory.get(9).getCount());
+            buffer.setStackInSlot(0, new ItemStack(Items.COAL, 10000));
+            io.netty.buffer.ByteBuf wire = io.netty.buffer.Unpooled.buffer();
+            try {
+                new PanelSnapshot(panel).toBytes(wire);
+                PanelSnapshot packet = new PanelSnapshot();
+                packet.fromBytes(wire);
+                panel.accept(packet.hatch);
+            } finally { wire.release(); }
+            assertEquals(10000, panel.bufferCount(0));
+            assertEquals(1, first.getStack().getCount());
         }
     }
 

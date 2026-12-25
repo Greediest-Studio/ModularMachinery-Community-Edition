@@ -10,6 +10,7 @@ import org.lwjgl.input.Keyboard;
 
 import java.io.IOException;
 import java.text.DecimalFormat;
+import java.util.IllegalFormatException;
 
 /**
  * Restored original MMCE Smart Interface GUI supporting both numeric (full float precision)
@@ -197,11 +198,51 @@ public final class GuiContainerSmartInterface extends GuiContainerBase<HatchCont
     @Override
     protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
         super.drawGuiContainerForegroundLayer(mouseX, mouseY);
-        fontRenderer.drawStringWithShadow(I18n.format("gui.smartinterface.header"), 4, 4, 0xFFFFFF);
-        fontRenderer.drawStringWithShadow(
-                fontRenderer.trimStringToWidth(I18n.format("gui.smartinterface.type", displayTypeKey()), 88), 6, 18, 0xFFFFFF);
-        fontRenderer.drawStringWithShadow(
-                fontRenderer.trimStringToWidth(I18n.format("gui.smartinterface.value", displayValue()), 88), 6, 36, 0xFFFFFF);
+        var data = container.syncedData();
+        String machine = boundMachineName(data.getString("SmartBoundId"), data.getString("SmartBoundMachine"));
+        String header = data.getString("SmartHeader");
+        String footer = data.getString("SmartFooter");
+        String binding = machine.isEmpty() ? I18n.format("gui.smartinterface.notfound")
+                : machine + " (" + data.getString("SmartBoundPos") + ")";
+        String title = header.isEmpty() ? I18n.format("gui.smartinterface.header") : localize(header);
+        drawLine(title, 5, 4, 164, 1F);
+        drawLine(I18n.format("gui.smartinterface.type", displayTypeKey()), 6, 18, 88, 1F);
+        drawLine(valueLine(data.getString("SmartValueFmt")), 6, 36, 88, 1F);
+        drawLine(binding, 6, 52, 110, 0.8F);
+        if (!footer.isEmpty()) {
+            int y = 62;
+            for (String line : fontRenderer.listFormattedStringToWidth(localize(footer), 148)) {
+                drawLine(line, 6, y, 110, 0.73F);
+                y += 9;
+                if (y >= 80) break;
+            }
+        }
+    }
+
+    private static String localize(String text) {
+        return I18n.hasKey(text) ? I18n.format(text) : text;
+    }
+
+    private String valueLine(String format) {
+        if (!format.isEmpty()) {
+            Object value = isStringMode() ? currentStringValue() : (float) currentValue();
+            try {
+                String text = I18n.hasKey(format) ? I18n.format(format, value) : String.format(format, value);
+                if (!text.startsWith("Format error: ")) return text;
+            } catch (IllegalFormatException ignored) {
+                // A script may expect a different value type.
+            }
+        }
+        return I18n.format("gui.smartinterface.value", displayValue());
+    }
+
+    private void drawLine(String text, int x, int y, int width, float scale) {
+        scale = Math.max(0.65F, Math.min(scale, width / (float) Math.max(1, fontRenderer.getStringWidth(text))));
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(x, y, 0);
+        GlStateManager.scale(scale, scale, 1);
+        fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(text, (int) (width / scale)), 0, 0, 0xFFFFFF);
+        GlStateManager.popMatrix();
     }
 
     @Override

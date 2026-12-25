@@ -71,6 +71,7 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
         buf.writeInt(entries.size());
         for (ControllerDiagnosticModel.SlotEntry s : entries) {
             buf.writeInt(s.slotIndex);
+            writeUtf8(buf, s.threadName);
             buf.writeByte(s.state.ordinal());
             buf.writeBoolean(s.active);
             if (s.active) {
@@ -90,6 +91,7 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
         List<ControllerDiagnosticModel.SlotEntry> result = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             int slotIndex = buf.readInt();
+            String threadName = readUtf8(buf);
             int ord = buf.readUnsignedByte();
             if (ord >= states.length) throw new IllegalArgumentException("Invalid slot state");
             boolean active = buf.readBoolean();
@@ -103,7 +105,7 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
                 if (buf.readBoolean()) recipeId = readResourceLocation(buf);
             }
             result.add(new ControllerDiagnosticModel.SlotEntry(
-                    slotIndex, states[ord], active, parallel, elapsed, duration, recipeId));
+                    slotIndex, states[ord], active, parallel, elapsed, duration, recipeId, threadName));
         }
         return result;
     }
@@ -119,7 +121,7 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
         ControllerDiagnosticModel d = diagnostic;
         writeResourceLocation(buf, d.machine);
         buf.writeByte(d.facing.getHorizontalIndex()).writeByte(d.state.ordinal()).writeByte(d.reason.ordinal());
-        buf.writeDouble(d.avgMicros).writeDouble(d.p95Micros).writeDouble(d.p99Micros).writeInt(d.mode);
+        buf.writeDouble(d.avgMicros).writeDouble(d.p95Micros).writeDouble(d.p99Micros).writeInt(d.mode).writeInt(d.maxParallelism);
         writeUtf8(buf, d.recipeFailure);
         writeUtf8(buf, d.failureDetail);
         writeVarLong(buf, d.selectedModes.size());
@@ -146,7 +148,7 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
         if (reasonOrd >= reasons.length) throw new IllegalArgumentException("Invalid blocking reason");
         diagnostic = new ControllerDiagnosticModel(pos, machine, facing,
                 machineStates[stateOrd], reasons[reasonOrd],
-                buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readInt(),
+                buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readInt(), buf.readInt(),
                 readUtf8(buf), readUtf8(buf), readModes(buf), readModifiers(buf), readSlots(buf), StructureDiagnosticCodec.read(buf));
     }
 

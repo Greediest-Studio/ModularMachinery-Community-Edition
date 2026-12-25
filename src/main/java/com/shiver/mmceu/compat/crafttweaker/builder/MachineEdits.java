@@ -5,6 +5,7 @@ import com.shiver.mmceu.compat.crafttweaker.value.ControllerMode;
 import com.shiver.mmceu.compat.crafttweaker.value.SmartInterfaceType;
 import com.shiver.mmceu.recipe.loader.MachinePatchIR;
 import com.shiver.mmceu.structure.MachineMeta;
+import com.shiver.mmceu.structure.MachineBehaviorSpec;
 import net.minecraft.util.ResourceLocation;
 
 import java.util.*;
@@ -45,12 +46,20 @@ final class MachineEdits {
             coreThreadNames.add(t.getThreadName() == null ? "" : t.getThreadName());
         }
         Map<String, String> modeLabels = new LinkedHashMap<>();
-        modes.forEach((group, mode) -> mode.getModes().forEach((value, label) -> modeLabels.put(group + "=" + value, label)));
+        Map<String, MachineMeta.ModeButton> buttons = new LinkedHashMap<>();
+        modes.forEach((group, mode) -> {
+            mode.getModes().forEach((value, label) -> modeLabels.put(group + "=" + value, label));
+            buttons.put(group, new MachineMeta.ModeButton(mode.isControllerButtonVisible(),
+                    mode.getControllerButtonTooltip(), mode.getControllerButtonCurrentModeTooltip()));
+        });
+        Map<String, MachineBehaviorSpec.SmartInfo> smartInfo = new LinkedHashMap<>();
         Map<String, String> messages = new LinkedHashMap<>();
         interfaces.forEach((key, type) -> {
+            smartInfo.put(key, new MachineBehaviorSpec.SmartInfo(type.getHeaderInfo(), type.getValueInfo(),
+                    type.getFooterInfo(), type.getDefaultValue()));
             if (!type.getNotEqualMessage().isEmpty()) messages.put(key, type.getNotEqualMessage());
         });
         return new MachinePatchIR(id, modeIds(), modeLabels, jeiSpecs, coreThreadNames, maxSlots, limit,
-                internal, new ArrayList<>(interfaces.keySet()), messages, model, prefix);
+                internal, new ArrayList<>(interfaces.keySet()), messages, model, prefix, buttons, smartInfo);
     }
 }

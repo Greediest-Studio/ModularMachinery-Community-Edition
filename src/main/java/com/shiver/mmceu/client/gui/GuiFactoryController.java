@@ -8,6 +8,8 @@ import net.minecraft.util.ResourceLocation;
 import org.lwjgl.input.Mouse;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Collections;
 import java.util.List;
 
@@ -26,6 +28,8 @@ public final class GuiFactoryController extends GuiMachineController {
     private static final int QUEUE_X = 8, QUEUE_Y = 8;
     private static final int BAR_X = 94, BAR_TOP = 8, BAR_H = 197, BAR_W = 12, THUMB_H = 15;
 
+    private ControllerDiagnosticModel displayed;
+    private List<ControllerDiagnosticModel.SlotEntry> cards = Collections.emptyList();
     private int threadScroll;
     private boolean draggingQueueBar;
 
@@ -37,6 +41,36 @@ public final class GuiFactoryController extends GuiMachineController {
 
     @Override
     protected int statusPanelX() { return 111; }
+
+    @Override
+    protected void addExecutionStatus(List<String> lines, ControllerDiagnosticModel diag) {
+        int running = 0, ordinary = 0;
+        long parallel = 0;
+        for (ControllerDiagnosticModel.SlotEntry slot : diag.slotEntries) {
+            if (slot.threadName.isEmpty()) {
+                ordinary++;
+                if (slot.active) running++;
+            }
+            if (slot.active) parallel += slot.parallelism;
+        }
+        lines.add(I18n.format("gui.factory.threads", running, ordinary));
+        addParallelism(lines, parallel, diag.maxParallelism);
+    }
+
+    @Override
+    protected void drawPanelTooltip(int mouseX, int mouseY) {
+        int x = mouseX - guiLeft - QUEUE_X, y = mouseY - guiTop - QUEUE_Y;
+        int row = y / (CARD_H + 1);
+        if (x >= 0 && x < CARD_W && y >= 0 && y % (CARD_H + 1) < CARD_H
+                && row < MAX_PAGE_ELEMENTS && threadScroll + row < cards.size()) {
+            ControllerDiagnosticModel.SlotEntry slot = cards.get(threadScroll + row);
+            if (slot.active && slot.recipeId != null) {
+                drawHoveringText(Collections.singletonList(slot.recipeId.toString()), mouseX, mouseY);
+                return;
+            }
+        }
+        super.drawPanelTooltip(mouseX, mouseY);
+    }
 
     private int maxThreadScroll() {
         ControllerDiagnosticModel diag = activeDiagnostic();
@@ -64,7 +98,7 @@ public final class GuiFactoryController extends GuiMachineController {
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
-        if (mouseButton == 0 && updateQueueScrollFromMouse(mouseX, mouseY)) {
+        if (!selector.isOpen() && mouseButton == 0 && updateQueueScrollFromMouse(mouseX, mouseY)) {
             draggingQueueBar = true;
             return;
         }
@@ -107,7 +141,12 @@ public final class GuiFactoryController extends GuiMachineController {
 
     private void drawRecipeQueue() {
         ControllerDiagnosticModel diag = activeDiagnostic();
-        List<ControllerDiagnosticModel.SlotEntry> slots = diag != null ? diag.slotEntries : Collections.emptyList();
+        if (diag != displayed) {
+            displayed = diag;
+            cards = diag == null ? Collections.emptyList() : new ArrayList<>(diag.slotEntries);
+            cards.sort(Comparator.comparingInt(s -> !s.threadName.isEmpty() ? 0 : s.active ? 1 : 2));
+        }
+        List<ControllerDiagnosticModel.SlotEntry> slots = cards;
         int max = Math.max(0, slots.size() - MAX_PAGE_ELEMENTS);
         threadScroll = Math.max(0, Math.min(threadScroll, max));
 
@@ -115,10 +154,14 @@ public final class GuiFactoryController extends GuiMachineController {
         for (int i = 0; i < visible; i++) {
             int y = QUEUE_Y + i * (CARD_H + 1);
             ControllerDiagnosticModel.SlotEntry slot = slots.get(threadScroll + i);
-            String entry = diag.formatSlot(slot, I18n::format);
+            boolean core = !slot.threadName.isEmpty();
+            String name = core ? (I18n.hasKey(slot.threadName) ? I18n.format(slot.threadName) : slot.threadName)
+                    : I18n.format("gui.factory.thread", slot.slotIndex + 1);
+            if (slot.parallelism > 1) name += " (" + I18n.format("gui.controller.parallelism", slot.parallelism) + ")";
 
             this.mc.getTextureManager().bindTexture(TEXTURES_FACTORY_ELEMENTS);
-            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+            if (core) GlStateManager.color(0.7F, 0.9F, 1.0F, 1.0F);
+            else GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
             this.drawTexturedModalRect(QUEUE_X, y, 0, 0, CARD_W, CARD_H);
 
             boolean crafting = slot.state == ExecutionSlotPool.SlotState.ACTIVE_TICK
@@ -140,16 +183,24 @@ public final class GuiFactoryController extends GuiMachineController {
 
             GlStateManager.pushMatrix();
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-            GlStateManager.scale(QUEUE_FONT_SCALE, QUEUE_FONT_SCALE, QUEUE_FONT_SCALE);
-            int textX = (int) (QUEUE_X / QUEUE_FONT_SCALE) + 2;
-            int textY = (int) ((y + 2) / QUEUE_FONT_SCALE);
-            List<String> lines = fontRenderer.listFormattedStringToWidth(entry, (int) ((CARD_W - 6) / QUEUE_FONT_SCALE));
-            for (int l = 0; l < Math.min(3, lines.size()); l++) {
-                fontRenderer.drawString(lines.get(l), textX, textY + l * 10, 0x222222);
-            }
+            GlStateManager.translate(QUEUE_X + 3, y + 3, 0);
+            GlStateManager.scale(QUEUE_FONT_SCALE, QUEUE_FONT_SCALE, 1);
+            drawCardLine(name, 0);
+            drawCardLine(I18n.format(ControllerDiagnosticModel.slotStateKey(slot.state)), 12);
+            drawCardLine(progressLine(slot), 24);
             GlStateManager.popMatrix();
         }
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+    }
+
+    private void drawCardLine(String text, int y) {
+        int width = (int) ((CARD_W - 6) / QUEUE_FONT_SCALE);
+        float scale = Math.max(0.65F, Math.min(1F, width / (float) Math.max(1, fontRenderer.getStringWidth(text))));
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(0, y, 0);
+        GlStateManager.scale(scale, scale, 1);
+        fontRenderer.drawString(fontRenderer.trimStringToWidth(text, (int) (width / scale)), 0, 0, 0x222222);
+        GlStateManager.popMatrix();
     }
 
     @Override

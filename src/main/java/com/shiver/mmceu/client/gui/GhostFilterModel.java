@@ -38,6 +38,13 @@ public final class GhostFilterModel<T> {
         counts[index] = (int) Math.min(max, Math.max(1, next));
         return true;
     }
+    static int adjustMarkedItems(int current, int delta, boolean shift, boolean ctrl) {
+        if (delta == 0) return current;
+        long next = shift && ctrl ? (delta > 0 ? current * 2L : current / 2L)
+                : current + Integer.signum(delta) * (ctrl ? 100L : shift ? 10L : 1L);
+        return (int) Math.min(65535L, Math.max(1L, next));
+    }
+
     static int adjustMillibuckets(int current, int delta, boolean shift) {
         if (current <= 0 || delta == 0) return current;
         long next = current + Integer.signum(delta) * (shift ? 10000L : 1000L);

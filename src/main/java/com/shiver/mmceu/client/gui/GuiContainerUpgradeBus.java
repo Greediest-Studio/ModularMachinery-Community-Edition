@@ -1,9 +1,10 @@
 package com.shiver.mmceu.client.gui;
 
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
 import org.lwjgl.input.Mouse;
 
@@ -17,7 +18,10 @@ public final class GuiContainerUpgradeBus extends GuiContainerBase<HatchContaine
     private static final float FONT_SCALE = 0.72F;
     private static final int SLOT_START_X = 8;
     private static final int SLOT_START_Y = 17;
-    private static final int MAX_DESC_LINES = 15;
+    private static final int MAX_DESC_LINES = 14;
+    private static final ResourceLocation TABS = new ResourceLocation("minecraft", "textures/gui/container/creative_inventory/tabs.png");
+    private static final int BAR_X = 156, BAR_Y = 17, BAR_HEIGHT = 106, THUMB_W = 12, THUMB_H = 15;
+    private boolean dragging;
 
     private int descScroll;
     private int maxDescScroll;
@@ -44,12 +48,49 @@ public final class GuiContainerUpgradeBus extends GuiContainerBase<HatchContaine
         }
     }
 
+    private void dragTo(int mouseY) {
+        int travel = BAR_HEIGHT - THUMB_H;
+        int y = Math.max(0, Math.min(travel, mouseY - guiTop - BAR_Y - THUMB_H / 2));
+        descScroll = Math.round(y * (float) maxDescScroll / travel);
+    }
+
+    @Override
+    protected void mouseClicked(int x, int y, int button) throws IOException {
+        if (button == 0 && maxDescScroll > 0 && x >= guiLeft + BAR_X && x < guiLeft + BAR_X + THUMB_W
+                && y >= guiTop + BAR_Y && y < guiTop + BAR_Y + BAR_HEIGHT) {
+            dragging = true;
+            dragTo(y);
+            return;
+        }
+        super.mouseClicked(x, y, button);
+    }
+
+    @Override
+    protected void mouseClickMove(int x, int y, int button, long elapsed) {
+        if (dragging) dragTo(y);
+        else super.mouseClickMove(x, y, button, elapsed);
+    }
+
+    @Override
+    protected void mouseReleased(int x, int y, int button) {
+        if (dragging) dragging = false;
+        else super.mouseReleased(x, y, button);
+    }
+
     @Override
     protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
         super.drawGuiContainerForegroundLayer(mouseX, mouseY);
         fontRenderer.drawStringWithShadow(I18n.format("gui.upgradebus.title"), 7, 5, 0xFFFFFF);
 
         List<String> lines = new ArrayList<>();
+        NBTTagList machines = container.syncedData().getTagList("BoundMachines", 10);
+        lines.add(machines.isEmpty() ? I18n.format("gui.upgradebus.bounded.empty")
+                : I18n.format("gui.upgradebus.bounded", machines.tagCount()));
+        for (int i = 0; i < machines.tagCount(); i++) {
+            NBTTagCompound entry = machines.getCompoundTagAt(i);
+            lines.add(boundMachineName(entry.getString("Id"), entry.getString("Name"))
+                    + " (" + entry.getString("Pos") + ")");
+        }
         List<ItemStack> stacks = new ArrayList<>();
         for (int i = 0; i < container.hatchItemSlots(); i++) {
             ItemStack stack = container.getSlot(i).getStack();
@@ -61,11 +102,7 @@ public final class GuiContainerUpgradeBus extends GuiContainerBase<HatchContaine
         } else {
             for (ItemStack stack : stacks) lines.add(I18n.format("gui.upgradebus.applied", stack.getDisplayName()));
         }
-        if (lines.isEmpty()) {
-            lines.add(I18n.format("gui.upgradebus.bounded.empty"));
-        }
-
-        int maxW = (int) (89 / FONT_SCALE);
+        int maxW = (int) (86 / FONT_SCALE);
         List<String> wrapped = new ArrayList<>();
         for (String line : lines) {
             wrapped.addAll(fontRenderer.listFormattedStringToWidth(line, maxW));
@@ -83,13 +120,10 @@ public final class GuiContainerUpgradeBus extends GuiContainerBase<HatchContaine
         }
         GlStateManager.popMatrix();
 
-        if (maxDescScroll > 0) {
-            int barX = 156, barTop = 17, barH = 107;
-            Gui.drawRect(barX, barTop, barX + 10, barTop + barH, 0x44000000);
-            int thumbH = Math.max(12, barH * MAX_DESC_LINES / wrapped.size());
-            int thumbY = barTop + (barH - thumbH) * descScroll / maxDescScroll;
-            Gui.drawRect(barX + 1, thumbY, barX + 9, thumbY + thumbH, 0xCCFFFFFF);
-        }
+        int offset = maxDescScroll == 0 ? 0 : descScroll * (BAR_HEIGHT - THUMB_H) / maxDescScroll;
+        GlStateManager.color(1, 1, 1, 1);
+        mc.getTextureManager().bindTexture(TABS);
+        drawTexturedModalRect(BAR_X, BAR_Y + offset, maxDescScroll == 0 ? 244 : 232, 0, THUMB_W, THUMB_H);
     }
 
     @Override

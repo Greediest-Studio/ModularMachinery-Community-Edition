@@ -58,6 +58,15 @@ public final class GuiContainerGroupInputConfig extends GuiContainerBase<HatchCo
         }
         textField.setMaxStringLength(10);
         textField.setText(Integer.toString(lastSynced));
+        setEditable(lastIsolated);
+    }
+
+    private void setEditable(boolean enabled) {
+        textField.setEnabled(enabled);
+        if (!enabled) {
+            textField.setFocused(false);
+            textField.setText(Integer.toString(currentGroupId()));
+        }
     }
 
     private static String isolationLabel(boolean isolated) {
@@ -73,6 +82,7 @@ public final class GuiContainerGroupInputConfig extends GuiContainerBase<HatchCo
     }
 
     private void commitField() {
+        if (!currentIsolated()) return;
         try {
             long parsed = Long.parseLong(textField.getText().trim());
             int next = (int) Math.max(0L, Math.min(Integer.MAX_VALUE, parsed));
@@ -94,14 +104,14 @@ public final class GuiContainerGroupInputConfig extends GuiContainerBase<HatchCo
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
         boolean focusedBefore = textField.isFocused();
-        if (textField.mouseClicked(mouseX, mouseY, mouseButton)) return;
+        if (currentIsolated() && textField.mouseClicked(mouseX, mouseY, mouseButton)) return;
         if (focusedBefore) commitField();
         super.mouseClicked(mouseX, mouseY, mouseButton);
     }
 
     @Override
     protected void keyTyped(char typedChar, int keyCode) throws IOException {
-        if (textField.isFocused()) {
+        if (currentIsolated() && textField.isFocused()) {
             if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
                 commitField();
                 textField.setFocused(false);
@@ -133,6 +143,7 @@ public final class GuiContainerGroupInputConfig extends GuiContainerBase<HatchCo
         boolean iso = currentIsolated();
         if (iso != lastIsolated) {
             lastIsolated = iso;
+            setEditable(iso);
             if (toggleIsolation != null) toggleIsolation.displayString = isolationLabel(iso);
         }
     }

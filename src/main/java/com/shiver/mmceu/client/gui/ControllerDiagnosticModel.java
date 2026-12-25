@@ -65,6 +65,7 @@ public final class ControllerDiagnosticModel {
 
     public static final class SlotEntry {
         public final int slotIndex;
+        public final String threadName;
         public final ExecutionSlotPool.SlotState state;
         public final boolean active;
         public final int parallelism;
@@ -74,6 +75,13 @@ public final class ControllerDiagnosticModel {
 
         public SlotEntry(int slotIndex, ExecutionSlotPool.SlotState state, boolean active,
                          int parallelism, long elapsedTicks, long durationTicks, @Nullable ResourceLocation recipeId) {
+            this(slotIndex, state, active, parallelism, elapsedTicks, durationTicks, recipeId, "");
+        }
+
+        public SlotEntry(int slotIndex, ExecutionSlotPool.SlotState state, boolean active,
+                         int parallelism, long elapsedTicks, long durationTicks, @Nullable ResourceLocation recipeId,
+                         String threadName) {
+            this.threadName = Objects.requireNonNull(threadName);
             this.slotIndex = slotIndex;
             this.state = Objects.requireNonNull(state);
             this.active = active;
@@ -86,13 +94,13 @@ public final class ControllerDiagnosticModel {
         @Override public boolean equals(Object other) {
             if (!(other instanceof SlotEntry)) return false;
             SlotEntry that = (SlotEntry) other;
-            return slotIndex == that.slotIndex && state == that.state && active == that.active
+            return slotIndex == that.slotIndex && threadName.equals(that.threadName) && state == that.state && active == that.active
                     && parallelism == that.parallelism && elapsedTicks == that.elapsedTicks
                     && durationTicks == that.durationTicks && Objects.equals(recipeId, that.recipeId);
         }
 
         @Override public int hashCode() {
-            return Objects.hash(slotIndex, state, active, parallelism, elapsedTicks, durationTicks, recipeId);
+            return Objects.hash(slotIndex, threadName, state, active, parallelism, elapsedTicks, durationTicks, recipeId);
         }
     }
 
@@ -102,7 +110,7 @@ public final class ControllerDiagnosticModel {
     public final MachineState state;
     public final BlockingReason reason;
     public final double avgMicros, p95Micros, p99Micros;
-    public final int mode;
+    public final int mode, maxParallelism;
     public final String recipeFailure, failureDetail;
     public final List<String> selectedModes;
     public final List<ModifierEntry> modifierEntries;
@@ -110,7 +118,7 @@ public final class ControllerDiagnosticModel {
     public final StructureDiagnostic diagnostic;
 
     ControllerDiagnosticModel(BlockPos origin, ResourceLocation machine, EnumFacing facing, MachineState state,
-                              BlockingReason reason, double avg, double p95, double p99, int mode,
+                              BlockingReason reason, double avg, double p95, double p99, int mode, int maxParallelism,
                               String recipeFailure, String failureDetail, List<String> selectedModes,
                               List<ModifierEntry> modifierEntries, List<SlotEntry> slotEntries,
                               StructureDiagnostic diagnostic) {
@@ -123,6 +131,7 @@ public final class ControllerDiagnosticModel {
         this.p95Micros = p95;
         this.p99Micros = p99;
         this.mode = mode;
+        this.maxParallelism = maxParallelism;
         this.recipeFailure = recipeFailure;
         this.failureDetail = failureDetail;
         this.selectedModes = Collections.unmodifiableList(new ArrayList<>(selectedModes));
@@ -144,17 +153,16 @@ public final class ControllerDiagnosticModel {
                     slot.active() ? slot.parallelism() : 0,
                     slot.active() ? slot.elapsedTicks() : 0L,
                     slot.active() ? slot.durationTicks() : 0L,
-                    slot.active() ? slot.recipeId() : null));
+                    slot.active() ? slot.recipeId() : null, slot.threadName()));
         }
         List<String> selected = new ArrayList<>();
-        if (tile.modes().groupCount() > 1) {
-            for (int group = 0; group < tile.modes().groupCount(); group++) selected.add(tile.modes().current(group).id);
-        }
+        for (int group = 0; group < tile.modes().groupCount(); group++) selected.add(tile.modes().current(group).id);
         var probe = com.shiver.mmceu.recipe.RecipeDiagnosticProbe.request(tile);
         String failure = tile.driver() instanceof com.shiver.mmceu.recipe.CompiledRecipeDriver
                 ? probe.key : tile.metrics().recipeFailure();
         return new ControllerDiagnosticModel(tile.getPos(), tile.machineId(), tile.facing(), tile.state(),
                 tile.metrics().reason(), timing.avgMicros, timing.p95Micros, timing.p99Micros, tile.mode(),
+                tile.hatches().effectiveParallelLimit(tile.structure().definition.behavior),
                 failure == null ? "" : failure, probe.detail, selected, modifiers, slots, tile.structure().diagnostic());
     }
 

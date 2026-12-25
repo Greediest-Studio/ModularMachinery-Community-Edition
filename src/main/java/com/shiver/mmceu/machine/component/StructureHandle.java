@@ -222,6 +222,11 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         if (world == null || !world.isChunkLoaded(pos.getX() >> 4, pos.getZ() >> 4)) return null;
         return world.getBlockState(pos.getX(), pos.getY(), pos.getZ());
     }
+    /** Constant-time identity check for a hatch panel querying the world position index. */
+    public boolean isBoundHatch(TileHatch hatch) {
+        return state == StructureState.FORMED && hatches.sameHatch(hatch.getPos().toLong(), hatch);
+    }
+
     public StructureDiagnostic diagnostic() { return diagnostic; }
 
     private void collect(FunctionalSlotTable slots, int x, int y, int z, Map<Long, ModifierLedger.Factor> factors,

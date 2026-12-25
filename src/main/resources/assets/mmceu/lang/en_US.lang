@@ -80,14 +80,16 @@ gui.groupinputconfig.close=Disable Group
 
 gui.meitemoutputbus.title=ME Machinery Item Output Bus
 gui.meiteminputbus.title=ME Machinery Item Input Bus
+gui.meiteminputbus.config=Config
+gui.meiteminputbus.stored=Stored Items
 
-gui.meiteminputbus.inv_action=Use the scroll wheel and the SHIFT and CONTROL key combination to modify the number of marked items.
-gui.meiteminputbus.inv_action.increase.normal=Scroll the wheel up to increase the number of items by 1.
-gui.meiteminputbus.inv_action.decrease.normal=Scroll the wheel down or right-click on an item to decrease the number of items by 1.
-gui.meiteminputbus.inv_action.increase=The wheel is scrolling up to increase the number of %s items while press the %s key combination.
-gui.meiteminputbus.inv_action.decrease=The wheel is scrolling down to decrease the number of %s items while press the %s key combination.
-gui.meiteminputbus.inv_action.multiply=The wheel is scrolling up to double the number of items while press the %s key combination.
-gui.meiteminputbus.inv_action.divide=The wheel is scrolling down to halve the number of items while press the %s key combination.
+gui.meiteminputbus.inv_action=Hold Shift or Ctrl while scrolling to change the marked amount.
+gui.meiteminputbus.inv_action.increase.normal=Scroll up to add 1.
+gui.meiteminputbus.inv_action.decrease.normal=Scroll down or right-click to subtract 1.
+gui.meiteminputbus.inv_action.increase=Hold %s and scroll up to add %s.
+gui.meiteminputbus.inv_action.decrease=Hold %s and scroll down to subtract %s.
+gui.meiteminputbus.inv_action.multiply=Hold %s and scroll up to double the amount.
+gui.meiteminputbus.inv_action.divide=Hold %s and scroll down to halve the amount.
 gui.meiteminputbus.items_marked=Items marked: %s
 gui.meitembus.item_cached=Items Cached: %s
 gui.meitembus.nbt_stored=Items have been stored internally.

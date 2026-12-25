@@ -14,6 +14,19 @@ public final class MachineBehaviorSpec {
     public final FailurePolicy failurePolicy;
     public final List<String> smartInterfacePresets;
     public final java.util.Map<String, String> smartFailures;
+    public final java.util.Map<String, SmartInfo> smartInfo;
+    public static final class SmartInfo {
+        public final String headerInfo, valueInfo, footerInfo;
+        public final float defaultValue;
+
+        public SmartInfo(String header, String value, String footer, float defaultValue) {
+            this.headerInfo = header == null ? "" : header;
+            this.valueInfo = value == null ? "" : value;
+            this.footerInfo = footer == null ? "" : footer;
+            this.defaultValue = defaultValue;
+        }
+    }
+
     public final boolean ignoreOutputOverflow;
     public final boolean evenParallelismDistribution;
 
@@ -39,6 +52,16 @@ public final class MachineBehaviorSpec {
                                FailurePolicy failurePolicy, List<String> smartInterfacePresets,
                                boolean ignoreOutputOverflow, boolean evenParallelismDistribution,
                                java.util.Map<String, String> smartFailures) {
+        this(parallelizable, internalParallelism, maxParallelism, failurePolicy, smartInterfacePresets,
+                ignoreOutputOverflow, evenParallelismDistribution, smartFailures, java.util.Collections.emptyMap());
+    }
+
+    public MachineBehaviorSpec(boolean parallelizable, int internalParallelism, int maxParallelism,
+                               FailurePolicy failurePolicy, List<String> smartInterfacePresets,
+                               boolean ignoreOutputOverflow, boolean evenParallelismDistribution,
+                               java.util.Map<String, String> smartFailures,
+                               java.util.Map<String, SmartInfo> smartInfo) {
+        this.smartInfo = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(smartInfo));
         this.smartFailures = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(smartFailures));
         if (internalParallelism < 1 || maxParallelism < 1) throw new IllegalArgumentException("Invalid parallel limit");
         this.parallelizable = parallelizable;

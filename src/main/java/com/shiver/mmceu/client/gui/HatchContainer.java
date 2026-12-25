@@ -10,6 +10,10 @@ import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehavior;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
+import com.shiver.mmceu.machine.component.StructureHandle;
+import com.shiver.mmceu.structure.MachineBehaviorSpec;
+import com.shiver.mmceu.structure.StructureEventHook;
+import com.shiver.mmceu.structure.WorldStructureIndex;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
@@ -18,6 +22,8 @@ import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.fluids.FluidActionResult;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidUtil;
@@ -37,6 +43,7 @@ public final class HatchContainer extends PanelContainer {
     NBTTagCompound data = new NBTTagCompound();
     private final Object storage;
     private final boolean readOnlyBuffer;
+    private int[] bufferCounts = new int[0];
 
     public HatchContainer(TileHatch hatch, InventoryPlayer player) {
         super(hatch);
@@ -82,6 +89,8 @@ public final class HatchContainer extends PanelContainer {
                 if (!ItemStack.areItemStacksEqual(previous, stored)) {
                     previous = stored.copy();
                     view = stored.copy();
+                    // Vanilla slot packets encode Count as one byte. Sync the full amount in the panel snapshot.
+                    if (readOnlyBuffer && !view.isEmpty()) view.setCount(1);
                 }
                 return view;
             }
@@ -94,6 +103,7 @@ public final class HatchContainer extends PanelContainer {
                 }
                 previous = handler.getStackInSlot(index).copy();
                 view = previous.copy();
+                if (readOnlyBuffer && !view.isEmpty()) view.setCount(1);
                 super.onSlotChanged();
             }
 
@@ -136,6 +146,7 @@ public final class HatchContainer extends PanelContainer {
     public HatchGuiSchema schema() { return schema; }
     public NBTTagCompound syncedData() { return data; }
     public int hatchItemSlots() { return itemSlots; }
+    int bufferCount(int index) { return index < bufferCounts.length ? bufferCounts[index] : 0; }
     @Nullable public ItemStack filterTemplate(int slot) { return slot >= 0 && slot < filterCount ? filters.template(slot) : null; }
     public int filterTarget(int slot) {
         if (slot < 0 || slot >= filterCount) return 0;
@@ -337,8 +348,27 @@ public final class HatchContainer extends PanelContainer {
     }
 
     NBTTagCompound status() {
+        StructureEventHook hook = null;
+        if ((schema.kind() == HatchGuiSchema.Kind.UPGRADES || schema.kind() == HatchGuiSchema.Kind.SMART)
+                && hatch.getWorld() instanceof WorldServer world && !world.isRemote) {
+            hook = StructureEventHook.get(world);
+        }
+        return status(hook == null ? null : hook.index());
+    }
+
+    NBTTagCompound status(@Nullable WorldStructureIndex index) {
         NBTTagCompound tag = hatch.filterData();
         tag.setBoolean("Output", hatch.ioRole() == HatchRole.OUTPUT);
+        if (readOnlyBuffer) {
+            int[] counts = new int[itemSlots];
+            IItemHandlerModifiable items = hatch.guiItemHandler();
+            if (items != null) {
+                for (int i = 0; i < Math.min(itemSlots, items.getSlots()); i++) {
+                    counts[i] = items.getStackInSlot(i).getCount();
+                }
+            }
+            tag.setIntArray("BufferCounts", counts);
+        }
         LongEnergyStorage energy = hatch.findStorageHandler(LongEnergyStorage.class);
         ResourceHandler.Gauge gauge = energy != null ? null : hatch.findStorageHandler(ResourceHandler.Gauge.class);
         if (energy != null) {
@@ -396,12 +426,48 @@ public final class HatchContainer extends PanelContainer {
             String displayVal = smart.isStringMode() ? smart.stringValue() : Float.toString(smart.value());
             tag.setString("Value", smart.typeKey() + "  " + displayVal);
         }
+        if (index != null && (schema.kind() == HatchGuiSchema.Kind.UPGRADES || schema.kind() == HatchGuiSchema.Kind.SMART)) {
+            appendBindings(tag, index, smart);
+        }
         if (specPath.startsWith("me_")) {
             try {
                 AE2Status.append(hatch, tag);
             } catch (LinkageError | RuntimeException ignored) {}
         }
         return tag;
+    }
+
+    private void appendBindings(NBTTagCompound tag, WorldStructureIndex index, @Nullable SmartInterfaceBehavior smart) {
+        BlockPos pos = hatch.getPos();
+        var hosts = index.getAtBlock(pos.getX(), pos.getY(), pos.getZ());
+        NBTTagList machines = new NBTTagList();
+        if (hosts != null) for (var host : hosts) {
+            if (!(host instanceof StructureHandle handle) || !handle.isBoundHatch(hatch)) continue;
+            var definition = handle.definition;
+            String coordinates = handle.originX() + ", " + handle.originY() + ", " + handle.originZ();
+            if (smart == null) {
+                NBTTagCompound entry = new NBTTagCompound();
+                entry.setString("Id", definition.meta.id.toString());
+                entry.setString("Name", definition.meta.localizedName());
+                entry.setString("Pos", coordinates);
+                machines.appendTag(entry);
+            } else {
+                MachineBehaviorSpec.SmartInfo info = definition.behavior.smartInfo.get(smart.typeKey());
+                // Prefer a matching preset if several controllers share this position.
+                if (info == null && tag.hasKey("SmartBoundMachine")) continue;
+                tag.setString("SmartBoundId", definition.meta.id.toString());
+                tag.setString("SmartBoundMachine", definition.meta.localizedName());
+                tag.setString("SmartBoundPos", coordinates);
+                if (info != null) {
+                    tag.setString("SmartHeader", info.headerInfo);
+                    tag.setString("SmartValueFmt", info.valueInfo);
+                    tag.setString("SmartFooter", info.footerInfo);
+                    tag.setFloat("SmartDefaultValue", info.defaultValue);
+                    break;
+                }
+            }
+        }
+        if (smart == null) tag.setTag("BoundMachines", machines);
     }
 
     private static final class MekGasStatus {
@@ -557,6 +623,7 @@ public final class HatchContainer extends PanelContainer {
 
     void accept(NBTTagCompound tag) {
         data = tag;
+        if (readOnlyBuffer) bufferCounts = tag.getIntArray("BufferCounts");
         if (tag.getBoolean("Output") != (filters.mode() == GhostFilterModel.Mode.OUTPUT)) filters.toggle();
         for (int i = 0; i < filterCount; i++) {
             String key = Integer.toString(i);
