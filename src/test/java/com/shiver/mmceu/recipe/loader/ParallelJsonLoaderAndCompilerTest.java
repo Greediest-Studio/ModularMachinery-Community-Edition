@@ -100,6 +100,21 @@ public class ParallelJsonLoaderAndCompilerTest {
         return new RegistrySnapshotCompiler(types, adapters, 3).compile(bundle);
     }
 
+    @Test public void groupedModesMayExceedOneMaskButLegacyNamesMayNot() throws Exception {
+        java.util.StringJoiner grouped = new java.util.StringJoiner(","), legacy = new java.util.StringJoiner(",");
+        for (int i = 0; i < 40; i++) {
+            grouped.add("'bank" + (i / 20) + "=" + (i % 20) + "'");
+            legacy.add("'option" + i + "'");
+        }
+        write("machinery/press.json", PRESS.replace("'normal','fast'", grouped.toString()));
+        DefinitionIRBundle parsed = load();
+        assertTrue(parsed.report.diagnostics.toString(), parsed.report.valid());
+        assertEquals(40, parsed.machines.get(0).meta.modes.size());
+        assertTrue(compile(parsed).report.valid());
+        write("machinery/press.json", PRESS.replace("'normal','fast'", legacy.toString()));
+        assertFalse(load().report.valid());
+    }
+
     @Test public void realControllerFormsAndFinishesTheScriptRecipeOnJsonMachine() throws Exception {
         write("machinery/z/mill.json", SECOND);
         write("machinery/a/press.json", PRESS);

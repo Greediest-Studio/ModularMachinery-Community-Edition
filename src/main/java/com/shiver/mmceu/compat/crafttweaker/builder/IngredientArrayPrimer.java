@@ -13,38 +13,34 @@ import stanhebben.zenscript.annotations.ZenMethod;
 @ZenClass("mods.modularmachinery.IngredientArrayPrimer")
 public class IngredientArrayPrimer {
     private final List<ItemRequirementStack> choices = new ArrayList<>();
-    private final List<Float> weights = new ArrayList<>();
-    private final RecipeOptions options = new RecipeOptions();
+    private final List<RecipeOptions> options = new ArrayList<>();
 
     public IngredientArrayPrimer add(ItemRequirementStack item) {
         choices.add(item);
-        weights.add(1f);
+        options.add(new RecipeOptions());
         return this;
     }
 
-    ItemRequirementStack input() {
-        if (choices.isEmpty()) throw new IllegalArgumentException("Empty ingredient array");
-        return new ItemRequirementStack(choices, choices.get(0).amount());
-    }
+    private RecipeOptions last() { return options.get(options.size() - 1); }
+    ItemRequirementStack input() { return freeze(false); }
 
-    IngredientArrayPrimer snapshot() {
-        IngredientArrayPrimer copy = new IngredientArrayPrimer();
-        copy.choices.addAll(choices);
-        copy.weights.addAll(weights);
-        return copy;
+    ItemRequirementStack freeze(boolean output) {
+        List<ItemRequirementStack> members = new ArrayList<>();
+        long min = Long.MAX_VALUE, max = 0;
+        boolean eligible = false;
+        for (int i = 0; i < choices.size(); i++) {
+            ItemRequirementStack base = choices.get(i);
+            RecipeOptions option = options.get(i);
+            ItemRequirementStack member = option.freeze(output ? Ingredients.concrete(base) : base, !output, true);
+            members.add(member);
+            min = Math.min(min, member.minAmount());
+            max = Math.max(max, member.maxAmount());
+            eligible |= option.chance > 0;
+        }
+        if (output && !eligible) throw new IllegalArgumentException("No eligible output");
+        return new ItemRequirementStack(members, max).withSpec(new com.shiver.mmceu.api.recipe.ItemSpec(
+                null, min, max, 0, 1, null, java.util.Collections.emptyList(), null, true, output));
     }
-
-    ItemRequirementStack output() {
-        double weight = 0;
-        for (float chance : weights) weight += chance;
-        if (weight <= 0) throw new IllegalArgumentException("No eligible output");
-        double pick = java.util.concurrent.ThreadLocalRandom.current().nextDouble(weight);
-        for (int i = 0; i < choices.size(); i++)
-            if ((pick -= weights.get(i)) < 0) return Ingredients.concrete(choices.get(i));
-        throw new IllegalStateException("Invalid output weights");
-    }
-
-    RecipeOptions options() { return options; }
 
     @ZenMethod
     public IngredientArrayPrimer addIngredient(IIngredient input) {
@@ -64,26 +60,26 @@ public class IngredientArrayPrimer {
 
     @ZenMethod
     public IngredientArrayPrimer setMinMaxAmount(int min, int max) {
-        options.range(min, max);
+        last().range(min, max);
         return this;
     }
 
     @ZenMethod
     public IngredientArrayPrimer setChance(float chance) {
         if (!(chance >= 0 && chance <= 1)) throw new IllegalArgumentException("Invalid chance");
-        weights.set(weights.size() - 1, chance);
+        last().chance = chance;
         return this;
     }
 
     @ZenMethod
     public IngredientArrayPrimer setChecker(AdvancedItemCheckerCT checker) {
-        options.checker = checker;
+        last().checker = checker;
         return this;
     }
 
     @ZenMethod
     public IngredientArrayPrimer addItemModifier(AdvancedItemModifierCT modifier) {
-        options.modifiers.add(modifier);
+        last().modifiers.add(modifier);
         return this;
     }
 

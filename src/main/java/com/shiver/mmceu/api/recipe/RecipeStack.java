@@ -3,6 +3,10 @@ package com.shiver.mmceu.api.recipe;
 /** Immutable amount-bearing stacks opt into static merging and modifier scaling. */
 public interface RecipeStack<S> {
     long amount();
+    default boolean advanced() { return false; }
+    default boolean optional() { return false; }
+    default boolean zeroMinimum() { return amount() == 0; }
+    default boolean transformsInput() { return false; }
     default String displayAmount() { return Long.toString(amount()); }
     /** Optional stable discriminator for stacks sharing the same resource type. */
     default String displayKey() { return ""; }

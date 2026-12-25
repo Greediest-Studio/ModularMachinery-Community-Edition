@@ -46,6 +46,9 @@ public final class ParallelRecipeSolver {
             this.durationMultiplier = durationMultiplier;
         }
 
+        public net.minecraft.nbt.NBTTagCompound recipeData() { return check.data; }
+        public void recipeData(net.minecraft.nbt.NBTTagCompound data) { check.recipeData(data); }
+        public void fail(String reason) { query.failure = reason == null ? "script.cancelled" : reason; }
         public RecipeExecution execution() { return new RecipeExecution(this); }
     }
 
@@ -75,6 +78,9 @@ public final class ParallelRecipeSolver {
     static Object scaled(RecipeRequirement line, double factor, double durationMultiplier) {
         if (factor <= 0) return null;
         if (!(line.stack instanceof RecipeStack stack)) return line.stack;
+        if (stack instanceof com.shiver.mmceu.hatch.resource.ItemRequirementStack item && item.advanced()
+                && line.io == com.shiver.mmceu.api.hatch.HatchRole.OUTPUT)
+            return ItemProducts.output(line, factor, null, false);
         long count = amount(line, factor, durationMultiplier);
         return count == stack.amount() ? stack : stack.withAmount(count);
     }
@@ -89,7 +95,7 @@ public final class ParallelRecipeSolver {
     Match best(CompiledRecipe recipe, RecipeQuery query, long[][] candidates, int word, long bit) {
         Match best = null;
         RecipeInventory inventory = query.inventory;
-        for (int g = inventory.firstScope(recipe.hasPreCheckMutator || query.hooks != null); g < inventory.scopes.length; g++) {
+        for (int g = inventory.firstScope(recipe.hasAdvancedInputs || recipe.hasPreCheckMutator || query.hooks != null); g < inventory.scopes.length; g++) {
             if (candidates != null && (candidates[g][word] & bit) == 0) continue;
             Match result = solve(recipe, query, inventory.scopes[g]);
             if (result == null) continue;
@@ -117,17 +123,18 @@ public final class ParallelRecipeSolver {
             if (busy >= recipe.maxThreads) return null;
         }
         RecipeCheck check = null;
-        if (recipe.hasPreCheckMutator || q.hooks != null || !q.modifiers.adjustments.isEmpty()) {
+        if (recipe.hasAdvancedInputs || recipe.hasPreCheckMutator || q.hooks != null || !q.modifiers.adjustments.isEmpty()) {
             check = new RecipeCheck(q, scope);
             if (recipe.preCheck != null) recipe.preCheck.check(check);
             if (q.hooks != null && check.cancellation() == null) q.hooks.check(recipe, check);
-            if (check.cancellation() != null) return null;
+            if (check.cancellation() != null) {
+                q.failure = check.cancellation();
+                return null;
+            }
             check.base = recipe;
-            check.localAdjustments = check.adjustments;
-            check.adjustments = CostAdjustments.combine(check.adjustments, q.modifiers, scope.registry);
-            if (check.adjustments != null) recipe = check.adjustments.apply(recipe);
             check.refresh();
             scope = check.scope;
+            recipe = check.adjusted();
         }
         if (recipe.failure(q.context) != null) return null;
         for (int i = 0; i < recipe.smartInterfaces.size(); i++) {
@@ -138,13 +145,43 @@ public final class ParallelRecipeSolver {
                 return null;
             }
         }
+        if (recipe.hasAdvancedInputs) {
+            check.items = AdvancedInputs.create(recipe, check);
+            Match selected = measure(recipe, q, scope, check);
+            for (AdvancedInputs.Row row : check.items.catalysts()) {
+                RecipeCheck candidate = check.copy();
+                candidate.apply(row.root.spec.catalystSpec);
+                CompiledRecipe changed = candidate.adjusted();
+                Match proposed = measure(changed, q, scope, candidate);
+                // An optional bonus must never reduce the feasible parallel count of the main recipe.
+                if (proposed == null || selected != null && proposed.parallel < selected.parallel) continue;
+                row.enabled = true;
+                Bucket items = changed.input(check.items.bucketIndex);
+                if (check.items.fits(items, factor(q.modifiers, candidate, items.ordinal, true), proposed.parallel,
+                        null, null, 0, null, true)) {
+                    selected = proposed;
+                    check = candidate;
+                } else row.enabled = false;
+            }
+            return accepted(q, selected);
+        }
+        return accepted(q, measure(recipe, q, scope, check));
+    }
+
+    private Match accepted(RecipeQuery q, Match match) {
+        return match != null && (q.postCheck == null || q.postCheck.test(match)) ? match : null;
+    }
+
+    private Match measure(CompiledRecipe recipe, RecipeQuery q, RecipeInventory.Scope scope, RecipeCheck check) {
         long duration = duration(recipe, q.modifiers, check);
         double rate = durationMultiplier(recipe, duration);
         int cap = inputs(recipe, q.modifiers, check, scope.balances, q.cap, rate);
         if (cap == 0) return null;
         for (int i = 0; i < recipe.inputCount() && cap > 0; i++) {
             Bucket b = recipe.input(i);
-            if (ItemAllocation.required(b)) {
+            if (check != null && check.items != null && i == check.items.bucketIndex) {
+                cap = check.items.limit(b, factor(q.modifiers, check, b.ordinal, true), cap);
+            } else if (ItemAllocation.required(b)) {
                 double multiplier = factor(q.modifiers, check, b.ordinal, true);
                 if (multiplier > 0 && !b.get(0).selectorTag.isEmpty())
                     cap = ItemAllocation.current().limit(b, (ItemLedger) scope.balances[b.ordinal], scope, multiplier, cap);
@@ -175,8 +212,7 @@ public final class ParallelRecipeSolver {
             }
         }
         if (cap == 0) return null;
-        Match match = new Match(recipe, cap, scope, q, check, duration, rate);
-        return q.postCheck == null || q.postCheck.test(match) ? match : null;
+        return new Match(recipe, cap, scope, q, check, duration, rate);
     }
 
     /** Phase A uses merged exact costs. Phase B spends each overlapping balance only once. */
@@ -192,6 +228,7 @@ public final class ParallelRecipeSolver {
         if (cap <= 0) return 0;
         for (int i = 0; i < recipe.inputCount(); i++) {
             Bucket b = recipe.input(i);
+            if (check != null && check.items != null && i == check.items.bucketIndex) continue;
             double multiplier = factor(modifiers, check, b.ordinal, true);
             if (multiplier <= 0) continue;
             ResourceType type = b.type;

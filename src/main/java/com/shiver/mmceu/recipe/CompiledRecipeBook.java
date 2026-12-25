@@ -112,7 +112,6 @@ public final class CompiledRecipeBook {
             if (r.threadName.isEmpty()) hasUnboundThreadRecipe = true;
             else boundThreads.add(r.threadName);
             for (int m = 0; m < 32; m++) if (!r.modeSelections.isEmpty() || (r.requiredModeMask & (1 << m)) != 0) set(modes[m], rank);
-            boolean indexed = false;
             for (int i = 0; i < r.inputCount(); i++) {
                 CompiledRecipe.Bucket b = r.input(i);
                 checkType(b);
@@ -121,12 +120,11 @@ public final class CompiledRecipeBook {
                 boolean anchored = false;
                 for (int j = 0; j < b.size(); j++) {
                     RecipeRequirement line = b.get(j);
-                    if (!index(idx, line, rank)) continue;
-                    indexed = true;
+                    if (line.optional() || !index(idx, line, rank)) continue;
                     // A common catalyst or ore must not admit every recipe missing its primary exact input.
                     if (!anchored && line.stack instanceof ItemRequirementStack) {
                         ItemRequirementStack item = (ItemRequirementStack) line.stack;
-                        if (!item.isExact()) continue;
+                        if (!item.isExact() || item.spec != null && item.spec.consumeDurability > 0) continue;
                         set(idx.anchored, rank);
                         set(itemBits(idx.anchors, FlatItemStorage.key(item.item(), item.meta())), rank);
                         anchored = true;
@@ -134,9 +132,10 @@ public final class CompiledRecipeBook {
                 }
             }
             for (int i = 0; i < r.outputCount(); i++) checkType(r.output(i));
-            if (!indexed || r.hasZeroableInput || r.hasPreCheckMutator || r.hasTriggerRequirement) {
+            // Unkeyed resources (e.g. energy) have no inverted index to bypass.
+            if (r.hasZeroableInput || r.hasPreCheckMutator) {
                 set(alwaysEvaluateMask, rank);
-                dynamicModes |= r.requiredModeMask;
+                if (!r.hasAdvancedInputs) dynamicModes |= r.requiredModeMask;
             }
             if (r.conditional() || r.maxThreads != Integer.MAX_VALUE || !r.smartInterfaces.isEmpty() || r.hasPreCheckMutator)
                 dynamicModes |= r.modeSelections.isEmpty() ? r.requiredModeMask : ~0;
@@ -169,7 +168,10 @@ public final class CompiledRecipeBook {
         if (!line.indexable || line.zeroable || line.stack instanceof EnergyRequirementStack) return false;
         if (line.stack instanceof ItemRequirementStack) {
             ItemRequirementStack item = (ItemRequirementStack) line.stack;
-            if (!item.alternatives().isEmpty()) {
+            if (item.spec != null && item.spec.consumeDurability > 0) {
+                line.type.collectIndexKeys(item, key -> set(itemBits(idx.items,
+                        ((Integer) key & 0xffff0000) | OreDictionary.WILDCARD_VALUE), rank));
+            } else if (!item.alternatives().isEmpty()) {
                 line.type.collectIndexKeys(item, key -> set(itemBits(idx.items, (Integer) key), rank));
             } else if (item.oreName() == null) set(itemBits(idx.items, FlatItemStorage.key(item.item(), item.meta())), rank);
             else set(itemBits(idx.ores, OreDictionary.getOreID(item.oreName())), rank);
@@ -248,6 +250,10 @@ public final class CompiledRecipeBook {
         }
 
         void record(CompiledRecipeBook book, RecipeQuery q, Match result) {
+            if (q.checkedScriptInput) {
+                owner = null;
+                return;
+            }
             owner = book;
             inventory = q.inventory;
             revision = inventory.revision();
@@ -317,7 +323,7 @@ public final class CompiledRecipeBook {
                     int bit = Long.numberOfTrailingZeros(mask);
                     CompiledRecipe r = recipes[(w << 6) + bit];
                     if ((!r.threadName.isEmpty() && !r.threadName.equals(thread))
-                            || (!r.hasPreCheckMutator && modifiers.adjustments.isEmpty() && (extra == null || (extra[w] & (1L << bit)) == 0)
+                            || (!r.hasAdvancedInputs && !r.hasPreCheckMutator && modifiers.adjustments.isEmpty() && (extra == null || (extra[w] & (1L << bit)) == 0)
                             && solver.inputs(r, modifiers, null, groups[g], cap) == 0))
                         bits[w] &= ~(1L << bit);
                 }
@@ -327,12 +333,14 @@ public final class CompiledRecipeBook {
     }
 
     Match choose(RecipeQuery q, long[][] candidates) {
+        q.checkedScriptInput = false;
         for (int w = 0; w < words; w++) {
             long combined = 0;
             for (long[] group : candidates) combined |= group[w];
             for (; combined != 0; combined &= combined - 1) {
                 int bit = Long.numberOfTrailingZeros(combined);
                 CompiledRecipe recipe = recipes[(w << 6) + bit];
+                if (recipe.hasAdvancedInputs) q.checkedScriptInput = true;
                 Match match = solver.best(recipe, q, candidates, w, 1L << bit);
                 if (match != null) return match;
             }

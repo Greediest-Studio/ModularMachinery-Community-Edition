@@ -122,6 +122,7 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
                     context.cancel(result.failureReason() == null ? "script.cancelled" : result.failureReason());
                     return;
                 }
+                context.recipeData(preview.getDataCompound());
                 context.limitParallelism(Math.min(preview.getParallelism(), preview.getMaxParallelism()));
             } finally { controller.endCheck(); }
         }
@@ -151,7 +152,15 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         ActiveMachineRecipe active = preview(match.recipe.id, match.duration, match.parallel, match.parallelLimit, match.group);
         controller.beginCheck(new LinkedHashMap<>());
         try {
-            return !bridge.post(RECIPE_CHECK, new RecipeCheckEvent(controller, controller.thread(slot), active, Phase.END)).cancelled();
+            if (match.recipeData() != null) active.restoreData(match.recipeData());
+            RecipeCheckEvent event = new RecipeCheckEvent(controller, controller.thread(slot), active, Phase.END);
+            InternalMachineEvent result = bridge.post(RECIPE_CHECK, event);
+            if (result.cancelled() || event.isFailure()) {
+                match.fail(event.getFailureReason() != null ? event.getFailureReason() : result.failureReason());
+                return false;
+            }
+            match.recipeData(active.getDataCompound());
+            return true;
         } finally { controller.endCheck(); }
     }
 
@@ -160,6 +169,8 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         RecipeThread thread = controller.thread(slot);
         ActiveMachineRecipe active = input ? preview(batch.recipe.id, batch.duration, batch.parallel, batch.parallelLimit, batch.group)
                 : thread.getActiveRecipe();
+        NBTTagCompound data = input ? batch.recipeData() : null;
+        if (data != null) active.restoreData(data);
         ResultChanceCreateEvent event = new ResultChanceCreateEvent(controller, thread, active,
                 new ResultChance(java.util.concurrent.ThreadLocalRandom.current().nextLong()), input ? Phase.START : Phase.END);
         bridge.post(RESULT_CHANCE_CREATE, event);
@@ -248,6 +259,8 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         RecipeThread thread = controller.thread(slot.slotIndex());
         RecipeExecution execution = execution(slot.slotIndex());
         thread.started(execution.parallelLimit, execution.group);
+        NBTTagCompound data = execution.recipeData();
+        if (data != null) thread.getActiveRecipe().restoreData(data);
         if (handles(slot.recipeId(), RecipeStartEvent.class))
             bridge.post(RECIPE_START, new RecipeStartEvent(controller, thread));
         if (thread instanceof FactoryRecipeThread && handles(slot.recipeId(), FactoryRecipeStartEvent.class))

@@ -37,6 +37,10 @@ public final class ActiveMachineRecipe {
         crafting = true;
     }
 
+    public java.util.List<net.minecraft.item.ItemStack> getDynamicOutputs() {
+        return slot == null ? java.util.Collections.emptyList() : slot.dynamicOutputs();
+    }
+
     public ResourceLocation id() { return id; }
     public void finished() {
         tick = getTick();

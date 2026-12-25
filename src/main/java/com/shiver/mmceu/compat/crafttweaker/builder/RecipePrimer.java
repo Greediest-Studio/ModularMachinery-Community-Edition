@@ -66,7 +66,6 @@ public class RecipePrimer {
     private final List<String> tooltips = new ArrayList<>();
     private final RecipeCommandContainer.Builder commands = new RecipeCommandContainer.Builder();
     private final RecipeCallbacks.Builder callbacks = new RecipeCallbacks.Builder();
-    private final List<DynamicOutputAdder> dynamic = new ArrayList<>();
 
     RecipePrimer(String id, String machine, int duration, int priority, boolean cancelOnFailure) {
         this.id = NamespaceAliases.parse(id);
@@ -169,16 +168,15 @@ public class RecipePrimer {
         for (int i = 0; i < requirements.size(); i++) {
             RecipeRequirement<?, ?, ?> line = requirements.get(i);
             RecipeOptions option = options.get(i);
-            if (option.catalyst || option.random != null || option.min >= 0
-                    || option.checker != null || !option.modifiers.isEmpty() || option.durability > 0) {
-                checks.add(new ScriptItemCheck(line, option));
-            } else {
-                fixed.add(option.unaffected || option.trigger > 0 || option.ignoreOutput
-                        ? line.withExecutionOptions(option.unaffected, option.trigger, option.repeatable, option.ignoreOutput)
-                        : line);
+            if (line.stack instanceof ItemRequirementStack stack) {
+                ItemRequirementStack cost = option.freeze(stack, line.io == INPUT, false);
+                if (cost != stack) line = new RecipeRequirement<>(ITEM, line.io, cost, line.perTick, line.chance,
+                        line.selectorTag, line.indexable, false);
             }
+            fixed.add(option.unaffected || option.trigger > 0 || option.ignoreOutput
+                    ? line.withExecutionOptions(option.unaffected, option.trigger, option.repeatable, option.ignoreOutput)
+                    : line);
         }
-        for (DynamicOutputAdder adder : dynamic) checks.add(ScriptItemCheck.outputs(adder));
         return new RecipeDefinitionIR("CT " + id, id.toString(), machine.toString(), duration, priority,
                 parallelized, multipleParallelism, maxParallelismModifier, recipeMaxParallelism, maxThreads,
                 modeMask(), fixed, conditions, checks, recipeTick, factoryTick, category, callbacks.build(),
@@ -223,7 +221,16 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer addDynamicOutput(DynamicOutputAdder outputAdder) {
-        dynamic.add(outputAdder);
+        callbacks.dynamicOutput(machine -> {
+            IItemStack[] outputs = outputAdder.getAdditionalOutputs(RecipeOptions.controller(machine));
+            List<ItemStack> result = new ArrayList<>();
+            if (outputs != null) for (IItemStack output : outputs) {
+                if (output == null) continue;
+                ItemStack stack = (ItemStack) output.getInternal();
+                if (!stack.isEmpty()) result.add(stack.copy());
+            }
+            return result;
+        });
         return this;
     }
 
@@ -556,16 +563,12 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer addIngredientArrayInput(IngredientArrayPrimer ingredientArrayPrimer) {
-        item(ingredientArrayPrimer.input(), INPUT);
-        options.set(options.size() - 1, ingredientArrayPrimer.options());
-        return this;
+        return item(ingredientArrayPrimer.input(), INPUT);
     }
 
     @ZenMethod
     public RecipePrimer addRandomItemOutput(IngredientArrayPrimer ingredientArrayPrimer) {
-        line(ITEM, OUTPUT, ingredientArrayPrimer.input(), false);
-        last().random = ingredientArrayPrimer.snapshot();
-        return this;
+        return line(ITEM, OUTPUT, ingredientArrayPrimer.freeze(true), false);
     }
 
     @ZenMethod

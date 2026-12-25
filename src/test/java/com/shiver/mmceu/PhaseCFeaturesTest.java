@@ -515,7 +515,7 @@ public class PhaseCFeaturesTest {
     }
 
     @Test
-    public void scriptItemCheckInjectedTriggerEntersActiveTick() throws Exception {
+    public void structuredItemTriggerEntersActiveTick() throws Exception {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
         TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
@@ -530,14 +530,14 @@ public class PhaseCFeaturesTest {
                     .build();
             MachineDefinition def = new MachineDefinition(f.definition.meta, bp, f.definition.behavior, f.definition.visual);
 
-            // setMinMaxAmount forces ScriptItemCheck pre-check injection of the triggered output line!
             RecipePrimer primer = RecipeBuilder.newBuilder("script_trigger", def.meta.id.toString(), 4)
                     .item(new ItemRequirementStack(Items.IRON_INGOT, 0, 1), HatchRole.INPUT)
                     .item(new ItemRequirementStack(Items.GOLD_INGOT, 0, 1), HatchRole.OUTPUT)
                     .setMinMaxAmount(1, 1)
                     .setTriggerTime(2);
             CompiledRecipe compiled = primer.definition().compile(f.types);
-            assertFalse("Base recipe before ScriptItemCheck has trigger injected dynamically", compiled.hasTriggerRequirement);
+            assertTrue(compiled.hasTriggerRequirement);
+            assertNull(compiled.preCheck);
 
             CompiledRecipeBook book = new CompiledRecipeBook(f.types, def.meta.id, Collections.singletonList(compiled));
             TileController ctrl = attachWithHatches(f, def, book, inBus, outBus);
@@ -547,11 +547,11 @@ public class PhaseCFeaturesTest {
             f.scheduler.tick(1);
             f.scheduler.awaitIdle();
             f.scheduler.tick(2);
-            assertEquals("Dynamically injected trigger must promote slot to ACTIVE_TICK",
+            assertEquals("Compiled trigger must promote slot to ACTIVE_TICK",
                     ExecutionSlotPool.SlotState.ACTIVE_TICK, ctrl.slots().get(0).state());
             for (long t = 3; t <= 7; t++) f.scheduler.tick(t);
             assertEquals(ExecutionSlotPool.SlotState.IDLE, ctrl.slots().get(0).state());
-            assertEquals("ScriptItemCheck-injected triggered output must emit at tick 2", 1, countItem(outStore, Items.GOLD_INGOT));
+            assertEquals("Compiled triggered output must emit at tick 2", 1, countItem(outStore, Items.GOLD_INGOT));
             ctrl.detach();
         }
     }

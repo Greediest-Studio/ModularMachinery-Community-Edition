@@ -2,6 +2,9 @@ package com.shiver.mmceu.recipe;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.recipe.ConditionContext;
+import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.api.recipe.ItemSpec;
+import net.minecraft.nbt.NBTTagCompound;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.machine.MachineHandle;
 import net.minecraft.util.ResourceLocation;
@@ -17,14 +20,17 @@ import java.util.Objects;
 final class RecipeCheck implements PreCheckContext {
     final RecipeQuery query;
     RecipeInventory.Scope scope;
+    AdvancedInputs items;
     private String cancellation;
+    NBTTagCompound data;
+    @Override public void recipeData(NBTTagCompound value) { data = value.copy(); }
     private List<RecipeInventory.Source> added;
     private double[] inputs, outputs;
     double time = 1, durationAdd;
     @Override public void addDuration(double ticks) { durationAdd += ticks; }
     int limit = Integer.MAX_VALUE;
     CostAdjustments adjustments, localAdjustments;
-    com.shiver.mmceu.api.recipe.CompiledRecipe base;
+    CompiledRecipe base;
     @Override public void adjust(ResourceType<?, ?, ?> type, boolean input, double add, double chanceAdd, double chanceScale) {
         ordinal(type);
         if (adjustments == null) adjustments = new CostAdjustments();
@@ -36,6 +42,42 @@ final class RecipeCheck implements PreCheckContext {
     RecipeCheck(RecipeQuery query, RecipeInventory.Scope scope) {
         this.query = query;
         this.scope = scope;
+    }
+
+    RecipeCheck copy() {
+        RecipeCheck copy = new RecipeCheck(query, scope);
+        copy.base = base;
+        copy.time = time;
+        copy.durationAdd = durationAdd;
+        copy.data = data;
+        copy.limit = limit;
+        copy.inputs = inputs == null ? null : inputs.clone();
+        copy.outputs = outputs == null ? null : outputs.clone();
+        copy.adjustments = localAdjustments == null ? null : localAdjustments.copy();
+        copy.items = items;
+        return copy;
+    }
+
+    void apply(ItemSpec.Catalyst catalyst) {
+        for (var m : catalyst.modifiers) {
+            if ("mmceu".equals(m.target().getNamespace()) && "duration".equals(m.target().getPath())) {
+                if (!m.chance()) {
+                    if (m.multiply()) time *= m.value();
+                    else addDuration(m.value());
+                }
+                continue;
+            }
+            ResourceType<?, ?, ?> type = resource(m.target());
+            if (m.chance()) adjust(type, m.input(), 0, m.multiply() ? 0 : m.value(), m.multiply() ? m.value() : 1);
+            else if (m.multiply()) multiply(type, m.input() ? m.value() : 1, m.input() ? 1 : m.value(), 1);
+            else adjust(type, m.input(), m.value(), 0, 1);
+        }
+    }
+
+    CompiledRecipe adjusted() {
+        localAdjustments = adjustments;
+        adjustments = CostAdjustments.combine(adjustments, query.modifiers, scope.registry);
+        return adjustments == null ? base : adjustments.apply(base);
     }
 
     @Override public MachineHandle machine() { return query.machine; }

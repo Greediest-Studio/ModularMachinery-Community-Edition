@@ -19,6 +19,8 @@ public final class RecipeQuery {
     com.shiver.mmceu.api.machine.MachineHandle machine;
     java.util.Map<String, Integer> selections = java.util.Collections.emptyMap();
     java.util.Map<String, String> smartFailures = java.util.Collections.emptyMap();
+    // An input script can change its answer without a physical inventory revision.
+    boolean checkedScriptInput;
     String failure;
     public String failure() { return failure; }
 

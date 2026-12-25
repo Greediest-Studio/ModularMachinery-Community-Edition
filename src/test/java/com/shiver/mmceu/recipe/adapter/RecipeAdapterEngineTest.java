@@ -4,6 +4,10 @@ import com.shiver.mmceu.api.recipe.*;
 import com.shiver.mmceu.compat.adapter.VanillaFurnaceAdapter;
 import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
 import com.shiver.mmceu.compat.crafttweaker.builder.RecipeAdapterBuilder;
+import com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder;
+import com.shiver.mmceu.compat.crafttweaker.builder.IngredientArrayPrimer;
+import com.shiver.mmceu.compat.crafttweaker.ScriptData;
+import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.*;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
@@ -82,6 +86,62 @@ public class RecipeAdapterEngineTest {
             assertEquals(Collections.singletonList("say tick"), r.commands.processingCommandsAt(6));
             assertEquals(Collections.singletonList("say end"), r.commands.finishCommands);
         } finally { bridge.abortReload(); }
+    }
+
+    @Test public void machineRecipeKeepsChildOptionsAndProvidersAcrossReplacementAndScaling() {
+        ResourceLocation source = new ResourceLocation(SOURCE);
+        NBTTagCompound preview = new NBTTagCompound();
+        preview.setString("tooltip", "preview");
+        String[] tips = {"catalyst tip"};
+        IngredientArrayPrimer array = new IngredientArrayPrimer()
+                .add(new ItemRequirementStack(Items.IRON_INGOT, 0, 2)).setChance(.6f).setMinMaxAmount(1, 4)
+                .setChecker((c, s) -> true).addItemModifier((c, s) -> s)
+                .add(new ItemRequirementStack(Items.GOLD_INGOT, 0, 3)).setChance(.2f);
+        AtomicInteger calls = new AtomicInteger();
+        CompiledRecipe original = RecipeBuilder.newBuilder("ore", SOURCE, 10)
+                .item(new ItemRequirementStack(Items.IRON_PICKAXE, 0, 1), INPUT)
+                .setPreViewNBT(ScriptData.read(preview)).consumeDurability(7).setNBTChecker((c, s) -> true)
+                .addIngredientArrayInput(array)
+                .addCatalystInput(array, tips, new RecipeModifier[]{new RecipeModifier("duration", "input", .5f, 1, false)}, false)
+                .addRandomItemOutput(array).addDynamicOutput(c -> { calls.incrementAndGet(); return null; })
+                .definition().compile(types);
+        tips[0] = "edited";
+        array.setChance(0);
+        CompiledRecipeBook book = new CompiledRecipeBook(types, source, Collections.singletonList(original));
+        AdapterRuleSpec rules = builder().scaleInput(2).scaleOutput(3)
+                .modify(ITEM.id(), false, .5f, true, true)
+                .replaceInput(new ItemRequirementStack(Items.IRON_INGOT, 0, 1),
+                        new ItemRequirementStack(Items.EMERALD, 0, 1)).build();
+        CompiledRecipe copy = engine.adapt(binding().global(rules).build(), engine.prototypesFromMachine(source, book)).get(0);
+        assertNull(copy.preCheck);
+        assertEquals(3, copy.input(0).size());
+        ItemRequirementStack tool = (ItemRequirementStack) copy.input(0).get(0).stack;
+        assertEquals(7, tool.spec.consumeDurability);
+        assertNotNull(tool.spec.itemChecker);
+        assertEquals(preview, tool.spec.previewTag());
+        tool.spec.previewTag().setString("tooltip", "mutated");
+        assertEquals(preview, tool.spec.previewTag());
+        ItemRequirementStack input = (ItemRequirementStack) copy.input(0).get(1).stack;
+        ItemRequirementStack child = input.alternatives().get(0);
+        assertEquals(Items.EMERALD, child.item());
+        assertEquals(4, child.amount());
+        assertEquals(2, child.minAmount());
+        assertEquals(8, child.maxAmount());
+        assertNotNull(child.spec.itemChecker);
+        assertEquals(1, child.spec.itemModifiers.size());
+        ItemRequirementStack catalyst = (ItemRequirementStack) copy.input(0).get(2).stack;
+        assertTrue(catalyst.optional());
+        assertTrue(copy.input(0).get(2).fixedAmount);
+        assertEquals(Collections.singletonList("catalyst tip"), catalyst.spec.catalystSpec.tooltips);
+        assertEquals(1, catalyst.spec.catalystSpec.modifiers.size());
+        ItemRequirementStack product = (ItemRequirementStack) copy.output(0).get(0).stack;
+        assertTrue(product.spec.randomItemOutput);
+        assertEquals(12, product.alternatives().get(0).maxAmount());
+        assertEquals(.3f, product.alternatives().get(0).spec.chance, 0);
+        assertEquals(.1f, product.alternatives().get(1).spec.chance, 0);
+        assertEquals(0, calls.get());
+        copy.callbacks.dynamicOutputs.get(0).produce(null);
+        assertEquals(1, calls.get());
     }
 
     @Test public void adapterSumsBeforeMultiplyingAcrossGlobalAndFilteredRules() {

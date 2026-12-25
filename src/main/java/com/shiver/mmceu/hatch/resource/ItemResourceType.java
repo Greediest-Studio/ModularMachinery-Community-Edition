@@ -129,6 +129,50 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
         return requested - left;
     }
 
+    /** Best effort delivery. A partial insert must not roll back another output. */
+    public void insertAvailable(ItemRequirementStack product, java.util.List<IItemHandler> handlers, TransactionLog tx) {
+        long left = product.amount();
+        for (IItemHandler handler : handlers) {
+            left -= stage(handler, product, left, true, tx);
+            if (left == 0) break;
+        }
+    }
+
+    /** Spend uses on the same staged slot as ordinary item debits. Never mutate the live stack during a probe. */
+    public long damage(IItemHandler handler, int index, int damage, long uses, TransactionLog tx) {
+        if (!(handler instanceof IItemHandlerModifiable) || damage <= 0 || uses <= 0) return 0;
+        ItemAction action = tx.find(handler, ItemAction.class);
+        if (action == null) {
+            action = new ItemAction(handler);
+            tx.record(action);
+        }
+        Slot slot = action.slots[index];
+        if (slot == null) {
+            action.slots[index] = slot = new Slot(handler, index, peek(handler, index));
+            tx.record(slot);
+        }
+        if (!slot.kind.isItemStackDamageable() || slot.remainingInput == 0) return 0;
+        if (!slot.damaged) {
+            slot.kind = slot.kind.copy();
+            slot.damaged = true;
+        }
+        long left = uses;
+        while (slot.remainingInput > 0 && left > 0) {
+            long remaining = (long) slot.kind.getMaxDamage() - slot.kind.getItemDamage();
+            long untilBreak = Math.max(1, (remaining + damage - 1) / damage);
+            if (left < untilBreak) {
+                slot.kind.setItemDamage((int) (slot.kind.getItemDamage() + left * damage));
+                left = 0;
+            } else {
+                slot.count--;
+                slot.remainingInput--;
+                slot.kind.setItemDamage(0);
+                left -= untilBreak;
+            }
+        }
+        return uses - left;
+    }
+
     /** Preserve an overlapping ingredient allocation instead of greedily matching it a second time. */
     public boolean reserveSlot(IItemHandler handler, int index, ItemRequirementStack cost, int count, TransactionLog tx) {
         ItemStack current = peek(handler, index);
@@ -168,7 +212,7 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
         private ItemStack kind;
         private int count;
         private int remainingInput;
-        private boolean started;
+        private boolean started, damaged;
 
         Slot(IItemHandler handler, int index, ItemStack stack) {
             this.handler = handler;
@@ -209,7 +253,7 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
         @Override
         public void validate() {
             check(ItemStack.areItemStacksEqual(original, peek(handler, index)));
-            if (handler instanceof FlatItemStorage) return;
+            if (damaged || handler instanceof FlatItemStorage) return;
             int delta = count - original.getCount();
             if (delta > 0) check(handler.insertItem(index, ItemHandlerHelper.copyStackWithSize(kind, delta), true).isEmpty());
             if (delta < 0) check(handler.extractItem(index, -delta, true).getCount() == -delta);
@@ -219,8 +263,10 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
         public void commit() {
             validate();
             started = true;
-            if (handler instanceof FlatItemStorage) {
-                ((FlatItemStorage) handler).setStackInSlot(index, ItemHandlerHelper.copyStackWithSize(kind, count));
+            if (damaged || handler instanceof FlatItemStorage) {
+                ItemStack replacement = ItemHandlerHelper.copyStackWithSize(kind, count);
+                ((IItemHandlerModifiable) handler).setStackInSlot(index, replacement);
+                if (damaged) check(ItemStack.areItemStacksEqual(replacement, peek(handler, index)));
                 return;
             }
             int delta = count - original.getCount();

@@ -51,12 +51,15 @@ public final class RecipeRequirement<K, S, H> {
         this.perTick = perTick;
         this.chance = chance;
         this.selectorTag = selectorTag == null ? "" : selectorTag;
-        this.indexable = indexable;
-        this.zeroable = zeroable || (stack instanceof RecipeStack && ((RecipeStack<?>) stack).amount() == 0);
+        this.indexable = indexable && !(io == HatchRole.INPUT && stack instanceof RecipeStack<?> s && s.transformsInput());
+        this.zeroable = zeroable || (stack instanceof RecipeStack && ((RecipeStack<?>) stack).zeroMinimum());
         this.triggerTime = triggerTime;
         this.triggerRepeatable = triggerTime > 0 && triggerRepeatable;
         this.ignoreOutputCheck = io == HatchRole.OUTPUT && ignoreOutputCheck;
     }
+
+    public boolean advanced() { return stack instanceof RecipeStack<?> s && s.advanced(); }
+    public boolean optional() { return stack instanceof RecipeStack<?> s && s.optional(); }
 
     public boolean isTriggered() { return triggerTime > 0; }
 
@@ -75,7 +78,7 @@ public final class RecipeRequirement<K, S, H> {
 
     @SuppressWarnings("unchecked")
     RecipeRequirement<K, S, H> merge(RecipeRequirement<?, ?, ?> other) {
-        if (amountAdd != 0 || other.amountAdd != 0 || fixedAmount || other.fixedAmount || triggerTime > 0 || other.triggerTime > 0
+        if (advanced() || other.advanced() || amountAdd != 0 || other.amountAdd != 0 || fixedAmount || other.fixedAmount || triggerTime > 0 || other.triggerTime > 0
                 || ignoreOutputCheck || other.ignoreOutputCheck
                 || type != other.type || !(stack instanceof RecipeStack) || !stack.getClass().isInstance(other.stack)
                 || !selectorTag.equals(other.selectorTag) || !indexable || !other.indexable || perTick || other.perTick

@@ -97,6 +97,10 @@ public class CraftTweakerRuntimeFacadeTest {
     }
 
     private void attach(int slots, int iron, boolean energy) {
+        attach(slots, iron, energy, com.shiver.mmceu.api.recipe.RecipeCallbacks.EMPTY);
+    }
+
+    private void attach(int slots, int iron, boolean energy, com.shiver.mmceu.api.recipe.RecipeCallbacks callbacks) {
         fixture = new ControllerFixture(1, slots, 0);
         MachineDefinition base = fixture.definition;
         MachineMeta meta = new MachineMeta(MACHINE, "machine.test", "Test", 123, base.meta.modes, slots, false);
@@ -111,7 +115,7 @@ public class CraftTweakerRuntimeFacadeTest {
                     new com.shiver.mmceu.hatch.resource.EnergyRequirementStack(3, true), true, 1, "", true, false));
             fixture.hatches[0].storage.getEnergy().setEnergyLong(20);
         }
-        CompiledRecipe recipe = builder.build(fixture.types::ordinalOf);
+        CompiledRecipe recipe = builder.callbacks(callbacks).build(fixture.types::ordinalOf);
         CompiledRecipeBook book = new CompiledRecipeBook(fixture.types, MACHINE, Collections.singletonList(recipe));
         tile = new TileController(definition, EnumFacing.NORTH, fixture.types, bridge.driver(book));
         controller = MachineController.of(tile);
@@ -151,6 +155,61 @@ public class CraftTweakerRuntimeFacadeTest {
         tick(2);
         assertEquals(6, calls.get());
         assertEquals(1, fixture.scheduler.stats().sleepingCount);
+    }
+
+    @Test public void checkDataFollowsTheSelectedSlotThroughFinish() throws Exception {
+        List<String> phases = new ArrayList<>();
+        bridge.onMachine(MACHINE.toString(), RecipeCheckEvent.class, e -> {
+            if (e.phase == Phase.START) {
+                e.getActiveRecipe().getData().memberSet("token", new DataString("pre"));
+            } else {
+                phases.add("post/" + e.getActiveRecipe().getData().memberGet("token").asString());
+                e.getActiveRecipe().getData().memberSet("post", new DataString("end"));
+            }
+        });
+        bridge.onMachine(MACHINE.toString(), RecipeStartEvent.class, e -> {
+            phases.add("start/" + e.getActiveRecipe().getData().memberGet("token").asString());
+            assertEquals("end", e.getActiveRecipe().getData().memberGet("post").asString());
+        });
+        bridge.onMachine(MACHINE.toString(), RecipeFinishEvent.class, e ->
+                phases.add("finish/" + e.getActiveRecipe().getData().memberGet("token").asString()));
+        AtomicInteger calls = new AtomicInteger();
+        com.shiver.mmceu.api.recipe.RecipeCallbacks.Builder callbacks = new com.shiver.mmceu.api.recipe.RecipeCallbacks.Builder();
+        callbacks.dynamicOutput(machine -> {
+            assertSame(tile, machine);
+            calls.incrementAndGet();
+            return Collections.singletonList(new ItemStack(Items.EMERALD, 3));
+        });
+        attach(1, 2, false, callbacks.build());
+        tick(3);
+        assertEquals("pre", controller.getActiveRecipe().getData().memberGet("token").asString());
+        assertEquals(1, calls.get());
+        tile.slots().get(0).dynamicOutputs().get(0).setCount(1);
+        assertEquals(3, controller.getActiveRecipe().getDynamicOutputs().get(0).getCount());
+        NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
+        tile.detach();
+        CraftTweakerDriver next = bridge.driver(((CraftTweakerDriver) tile.driver()).book());
+        tile = new TileController(tile.structure().definition, EnumFacing.NORTH, fixture.types, next);
+        tile.readFromNBT(saved);
+        controller = next.controller();
+        assertEquals("pre", controller.getActiveRecipe().getData().memberGet("token").asString());
+        assertEquals(3, controller.getActiveRecipe().getDynamicOutputs().get(0).getCount());
+        tile.attach(fixture.scheduler, fixture.index, fixture);
+        fixture.form();
+        tick(12);
+        assertEquals(1, calls.get());
+        assertEquals(Arrays.asList("post/pre", "start/pre", "finish/pre"), phases);
+    }
+
+    @Test public void postCheckFailureReachesControllerDiagnosticsWithoutSpending() throws Exception {
+        bridge.onMachine(MACHINE.toString(), RecipeCheckEvent.class, e -> {
+            if (e.phase == Phase.END) e.setFailed("batch rejected");
+        });
+        attach(1, 2);
+        tick(4);
+        assertEquals("batch rejected", tile.metrics().recipeFailure());
+        assertFalse(controller.isWorking());
+        assertEquals(2, fixture.hatches[0].storage.getItems().getSlotDirect(0).getCount());
     }
 
     @Test public void cancelThenApplyAttemptLocalFactorsAndParallelLimit() throws Exception {

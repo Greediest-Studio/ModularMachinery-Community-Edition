@@ -82,7 +82,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
             NBTTagCompound data = new NBTTagCompound();
             old.save(data);
             data.setLong("Duration", old.duration);
-            migrated.put(entry.getKey(), new RecipeExecution(recipe, old.parallel, data, replacement.registry));
+            migrated.put(entry.getKey(), new RecipeExecution(recipe, old.parallel, data, replacement.registry, owner));
         }
         running.clear();
         boundInventories.clear();
@@ -255,6 +255,11 @@ public class CompiledRecipeDriver implements RecipeDriver {
         return new Launch(pending, match, this);
     }
 
+    @Override public java.util.List<net.minecraft.item.ItemStack> dynamicOutputs(int slot) {
+        RecipeExecution batch = running.get(slot);
+        return batch == null ? java.util.Collections.emptyList() : batch.dynamicOutputs();
+    }
+
     @Override public void started(ExecutionSlotView slot) {
         RecipeExecution execution = running.get(slot.slotIndex());
         if (execution != null && owner != null && !execution.recipe.commands.startCommands.isEmpty()) {
@@ -323,6 +328,6 @@ public class CompiledRecipeDriver implements RecipeDriver {
     }
     @Override public void save(int slot, NBTTagCompound tag) { running.get(slot).save(tag); }
     @Override public void restore(int slot, ResourceLocation id, int parallel, NBTTagCompound tag) {
-        running.put(slot, new RecipeExecution(Objects.requireNonNull(book.get(id), "Missing recipe " + id), parallel, tag, book.registry));
+        running.put(slot, new RecipeExecution(Objects.requireNonNull(book.get(id), "Missing recipe " + id), parallel, tag, book.registry, owner));
     }
 }

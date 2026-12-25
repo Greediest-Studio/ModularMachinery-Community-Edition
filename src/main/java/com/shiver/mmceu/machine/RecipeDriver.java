@@ -18,6 +18,7 @@ import java.util.concurrent.Callable;
 public interface RecipeDriver {
     default void bound(TileController tile) {}
     default void structureChanged(boolean formed) {}
+    default java.util.List<net.minecraft.item.ItemStack> dynamicOutputs(int slot) { return java.util.Collections.emptyList(); }
     default void started(ExecutionSlotView slot) {}
     default void stalled(ExecutionSlotView slot, String reason) {}
     default boolean recipeEvents(ResourceLocation recipe) { return false; }

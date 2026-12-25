@@ -1,6 +1,13 @@
 package com.shiver.mmceu.recipe;
 
+import com.shiver.mmceu.api.machine.MachineHandle;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
+import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagList;
+import java.util.ArrayList;
+import java.util.Collections;
 import com.shiver.mmceu.api.recipe.ResultChance;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
@@ -42,12 +49,19 @@ public final class RecipeExecution {
     private final double[] multipliers;
     private Line[] lines;
     private RecipeInventory.Scope initial;
+    private AdvancedInputs items;
+    private ResultChance inputChance;
     private boolean started, finished;
+    private final MachineHandle machine;
+    private List<ItemRequirementStack> dynamic;
+    private final NBTTagCompound recipeData;
+    public NBTTagCompound recipeData() { return recipeData == null ? null : recipeData.copy(); }
 
     static final class Line {
         final int ordinal;
         final RecipeRequirement requirement;
         final Object scaled;
+        final double multiplier;
         Object stack;
         final boolean input;
         final int triggerIndex;
@@ -55,6 +69,7 @@ public final class RecipeExecution {
 
         Line(int ordinal, RecipeRequirement r, boolean input, double multiplier, double rate, int triggerIndex) {
             this.ordinal = ordinal;
+            this.multiplier = multiplier;
             this.triggerIndex = triggerIndex;
             requirement = r;
             this.input = input;
@@ -62,15 +77,19 @@ public final class RecipeExecution {
             stack = r.chance == 0 ? null : scaled;
         }
 
-        void roll(ResultChance source) {
+        void roll(ResultChance source, MachineHandle machine) {
             float chance = requirement.chance;
-            boolean hit = source != null ? source.canWork(chance)
-                    : chance >= 1 || chance > 0 && ThreadLocalRandom.current().nextFloat() < chance;
+            boolean hit = chance > 0 && (source != null ? source.canWork(chance)
+                    : chance >= 1 || ThreadLocalRandom.current().nextFloat() < chance);
             stack = hit ? scaled : null;
+            if (!input && stack != null && requirement.advanced())
+                stack = ItemProducts.output(requirement, multiplier, machine, true);
         }
     }
 
     RecipeExecution(Match match) {
+        machine = match.query.machine;
+        recipeData = match.check == null ? null : match.recipeData();
         recipe = match.recipe;
         base = match.check == null ? recipe : match.check.base;
         localTime = match.check == null ? 1 : match.check.time;
@@ -83,6 +102,7 @@ public final class RecipeExecution {
         durationMultiplier = match.durationMultiplier;
         group = match.group;
         initial = match.scope;
+        items = match.check == null ? null : match.check.items;
         ignoreOverflow = match.query.ignoreOverflow;
         multipliers = new double[this.recipe.inputCount() + this.recipe.outputCount()];
         localFactors = match.check == null ? null : new double[multipliers.length];
@@ -94,6 +114,17 @@ public final class RecipeExecution {
     }
 
     RecipeExecution(CompiledRecipe recipe, int parallel, NBTTagCompound data, ResourceTypeRegistry types) {
+        this(recipe, parallel, data, types, null);
+    }
+
+    RecipeExecution(CompiledRecipe recipe, int parallel, NBTTagCompound data, ResourceTypeRegistry types, MachineHandle machine) {
+        this.machine = machine;
+        NBTTagList saved = data.getTagList("DynamicOutputs", 10);
+        if (!saved.isEmpty()) {
+            dynamic = new ArrayList<>();
+            for (int i = 0; i < saved.tagCount(); i++) dynamic.add(ItemProducts.read(saved.getCompoundTagAt(i)));
+        }
+        recipeData = data.hasKey("ScriptData") ? data.getCompoundTag("ScriptData").copy() : null;
         base = recipe;
         localTime = data.hasKey("LocalTime") ? data.getDouble("LocalTime") : 1;
         localAdd = data.getDouble("LocalAdd");
@@ -122,6 +153,8 @@ public final class RecipeExecution {
             for (int i = 0; i < lines.length; i++) {
                 if ((outcomes[i] & 1) == 0) lines[i].stack = null;
                 lines[i].attempted = (outcomes[i] & 2) != 0;
+                if (!lines[i].input && lines[i].requirement.advanced() && data.hasKey("Product" + i))
+                    lines[i].stack = ItemProducts.read(data.getCompoundTag("Product" + i));
             }
             outputsRolled = data.getBoolean("OutputsRolled");
         } else if (data.hasKey("RollSeed")) {
@@ -176,6 +209,12 @@ public final class RecipeExecution {
     }
 
     void save(NBTTagCompound data) {
+        if (recipeData != null) data.setTag("ScriptData", recipeData.copy());
+        if (dynamic != null) {
+            NBTTagList saved = new NBTTagList();
+            for (ItemRequirementStack stack : dynamic) saved.appendTag(ItemProducts.write(stack));
+            data.setTag("DynamicOutputs", saved);
+        }
         data.setDouble("LocalTime", localTime);
         data.setDouble("LocalAdd", localAdd);
         if (localFactors != null) for (int i = 0; i < localFactors.length; i++) data.setDouble("LocalFactor" + i, localFactors[i]);
@@ -195,6 +234,8 @@ public final class RecipeExecution {
             if (line.stack != null || line.requirement.perTick && !line.requirement.isTriggered()
                     || line.requirement.triggerRepeatable) outcomes[i] = 1;
             if (line.attempted) outcomes[i] |= 2;
+            if (!line.input && line.attempted && line.stack != null && line.requirement.advanced())
+                data.setTag("Product" + i, ItemProducts.write((ItemRequirementStack) line.stack));
         }
         data.setByteArray("Rolls", outcomes);
         data.setBoolean("OutputsRolled", outputsRolled);
@@ -221,7 +262,7 @@ public final class RecipeExecution {
         for (int i = 0; i < lines.length; i++) {
             Line old = previous[i], line = lines[i];
             line.attempted = old.attempted;
-            if (old.attempted && old.stack == null) line.stack = null;
+            if (old.attempted && (old.stack == null || !old.input && old.requirement.advanced())) line.stack = old.stack;
         }
         return duration;
     }
@@ -246,7 +287,10 @@ public final class RecipeExecution {
     private void rollBatch(boolean input, ResultChance source) {
         for (Line line : lines) {
             RecipeRequirement r = line.requirement;
-            if (line.input == input && !r.perTick && !r.isTriggered()) line.roll(source);
+            if (line.input == input && !r.perTick && !r.isTriggered()) {
+                line.roll(source, machine);
+                line.attempted = true;
+            }
         }
     }
 
@@ -255,13 +299,51 @@ public final class RecipeExecution {
         if (started || initial == null) return false;
         if (!ignoreOverflow && transact(initial, false, false, true) != BlockingReason.NONE) return false;
         if (!inputsRolled) {
+            if (items != null) inputChance = source;
             rollBatch(true, source);
             inputsRolled = true;
         }
         if (transact(initial, true, false, false) != BlockingReason.NONE) return false;
         started = true;
         initial = null;
+        items = null;
+        inputChance = null;
+        if (!recipe.callbacks.dynamicOutputs.isEmpty()) {
+            dynamic = new ArrayList<>();
+            for (var provider : recipe.callbacks.dynamicOutputs) {
+                try {
+                    List<ItemStack> products = provider.produce(machine);
+                    if (products == null) continue;
+                    for (ItemStack stack : products)
+                        if (stack != null && !stack.isEmpty()) dynamic.add(ItemProducts.concrete(stack));
+                } catch (RuntimeException failure) {
+                    // Inputs have committed. A broken bonus provider must not discard the paid batch.
+                    java.util.logging.Logger.getLogger(RecipeExecution.class.getName()).log(java.util.logging.Level.WARNING,
+                            "Cannot create dynamic outputs for " + recipe.id, failure);
+                }
+            }
+        }
         return true;
+    }
+
+    public List<ItemStack> dynamicOutputs() {
+        if (dynamic == null) return Collections.emptyList();
+        List<ItemStack> result = new ArrayList<>(dynamic.size());
+        for (ItemRequirementStack stack : dynamic) result.add(stack.output(Math.toIntExact(stack.amount())));
+        return Collections.unmodifiableList(result);
+    }
+
+    private void deliverDynamic(RecipeInventory.Scope scope) {
+        int ordinal = scope.registry.ordinalOf(BuiltinResources.ITEM);
+        if (ordinal < 0) return;
+        List handlers = scope.handlers(ordinal, false, "");
+        for (ItemRequirementStack stack : dynamic) {
+            TransactionLog tx = new TransactionLog();
+            try {
+                BuiltinResources.ITEM.insertAvailable(stack, handlers, tx);
+                tx.commit();
+            } finally { tx.clear(); }
+        }
     }
 
     boolean outputsRolled() { return outputsRolled; }
@@ -274,6 +356,7 @@ public final class RecipeExecution {
         }
         RecipeInventory.Scope scope = inventory.group(group);
         if (scope == null || transact(scope, false, false, false) != BlockingReason.NONE) return false;
+        if (dynamic != null) deliverDynamic(scope);
         finished = true;
         return true;
     }
@@ -322,9 +405,13 @@ public final class RecipeExecution {
             for (Line line : lines) {
                 RecipeRequirement r = line.requirement;
                 if (!due(line, elapsedTick)) continue;
-                if (r.triggerRepeatable || !line.attempted) line.roll(null);
+                if (r.triggerRepeatable || !line.attempted) line.roll(null, machine);
                 line.attempted = true;
                 if (line.stack == null) continue;
+                if (line.input && r.advanced()) {
+                    if (!AdvancedInputs.trigger(recipe, scope, machine, line, parallel, tx)) return failure(line);
+                    continue;
+                }
                 ResourceType type = r.type;
                 List handlers = scope.handlers(line.ordinal, line.input, r.selectorTag);
                 int count = r.fixedAmount ? 1 : parallel;
@@ -351,7 +438,7 @@ public final class RecipeExecution {
         try {
             if (tick) {
                 for (Line line : lines) {
-                    if (line.requirement.perTick && !line.requirement.isTriggered()) line.roll(null);
+                    if (line.requirement.perTick && !line.requirement.isTriggered()) line.roll(null, machine);
                 }
             }
             int allocated = 0;
@@ -359,7 +446,11 @@ public final class RecipeExecution {
                 int offset = 0;
                 for (int i = 0; i < recipe.inputCount(); i++) {
                     CompiledRecipe.Bucket b = recipe.input(i);
-                    if (multipliers[i] > 0 && ItemAllocation.required(b)) {
+                    if (!tick && items != null && items.bucketIndex == i) {
+                        if (!items.fits(b, multipliers[i], parallel, tx, lines, offset, inputChance, true))
+                            return BlockingReason.MISSING_INPUT;
+                        allocated |= 1 << b.ordinal;
+                    } else if (multipliers[i] > 0 && ItemAllocation.required(b)) {
                         if (!ItemAllocation.current().reserve(b, scope, multipliers[i], parallel, lines, offset, tick, tx))
                             return BlockingReason.MISSING_INPUT;
                         allocated |= 1 << b.ordinal;

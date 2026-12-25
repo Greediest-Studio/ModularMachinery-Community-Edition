@@ -85,6 +85,7 @@ public final class SharedRecipePrototype {
     private static int collect(Object stack, HatchRole side, Set<Key> items, Set<Key> ores,
                                Set<Key> fluids, Set<Key> outputs) {
         if (stack instanceof ItemRequirementStack) {
+            if (((ItemRequirementStack) stack).isFuel()) return 0;
             List<ItemRequirementStack> alternatives = ((ItemRequirementStack) stack).alternatives();
             if (!alternatives.isEmpty()) {
                 int mask = 0;
@@ -186,7 +187,16 @@ public final class SharedRecipePrototype {
             id = new ResourceLocation(source.getNamespace(), source.getPath() + "/" + row);
             mod = source.getNamespace();
         }
-        Builder sourceRecipe(CompiledRecipe value) { sourceRecipe = value; return this; }
+        /** Keep each immutable line, including array members, and the provider callbacks of the source. */
+        Builder sourceRecipe(CompiledRecipe value) {
+            sourceRecipe = value;
+            for (int b = 0; b < value.inputCount(); b++) addBucket(value.input(b));
+            for (int b = 0; b < value.outputCount(); b++) addBucket(value.output(b));
+            return this;
+        }
+        private void addBucket(CompiledRecipe.Bucket bucket) {
+            for (int i = 0; i < bucket.size(); i++) add(bucket.get(i));
+        }
         @Override public Builder recipeId(ResourceLocation value) { id = NamespaceAliases.normalize(value); return this; }
         @Override public Builder sourceMod(String value) { mod = Objects.requireNonNull(value); return this; }
         @Override public Builder duration(int ticks) { duration = ticks; return this; }

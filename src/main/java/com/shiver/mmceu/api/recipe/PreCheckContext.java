@@ -14,6 +14,7 @@ public interface PreCheckContext {
     /** Additional requirements are probed, committed and persisted with the winning attempt only. */
     default void require(RecipeRequirement<?, ?, ?> line) { throw new UnsupportedOperationException(); }
     int groupId();
+    default void recipeData(net.minecraft.nbt.NBTTagCompound data) { throw new UnsupportedOperationException(); }
     void cancel(String reasonKey);
     default void addDuration(double ticks) { throw new UnsupportedOperationException(); }
     default void limitParallelism(int limit) { throw new UnsupportedOperationException(); }

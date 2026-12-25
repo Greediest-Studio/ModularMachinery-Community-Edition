@@ -56,14 +56,6 @@ public final class RecipeAdapterEngine {
                     .recipeId(recipe.id)
                     .sourceMod(normalized.getNamespace())
                     .duration(recipe.durationTicks);
-            for (int b = 0; b < recipe.inputCount(); b++) {
-                CompiledRecipe.Bucket bucket = recipe.input(b);
-                for (int i = 0; i < bucket.size(); i++) out.add(bucket.get(i));
-            }
-            for (int b = 0; b < recipe.outputCount(); b++) {
-                CompiledRecipe.Bucket bucket = recipe.output(b);
-                for (int i = 0; i < bucket.size(); i++) out.add(bucket.get(i));
-            }
             SharedRecipePrototype p = out.freeze();
             if (p != null) result.add(p);
         }

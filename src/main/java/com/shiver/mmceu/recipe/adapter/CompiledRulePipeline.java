@@ -203,6 +203,11 @@ public final class CompiledRulePipeline {
                 } else if (a.multiply) factor *= a.value;
                 else add += a.value;
             }
+            if (stack instanceof ItemRequirementStack item && item.spec != null) {
+                ItemRequirementStack changed = adjust(item, add, factor, chanceAdd, chanceScale);
+                // Array chance belongs to the members. Do not roll a second copy of the same probability.
+                return itemLine(r, changed, item.spec.ingredientArray ? r.chance : chance(r.chance, chanceAdd, chanceScale));
+            }
             double amount = (stack.amount() + add) * factor;
             double chance = (r.chance + chanceAdd) * chanceScale;
             if (!Double.isFinite(amount) || amount >= 0x1p63) throw new ArithmeticException("Adapter amount overflow");
@@ -210,6 +215,35 @@ public final class CompiledRulePipeline {
             if (count == stack.amount() && chance == r.chance) return r;
             return count <= 0 ? null : resize(r, count, (float) Math.max(0, Math.min(1, chance)));
         }
+    }
+
+    private static long scale(long count, double add, double factor) {
+        double result = (count + add) * factor;
+        if (!Double.isFinite(result) || result >= 0x1p63) throw new ArithmeticException("Adapter amount overflow");
+        return Math.max(0, Math.round(result));
+    }
+
+    private static float chance(float chance, double add, double factor) {
+        return (float) Math.max(0, Math.min(1, (chance + add) * factor));
+    }
+
+    private static ItemRequirementStack adjust(ItemRequirementStack item, double add, double factor,
+                                                double chanceAdd, double chanceScale) {
+        long count = scale(item.amount(), add, factor);
+        ItemRequirementStack result = item.withAmount(count);
+        if (item.spec.ingredientArray) {
+            List<ItemRequirementStack> choices = new ArrayList<>();
+            for (ItemRequirementStack member : item.alternatives())
+                choices.add(adjust(member, add, factor, chanceAdd, chanceScale));
+            result = new ItemRequirementStack(choices, count);
+        }
+        return result.withSpec(item.spec.adjusted(scale(item.minAmount(), add, factor),
+                scale(item.maxAmount(), add, factor), chance(item.spec.chance, chanceAdd, chanceScale)));
+    }
+
+    private static RecipeRequirement<?, ?, ?> itemLine(RecipeRequirement<?, ?, ?> r, ItemRequirementStack item, float chance) {
+        return new RecipeRequirement<>(ITEM, r.io, item, r.perTick, chance, r.selectorTag, r.indexable, false,
+                r.fixedAmount, r.triggerTime, r.triggerRepeatable, r.ignoreOutputCheck);
     }
 
     @SuppressWarnings("unchecked")
@@ -230,18 +264,18 @@ public final class CompiledRulePipeline {
                     if (!(change.to instanceof ItemRequirementStack))
                         throw new IllegalArgumentException("Cannot mix fluid and item choices");
                     if (copy == null) copy = new ArrayList<>(choices);
-                    copy.set(i, (ItemRequirementStack) change.to.withAmount(stack.amount()));
+                    ItemRequirementStack original = choices.get(i);
+                    copy.set(i, ((ItemRequirementStack) change.to.withAmount(original.amount())).withSpec(original.spec));
                 }
                 if (copy == null) return r;
-                return new RecipeRequirement<>(ITEM, r.io, new ItemRequirementStack(copy, stack.amount()),
-                        r.perTick, r.chance, r.selectorTag, r.indexable, r.zeroable);
+                return itemLine(r, new ItemRequirementStack(copy, stack.amount()).withSpec(((ItemRequirementStack) stack).spec), r.chance);
             }
         }
         if (!change.from.matches(stack)) return r;
         Object result = change.to.withAmount(stack.amount());
         return result instanceof ItemRequirementStack
-                ? new RecipeRequirement<>(ITEM, r.io, (ItemRequirementStack) result, r.perTick, r.chance,
-                        r.selectorTag, r.indexable, r.zeroable)
+                ? itemLine(r, stack instanceof ItemRequirementStack from
+                        ? ((ItemRequirementStack) result).withSpec(from.spec) : (ItemRequirementStack) result, r.chance)
                 : new RecipeRequirement<>(FLUID, r.io, (FluidRequirementStack) result, r.perTick, r.chance,
                         r.selectorTag, r.indexable, r.zeroable);
     }

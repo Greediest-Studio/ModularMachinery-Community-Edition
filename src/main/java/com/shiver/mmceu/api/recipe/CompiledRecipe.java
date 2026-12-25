@@ -22,6 +22,7 @@ public final class CompiledRecipe {
     public final boolean parallelized;
     public final int multipleParallelism, maxParallelismModifier, recipeMaxParallelism, maxThreads;
     public final boolean hasPerTickRequirement, hasTriggerRequirement, hasRecipeOrFactoryTickEvent, recipeTick, factoryTick;
+    public final boolean hasAdvancedInputs;
     public final boolean hasPreCheckMutator, hasZeroableInput, hasOverlappingInputs;
     public final RecipeCallbacks callbacks;
     public final PreCheckHook preCheck;
@@ -114,9 +115,10 @@ public final class CompiledRecipe {
         conditions = base.conditions;
         hasPerTickRequirement = base.hasPerTickRequirement;
         hasTriggerRequirement = base.hasTriggerRequirement;
-        hasZeroableInput = true;
+        hasZeroableInput = base.hasZeroableInput;
         hasOverlappingInputs = base.hasOverlappingInputs;
-        requiredInputResourceMask = 0;
+        hasAdvancedInputs = base.hasAdvancedInputs;
+        requiredInputResourceMask = base.requiredInputResourceMask;
         inputs = new Bucket[base.inputCount()];
         outputs = new Bucket[base.outputCount()];
         for (int i = 0; i < inputs.length; i++) inputs[i] = new Bucket(base.input(i), transform);
@@ -155,14 +157,14 @@ public final class CompiledRecipe {
         inputs = group(b.lines, HatchRole.INPUT, ordinal);
         outputs = group(b.lines, HatchRole.OUTPUT, ordinal);
         boolean tick = false, trigger = false, zero = false, overlap = false;
+        boolean advanced = false;
         int mask = 0;
         for (Bucket bucket : inputs) {
             overlap |= bucket.size() > 1;
             for (RecipeRequirement<?, ?, ?> line : bucket.entries) {
-                if (line.isTriggered()) {
-                    zero = true;
-                    continue;
-                }
+                advanced |= line.advanced();
+                if (line.optional()) continue;
+                if (line.isTriggered()) continue;
                 zero |= line.zeroable || !line.indexable;
                 if (!line.zeroable) mask |= 1 << bucket.ordinal;
             }
@@ -173,6 +175,7 @@ public final class CompiledRecipe {
         }
         hasPerTickRequirement = tick;
         hasTriggerRequirement = trigger;
+        hasAdvancedInputs = advanced;
         hasZeroableInput = zero;
         hasOverlappingInputs = overlap;
         requiredInputResourceMask = mask;

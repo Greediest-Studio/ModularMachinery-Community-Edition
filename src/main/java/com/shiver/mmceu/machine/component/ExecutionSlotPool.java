@@ -50,6 +50,9 @@ public final class ExecutionSlotPool {
     }
 
     public final class Slot implements ExecutionSlotView {
+        @Override public java.util.List<net.minecraft.item.ItemStack> dynamicOutputs() {
+            return driver.dynamicOutputs(index);
+        }
         private final int index;
         private final ResourceLocation preset;
         private final String threadName;

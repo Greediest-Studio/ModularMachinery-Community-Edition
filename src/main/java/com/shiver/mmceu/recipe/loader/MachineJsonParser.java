@@ -35,9 +35,11 @@ final class MachineJsonParser {
         List<String> modes = new ArrayList<>();
         for (JsonField mode : root.entries("modes")) {
             String name = mode.text();
-            if (modes.size() == 32 || modes.contains(name)) throw mode.error("Duplicate mode or more than 32 modes");
+            if (modes.contains(name)) throw mode.error("Duplicate mode");
             modes.add(name);
         }
+        if (modes.size() > 32 && modes.stream().anyMatch(name -> !name.contains("=")))
+            throw root.field("modes").error("More than 32 legacy modes");
         List<String> coreThreads = new ArrayList<>();
         for (JsonField thread : root.entries("core-threads")) {
             String name = thread.text().trim();
