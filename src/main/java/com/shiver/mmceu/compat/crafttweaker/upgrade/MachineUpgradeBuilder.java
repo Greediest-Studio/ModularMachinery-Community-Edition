@@ -38,7 +38,8 @@ public class MachineUpgradeBuilder {
             CraftTweakerAPI.logError("[ModularMachinery] Already registered SimpleMachineUpgrade " + name + '!');
             return null;
         }
-        return new MachineUpgradeBuilder(new SimpleMachineUpgrade(new UpgradeType(name, localizedName, level, maxStack)));
+        return new MachineUpgradeBuilder(
+                new SimpleMachineUpgrade(new UpgradeType(name, localizedName, level, maxStack)));
     }
 
     @ZenMethod
@@ -57,13 +58,17 @@ public class MachineUpgradeBuilder {
 
     @ZenMethod
     public MachineUpgradeBuilder addCompatibleMachines(String... machineNames) {
-        for (String id : machineNames) machineUpgrade.getType().addCompatibleMachine(id);
+        for (String id : machineNames) {
+            machineUpgrade.getType().addCompatibleMachine(id);
+        }
         return this;
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addIncompatibleMachines(String... machineNames) {
-        for (String id : machineNames) machineUpgrade.getType().addIncompatibleMachine(id);
+        for (String id : machineNames) {
+            machineUpgrade.getType().addIncompatibleMachine(id);
+        }
         return this;
     }
 
@@ -73,11 +78,11 @@ public class MachineUpgradeBuilder {
         return this;
     }
 
-
     @Deprecated
     @ZenMethod
     public MachineUpgradeBuilder addRecipeCheckHandler(UpgradeEventHandlerCT handler) {
-        CraftTweakerAPI.logWarning("[ModularMachinery] Deprecated method addRecipeCheckHandler()! Consider using addPostRecipeCheckHandler()");
+        CraftTweakerAPI.logWarning(
+                "[ModularMachinery] Deprecated method addRecipeCheckHandler()! Consider using addPostRecipeCheckHandler()");
         addEventHandler(RecipeCheckEvent.class, handler);
         return this;
     }
@@ -133,7 +138,8 @@ public class MachineUpgradeBuilder {
     @ZenMethod
     @Deprecated
     public MachineUpgradeBuilder addRecipeTickHandler(UpgradeEventHandlerCT handler) {
-        CraftTweakerAPI.logWarning("[ModularMachinery] Deprecated method addTickHandler()! Consider using addPostTickHandler()");
+        CraftTweakerAPI.logWarning(
+                "[ModularMachinery] Deprecated method addTickHandler()! Consider using addPostTickHandler()");
         return addRecipePostTickHandler(handler);
     }
 

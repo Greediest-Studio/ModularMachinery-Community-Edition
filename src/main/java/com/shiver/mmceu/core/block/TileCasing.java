@@ -8,10 +8,6 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
-/**
- * Lightweight, non-ticking TileEntity for {@link BlockCasing} storing machine-assigned and
- * player-dyed RGB colors with zero tick overhead.
- */
 public final class TileCasing extends TileEntity {
     public static final int UNDYED = 0xFFFFFF;
 
@@ -22,14 +18,26 @@ public final class TileCasing extends TileEntity {
         return manualColor != UNDYED ? manualColor : machineColor;
     }
 
-    public int manualColor() { return manualColor; }
-    public int machineColor() { return machineColor; }
-    public boolean isManuallyDyed() { return manualColor != UNDYED; }
+    public int manualColor() {
+        return manualColor;
+    }
+
+    public int machineColor() {
+        return machineColor;
+    }
+
+    public boolean isManuallyDyed() {
+        return manualColor != UNDYED;
+    }
 
     public boolean setManualColor(int rgb) {
-        if ((rgb & 0xFF000000) != 0) throw new IllegalArgumentException("Invalid RGB color");
+        if ((rgb & 0xFF000000) != 0) {
+            throw new IllegalArgumentException("Invalid RGB color");
+        }
         int prev = color();
-        if (manualColor == rgb) return false;
+        if (manualColor == rgb) {
+            return false;
+        }
         manualColor = rgb;
         syncIfChanged(prev);
         return true;
@@ -40,9 +48,13 @@ public final class TileCasing extends TileEntity {
     }
 
     public boolean applyMachineColor(int rgb) {
-        if ((rgb & 0xFF000000) != 0) throw new IllegalArgumentException("Invalid RGB color");
+        if ((rgb & 0xFF000000) != 0) {
+            throw new IllegalArgumentException("Invalid RGB color");
+        }
         int prev = color();
-        if (machineColor == rgb) return false;
+        if (machineColor == rgb) {
+            return false;
+        }
         machineColor = rgb;
         syncIfChanged(prev);
         return true;
@@ -67,8 +79,9 @@ public final class TileCasing extends TileEntity {
 
     @Override
     public NBTTagCompound writeToNBT(NBTTagCompound tag) {
-        if (getKey(getClass()) != null) super.writeToNBT(tag);
-        else {
+        if (getKey(getClass()) != null) {
+            super.writeToNBT(tag);
+        } else {
             tag.setInteger("x", pos.getX());
             tag.setInteger("y", pos.getY());
             tag.setInteger("z", pos.getZ());

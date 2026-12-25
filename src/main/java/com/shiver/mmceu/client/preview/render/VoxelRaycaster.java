@@ -3,6 +3,8 @@ package com.shiver.mmceu.client.preview.render;
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.util.EnumFacing;
@@ -12,22 +14,10 @@ import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-
-/**
- * Pure-CPU two-level 3D-DDA voxel raycaster.
- * <p>
- * Completely eliminates {@code glReadPixels(GL_DEPTH_COMPONENT)} GPU pipeline stalls.
- * Level 1 steps over 16x16x16 sections (skipping empty sections in one step);
- * Level 2 steps voxel-by-voxel inside non-empty sections and verifies exact block collision boxes
- * (stairs, slabs, fences, panes, pipes, etc.).
- */
 public final class VoxelRaycaster {
     private static final double EPS = 1.0e-7;
 
-    private VoxelRaycaster() {
-    }
+    private VoxelRaycaster() {}
 
     public static final class Ray {
         public final double ox, oy, oz;
@@ -43,18 +33,14 @@ public final class VoxelRaycaster {
         }
     }
 
-    /**
-     * Generates a world-space ray from local viewport coordinates and column-major Projection / ModelView matrices.
-     *
-     * @param localX    mouse X relative to viewport left [0..viewportW]
-     * @param localY    mouse Y relative to viewport top [0..viewportH] (GUI top-down coordinates)
-     * @param viewportW viewport width in GUI pixels
-     * @param viewportH viewport height in GUI pixels
-     */
     @Nullable
-    public static Ray screenToWorldRay(double localX, double localY,
-                                       double viewportW, double viewportH,
-                                       float[] projMatrix, float[] modelViewMatrix) {
+    public static Ray screenToWorldRay(
+            double localX,
+            double localY,
+            double viewportW,
+            double viewportH,
+            float[] projMatrix,
+            float[] modelViewMatrix) {
         if (viewportW <= 0 || viewportH <= 0) {
             return null;
         }
@@ -84,19 +70,14 @@ public final class VoxelRaycaster {
         return new Ray(near[0], near[1], near[2], dx / len, dy / len, dz / len);
     }
 
-    /**
-     * Casts a ray through {@link PreviewVoxelGrid} constrained to {@code [minVisibleY, maxVisibleY]}.
-     *
-     * @param useExactBlockCollision if true, uses {@code collisionRayTrace} with lazy World adapter for multi-box blocks (stairs, fences);
-     *                               if false, tests against {@link IBlockState#getBoundingBox} (unit-test friendly without DummyWorld).
-     */
     @Nullable
-    public static RayTraceResult raycast(@Nonnull PreviewVoxelGrid grid,
-                                         @Nonnull PreviewBlockAccess blockAccess,
-                                         @Nonnull Ray ray,
-                                         int minVisibleY,
-                                         int maxVisibleY,
-                                         boolean useExactBlockCollision) {
+    public static RayTraceResult raycast(
+            @Nonnull PreviewVoxelGrid grid,
+            @Nonnull PreviewBlockAccess blockAccess,
+            @Nonnull Ray ray,
+            int minVisibleY,
+            int maxVisibleY,
+            boolean useExactBlockCollision) {
         BlockPos wMin = grid.getWorldMin();
         BlockPos wMax = grid.getWorldMax();
 
@@ -124,7 +105,6 @@ public final class VoxelRaycaster {
             return null;
         }
 
-        // Level-1 DDA on 16x16x16 sections
         double startX = ray.ox + ray.dx * (tStart + 1.0e-5);
         double startY = ray.oy + ray.dy * (tStart + 1.0e-5);
         double startZ = ray.oz + ray.dz * (tStart + 1.0e-5);
@@ -166,15 +146,20 @@ public final class VoxelRaycaster {
                 PreviewSubChunk section = grid.getSection(sx, sy, sz);
                 if (section != null && !section.isEmpty()) {
                     RayTraceResult hit = raycastSection(
-                        section, blockAccess, ray, tCurrent, tNextSection, effMinY, effMaxY, useExactBlockCollision
-                    );
+                            section,
+                            blockAccess,
+                            ray,
+                            tCurrent,
+                            tNextSection,
+                            effMinY,
+                            effMaxY,
+                            useExactBlockCollision);
                     if (hit != null) {
                         return hit;
                     }
                 }
             }
 
-            // Advance Level-1 DDA to next section
             if (tMaxX <= tMaxY && tMaxX <= tMaxZ) {
                 tCurrent = tMaxX;
                 sx += stepX;
@@ -193,14 +178,15 @@ public final class VoxelRaycaster {
     }
 
     @Nullable
-    private static RayTraceResult raycastSection(PreviewSubChunk section,
-                                                 PreviewBlockAccess blockAccess,
-                                                 Ray ray,
-                                                 double tEnter,
-                                                 double tExit,
-                                                 int effMinY,
-                                                 int effMaxY,
-                                                 boolean useExactBlockCollision) {
+    private static RayTraceResult raycastSection(
+            PreviewSubChunk section,
+            PreviewBlockAccess blockAccess,
+            Ray ray,
+            double tEnter,
+            double tExit,
+            int effMinY,
+            int effMaxY,
+            boolean useExactBlockCollision) {
         double epsT = Math.min(tEnter + 1.0e-5, tExit);
         int wx = (int) Math.floor(ray.ox + ray.dx * epsT);
         int wy = (int) Math.floor(ray.oy + ray.dy * epsT);
@@ -244,7 +230,8 @@ public final class VoxelRaycaster {
                     IBlockState state = section.getBlockStateByIndex(idx);
                     if (state.getBlock() != Blocks.AIR) {
                         mPos.setPos(wx, wy, wz);
-                        RayTraceResult exact = testBlockCollision(blockAccess, state, mPos, ray, tCur, tNext, useExactBlockCollision);
+                        RayTraceResult exact =
+                                testBlockCollision(blockAccess, state, mPos, ray, tCur, tNext, useExactBlockCollision);
                         if (exact != null) {
                             return exact;
                         }
@@ -277,21 +264,22 @@ public final class VoxelRaycaster {
     }
 
     @Nullable
-    private static RayTraceResult testBlockCollision(PreviewBlockAccess access,
-                                                     IBlockState state,
-                                                     BlockPos.MutableBlockPos pos,
-                                                     Ray ray,
-                                                     double tEnter,
-                                                     double tExit,
-                                                     boolean useExactBlockCollision) {
+    private static RayTraceResult testBlockCollision(
+            PreviewBlockAccess access,
+            IBlockState state,
+            BlockPos.MutableBlockPos pos,
+            Ray ray,
+            double tEnter,
+            double tExit,
+            boolean useExactBlockCollision) {
         double padStart = Math.max(0.0, tEnter - 0.05);
         double padEnd = tExit + 0.05;
         Vec3d start = new Vec3d(ray.ox + ray.dx * padStart, ray.oy + ray.dy * padStart, ray.oz + ray.dz * padStart);
         Vec3d end = new Vec3d(ray.ox + ray.dx * padEnd, ray.oy + ray.dy * padEnd, ray.oz + ray.dz * padEnd);
 
-        // Fast exact path for full cubes (zero World lookup)
         if (PreviewSubChunk.isStateOpaqueForCulling(state)) {
-            AxisAlignedBB box = new AxisAlignedBB(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 1.0);
+            AxisAlignedBB box = new AxisAlignedBB(
+                    pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 1.0);
             RayTraceResult res = box.calculateIntercept(start, end);
             if (res != null) {
                 return new RayTraceResult(res.hitVec, res.sideHit, pos.toImmutable());
@@ -312,7 +300,6 @@ public final class VoxelRaycaster {
             }
         }
 
-        // Fallback to block's bounding box via lightweight IBlockAccess
         try {
             AxisAlignedBB localBox = state.getBoundingBox(access, immutablePos);
             if (localBox != null) {
@@ -329,49 +316,72 @@ public final class VoxelRaycaster {
     }
 
     @Nullable
-    private static double[] intersectAABB(Ray ray,
-                                          double minX, double minY, double minZ,
-                                          double maxX, double maxY, double maxZ) {
+    private static double[] intersectAABB(
+            Ray ray, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         double tMin = Double.NEGATIVE_INFINITY;
         double tMax = Double.POSITIVE_INFINITY;
 
         if (Math.abs(ray.dx) < EPS) {
-            if (ray.ox < minX || ray.ox > maxX) return null;
+            if (ray.ox < minX || ray.ox > maxX) {
+                return null;
+            }
         } else {
             double inv = 1.0 / ray.dx;
             double t1 = (minX - ray.ox) * inv;
             double t2 = (maxX - ray.ox) * inv;
-            if (t1 > t2) { double tmp = t1; t1 = t2; t2 = tmp; }
+            if (t1 > t2) {
+                double tmp = t1;
+                t1 = t2;
+                t2 = tmp;
+            }
             tMin = Math.max(tMin, t1);
             tMax = Math.min(tMax, t2);
-            if (tMin > tMax) return null;
+            if (tMin > tMax) {
+                return null;
+            }
         }
 
         if (Math.abs(ray.dy) < EPS) {
-            if (ray.oy < minY || ray.oy > maxY) return null;
+            if (ray.oy < minY || ray.oy > maxY) {
+                return null;
+            }
         } else {
             double inv = 1.0 / ray.dy;
             double t1 = (minY - ray.oy) * inv;
             double t2 = (maxY - ray.oy) * inv;
-            if (t1 > t2) { double tmp = t1; t1 = t2; t2 = tmp; }
+            if (t1 > t2) {
+                double tmp = t1;
+                t1 = t2;
+                t2 = tmp;
+            }
             tMin = Math.max(tMin, t1);
             tMax = Math.min(tMax, t2);
-            if (tMin > tMax) return null;
+            if (tMin > tMax) {
+                return null;
+            }
         }
 
         if (Math.abs(ray.dz) < EPS) {
-            if (ray.oz < minZ || ray.oz > maxZ) return null;
+            if (ray.oz < minZ || ray.oz > maxZ) {
+                return null;
+            }
         } else {
             double inv = 1.0 / ray.dz;
             double t1 = (minZ - ray.oz) * inv;
             double t2 = (maxZ - ray.oz) * inv;
-            if (t1 > t2) { double tmp = t1; t1 = t2; t2 = tmp; }
+            if (t1 > t2) {
+                double tmp = t1;
+                t1 = t2;
+                t2 = tmp;
+            }
             tMin = Math.max(tMin, t1);
             tMax = Math.min(tMax, t2);
-            if (tMin > tMax) return null;
+            if (tMin > tMax) {
+                return null;
+            }
         }
 
-        return tMax < 0.0 ? null : new double[]{tMin, tMax};
+        return tMax < 0.0 ? null : new double[] {tMin, tMax};
     }
 
     private static int clamp(int v, int min, int max) {
@@ -380,58 +390,119 @@ public final class VoxelRaycaster {
 
     @Nullable
     private static double[] unproject(double[] inv, double ndcX, double ndcY, double ndcZ) {
-        double x = inv[0] * ndcX + inv[4] * ndcY + inv[8]  * ndcZ + inv[12];
-        double y = inv[1] * ndcX + inv[5] * ndcY + inv[9]  * ndcZ + inv[13];
+        double x = inv[0] * ndcX + inv[4] * ndcY + inv[8] * ndcZ + inv[12];
+        double y = inv[1] * ndcX + inv[5] * ndcY + inv[9] * ndcZ + inv[13];
         double z = inv[2] * ndcX + inv[6] * ndcY + inv[10] * ndcZ + inv[14];
         double w = inv[3] * ndcX + inv[7] * ndcY + inv[11] * ndcZ + inv[15];
         if (Math.abs(w) < EPS) {
             return null;
         }
-        return new double[]{x / w, y / w, z / w};
+        return new double[] {x / w, y / w, z / w};
     }
 
-    /**
-     * Exact cofactor 4x4 matrix inversion (column-major).
-     */
     @Nullable
     public static double[] invert4x4(float[] m) {
         double[] inv = new double[16];
 
-        inv[0] = m[5]  * m[10] * m[15] - m[5]  * m[11] * m[14] - m[9]  * m[6]  * m[15]
-               + m[9]  * m[7]  * m[14] + m[13] * m[6]  * m[11] - m[13] * m[7]  * m[10];
-        inv[4] = -m[4]  * m[10] * m[15] + m[4]  * m[11] * m[14] + m[8]  * m[6]  * m[15]
-               - m[8]  * m[7]  * m[14] - m[12] * m[6]  * m[11] + m[12] * m[7]  * m[10];
-        inv[8] = m[4]  * m[9] * m[15] - m[4]  * m[11] * m[13] - m[8]  * m[5] * m[15]
-               + m[8]  * m[7] * m[13] + m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
-        inv[12] = -m[4]  * m[9] * m[14] + m[4]  * m[10] * m[13] + m[8]  * m[5] * m[14]
-                - m[8]  * m[6] * m[13] - m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
+        inv[0] = m[5] * m[10] * m[15]
+                - m[5] * m[11] * m[14]
+                - m[9] * m[6] * m[15]
+                + m[9] * m[7] * m[14]
+                + m[13] * m[6] * m[11]
+                - m[13] * m[7] * m[10];
+        inv[4] = -m[4] * m[10] * m[15]
+                + m[4] * m[11] * m[14]
+                + m[8] * m[6] * m[15]
+                - m[8] * m[7] * m[14]
+                - m[12] * m[6] * m[11]
+                + m[12] * m[7] * m[10];
+        inv[8] = m[4] * m[9] * m[15]
+                - m[4] * m[11] * m[13]
+                - m[8] * m[5] * m[15]
+                + m[8] * m[7] * m[13]
+                + m[12] * m[5] * m[11]
+                - m[12] * m[7] * m[9];
+        inv[12] = -m[4] * m[9] * m[14]
+                + m[4] * m[10] * m[13]
+                + m[8] * m[5] * m[14]
+                - m[8] * m[6] * m[13]
+                - m[12] * m[5] * m[10]
+                + m[12] * m[6] * m[9];
 
-        inv[1] = -m[1]  * m[10] * m[15] + m[1]  * m[11] * m[14] + m[9]  * m[2] * m[15]
-               - m[9]  * m[3] * m[14] - m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
-        inv[5] = m[0]  * m[10] * m[15] - m[0]  * m[11] * m[14] - m[8]  * m[2] * m[15]
-               + m[8]  * m[3] * m[14] + m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
-        inv[9] = -m[0]  * m[9] * m[15] + m[0]  * m[11] * m[13] + m[8]  * m[1] * m[15]
-               - m[8]  * m[3] * m[13] - m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
-        inv[13] = m[0]  * m[9] * m[14] - m[0]  * m[10] * m[13] - m[8]  * m[1] * m[14]
-                + m[8]  * m[2] * m[13] + m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
+        inv[1] = -m[1] * m[10] * m[15]
+                + m[1] * m[11] * m[14]
+                + m[9] * m[2] * m[15]
+                - m[9] * m[3] * m[14]
+                - m[13] * m[2] * m[11]
+                + m[13] * m[3] * m[10];
+        inv[5] = m[0] * m[10] * m[15]
+                - m[0] * m[11] * m[14]
+                - m[8] * m[2] * m[15]
+                + m[8] * m[3] * m[14]
+                + m[12] * m[2] * m[11]
+                - m[12] * m[3] * m[10];
+        inv[9] = -m[0] * m[9] * m[15]
+                + m[0] * m[11] * m[13]
+                + m[8] * m[1] * m[15]
+                - m[8] * m[3] * m[13]
+                - m[12] * m[1] * m[11]
+                + m[12] * m[3] * m[9];
+        inv[13] = m[0] * m[9] * m[14]
+                - m[0] * m[10] * m[13]
+                - m[8] * m[1] * m[14]
+                + m[8] * m[2] * m[13]
+                + m[12] * m[1] * m[10]
+                - m[12] * m[2] * m[9];
 
-        inv[2] = m[1]  * m[6] * m[15] - m[1]  * m[7] * m[14] - m[5]  * m[2] * m[15]
-               + m[5]  * m[3] * m[14] + m[13] * m[2] * m[7] - m[13] * m[3] * m[6];
-        inv[6] = -m[0]  * m[6] * m[15] + m[0]  * m[7] * m[14] + m[4]  * m[2] * m[15]
-               - m[4]  * m[3] * m[14] - m[12] * m[2] * m[7] + m[12] * m[3] * m[6];
-        inv[10] = m[0]  * m[5] * m[15] - m[0]  * m[7] * m[13] - m[4]  * m[1] * m[15]
-                + m[4]  * m[3] * m[13] + m[12] * m[1] * m[7] - m[12] * m[3] * m[5];
-        inv[14] = -m[0]  * m[5] * m[14] + m[0]  * m[6] * m[13] + m[4]  * m[1] * m[14]
-                - m[4]  * m[2] * m[13] - m[12] * m[1] * m[6] + m[12] * m[2] * m[5];
+        inv[2] = m[1] * m[6] * m[15]
+                - m[1] * m[7] * m[14]
+                - m[5] * m[2] * m[15]
+                + m[5] * m[3] * m[14]
+                + m[13] * m[2] * m[7]
+                - m[13] * m[3] * m[6];
+        inv[6] = -m[0] * m[6] * m[15]
+                + m[0] * m[7] * m[14]
+                + m[4] * m[2] * m[15]
+                - m[4] * m[3] * m[14]
+                - m[12] * m[2] * m[7]
+                + m[12] * m[3] * m[6];
+        inv[10] = m[0] * m[5] * m[15]
+                - m[0] * m[7] * m[13]
+                - m[4] * m[1] * m[15]
+                + m[4] * m[3] * m[13]
+                + m[12] * m[1] * m[7]
+                - m[12] * m[3] * m[5];
+        inv[14] = -m[0] * m[5] * m[14]
+                + m[0] * m[6] * m[13]
+                + m[4] * m[1] * m[14]
+                - m[4] * m[2] * m[13]
+                - m[12] * m[1] * m[6]
+                + m[12] * m[2] * m[5];
 
-        inv[3] = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11]
-               - m[5] * m[3] * m[10] - m[9] * m[2] * m[7] + m[9] * m[3] * m[6];
-        inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11]
-               + m[4] * m[3] * m[10] + m[8] * m[2] * m[7] - m[8] * m[3] * m[6];
-        inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11]
-                - m[4] * m[3] * m[9] - m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
-        inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10]
-                + m[4] * m[2] * m[9] + m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
+        inv[3] = -m[1] * m[6] * m[11]
+                + m[1] * m[7] * m[10]
+                + m[5] * m[2] * m[11]
+                - m[5] * m[3] * m[10]
+                - m[9] * m[2] * m[7]
+                + m[9] * m[3] * m[6];
+        inv[7] = m[0] * m[6] * m[11]
+                - m[0] * m[7] * m[10]
+                - m[4] * m[2] * m[11]
+                + m[4] * m[3] * m[10]
+                + m[8] * m[2] * m[7]
+                - m[8] * m[3] * m[6];
+        inv[11] = -m[0] * m[5] * m[11]
+                + m[0] * m[7] * m[9]
+                + m[4] * m[1] * m[11]
+                - m[4] * m[3] * m[9]
+                - m[8] * m[1] * m[7]
+                + m[8] * m[3] * m[5];
+        inv[15] = m[0] * m[5] * m[10]
+                - m[0] * m[6] * m[9]
+                - m[4] * m[1] * m[10]
+                + m[4] * m[2] * m[9]
+                + m[8] * m[1] * m[6]
+                - m[8] * m[2] * m[5];
 
         double det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
         if (Math.abs(det) < 1.0e-12) {

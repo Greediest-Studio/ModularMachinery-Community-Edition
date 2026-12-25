@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.LongSupplier;
 
-/** One manager per server world. All players share one deadline and one visited-cell budget. */
 public final class AssemblyManager {
     private final ArrayDeque<AssemblySession> queue = new ArrayDeque<>();
     private final Map<UUID, AssemblySession> active = new HashMap<>();
@@ -14,25 +13,35 @@ public final class AssemblyManager {
     private final long maxNanosPerTick;
     private final LongSupplier clock;
 
-    public AssemblyManager() { this(com.shiver.mmceu.core.config.MMCEUConfig.current.runtime.assemblyBlocksPerTick, 1_000_000L); }
+    public AssemblyManager() {
+        this(com.shiver.mmceu.core.config.MMCEUConfig.current.runtime.assemblyBlocksPerTick, 1_000_000L);
+    }
+
     public AssemblyManager(int maxBlocksPerTick, long maxNanosPerTick) {
         this(maxBlocksPerTick, maxNanosPerTick, System::nanoTime);
     }
 
     AssemblyManager(int blocks, long nanos, LongSupplier clock) {
-        if (blocks < 1 || nanos < 1) throw new IllegalArgumentException("Budgets must be positive");
+        if (blocks < 1 || nanos < 1) {
+            throw new IllegalArgumentException("Budgets must be positive");
+        }
         maxBlocksPerTick = blocks;
         maxNanosPerTick = nanos;
         this.clock = clock;
     }
 
     public void start(AssemblySession session) {
-        if (session.status() != AssemblySession.Status.RUNNING && session.status() != AssemblySession.Status.COMPLETED) {
+        if (session.status() != AssemblySession.Status.RUNNING
+                && session.status() != AssemblySession.Status.COMPLETED) {
             throw new IllegalArgumentException("Stopped session");
         }
-        if (active.get(session.playerId) == session) return;
+        if (active.get(session.playerId) == session) {
+            return;
+        }
         cancel(session.playerId);
-        if (session.remaining() == 0) return;
+        if (session.remaining() == 0) {
+            return;
+        }
         active.put(session.playerId, session);
         queue.addLast(session);
     }
@@ -45,15 +54,18 @@ public final class AssemblyManager {
         }
     }
 
-    public int activeCount() { return active.size(); }
+    public int activeCount() {
+        return active.size();
+    }
 
     public TickSummary tickAll(AssemblyWorldAccess world) {
         long start = clock.getAsLong();
         int visited = 0, changed = 0, finished = 0;
         long now = start, longest = 0;
         while (!queue.isEmpty() && visited < maxBlocksPerTick) {
-            // A world edit is indivisible. Reserve the longest observed step before starting another.
-            if (clock.getAsLong() - start >= maxNanosPerTick - longest) break;
+            if (clock.getAsLong() - start >= maxNanosPerTick - longest) {
+                break;
+            }
             AssemblySession session = queue.removeFirst();
             int before = session.changed();
             try {
@@ -65,8 +77,9 @@ public final class AssemblyManager {
             }
             visited++;
             changed += session.changed() - before;
-            if (session.status() == AssemblySession.Status.RUNNING) queue.addLast(session);
-            else {
+            if (session.status() == AssemblySession.Status.RUNNING) {
+                queue.addLast(session);
+            } else {
                 active.remove(session.playerId, session);
                 finished++;
             }

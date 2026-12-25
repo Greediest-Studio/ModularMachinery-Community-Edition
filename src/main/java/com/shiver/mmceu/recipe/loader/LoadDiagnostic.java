@@ -3,7 +3,11 @@ package com.shiver.mmceu.recipe.loader;
 import java.util.Objects;
 
 public final class LoadDiagnostic {
-    public enum Severity { WARNING, ERROR }
+    public enum Severity {
+        WARNING,
+        ERROR
+    }
+
     public final Severity severity;
     public final String sourceLocation, jsonPath, message;
 
@@ -14,5 +18,8 @@ public final class LoadDiagnostic {
         this.message = Objects.requireNonNull(message);
     }
 
-    @Override public String toString() { return severity + " " + sourceLocation + " " + jsonPath + " " + message; }
+    @Override
+    public String toString() {
+        return severity + " " + sourceLocation + " " + jsonPath + " " + message;
+    }
 }

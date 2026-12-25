@@ -1,5 +1,9 @@
 package com.shiver.mmceu.assembly;
 
+import static net.minecraftforge.fluids.FluidRegistry.LAVA;
+import static net.minecraftforge.fluids.FluidRegistry.WATER;
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.assembly.source.CompositeMaterialSource;
 import com.shiver.mmceu.assembly.source.FluidContainerSource;
 import com.shiver.mmceu.assembly.source.MaterialSource;
@@ -17,14 +21,14 @@ import net.minecraftforge.items.ItemStackHandler;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import static net.minecraftforge.fluids.FluidRegistry.LAVA;
-import static net.minecraftforge.fluids.FluidRegistry.WATER;
-import static org.junit.Assert.*;
-
 public class MaterialSourcesTest {
-    @BeforeClass public static void init() { Bootstrap.register(); }
+    @BeforeClass
+    public static void init() {
+        Bootstrap.register();
+    }
 
-    @Test public void exactMetaAndNbtAndSimulation() {
+    @Test
+    public void exactMetaAndNbtAndSimulation() {
         ItemStackHandler slots = new ItemStackHandler(3);
         ItemStack wool = new ItemStack(Blocks.WOOL, 4, 3);
         slots.setStackInSlot(0, new ItemStack(Blocks.WOOL, 5, 4));
@@ -42,7 +46,8 @@ public class MaterialSourcesTest {
         assertEquals(5, slots.getStackInSlot(2).getCount());
     }
 
-    @Test public void shulkerNbtAndBagHandlerRoundTripAndPreserveMetadata() {
+    @Test
+    public void shulkerNbtAndBagHandlerRoundTripAndPreserveMetadata() {
         ItemStackHandler slots = new ItemStackHandler(2);
         ItemStack box = new ItemStack(Blocks.RED_SHULKER_BOX);
         box.getOrCreateSubCompound("BlockEntityTag").setString("CustomName", "supplies");
@@ -52,10 +57,17 @@ public class MaterialSourcesTest {
         assertEquals(0, source.insertItem(stone, true));
         assertFalse(box.getSubCompound("BlockEntityTag").hasKey("Items"));
         assertEquals(0, source.insertItem(stone, false));
-        assertEquals(1, slots.getStackInSlot(0).getSubCompound("BlockEntityTag").getTagList("Items", 10).tagCount());
+        assertEquals(
+                1,
+                slots.getStackInSlot(0)
+                        .getSubCompound("BlockEntityTag")
+                        .getTagList("Items", 10)
+                        .tagCount());
         assertEquals(6, source.extractItem(stone, 10, true));
         assertEquals(6, source.extractItem(stone, 10, false));
-        assertEquals("supplies", slots.getStackInSlot(0).getSubCompound("BlockEntityTag").getString("CustomName"));
+        assertEquals(
+                "supplies",
+                slots.getStackInSlot(0).getSubCompound("BlockEntityTag").getString("CustomName"));
         assertEquals(0, source.extractItem(stone, 1, false));
         assertEquals(1, source.insertItem(box, false));
         slots.setStackInSlot(0, ItemStack.EMPTY);
@@ -68,10 +80,11 @@ public class MaterialSourcesTest {
         assertTrue(bag.getStackInSlot(0).isEmpty());
     }
 
-    @Test public void bucketConversionsAreWholeAndRespectFreeSpace() {
+    @Test
+    public void bucketConversionsAreWholeAndRespectFreeSpace() {
         ItemStackHandler slots = new ItemStackHandler(1);
         FluidContainerSource source = new FluidContainerSource(slots);
-        for (Fluid fluid : new Fluid[]{WATER, LAVA}) {
+        for (Fluid fluid : new Fluid[] {WATER, LAVA}) {
             Item filled = fluid == WATER ? Items.WATER_BUCKET : Items.LAVA_BUCKET;
             slots.setStackInSlot(0, new ItemStack(filled));
             FluidStack request = new FluidStack(fluid, 1000);
@@ -92,10 +105,13 @@ public class MaterialSourcesTest {
         slots.setStackInSlot(0, new ItemStack(Items.BUCKET, 3));
         assertEquals(3000, source.insertFluid(new FluidStack(WATER, 3000), true));
         assertEquals(3000, source.insertFluid(new FluidStack(WATER, 3000), false));
-        for (int i = 0; i < 3; i++) assertSame(Items.WATER_BUCKET, slots.getStackInSlot(i).getItem());
+        for (int i = 0; i < 3; i++) {
+            assertSame(Items.WATER_BUCKET, slots.getStackInSlot(i).getItem());
+        }
     }
 
-    @Test public void forgeTankCommitsOnlyNewContainerAndHandlesPartialDrain() {
+    @Test
+    public void forgeTankCommitsOnlyNewContainerAndHandlesPartialDrain() {
         ItemStackHandler slots = new ItemStackHandler(1);
         slots.setStackInSlot(0, new ItemStack(Items.GLASS_BOTTLE));
         FluidContainerSource source = new FluidContainerSource(slots, stack -> new FluidHandlerItemStack(stack, 1500));
@@ -110,13 +126,21 @@ public class MaterialSourcesTest {
         assertEquals(0, source.extractFluid(water, 1000, false));
     }
 
-    @Test public void partialFluidRecoveryIsReversedBeforeRestoringTheWorld() {
+    @Test
+    public void partialFluidRecoveryIsReversedBeforeRestoringTheWorld() {
         ItemStackHandler slots = new ItemStackHandler(1);
         slots.setStackInSlot(0, new ItemStack(Items.GLASS_BOTTLE));
         FluidContainerSource tank = new FluidContainerSource(slots, stack -> new FluidHandlerItemStack(stack, 375));
         MaterialSource disconnected = new MaterialSource() {
-            @Override public int priority() { return 0; }
-            @Override public int insertFluid(FluidStack stack, boolean simulate) { return simulate ? stack.amount : 0; }
+            @Override
+            public int priority() {
+                return 0;
+            }
+
+            @Override
+            public int insertFluid(FluidStack stack, boolean simulate) {
+                return simulate ? stack.amount : 0;
+            }
         };
         CompositeMaterialSource sources = new CompositeMaterialSource(disconnected, tank);
         FluidStack water = new FluidStack(WATER, 1000);
@@ -131,20 +155,32 @@ public class MaterialSourcesTest {
         assertEquals(625, shortfall);
     }
 
-    @Test public void staleSimulationAndRefusedEditsRollBackAcrossSources() {
+    @Test
+    public void staleSimulationAndRefusedEditsRollBackAcrossSources() {
         ItemStackHandler slots = new ItemStackHandler(1);
         ItemStack stone = new ItemStack(Blocks.STONE, 2);
         slots.setStackInSlot(0, stone.copy());
         MaterialSource stale = new MaterialSource() {
-            @Override public int priority() { return 0; }
-            @Override public int extractItem(ItemStack stack, int n, boolean simulate) { return simulate ? n : 0; }
+            @Override
+            public int priority() {
+                return 0;
+            }
+
+            @Override
+            public int extractItem(ItemStack stack, int n, boolean simulate) {
+                return simulate ? n : 0;
+            }
         };
         CompositeMaterialSource sources = new CompositeMaterialSource(stale, new PlayerInventorySource(slots));
-        assertEquals(1, sources.supplyExact(stone, null, 3, () -> { throw new AssertionError(); }));
+        assertEquals(1, sources.supplyExact(stone, null, 3, () -> {
+            throw new AssertionError();
+        }));
         assertEquals(2, slots.getStackInSlot(0).getCount());
         assertEquals(-1, sources.supplyExact(stone, null, 2, () -> false));
         assertEquals(2, slots.getStackInSlot(0).getCount());
-        assertEquals(-1, sources.recoverExact(stone, null, 1, () -> false, () -> { throw new AssertionError(); }));
+        assertEquals(-1, sources.recoverExact(stone, null, 1, () -> false, () -> {
+            throw new AssertionError();
+        }));
         assertEquals(2, slots.getStackInSlot(0).getCount());
     }
 }

@@ -24,6 +24,11 @@ public class RecipeEvent extends MachineEvent {
     }
 
     @ZenGetter("activeRecipe")
-    public ActiveMachineRecipe getActiveRecipe() { return activeRecipe; }
-    public RecipeThread getRecipeThread() { return thread; }
+    public ActiveMachineRecipe getActiveRecipe() {
+        return activeRecipe;
+    }
+
+    public RecipeThread getRecipeThread() {
+        return thread;
+    }
 }

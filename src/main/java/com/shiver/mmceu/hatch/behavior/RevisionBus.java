@@ -1,29 +1,35 @@
 package com.shiver.mmceu.hatch.behavior;
 
 import com.shiver.mmceu.api.hatch.RevisionListener;
-
 import java.util.Arrays;
 import java.util.Objects;
 
-/** Main-thread bus. Copy only on subscription changes so callbacks may remove themselves. */
 public final class RevisionBus {
     private static final RevisionListener[] EMPTY = new RevisionListener[0];
     private RevisionListener[] subscribers = EMPTY;
     private long revision, lastTick;
     private int sent;
 
-    public long getRevision() { return revision; }
+    public long getRevision() {
+        return revision;
+    }
 
     public void subscribe(RevisionListener listener) {
         Objects.requireNonNull(listener);
-        for (RevisionListener existing : subscribers) if (existing == listener) return;
+        for (RevisionListener existing : subscribers) {
+            if (existing == listener) {
+                return;
+            }
+        }
         subscribers = Arrays.copyOf(subscribers, subscribers.length + 1);
         subscribers[subscribers.length - 1] = listener;
     }
 
     public void unsubscribe(RevisionListener listener) {
         for (int i = 0; i < subscribers.length; i++) {
-            if (subscribers[i] != listener) continue;
+            if (subscribers[i] != listener) {
+                continue;
+            }
             RevisionListener[] next = Arrays.copyOf(subscribers, subscribers.length - 1);
             System.arraycopy(subscribers, i + 1, next, i, next.length - i);
             subscribers = next;
@@ -31,7 +37,9 @@ public final class RevisionBus {
         }
     }
 
-    public void resetCoalescingWindow() { sent = 0; }
+    public void resetCoalescingWindow() {
+        sent = 0;
+    }
 
     public void clearSubscribers() {
         subscribers = EMPTY;
@@ -44,17 +52,24 @@ public final class RevisionBus {
     }
 
     public void changed(long tick, int mask) {
-        if (mask == 0) return;
+        if (mask == 0) {
+            return;
+        }
         long current = ++revision;
-        if (subscribers.length == 0) return;
+        if (subscribers.length == 0) {
+            return;
+        }
         if (tick != lastTick) {
             lastTick = tick;
             sent = 0;
         }
-        // A second upgrade edit can change a fully occupied controller without a subsequent search.
         int fresh = mask & (~sent | com.shiver.mmceu.api.hatch.ResourceMask.UPGRADE);
-        if (fresh == 0) return;
+        if (fresh == 0) {
+            return;
+        }
         sent |= fresh;
-        for (RevisionListener listener : subscribers) listener.onHatchChanged(current, fresh);
+        for (RevisionListener listener : subscribers) {
+            listener.onHatchChanged(current, fresh);
+        }
     }
 }

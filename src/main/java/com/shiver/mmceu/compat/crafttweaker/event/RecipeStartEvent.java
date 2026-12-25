@@ -11,5 +11,4 @@ public class RecipeStartEvent extends RecipeEvent {
     public RecipeStartEvent(IMachineController controller, RecipeThread thread) {
         super(controller, thread);
     }
-
 }

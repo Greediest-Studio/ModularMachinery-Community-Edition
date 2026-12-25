@@ -4,9 +4,9 @@ import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.machine.component.ModifierLedger;
 import crafttweaker.annotations.ZenRegister;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.nbt.NBTTagCompound;
 import java.util.Map;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.ResourceLocation;
 import stanhebben.zenscript.annotations.ZenClass;
 
 @ZenRegister
@@ -19,9 +19,12 @@ public final class RecipeModifier {
     public final boolean chance;
 
     public RecipeModifier(String type, String io, float value, int operation, boolean chance) {
-        if (!"input".equalsIgnoreCase(io) && !"output".equalsIgnoreCase(io))
+        if (!"input".equalsIgnoreCase(io) && !"output".equalsIgnoreCase(io)) {
             throw new IllegalArgumentException("Unknown IO " + io);
-        if (operation < 0 || operation > 1 || !Float.isFinite(value)) throw new IllegalArgumentException("Invalid modifier");
+        }
+        if (operation < 0 || operation > 1 || !Float.isFinite(value)) {
+            throw new IllegalArgumentException("Invalid modifier");
+        }
         target = NamespaceAliases.parse(type);
         this.io = io;
         this.value = value;
@@ -47,22 +50,36 @@ public final class RecipeModifier {
         values.clear();
         for (String name : tag.getKeySet()) {
             NBTTagCompound entry = tag.getCompoundTag(name);
-            values.put(name, new RecipeModifier(entry.getString("Type"), entry.getString("IO"),
-                    entry.getFloat("Value"), entry.getInteger("Operation"), entry.getBoolean("Chance")));
+            values.put(
+                    name,
+                    new RecipeModifier(
+                            entry.getString("Type"),
+                            entry.getString("IO"),
+                            entry.getFloat("Value"),
+                            entry.getInteger("Operation"),
+                            entry.getBoolean("Chance")));
         }
     }
 
     public RecipeModifier stacked(int count) {
-        return new RecipeModifier(target.toString(), io, operation == 0 ? value * count : (float) Math.pow(value, count),
-                operation, chance);
+        return new RecipeModifier(
+                target.toString(),
+                io,
+                operation == 0 ? value * count : (float) Math.pow(value, count),
+                operation,
+                chance);
     }
 
-    public boolean multiplier() { return operation == 1 && !chance; }
+    public boolean multiplier() {
+        return operation == 1 && !chance;
+    }
 
     public ModifierLedger.Factor factor(ResourceTypeRegistry types) {
         boolean time = target.equals(NamespaceAliases.parse("duration"));
         int index = time ? 0 : types.ordinalOf(target);
-        if (index < 0 || index >= types.size()) throw new IllegalArgumentException("Unknown resource " + target);
+        if (index < 0 || index >= types.size()) {
+            throw new IllegalArgumentException("Unknown resource " + target);
+        }
         return factor(index);
     }
 
@@ -73,8 +90,17 @@ public final class RecipeModifier {
         double chanceAdd = !time && chance && operation == 0 ? value : 0;
         double chanceScale = !time && chance && operation == 1 ? value : 1;
         boolean input = "input".equalsIgnoreCase(io);
-        return new ModifierLedger.Factor(index, !time && input ? scale : 1, !time && !input ? scale : 1, time ? scale : 1,
-                time ? add : 0, !time && input ? add : 0, !time && !input ? add : 0,
-                input ? chanceAdd : 0, input ? 0 : chanceAdd, input ? chanceScale : 1, input ? 1 : chanceScale);
+        return new ModifierLedger.Factor(
+                index,
+                !time && input ? scale : 1,
+                !time && !input ? scale : 1,
+                time ? scale : 1,
+                time ? add : 0,
+                !time && input ? add : 0,
+                !time && !input ? add : 0,
+                input ? chanceAdd : 0,
+                input ? 0 : chanceAdd,
+                input ? chanceScale : 1,
+                input ? 1 : chanceScale);
     }
 }

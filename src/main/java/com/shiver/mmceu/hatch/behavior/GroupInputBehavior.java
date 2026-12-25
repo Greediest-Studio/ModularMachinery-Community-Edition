@@ -15,7 +15,10 @@ public final class GroupInputBehavior implements HatchBehavior {
     private int groupId;
     private boolean isolated;
 
-    @Override public GroupInputBehavior newInstance() { return new GroupInputBehavior(); }
+    @Override
+    public GroupInputBehavior newInstance() {
+        return new GroupInputBehavior();
+    }
 
     @Override
     public void onAttach(HatchContext ctx) {
@@ -23,17 +26,26 @@ public final class GroupInputBehavior implements HatchBehavior {
         groupId = ctx.spec().defaultGroupId();
     }
 
-    public int groupId() { return groupId; }
-    public boolean isolated() { return isolated; }
+    public int groupId() {
+        return groupId;
+    }
+
+    public boolean isolated() {
+        return isolated;
+    }
 
     public void setGroupId(int value) {
-        if (value == groupId) return;
+        if (value == groupId) {
+            return;
+        }
         groupId = value;
         host.notifyContentChanged(ResourceMask.CONTROL);
     }
 
     public void setIsolated(boolean value) {
-        if (isolated == value) return;
+        if (isolated == value) {
+            return;
+        }
         isolated = value;
         host.notifyContentChanged(ResourceMask.CONTROL);
     }

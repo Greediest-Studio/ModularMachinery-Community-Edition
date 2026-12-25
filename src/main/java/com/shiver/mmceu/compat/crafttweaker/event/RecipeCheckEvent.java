@@ -12,11 +12,12 @@ import stanhebben.zenscript.annotations.ZenSetter;
 @ZenRegister
 @ZenClass("mods.modularmachinery.RecipeCheckEvent")
 public class RecipeCheckEvent extends RecipeEvent {
-    public final Phase   phase;
-    private      boolean isFailure     = false;
-    private      String  failureReason = null;
+    public final Phase phase;
+    private boolean isFailure = false;
+    private String failureReason = null;
 
-    public RecipeCheckEvent(IMachineController controller, RecipeThread thread, ActiveMachineRecipe recipe, Phase phase) {
+    public RecipeCheckEvent(
+            IMachineController controller, RecipeThread thread, ActiveMachineRecipe recipe, Phase phase) {
         super(controller, thread, recipe);
         this.phase = phase;
     }

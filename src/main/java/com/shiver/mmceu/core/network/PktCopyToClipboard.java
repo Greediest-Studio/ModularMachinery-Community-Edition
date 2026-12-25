@@ -2,27 +2,33 @@ package com.shiver.mmceu.core.network;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.handler.codec.DecoderException;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
+import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
+import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
+import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
 
 public final class PktCopyToClipboard implements IMessage, IMessageHandler<PktCopyToClipboard, IMessage> {
     public static final int MAX_COMPRESSED_BYTES = 512 * 1024;
     public static final int MAX_DECOMPRESSED_BYTES = 4 * 1024 * 1024;
 
     private String text = "";
+
     public PktCopyToClipboard() {}
-    public PktCopyToClipboard(String text) { this.text = text == null ? "" : text; }
-    public String text() { return text; }
+
+    public PktCopyToClipboard(String text) {
+        this.text = text == null ? "" : text;
+    }
+
+    public String text() {
+        return text;
+    }
 
     @Override
     public void toBytes(ByteBuf buf) {
@@ -38,7 +44,8 @@ public final class PktCopyToClipboard implements IMessage, IMessageHandler<PktCo
         }
         byte[] compressed = out.toByteArray();
         if (compressed.length > MAX_COMPRESSED_BYTES) {
-            throw new IllegalArgumentException("Compressed clipboard payload exceeds max wire size: " + compressed.length);
+            throw new IllegalArgumentException(
+                    "Compressed clipboard payload exceeds max wire size: " + compressed.length);
         }
         PacketBufUtil.writeVarLong(buf, compressed.length);
         buf.writeBytes(compressed);
@@ -72,15 +79,17 @@ public final class PktCopyToClipboard implements IMessage, IMessageHandler<PktCo
 
     @Override
     public IMessage onMessage(PktCopyToClipboard message, MessageContext ctx) {
-        if (ctx.side == Side.CLIENT) Client.apply(message.text);
+        if (ctx.side == Side.CLIENT) {
+            Client.apply(message.text);
+        }
         return null;
     }
 
     @SideOnly(Side.CLIENT)
     private static final class Client {
         static void apply(String value) {
-            net.minecraft.client.Minecraft.getMinecraft().addScheduledTask(() ->
-                    net.minecraft.client.gui.GuiScreen.setClipboardString(value));
+            net.minecraft.client.Minecraft.getMinecraft()
+                    .addScheduledTask(() -> net.minecraft.client.gui.GuiScreen.setClipboardString(value));
         }
     }
 }

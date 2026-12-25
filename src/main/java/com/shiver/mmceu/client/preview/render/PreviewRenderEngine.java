@@ -1,45 +1,19 @@
 package com.shiver.mmceu.client.preview.render;
 
-import com.shiver.mmceu.structure.MachineDefinition;
-
-import com.shiver.mmceu.machine.TileController;
-
-import com.shiver.mmceu.client.renderer.GeckoClientBridge;
-
-import com.shiver.mmceu.client.renderer.GeckoSupport;
-
-import com.shiver.mmceu.core.config.MMCEUConfig;
-
 import com.shiver.mmceu.MMCEUMod;
-
-import com.shiver.mmceu.client.preview.data.PreviewMaterials;
-
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
+import com.shiver.mmceu.client.preview.data.PreviewMaterials;
 import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
 import com.shiver.mmceu.client.preview.state.PreviewCamera;
 import com.shiver.mmceu.client.preview.state.PreviewViewMode;
+import com.shiver.mmceu.client.renderer.geo.GeckoClientBridge;
+import com.shiver.mmceu.client.renderer.geo.GeckoSupport;
+import com.shiver.mmceu.core.config.MMCEUConfig;
+import com.shiver.mmceu.machine.TileController;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.ScaledResolution;
-import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.OpenGlHelper;
-import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.texture.TextureMap;
-import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.BlockRenderLayer;
-import net.minecraft.util.math.BlockPos;
-import net.minecraftforge.client.ForgeHooksClient;
-import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL11;
-
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
 import java.nio.DoubleBuffer;
 import java.nio.FloatBuffer;
 import java.util.ArrayDeque;
@@ -58,94 +32,102 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
+import net.minecraft.client.renderer.RenderHelper;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.texture.TextureMap;
+import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.BlockRenderLayer;
+import net.minecraft.util.math.BlockPos;
+import net.minecraftforge.client.ForgeHooksClient;
+import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.GL11;
 
-/**
- * Multi-threaded sectioned VBO render engine for multiblock previews.
- * <p>
- * Responsibilities:
- * <ul>
- *     <li>Priority-scheduled asynchronous compilation of 16x16x16 sections with generation cancellation.</li>
- *     <li>Time-sliced main-thread VBO uploads (budget: 2.5 ms or 8 MiB per frame).</li>
- *     <li>Frustum culling, offscreen FBO idle caching, and OptiFine shader state isolation.</li>
- *     <li>Zero-latency Build-Up slicing ({@code GL_CLIP_PLANE0} + async top cap) and 8-layer LRU Single-Slice cache.</li>
- *     <li>Frustum-culled, distance-sorted, budgeted, exception-isolated TESR rendering.</li>
- *     <li>Batched VBO overlays for material/upgrade highlights, controller X-ray box, and selected block wireframe.</li>
- * </ul>
- */
 public final class PreviewRenderEngine {
     public static final boolean PROFILE_ENABLED = Boolean.getBoolean("mmce.preview.profile");
 
-    private static final long MAX_UPLOAD_NANOS_PER_FRAME = 2_500_000L; // 2.5 ms
-    private static final long MAX_UPLOAD_BYTES_PER_FRAME = 8L * 1024L * 1024L; // 8 MiB
-    private static final int  MAX_FALLBACK_TILES_FRAME   = 16;
-    private static final int  SLICE_CACHE_CAPACITY       = 8;
+    private static final long MAX_UPLOAD_NANOS_PER_FRAME = 2_500_000L;
+    private static final long MAX_UPLOAD_BYTES_PER_FRAME = 8L * 1024L * 1024L;
+    private static final int MAX_FALLBACK_TILES_FRAME = 16;
+    private static final int SLICE_CACHE_CAPACITY = 8;
 
-    private static final FloatBuffer  GL_MATRIX_BUF = BufferUtils.createFloatBuffer(16);
+    private static final FloatBuffer GL_MATRIX_BUF = BufferUtils.createFloatBuffer(16);
     private static final DoubleBuffer CLIP_PLANE_BUF = BufferUtils.createDoubleBuffer(4);
     private static final Set<Class<?>> LOGGED_TESR_ERRORS = ConcurrentHashMap.newKeySet();
 
-    // Dark slate blueprint viewport clear color (#1A212C)
     private static final float CLEAR_R = 0x1A / 255.0f;
     private static final float CLEAR_G = 0x21 / 255.0f;
     private static final float CLEAR_B = 0x2C / 255.0f;
     private static final float CLEAR_A = 1.0f;
 
-    private final PreviewFboTarget             fboTarget = new PreviewFboTarget();
-    private final SectionGpuMesh.StagingBuffer staging   = new SectionGpuMesh.StagingBuffer();
-    private final PreviewFrustum               frustum   = new PreviewFrustum();
+    private final PreviewFboTarget fboTarget = new PreviewFboTarget();
+    private final SectionGpuMesh.StagingBuffer staging = new SectionGpuMesh.StagingBuffer();
+    private final PreviewFrustum frustum = new PreviewFrustum();
 
-    private final float[] projMatrix      = new float[16];
+    private final float[] projMatrix = new float[16];
     private final float[] modelViewMatrix = new float[16];
 
     private final AtomicInteger compileGeneration = new AtomicInteger(0);
 
     @Nullable
-    private PreviewVoxelGrid   grid;
+    private PreviewVoxelGrid grid;
+
     @Nullable
     private PreviewBlockAccess blockAccess;
+
     @Nullable
-    private MachineDefinition     machine;
-    private boolean            structureFormed = false;
+    private MachineDefinition machine;
+
+    private boolean structureFormed = false;
 
     @Nullable
     private SectionGpuMesh[] sectionMeshes;
-    private int              totalScheduledSections = 0;
-    private int              completedSections      = 0;
-    private long             sceneGpuBytes          = 0L;
-    private boolean          vramBudgetExceeded     = false;
+
+    private int totalScheduledSections = 0;
+    private int completedSections = 0;
+    private long sceneGpuBytes = 0L;
+    private boolean vramBudgetExceeded = false;
 
     private final ConcurrentLinkedQueue<SectionMeshData> completedSectionQueue = new ConcurrentLinkedQueue<>();
-    private final Int2ObjectOpenHashMap<List<BlockPos>>  fallbacksBySection = new Int2ObjectOpenHashMap<>();
-    private boolean                                      fallbackMeshDirty = false;
+    private final Int2ObjectOpenHashMap<List<BlockPos>> fallbacksBySection = new Int2ObjectOpenHashMap<>();
+    private boolean fallbackMeshDirty = false;
+
     @Nullable
     private SectionGpuMesh fallbackMesh;
+
     private final ArrayDeque<PreviewStructureBuilder.PendingTileInit> pendingMainThreadTiles = new ArrayDeque<>();
 
-    // Single-Slice 8-layer LRU cache (key = worldY) with coalesced single-slot worker
     private final LinkedHashMap<Integer, SectionGpuMesh> sliceCache = new LinkedHashMap<>(16, 0.75f, true);
-    private final Set<Integer>                           staleSliceYs = new HashSet<>();
-    private final AtomicInteger                          sliceCompileGeneration = new AtomicInteger(0);
-    private final AtomicBoolean                          sliceWorkerActive = new AtomicBoolean(false);
+    private final Set<Integer> staleSliceYs = new HashSet<>();
+    private final AtomicInteger sliceCompileGeneration = new AtomicInteger(0);
+    private final AtomicBoolean sliceWorkerActive = new AtomicBoolean(false);
     private final ConcurrentLinkedQueue<SectionMeshData> completedSliceQueue = new ConcurrentLinkedQueue<>();
-    private volatile int                                 desiredSliceWorldY = Integer.MIN_VALUE;
+    private volatile int desiredSliceWorldY = Integer.MIN_VALUE;
 
-    // Build-Up exposed top cap 8-layer LRU cache (key = worldY) with coalesced single-slot worker
     private final LinkedHashMap<Integer, SectionGpuMesh> buildUpCapCache = new LinkedHashMap<>(16, 0.75f, true);
-    private final Set<Integer>                           staleCapYs = new HashSet<>();
-    private final AtomicInteger                          capCompileGeneration = new AtomicInteger(0);
-    private final AtomicBoolean                          capWorkerActive = new AtomicBoolean(false);
+    private final Set<Integer> staleCapYs = new HashSet<>();
+    private final AtomicInteger capCompileGeneration = new AtomicInteger(0);
+    private final AtomicBoolean capWorkerActive = new AtomicBoolean(false);
     private final ConcurrentLinkedQueue<SectionMeshData> completedCapQueue = new ConcurrentLinkedQueue<>();
-    private volatile int                                 desiredCapWorldY = Integer.MIN_VALUE;
+    private volatile int desiredCapWorldY = Integer.MIN_VALUE;
 
-    // Batched VBO highlights with independent cancellation tokens
     private final SectionGpuMesh.HighlightGpuMesh materialHighlightMesh = new SectionGpuMesh.HighlightGpuMesh();
-    private final SectionGpuMesh.HighlightGpuMesh upgradeHighlightMesh  = new SectionGpuMesh.HighlightGpuMesh();
-    private final AtomicInteger                   materialHighlightGeneration = new AtomicInteger(0);
-    private final AtomicInteger                   upgradeHighlightGeneration  = new AtomicInteger(0);
-    private final ConcurrentLinkedQueue<SectionMeshData.HighlightMeshData> completedMaterialHighlight = new ConcurrentLinkedQueue<>();
-    private final ConcurrentLinkedQueue<SectionMeshData.HighlightMeshData> completedUpgradeHighlight  = new ConcurrentLinkedQueue<>();
+    private final SectionGpuMesh.HighlightGpuMesh upgradeHighlightMesh = new SectionGpuMesh.HighlightGpuMesh();
+    private final AtomicInteger materialHighlightGeneration = new AtomicInteger(0);
+    private final AtomicInteger upgradeHighlightGeneration = new AtomicInteger(0);
+    private final ConcurrentLinkedQueue<SectionMeshData.HighlightMeshData> completedMaterialHighlight =
+            new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<SectionMeshData.HighlightMeshData> completedUpgradeHighlight =
+            new ConcurrentLinkedQueue<>();
 
-    // Per-frame telemetry
     private final List<BlockPos> visibleTesrScratch = new ArrayList<>(64);
     private int lastVisibleTesrTotal = 0;
     private int lastRenderedTesrCount = 0;
@@ -154,20 +136,22 @@ public final class PreviewRenderEngine {
     private long compileStartNanos = 0L;
     private boolean loggedCompileComplete = false;
 
-    public void loadScene(@Nonnull MachineDefinition machine,
-                          @Nonnull PreviewVoxelGrid newGrid,
-                          @Nonnull PreviewBlockAccess newAccess,
-                          boolean structureFormed,
-                          @Nonnull PreviewCamera camera) {
+    public void loadScene(
+            @Nonnull MachineDefinition machine,
+            @Nonnull PreviewVoxelGrid newGrid,
+            @Nonnull PreviewBlockAccess newAccess,
+            boolean structureFormed,
+            @Nonnull PreviewCamera camera) {
         loadScene(machine, newGrid, newAccess, structureFormed, camera, Collections.emptyList());
     }
 
-    public void loadScene(@Nonnull MachineDefinition machine,
-                          @Nonnull PreviewVoxelGrid newGrid,
-                          @Nonnull PreviewBlockAccess newAccess,
-                          boolean structureFormed,
-                          @Nonnull PreviewCamera camera,
-                          @Nonnull List<PreviewStructureBuilder.PendingTileInit> pendingTiles) {
+    public void loadScene(
+            @Nonnull MachineDefinition machine,
+            @Nonnull PreviewVoxelGrid newGrid,
+            @Nonnull PreviewBlockAccess newAccess,
+            boolean structureFormed,
+            @Nonnull PreviewCamera camera,
+            @Nonnull List<PreviewStructureBuilder.PendingTileInit> pendingTiles) {
         clearGpuMeshes();
         this.machine = machine;
         this.grid = newGrid;
@@ -191,9 +175,6 @@ public final class PreviewRenderEngine {
         fboTarget.markDirty();
     }
 
-    /**
-     * Recompiles ONLY the specified dirty section grid indices (incremental cycling update).
-     */
     public void recompileSections(@Nonnull int[] dirtySectionIndices) {
         PreviewVoxelGrid g = this.grid;
         PreviewBlockAccess access = this.blockAccess;
@@ -210,7 +191,6 @@ public final class PreviewRenderEngine {
                 }
             });
         }
-        // Mark overlapping cached slices & build-up caps as stale so they refresh in-place with zero flicker
         markOverlappingSlicesAndCapsStale(g, dirtySectionIndices);
         fboTarget.markDirty();
     }
@@ -253,8 +233,7 @@ public final class PreviewRenderEngine {
                 lastCompiledGen = sliceGen;
                 PreviewBlockAccess sliceAccess = access.sliceView(targetY);
                 SectionMeshData data = SectionMeshCompiler.compileSingleLayer(
-                    g, sliceAccess, targetY, gen, compileGeneration, sliceGen, sliceCompileGeneration
-                );
+                        g, sliceAccess, targetY, gen, compileGeneration, sliceGen, sliceCompileGeneration);
                 if (data != null && compileGeneration.get() == gen && sliceCompileGeneration.get() == sliceGen) {
                     completedSliceQueue.offer(data);
                 }
@@ -266,9 +245,10 @@ public final class PreviewRenderEngine {
             sliceWorkerActive.set(false);
             int latest = desiredSliceWorldY;
             if (latest != Integer.MIN_VALUE
-                && (latest != lastCompiledY || sliceCompileGeneration.get() != lastCompiledGen)
-                && this.grid != null && this.blockAccess != null
-                && sliceWorkerActive.compareAndSet(false, true)) {
+                    && (latest != lastCompiledY || sliceCompileGeneration.get() != lastCompiledGen)
+                    && this.grid != null
+                    && this.blockAccess != null
+                    && sliceWorkerActive.compareAndSet(false, true)) {
                 PreviewStructureBuilder.getWorkerPool().execute(this::runCoalescedSliceWorker);
             }
         }
@@ -304,7 +284,10 @@ public final class PreviewRenderEngine {
                 int targetY = desiredCapWorldY;
                 PreviewVoxelGrid g = this.grid;
                 PreviewBlockAccess access = this.blockAccess;
-                if (targetY == Integer.MIN_VALUE || g == null || access == null || targetY >= g.getWorldMax().getY()) {
+                if (targetY == Integer.MIN_VALUE
+                        || g == null
+                        || access == null
+                        || targetY >= g.getWorldMax().getY()) {
                     lastCompiledY = targetY;
                     lastCompiledGen = capCompileGeneration.get();
                     return;
@@ -315,8 +298,7 @@ public final class PreviewRenderEngine {
                 lastCompiledGen = capGen;
                 PreviewBlockAccess clamped = access.clampedView(targetY);
                 SectionMeshData data = SectionMeshCompiler.compileSingleLayer(
-                    g, clamped, targetY, gen, compileGeneration, capGen, capCompileGeneration
-                );
+                        g, clamped, targetY, gen, compileGeneration, capGen, capCompileGeneration);
                 if (data != null && compileGeneration.get() == gen && capCompileGeneration.get() == capGen) {
                     completedCapQueue.offer(data);
                 }
@@ -329,17 +311,21 @@ public final class PreviewRenderEngine {
             int latest = desiredCapWorldY;
             PreviewVoxelGrid g = this.grid;
             if (latest != Integer.MIN_VALUE
-                && (latest != lastCompiledY || capCompileGeneration.get() != lastCompiledGen)
-                && g != null && this.blockAccess != null && latest < g.getWorldMax().getY()
-                && capWorkerActive.compareAndSet(false, true)) {
+                    && (latest != lastCompiledY || capCompileGeneration.get() != lastCompiledGen)
+                    && g != null
+                    && this.blockAccess != null
+                    && latest < g.getWorldMax().getY()
+                    && capWorkerActive.compareAndSet(false, true)) {
                 PreviewStructureBuilder.getWorkerPool().execute(this::runCoalescedCapWorker);
             }
         }
     }
 
-    public void rebuildMaterialHighlight(@Nullable PreviewMaterials.ItemStackKey key,
-                                         @Nullable Set<net.minecraft.block.state.IBlockState> exactTargetStates,
-                                         int minVisibleY, int maxVisibleY) {
+    public void rebuildMaterialHighlight(
+            @Nullable PreviewMaterials.ItemStackKey key,
+            @Nullable Set<net.minecraft.block.state.IBlockState> exactTargetStates,
+            int minVisibleY,
+            int maxVisibleY) {
         int hGen = materialHighlightGeneration.incrementAndGet();
         completedMaterialHighlight.clear();
         PreviewVoxelGrid g = this.grid;
@@ -348,25 +334,37 @@ public final class PreviewRenderEngine {
             fboTarget.markDirty();
             return;
         }
-        PreviewMaterials.ItemStackKey safeKey = key != null ? key : new PreviewMaterials.ItemStackKey(net.minecraft.item.ItemStack.EMPTY);
-        Set<net.minecraft.block.state.IBlockState> statesSnapshot = exactTargetStates == null
-            ? null : new HashSet<>(exactTargetStates);
+        PreviewMaterials.ItemStackKey safeKey =
+                key != null ? key : new PreviewMaterials.ItemStackKey(net.minecraft.item.ItemStack.EMPTY);
+        Set<net.minecraft.block.state.IBlockState> statesSnapshot =
+                exactTargetStates == null ? null : new HashSet<>(exactTargetStates);
         int gen = compileGeneration.get();
         PreviewStructureBuilder.getWorkerPool().execute(() -> {
             if (compileGeneration.get() != gen || materialHighlightGeneration.get() != hGen) {
                 return;
             }
             SectionMeshData.HighlightMeshData data = SectionMeshCompiler.compileMaterialHighlight(
-                g, safeKey, statesSnapshot, minVisibleY, maxVisibleY, 1.0f, 0.72f, 0.08f, 0.54f,
-                gen, compileGeneration, hGen, materialHighlightGeneration
-            );
+                    g,
+                    safeKey,
+                    statesSnapshot,
+                    minVisibleY,
+                    maxVisibleY,
+                    1.0f,
+                    0.72f,
+                    0.08f,
+                    0.54f,
+                    gen,
+                    compileGeneration,
+                    hGen,
+                    materialHighlightGeneration);
             if (data != null && compileGeneration.get() == gen && materialHighlightGeneration.get() == hGen) {
                 completedMaterialHighlight.offer(data);
             }
         });
     }
 
-    public void rebuildUpgradeHighlight(@Nonnull Collection<BlockPos> worldPositions, int minVisibleY, int maxVisibleY) {
+    public void rebuildUpgradeHighlight(
+            @Nonnull Collection<BlockPos> worldPositions, int minVisibleY, int maxVisibleY) {
         int hGen = upgradeHighlightGeneration.incrementAndGet();
         completedUpgradeHighlight.clear();
         if (worldPositions.isEmpty()) {
@@ -381,9 +379,17 @@ public final class PreviewRenderEngine {
                 return;
             }
             SectionMeshData.HighlightMeshData data = SectionMeshCompiler.compilePositionHighlight(
-                snapshot, minVisibleY, maxVisibleY, 0.12f, 0.98f, 0.36f, 0.56f,
-                gen, compileGeneration, hGen, upgradeHighlightGeneration
-            );
+                    snapshot,
+                    minVisibleY,
+                    maxVisibleY,
+                    0.12f,
+                    0.98f,
+                    0.36f,
+                    0.56f,
+                    gen,
+                    compileGeneration,
+                    hGen,
+                    upgradeHighlightGeneration);
             if (data != null && compileGeneration.get() == gen && upgradeHighlightGeneration.get() == hGen) {
                 completedUpgradeHighlight.offer(data);
             }
@@ -394,11 +400,6 @@ public final class PreviewRenderEngine {
         fboTarget.markDirty();
     }
 
-    /**
-     * Drains async compiled meshes onto the GPU within strict per-frame time/byte budgets.
-     *
-     * @return {@code true} if any GPU resource changed (caller should redraw FBO).
-     */
     public boolean processUploads() {
         boolean uploadedAny = false;
         int curGen = compileGeneration.get();
@@ -406,7 +407,6 @@ public final class PreviewRenderEngine {
         long uploadedBytes = 0L;
         long maxSceneVramBytes = Math.max(64L, (long) MMCEUConfig.current.preview.previewVramBudgetMB) * 1024L * 1024L;
 
-        // 1. Upload completed sections within 2.5 ms / 8 MiB frame budget
         SectionMeshData secData;
         while ((secData = completedSectionQueue.poll()) != null) {
             if (secData.getGeneration() != curGen) {
@@ -415,7 +415,6 @@ public final class PreviewRenderEngine {
             completedSections = Math.min(totalScheduledSections, completedSections + 1);
             int secIdx = secData.getSectionGridIndex();
 
-            // Replace this section's fallback bucket (prevents infinite duplicate growth on cycling)
             if (!secData.getFallbackPositions().isEmpty()) {
                 fallbacksBySection.put(secIdx, secData.getFallbackPositions());
                 fallbackMeshDirty = true;
@@ -435,9 +434,12 @@ public final class PreviewRenderEngine {
                     PreviewSubChunk sec = grid.getSectionByGridIndex(secIdx);
                     if (sec != null) {
                         mesh = new SectionGpuMesh(
-                            sec.originX, sec.originY, sec.originZ,
-                            sec.originX + 16.0f, sec.originY + 16.0f, sec.originZ + 16.0f
-                        );
+                                sec.originX,
+                                sec.originY,
+                                sec.originZ,
+                                sec.originX + 16.0f,
+                                sec.originY + 16.0f,
+                                sec.originZ + 16.0f);
                         sectionMeshes[secIdx] = mesh;
                     }
                 }
@@ -450,12 +452,11 @@ public final class PreviewRenderEngine {
             }
 
             if (uploadedBytes >= MAX_UPLOAD_BYTES_PER_FRAME
-                || (System.nanoTime() - startNanos) >= MAX_UPLOAD_NANOS_PER_FRAME) {
+                    || (System.nanoTime() - startNanos) >= MAX_UPLOAD_NANOS_PER_FRAME) {
                 break;
             }
         }
 
-        // 2. Drain single-slice completed meshes into 8-entry LRU cache
         SectionMeshData sliceData;
         while ((sliceData = completedSliceQueue.poll()) != null) {
             if (sliceData.getGeneration() != curGen) {
@@ -465,8 +466,7 @@ public final class PreviewRenderEngine {
             staleSliceYs.remove(wy);
             if (!sliceData.getFallbackPositions().isEmpty() && blockAccess != null) {
                 SectionMeshData fb = SectionMeshCompiler.compileFallbackBatchMainThread(
-                    blockAccess.sliceView(wy), sliceData.getFallbackPositions(), curGen
-                );
+                        blockAccess.sliceView(wy), sliceData.getFallbackPositions(), curGen);
                 sliceData = SectionMeshData.merge(sliceData, fb);
             }
             SectionGpuMesh existing = sliceCache.get(wy);
@@ -474,9 +474,7 @@ public final class PreviewRenderEngine {
                 BlockPos wMin = grid.getWorldMin();
                 BlockPos wMax = grid.getWorldMax();
                 existing = new SectionGpuMesh(
-                    wMin.getX(), wy, wMin.getZ(),
-                    wMax.getX() + 1.0f, wy + 1.0f, wMax.getZ() + 1.0f
-                );
+                        wMin.getX(), wy, wMin.getZ(), wMax.getX() + 1.0f, wy + 1.0f, wMax.getZ() + 1.0f);
                 sliceCache.put(wy, existing);
             }
             if (existing != null) {
@@ -485,7 +483,8 @@ public final class PreviewRenderEngine {
                 uploadedAny = true;
             }
             while (sliceCache.size() > SLICE_CACHE_CAPACITY) {
-                Iterator<Map.Entry<Integer, SectionGpuMesh>> it = sliceCache.entrySet().iterator();
+                Iterator<Map.Entry<Integer, SectionGpuMesh>> it =
+                        sliceCache.entrySet().iterator();
                 Map.Entry<Integer, SectionGpuMesh> oldest = it.next();
                 sceneGpuBytes -= oldest.getValue().getTotalBytes();
                 oldest.getValue().dispose();
@@ -494,7 +493,6 @@ public final class PreviewRenderEngine {
             }
         }
 
-        // 3. Drain Build-Up exposed top cap meshes into 8-entry LRU cache
         SectionMeshData capData;
         while ((capData = completedCapQueue.poll()) != null) {
             if (capData.getGeneration() != curGen) {
@@ -504,8 +502,7 @@ public final class PreviewRenderEngine {
             staleCapYs.remove(wy);
             if (!capData.getFallbackPositions().isEmpty() && blockAccess != null) {
                 SectionMeshData fb = SectionMeshCompiler.compileFallbackBatchMainThread(
-                    blockAccess.clampedView(wy), capData.getFallbackPositions(), curGen
-                );
+                        blockAccess.clampedView(wy), capData.getFallbackPositions(), curGen);
                 capData = SectionMeshData.merge(capData, fb);
             }
             SectionGpuMesh existing = buildUpCapCache.get(wy);
@@ -513,9 +510,7 @@ public final class PreviewRenderEngine {
                 BlockPos wMin = grid.getWorldMin();
                 BlockPos wMax = grid.getWorldMax();
                 existing = new SectionGpuMesh(
-                    wMin.getX(), wy, wMin.getZ(),
-                    wMax.getX() + 1.0f, wy + 1.0f, wMax.getZ() + 1.0f
-                );
+                        wMin.getX(), wy, wMin.getZ(), wMax.getX() + 1.0f, wy + 1.0f, wMax.getZ() + 1.0f);
                 buildUpCapCache.put(wy, existing);
             }
             if (existing != null) {
@@ -524,7 +519,8 @@ public final class PreviewRenderEngine {
                 uploadedAny = true;
             }
             while (buildUpCapCache.size() > SLICE_CACHE_CAPACITY) {
-                Iterator<Map.Entry<Integer, SectionGpuMesh>> it = buildUpCapCache.entrySet().iterator();
+                Iterator<Map.Entry<Integer, SectionGpuMesh>> it =
+                        buildUpCapCache.entrySet().iterator();
                 Map.Entry<Integer, SectionGpuMesh> oldest = it.next();
                 sceneGpuBytes -= oldest.getValue().getTotalBytes();
                 oldest.getValue().dispose();
@@ -533,7 +529,6 @@ public final class PreviewRenderEngine {
             }
         }
 
-        // 4. Rebuild deduplicated main-thread fallback mesh from per-section buckets
         if (fallbackMeshDirty && blockAccess != null) {
             fallbackMeshDirty = false;
             if (fallbacksBySection.isEmpty()) {
@@ -548,14 +543,18 @@ public final class PreviewRenderEngine {
                 for (List<BlockPos> bucket : fallbacksBySection.values()) {
                     uniqueFallbacks.addAll(bucket);
                 }
-                SectionMeshData fb = SectionMeshCompiler.compileFallbackBatchMainThread(blockAccess, uniqueFallbacks, curGen);
+                SectionMeshData fb =
+                        SectionMeshCompiler.compileFallbackBatchMainThread(blockAccess, uniqueFallbacks, curGen);
                 if (fallbackMesh == null && grid != null) {
                     BlockPos wMin = grid.getWorldMin();
                     BlockPos wMax = grid.getWorldMax();
                     fallbackMesh = new SectionGpuMesh(
-                        wMin.getX(), wMin.getY(), wMin.getZ(),
-                        wMax.getX() + 1.0f, wMax.getY() + 1.0f, wMax.getZ() + 1.0f
-                    );
+                            wMin.getX(),
+                            wMin.getY(),
+                            wMin.getZ(),
+                            wMax.getX() + 1.0f,
+                            wMax.getY() + 1.0f,
+                            wMax.getZ() + 1.0f);
                 }
                 if (fallbackMesh != null) {
                     sceneGpuBytes += fallbackMesh.upload(fb, staging);
@@ -564,7 +563,6 @@ public final class PreviewRenderEngine {
             }
         }
 
-        // 4b. Drain deferred main-thread TileEntity initializations (small per-frame batch)
         if (!pendingMainThreadTiles.isEmpty() && grid != null && blockAccess != null) {
             int drainedTiles = 0;
             while (drainedTiles < MAX_FALLBACK_TILES_FRAME && !pendingMainThreadTiles.isEmpty()) {
@@ -574,22 +572,31 @@ public final class PreviewRenderEngine {
                     break;
                 }
                 TileEntity te = PreviewStructureBuilder.createTileEntityOnMainThread(
-                    blockAccess, init.getWx(), init.getWy(), init.getWz(),
-                    init.getState(), init.getPreviewTag(), structureFormed, machine, init.isController()
-                );
+                        blockAccess,
+                        init.getWx(),
+                        init.getWy(),
+                        init.getWz(),
+                        init.getState(),
+                        init.getPreviewTag(),
+                        structureFormed,
+                        machine,
+                        init.isController());
                 if (te != null) {
                     grid.putTileRecordWorld(
-                        init.getWx(), init.getWy(), init.getWz(),
-                        new PreviewSubChunk.TileRecord(te, init.getPreviewTag(), init.isController())
-                    );
+                            init.getWx(),
+                            init.getWy(),
+                            init.getWz(),
+                            new PreviewSubChunk.TileRecord(te, init.getPreviewTag(), init.isController()));
                     if (!(te instanceof TileController) && hasTesrMainThread(te)) {
                         BlockPos pos = new BlockPos(init.getWx(), init.getWy(), init.getWz());
                         int secIdx = grid.sectionGridIndex(
-                            init.getWx() >> PreviewSubChunk.SECTION_SHIFT,
-                            init.getWy() >> PreviewSubChunk.SECTION_SHIFT,
-                            init.getWz() >> PreviewSubChunk.SECTION_SHIFT
-                        );
-                        if (sectionMeshes != null && secIdx >= 0 && secIdx < sectionMeshes.length && sectionMeshes[secIdx] != null) {
+                                init.getWx() >> PreviewSubChunk.SECTION_SHIFT,
+                                init.getWy() >> PreviewSubChunk.SECTION_SHIFT,
+                                init.getWz() >> PreviewSubChunk.SECTION_SHIFT);
+                        if (sectionMeshes != null
+                                && secIdx >= 0
+                                && secIdx < sectionMeshes.length
+                                && sectionMeshes[secIdx] != null) {
                             sectionMeshes[secIdx].addTesrPosition(pos);
                         }
                         SectionGpuMesh cachedSlice = sliceCache.get(init.getWy());
@@ -606,7 +613,6 @@ public final class PreviewRenderEngine {
             }
         }
 
-        // 5. Upload batched highlights (discarding any stale generation payloads)
         int curMatGen = materialHighlightGeneration.get();
         SectionMeshData.HighlightMeshData matH = null;
         SectionMeshData.HighlightMeshData polledMat;
@@ -633,16 +639,18 @@ public final class PreviewRenderEngine {
             uploadedAny = true;
         }
 
-        if (PROFILE_ENABLED && !loggedCompileComplete && totalScheduledSections > 0 && completedSections >= totalScheduledSections) {
+        if (PROFILE_ENABLED
+                && !loggedCompileComplete
+                && totalScheduledSections > 0
+                && completedSections >= totalScheduledSections) {
             loggedCompileComplete = true;
             double totalMs = (System.nanoTime() - compileStartNanos) / 1_000_000.0;
             MMCEUMod.LOG.info(
-                "[MMCE-PreviewProfile] Compiled {} sections in {} ms (VRAM={} MiB, activeVBOs={})",
-                totalScheduledSections,
-                String.format("%.1f", totalMs),
-                String.format("%.2f", sceneGpuBytes / (1024.0 * 1024.0)),
-                SectionGpuMesh.getActiveVboHandleCount()
-            );
+                    "[MMCE-PreviewProfile] Compiled {} sections in {} ms (VRAM={} MiB, activeVBOs={})",
+                    totalScheduledSections,
+                    String.format("%.1f", totalMs),
+                    String.format("%.2f", sceneGpuBytes / (1024.0 * 1024.0)),
+                    SectionGpuMesh.getActiveVboHandleCount());
         }
 
         if (uploadedAny) {
@@ -651,17 +659,19 @@ public final class PreviewRenderEngine {
         return uploadedAny;
     }
 
-    /**
-     * Renders the 3D scene into the viewport rectangle {@code (guiX, guiY, width, height)}.
-     * Uses offscreen FBO caching when idle and falls back cleanly if FBOs are disabled.
-     */
-    public void renderViewport(int absGuiX, int absGuiY, int drawX, int drawY, int width, int height,
-                               @Nonnull PreviewCamera camera,
-                               @Nonnull PreviewViewMode viewMode,
-                               int currentWorldY,
-                               boolean highlightController,
-                               @Nullable BlockPos selectedWorldPos,
-                               boolean forceDynamicRedraw) {
+    public void renderViewport(
+            int absGuiX,
+            int absGuiY,
+            int drawX,
+            int drawY,
+            int width,
+            int height,
+            @Nonnull PreviewCamera camera,
+            @Nonnull PreviewViewMode viewMode,
+            int currentWorldY,
+            boolean highlightController,
+            @Nullable BlockPos selectedWorldPos,
+            boolean forceDynamicRedraw) {
         if (width <= 0 || height <= 0) {
             return;
         }
@@ -672,13 +682,14 @@ public final class PreviewRenderEngine {
         int pixelW = Math.max(1, width * scale);
         int pixelH = Math.max(1, height * scale);
 
-        // Always keep matrices fresh for CPU raycasting
         camera.computeMatrices(pixelW, pixelH, projMatrix, modelViewMatrix);
 
         boolean hasAnimatedContent = forceDynamicRedraw
-            || (structureFormed && machine != null && GeckoSupport.available()
-                && GeckoClientBridge.hasModel(machine))
-            || lastRenderedTesrCount > 0;
+                || (structureFormed
+                        && machine != null
+                        && GeckoSupport.available()
+                        && GeckoClientBridge.hasModel(machine))
+                || lastRenderedTesrCount > 0;
 
         if (hasAnimatedContent) {
             fboTarget.markDirty();
@@ -688,7 +699,13 @@ public final class PreviewRenderEngine {
             if (fboTarget.needsRedraw(pixelW, pixelH)) {
                 if (fboTarget.beginCapture(pixelW, pixelH, CLEAR_R, CLEAR_G, CLEAR_B, CLEAR_A)) {
                     try {
-                        renderSceneInternal(camera, viewMode, currentWorldY, highlightController, selectedWorldPos, mc.getRenderPartialTicks());
+                        renderSceneInternal(
+                                camera,
+                                viewMode,
+                                currentWorldY,
+                                highlightController,
+                                selectedWorldPos,
+                                mc.getRenderPartialTicks());
                     } finally {
                         fboTarget.endCapture();
                     }
@@ -696,7 +713,6 @@ public final class PreviewRenderEngine {
             }
             fboTarget.blitToGui(drawX, drawY, width, height);
         } else {
-            // Direct fallback when FBOs are disabled in config or unsupported
             int fbX = absGuiX * scale;
             int fbY = mc.displayHeight - (absGuiY + height) * scale;
             GL11.glEnable(GL11.GL_SCISSOR_TEST);
@@ -706,7 +722,13 @@ public final class PreviewRenderEngine {
             GlStateManager.clearDepth(1.0D);
             GlStateManager.clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
             try {
-                renderSceneInternal(camera, viewMode, currentWorldY, highlightController, selectedWorldPos, mc.getRenderPartialTicks());
+                renderSceneInternal(
+                        camera,
+                        viewMode,
+                        currentWorldY,
+                        highlightController,
+                        selectedWorldPos,
+                        mc.getRenderPartialTicks());
             } finally {
                 GL11.glDisable(GL11.GL_SCISSOR_TEST);
                 GlStateManager.viewport(0, 0, mc.displayWidth, mc.displayHeight);
@@ -716,16 +738,16 @@ public final class PreviewRenderEngine {
         }
     }
 
-    private void renderSceneInternal(PreviewCamera camera,
-                                     PreviewViewMode viewMode,
-                                     int currentWorldY,
-                                     boolean highlightController,
-                                     @Nullable BlockPos selectedWorldPos,
-                                     float partialTicks) {
+    private void renderSceneInternal(
+            PreviewCamera camera,
+            PreviewViewMode viewMode,
+            int currentWorldY,
+            boolean highlightController,
+            @Nullable BlockPos selectedWorldPos,
+            float partialTicks) {
         Minecraft mc = Minecraft.getMinecraft();
         frustum.extract(projMatrix, modelViewMatrix);
 
-        // Load exact CPU-computed Projection & ModelView matrices
         GlStateManager.matrixMode(GL11.GL_PROJECTION);
         GlStateManager.pushMatrix();
         GL_MATRIX_BUF.clear();
@@ -761,16 +783,13 @@ public final class PreviewRenderEngine {
                 renderSectionedPass(viewMode, currentWorldY, camera, partialTicks);
             }
 
-            // Formed GeckoLib custom controller model
             if (structureFormed && machine != null && GeckoSupport.available()) {
                 renderFormedGeoController(viewMode, currentWorldY);
             }
 
-            // Overlays: Material highlight, Upgrade highlight, Selected block wireframe, Controller X-ray highlight
             renderHighlightsAndWireframes(viewMode, currentWorldY, highlightController, selectedWorldPos);
         }
 
-        // Restore GL state cleanly for GUI rendering
         GlStateManager.disableBlend();
         GlStateManager.enableTexture2D();
         GlStateManager.depthMask(true);
@@ -811,12 +830,14 @@ public final class PreviewRenderEngine {
         renderBudgetedTesrs(1, camera, partialTicks);
     }
 
-    private void renderSectionedPass(PreviewViewMode viewMode, int currentWorldY, PreviewCamera camera, float partialTicks) {
+    private void renderSectionedPass(
+            PreviewViewMode viewMode, int currentWorldY, PreviewCamera camera, float partialTicks) {
         if (sectionMeshes == null || grid == null) {
             return;
         }
 
-        boolean buildUp = viewMode == PreviewViewMode.BUILD_UP && currentWorldY < grid.getWorldMax().getY();
+        boolean buildUp = viewMode == PreviewViewMode.BUILD_UP
+                && currentWorldY < grid.getWorldMax().getY();
         SectionGpuMesh capMesh = null;
         if (buildUp) {
             capMesh = buildUpCapCache.get(currentWorldY);
@@ -829,8 +850,6 @@ public final class PreviewRenderEngine {
         List<SectionGpuMesh> fullVisible = new ArrayList<>(64);
         List<SectionGpuMesh> clippedVisible = buildUp ? new ArrayList<>(16) : null;
 
-        // When hasCap is true, capMesh renders the entire y == currentWorldY layer with exposed top faces,
-        // so sections only contribute blocks strictly below currentWorldY (y < currentWorldY).
         float clipThreshold = hasCap ? (float) currentWorldY : (currentWorldY + 1.0f);
 
         int[] nonEmpty = grid.getNonEmptySectionIndices();
@@ -845,7 +864,8 @@ public final class PreviewRenderEngine {
                     continue;
                 }
             }
-            if (!frustum.intersectsAABB(mesh.getMinX(), mesh.getMinY(), mesh.getMinZ(), mesh.getMaxX(), mesh.getMaxY(), mesh.getMaxZ())) {
+            if (!frustum.intersectsAABB(
+                    mesh.getMinX(), mesh.getMinY(), mesh.getMinZ(), mesh.getMaxX(), mesh.getMaxY(), mesh.getMaxZ())) {
                 lastCulledSections++;
                 continue;
             }
@@ -867,12 +887,9 @@ public final class PreviewRenderEngine {
         if (hasCap) {
             visibleTesrScratch.addAll(capMesh.getTesrPositions());
         }
-        lastDrawnSections = fullVisible.size() + (clippedVisible == null ? 0 : clippedVisible.size()) + (hasCap ? 1 : 0);
+        lastDrawnSections =
+                fullVisible.size() + (clippedVisible == null ? 0 : clippedVisible.size()) + (hasCap ? 1 : 0);
 
-        // Set up GL_CLIP_PLANE0 equation for straddling sections in Build-Up mode
-        // Plane equation: 0*x - 1*y + 0*z + clipY >= 0  <=>  y <= clipY
-        // +0.0002 keeps exposed top faces of lower-terrace blocks at y == currentWorldY - 1 (plane y = currentWorldY)
-        // intact while clipping everything above currentWorldY (replaced cleanly by capMesh).
         double clipY = hasCap ? (currentWorldY + 0.0002) : (currentWorldY + 1.001);
 
         for (int layerIdx = 0; layerIdx < SectionGpuMesh.LAYER_COUNT; layerIdx++) {
@@ -891,8 +908,9 @@ public final class PreviewRenderEngine {
                 }
             }
 
-            if (fallbackMesh != null && fallbackMesh.hasLayer(layerIdx)
-                && !(hasCap && currentWorldY <= grid.getWorldMin().getY())) {
+            if (fallbackMesh != null
+                    && fallbackMesh.hasLayer(layerIdx)
+                    && !(hasCap && currentWorldY <= grid.getWorldMin().getY())) {
                 if (buildUp) {
                     enableTopClipPlane(clipY);
                     fallbackMesh.drawLayerBound(layerIdx);
@@ -949,7 +967,6 @@ public final class PreviewRenderEngine {
         final float ez = camera.getEyeZ();
 
         if (pass == 0) {
-            // Frustum-filter & sort nearest first once per frame
             List<BlockPos> culled = new ArrayList<>(Math.min(visibleTesrScratch.size(), maxTesrs * 2));
             for (int i = 0, n = visibleTesrScratch.size(); i < n; i++) {
                 BlockPos p = visibleTesrScratch.get(i);
@@ -992,8 +1009,10 @@ public final class PreviewRenderEngine {
                     TileEntityRendererDispatcher.instance.render(te, pos.getX(), pos.getY(), pos.getZ(), partialTicks);
                 } catch (Throwable t) {
                     if (LOGGED_TESR_ERRORS.add(te.getClass())) {
-                        MMCEUMod.LOG.warn("[MMCE-Preview] Isolated TESR exception for {} (logged once): {}",
-                            te.getClass().getName(), t.getMessage());
+                        MMCEUMod.LOG.warn(
+                                "[MMCE-Preview] Isolated TESR exception for {} (logged once): {}",
+                                te.getClass().getName(),
+                                t.getMessage());
                     }
                 }
             }
@@ -1029,10 +1048,11 @@ public final class PreviewRenderEngine {
         }
     }
 
-    private void renderHighlightsAndWireframes(PreviewViewMode viewMode,
-                                               int currentWorldY,
-                                               boolean highlightController,
-                                               @Nullable BlockPos selectedWorldPos) {
+    private void renderHighlightsAndWireframes(
+            PreviewViewMode viewMode,
+            int currentWorldY,
+            boolean highlightController,
+            @Nullable BlockPos selectedWorldPos) {
         if (grid == null) {
             return;
         }
@@ -1040,17 +1060,14 @@ public final class PreviewRenderEngine {
         GlStateManager.disableLighting();
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(
-            GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-            GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO
-        );
+                GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
 
-        // 1. Material batched VBO highlight (vivid golden-amber fill + crisp bright outline + subtle occluded X-ray)
         if (!materialHighlightMesh.isEmpty()) {
             GlStateManager.enableDepth();
             GlStateManager.depthMask(false);
             GlStateManager.enableCull();
 
-            // Visible faces & crisp bright perimeter outline
             GlStateManager.depthFunc(GL11.GL_LEQUAL);
             GlStateManager.doPolygonOffset(-1.5F, -1.5F);
             GlStateManager.enablePolygonOffset();
@@ -1059,7 +1076,6 @@ public final class PreviewRenderEngine {
             GlStateManager.disablePolygonOffset();
             materialHighlightMesh.drawLines(2.4F);
 
-            // Strictly occluded faces/edges behind blocks: dimmer translucent X-ray silhouette
             GlStateManager.depthFunc(GL11.GL_GREATER);
             materialHighlightMesh.drawUniformColor(1.0f, 0.68f, 0.05f, 0.22f);
             materialHighlightMesh.drawLinesUniformColor(1.0f, 0.86f, 0.25f, 0.55f, 1.4F);
@@ -1068,15 +1084,11 @@ public final class PreviewRenderEngine {
             GlStateManager.depthMask(true);
         }
 
-        // 1b. Upgrade batched VBO highlight:
-        //   - Visible faces (GL_LEQUAL): vivid directional-shaded emerald green + crisp 2.6px neon-green outline
-        //   - Occluded faces/edges strictly behind other blocks (GL_GREATER): clearly dimmer X-ray silhouette
         if (!upgradeHighlightMesh.isEmpty()) {
             GlStateManager.enableDepth();
             GlStateManager.depthMask(false);
             GlStateManager.enableCull();
 
-            // Visible faces & bright wireframe edges
             GlStateManager.depthFunc(GL11.GL_LEQUAL);
             GlStateManager.doPolygonOffset(-1.5F, -1.5F);
             GlStateManager.enablePolygonOffset();
@@ -1085,7 +1097,6 @@ public final class PreviewRenderEngine {
             GlStateManager.disablePolygonOffset();
             upgradeHighlightMesh.drawLines(2.6F);
 
-            // Strictly occluded faces/edges behind blocks: dimmer emerald X-ray ghost + outline
             GlStateManager.depthFunc(GL11.GL_GREATER);
             upgradeHighlightMesh.drawUniformColor(0.10f, 0.90f, 0.35f, 0.26f);
             upgradeHighlightMesh.drawLinesUniformColor(0.35f, 1.0f, 0.52f, 0.65f, 1.5F);
@@ -1094,7 +1105,6 @@ public final class PreviewRenderEngine {
             GlStateManager.depthMask(true);
         }
 
-        // 2. Selected block crisp green wireframe + soft fill
         if (selectedWorldPos != null && isPosVisibleInMode(selectedWorldPos, viewMode, currentWorldY)) {
             GlStateManager.enableDepth();
             GlStateManager.depthMask(false);
@@ -1103,7 +1113,6 @@ public final class PreviewRenderEngine {
             GlStateManager.depthMask(true);
         }
 
-        // 3. Controller X-ray cyan highlight (visible even when occluded by outer blocks)
         if (highlightController) {
             BlockPos ctrlPos = grid.getControllerWorldPos();
             if (isPosVisibleInMode(ctrlPos, viewMode, currentWorldY)) {
@@ -1174,7 +1183,8 @@ public final class PreviewRenderEngine {
         tess.draw();
     }
 
-    private static void drawWireframeBox(BlockPos pos, float r, float g, float b, float a, double expand, float lineWidth) {
+    private static void drawWireframeBox(
+            BlockPos pos, float r, float g, float b, float a, double expand, float lineWidth) {
         double x0 = pos.getX() - expand;
         double y0 = pos.getY() - expand;
         double z0 = pos.getZ() - expand;
@@ -1186,17 +1196,14 @@ public final class PreviewRenderEngine {
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buf = tess.getBuffer();
         buf.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
-        // Bottom 4 edges
         line(buf, x0, y0, z0, x1, y0, z0, r, g, b, a);
         line(buf, x1, y0, z0, x1, y0, z1, r, g, b, a);
         line(buf, x1, y0, z1, x0, y0, z1, r, g, b, a);
         line(buf, x0, y0, z1, x0, y0, z0, r, g, b, a);
-        // Top 4 edges
         line(buf, x0, y1, z0, x1, y1, z0, r, g, b, a);
         line(buf, x1, y1, z0, x1, y1, z1, r, g, b, a);
         line(buf, x1, y1, z1, x0, y1, z1, r, g, b, a);
         line(buf, x0, y1, z1, x0, y1, z0, r, g, b, a);
-        // Vertical 4 edges
         line(buf, x0, y0, z0, x0, y1, z0, r, g, b, a);
         line(buf, x1, y0, z0, x1, y1, z0, r, g, b, a);
         line(buf, x1, y0, z1, x1, y1, z1, r, g, b, a);
@@ -1205,8 +1212,18 @@ public final class PreviewRenderEngine {
         GlStateManager.glLineWidth(1.0F);
     }
 
-    private static void line(BufferBuilder buf, double x0, double y0, double z0, double x1, double y1, double z1,
-                             float r, float g, float b, float a) {
+    private static void line(
+            BufferBuilder buf,
+            double x0,
+            double y0,
+            double z0,
+            double x1,
+            double y1,
+            double z1,
+            float r,
+            float g,
+            float b,
+            float a) {
         buf.pos(x0, y0, z0).color(r, g, b, a).endVertex();
         buf.pos(x1, y1, z1).color(r, g, b, a).endVertex();
     }
@@ -1221,9 +1238,8 @@ public final class PreviewRenderEngine {
         } else {
             GlStateManager.enableCull();
             GlStateManager.tryBlendFuncSeparate(
-                GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO
-            );
+                    GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                    GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
             GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1F);
             GlStateManager.enableBlend();
             GlStateManager.depthMask(false);
@@ -1253,15 +1269,11 @@ public final class PreviewRenderEngine {
         GlStateManager.resetColor();
     }
 
-    private void scheduleSectionCompiles(PreviewVoxelGrid g,
-                                         PreviewBlockAccess access,
-                                         int[] nonEmptyIndices,
-                                         int gen,
-                                         PreviewCamera camera) {
+    private void scheduleSectionCompiles(
+            PreviewVoxelGrid g, PreviewBlockAccess access, int[] nonEmptyIndices, int gen, PreviewCamera camera) {
         if (nonEmptyIndices.length == 0) {
             return;
         }
-        // Sort sections so outer shell & camera-near sections compile first for instant progressive silhouette
         Integer[] order = new Integer[nonEmptyIndices.length];
         for (int i = 0; i < nonEmptyIndices.length; i++) {
             order[i] = nonEmptyIndices[i];

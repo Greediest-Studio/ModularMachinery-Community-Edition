@@ -8,9 +8,17 @@ import net.minecraftforge.fml.relauncher.Side;
 @Mod.EventBusSubscriber(modid = "mmceu", value = Side.CLIENT)
 public final class ClientClock {
     private static long tick;
+
     private ClientClock() {}
-    public static long ticks() { return tick; }
-    @SubscribeEvent public static void advance(TickEvent.ClientTickEvent event) {
-        if (event.phase == TickEvent.Phase.END) tick++;
+
+    public static long ticks() {
+        return tick;
+    }
+
+    @SubscribeEvent
+    public static void advance(TickEvent.ClientTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
+            tick++;
+        }
     }
 }

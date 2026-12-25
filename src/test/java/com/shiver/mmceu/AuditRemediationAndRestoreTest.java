@@ -1,23 +1,31 @@
 package com.shiver.mmceu;
 
+import static org.junit.Assert.*;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
-import com.shiver.mmceu.api.hatch.HatchTier;
+import com.shiver.mmceu.api.recipe.ConditionContext;
 import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.api.structure.FunctionalSlotKind;
 import com.shiver.mmceu.api.structure.StructureAccess;
-import com.shiver.mmceu.client.gui.ControllerContainer;
-import com.shiver.mmceu.client.gui.HatchContainer;
+import com.shiver.mmceu.client.gui.container.ControllerContainer;
+import com.shiver.mmceu.client.gui.container.HatchContainer;
 import com.shiver.mmceu.client.preview.ui.JeiPreviewPanel;
 import com.shiver.mmceu.client.renderer.HatchModelMapper;
 import com.shiver.mmceu.compat.ae2.AE2CompatPlugin;
+import com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder;
 import com.shiver.mmceu.compat.magic.*;
+import com.shiver.mmceu.compat.magic.AstralSorceryPlugin;
+import com.shiver.mmceu.compat.magic.BloodMagicPlugin;
+import com.shiver.mmceu.compat.magic.BotaniaPlugin;
+import com.shiver.mmceu.compat.magic.ExtraUtils2Plugin;
+import com.shiver.mmceu.compat.magic.NaturesAuraPlugin;
+import com.shiver.mmceu.compat.magic.ThaumcraftPlugin;
+import com.shiver.mmceu.compat.magic.ThaumicAugmentationPlugin;
 import com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin;
 import com.shiver.mmceu.core.block.BlockCasing;
-import com.shiver.mmceu.core.item.ItemBlueprint;
 import com.shiver.mmceu.core.registry.LegacyBlockAliases;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
@@ -30,16 +38,22 @@ import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.TileController;
-import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
-import com.shiver.mmceu.recipe.loader.ParallelJsonDefinitionLoader;
-import com.shiver.mmceu.structure.MachineDefinition;
-import com.shiver.mmceu.structure.MachineBehaviorSpec;
-import com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder;
-import com.shiver.mmceu.api.recipe.ConditionContext;
+import com.shiver.mmceu.recipe.ParallelRecipeSolver;
 import com.shiver.mmceu.recipe.RecipeInventory;
 import com.shiver.mmceu.recipe.RecipeQuery;
-import com.shiver.mmceu.recipe.ParallelRecipeSolver;
-import com.shiver.mmceu.structure.StructureBlueprint;
+import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
+import com.shiver.mmceu.recipe.loader.ParallelJsonDefinitionLoader;
+import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
+import com.shiver.mmceu.structure.spec.StructureBlueprint;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.init.Blocks;
@@ -53,19 +67,11 @@ import net.minecraft.util.ResourceLocation;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.stream.Stream;
-
-import static org.junit.Assert.*;
-
 public class AuditRemediationAndRestoreTest {
-    @BeforeClass public static void init() { Bootstrap.register(); }
+    @BeforeClass
+    public static void init() {
+        Bootstrap.register();
+    }
 
     private static HatchRegistry allHatches() {
         ResourceTypeRegistry types = new ResourceTypeRegistry();
@@ -97,19 +103,25 @@ public class AuditRemediationAndRestoreTest {
 
         for (HatchSpec spec : hatches.all()) {
             HatchModelMapper.ModelBinding binding = HatchModelMapper.resolve(spec);
-            assertNotEquals("Hatch must not fall back to blockcasing_vent: " + spec.id(),
-                    "blockcasing_vent", binding.itemModel.getPath());
+            assertNotEquals(
+                    "Hatch must not fall back to blockcasing_vent: " + spec.id(),
+                    "blockcasing_vent",
+                    binding.itemModel.getPath());
 
             Path blockstate = assets.resolve("blockstates/" + binding.blockState.getPath() + ".json");
             assertTrue("Missing blockstate for " + spec.id() + ": " + blockstate, Files.isRegularFile(blockstate));
-            JsonObject bs = new JsonParser().parse(new String(Files.readAllBytes(blockstate), StandardCharsets.UTF_8)).getAsJsonObject();
-            assertTrue("Missing variant '" + binding.blockState.getVariant() + "' in " + blockstate,
+            JsonObject bs = new JsonParser()
+                    .parse(new String(Files.readAllBytes(blockstate), StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+            assertTrue(
+                    "Missing variant '" + binding.blockState.getVariant() + "' in " + blockstate,
                     bs.getAsJsonObject("variants").has(binding.blockState.getVariant()));
 
             Path itemModel = assets.resolve("models/item/" + binding.itemModel.getPath() + ".json");
             assertTrue("Missing item model for " + spec.id() + ": " + itemModel, Files.isRegularFile(itemModel));
 
-            String langKey = "tile.mmceu." + NamespaceAliases.normalize(spec.id()).getPath() + ".name=";
+            String langKey =
+                    "tile.mmceu." + NamespaceAliases.normalize(spec.id()).getPath() + ".name=";
             assertTrue("Missing en_US.lang key: " + langKey, enLang.contains(langKey));
             assertTrue("Missing zh_CN.lang key: " + langKey, zhLang.contains(langKey));
             assertEquals("Hatch default color should be pure original 0xFFFFFF", 0xFFFFFF, spec.color());
@@ -149,7 +161,9 @@ public class AuditRemediationAndRestoreTest {
             List<Path> list = files.filter(p -> p.toString().endsWith(".json")).toList();
             assertFalse(list.isEmpty());
             for (Path p : list) {
-                JsonObject obj = new JsonParser().parse(new String(Files.readAllBytes(p), StandardCharsets.UTF_8)).getAsJsonObject();
+                JsonObject obj = new JsonParser()
+                        .parse(new String(Files.readAllBytes(p), StandardCharsets.UTF_8))
+                        .getAsJsonObject();
                 checkItemId(p.getFileName().toString(), obj.getAsJsonObject("result"), validMmceuIds);
                 JsonObject keys = obj.getAsJsonObject("key");
                 for (java.util.Map.Entry<String, JsonElement> e : keys.entrySet()) {
@@ -160,7 +174,9 @@ public class AuditRemediationAndRestoreTest {
     }
 
     private static void checkItemId(String file, JsonObject entry, Set<String> validMmceuIds) {
-        if (!entry.has("item")) return;
+        if (!entry.has("item")) {
+            return;
+        }
         String id = entry.get("item").getAsString();
         if (id.startsWith("mmceu:")) {
             assertTrue("Broken recipe " + file + " references unknown item " + id, validMmceuIds.contains(id));
@@ -176,7 +192,8 @@ public class AuditRemediationAndRestoreTest {
         Path tmp = Files.createTempDirectory("mmceu-json-audit");
         Path machines = Files.createDirectories(tmp.resolve("machinery"));
         Path recipes = Files.createDirectories(tmp.resolve("recipes"));
-        String json = """
+        String json =
+                """
                 {
                   "registryname": "legacy_faces_machine",
                   "localizedname": "Legacy Faces",
@@ -217,31 +234,65 @@ public class AuditRemediationAndRestoreTest {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             MachineDefinition def = f.definition;
             StructureBlueprint bp = StructureBlueprint.builder()
-                    .slot(1, 0, 0, BlockMatcher.wildcard(Blocks.STONE), FunctionalSlotKind.HATCH).build();
+                    .slot(1, 0, 0, BlockMatcher.wildcard(Blocks.STONE), FunctionalSlotKind.HATCH)
+                    .build();
             TileController ctrl = new TileController(
                     new MachineDefinition(def.meta, bp, def.behavior, def.visual),
-                    EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
+                    EnumFacing.NORTH,
+                    f.types,
+                    new ControllerFixture.Driver());
             assertEquals(1, ctrl.hatches().effectiveParallelLimit(def.behavior));
-            MachineBehaviorSpec spec = new MachineBehaviorSpec(true, 3, 20,
-                    def.behavior.failurePolicy, java.util.Collections.emptyList(), false, false);
+            MachineBehaviorSpec spec = new MachineBehaviorSpec(
+                    true, 3, 20, def.behavior.failurePolicy, java.util.Collections.emptyList(), false, false);
             assertEquals(3, ctrl.hatches().effectiveParallelLimit(spec));
             StructureAccess world = new StructureAccess() {
-                public boolean isChunkLoaded(int x, int z) { return true; }
-                public IBlockState getBlockState(int x, int y, int z) { return f.getBlockState(x, y, z); }
-                public NBTTagCompound getTileNbt(int x, int y, int z) { return null; }
-                public Object getTileEntity(int x, int y, int z) { return parallelTile; }
+                public boolean isChunkLoaded(int x, int z) {
+                    return true;
+                }
+
+                public IBlockState getBlockState(int x, int y, int z) {
+                    return f.getBlockState(x, y, z);
+                }
+
+                public NBTTagCompound getTileNbt(int x, int y, int z) {
+                    return null;
+                }
+
+                public Object getTileEntity(int x, int y, int z) {
+                    return parallelTile;
+                }
             };
             ctrl.attach(f.scheduler, f.index, world);
-            while (f.index.pendingCount() > 0) assertTrue(f.validator.tick(world) > 0);
+            while (f.index.pendingCount() > 0) {
+                assertTrue(f.validator.tick(world) > 0);
+            }
             assertEquals(13, ctrl.hatches().effectiveParallelLimit(def.behavior));
-            assertEquals(8, ctrl.hatches().effectiveParallelLimit(new MachineBehaviorSpec(
-                    8, def.behavior.failurePolicy, java.util.Collections.emptyList(), false)));
-            assertEquals(1, ctrl.hatches().effectiveParallelLimit(new MachineBehaviorSpec(false, 3, 20,
-                    def.behavior.failurePolicy, java.util.Collections.emptyList(), false, false)));
+            assertEquals(
+                    8,
+                    ctrl.hatches()
+                            .effectiveParallelLimit(new MachineBehaviorSpec(
+                                    8, def.behavior.failurePolicy, java.util.Collections.emptyList(), false)));
+            assertEquals(
+                    1,
+                    ctrl.hatches()
+                            .effectiveParallelLimit(new MachineBehaviorSpec(
+                                    false,
+                                    3,
+                                    20,
+                                    def.behavior.failurePolicy,
+                                    java.util.Collections.emptyList(),
+                                    false,
+                                    false)));
             int cap = ctrl.hatches().effectiveParallelLimit(spec);
             assertEquals(15, cap);
-            var query = new RecipeQuery(new RecipeInventory.Builder(f.types).build(), 0, 0,
-                    ctrl.modifiers().resolved(), cap, false, ConditionContext.EMPTY);
+            var query = new RecipeQuery(
+                    new RecipeInventory.Builder(f.types).build(),
+                    0,
+                    0,
+                    ctrl.modifiers().resolved(),
+                    cap,
+                    false,
+                    ConditionContext.EMPTY);
             var solver = new ParallelRecipeSolver();
             var primer = RecipeBuilder.newBuilder("ct_default", def.meta.id.toString(), 10);
             assertEquals(15, solver.solve(primer.definition().compile(f.types), query).parallel);
@@ -258,7 +309,6 @@ public class AuditRemediationAndRestoreTest {
             ctrl.detach();
         }
 
-        // Unknown machine ID in saved NBT must not crash chunk load.
         TileController orphan = new TileController();
         NBTTagCompound tag = new NBTTagCompound();
         tag.setString("Machine", "mmceu:removed_machine_from_old_pack");
@@ -281,12 +331,10 @@ public class AuditRemediationAndRestoreTest {
         TileHatchStatic bus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
         inv.setInventorySlotContents(0, new ItemStack(Items.IRON_INGOT, 10));
         HatchContainer hc = new HatchContainer(bus, inv);
-        // Slot 0..5 are bus slots, slot 6..32 main inventory, slot 33..41 hotbar (hotbar 0 is slot 33).
         hc.transferStackInSlot(null, 33);
         assertEquals(10, hc.getSlot(0).getStack().getCount());
         assertTrue(hc.getSlot(33).getStack().isEmpty());
 
-        // Structure preview GUI geometry stays unchanged.
         assertEquals(184, JeiPreviewPanel.PANEL_WIDTH);
         assertEquals(220, JeiPreviewPanel.PANEL_HEIGHT);
     }
@@ -296,20 +344,30 @@ public class AuditRemediationAndRestoreTest {
         Path assets = Paths.get("src/main/resources/assets/mmceu");
         Path modelsRoot = assets.resolve("models");
         try (Stream<Path> files = Files.walk(modelsRoot)) {
-            List<Path> jsons = files.filter(p -> Files.isRegularFile(p) && p.toString().endsWith(".json")).toList();
+            List<Path> jsons = files.filter(
+                            p -> Files.isRegularFile(p) && p.toString().endsWith(".json"))
+                    .toList();
             assertFalse(jsons.isEmpty());
             for (Path jsonPath : jsons) {
-                JsonObject obj = new JsonParser().parse(new String(Files.readAllBytes(jsonPath), StandardCharsets.UTF_8)).getAsJsonObject();
+                JsonObject obj = new JsonParser()
+                        .parse(new String(Files.readAllBytes(jsonPath), StandardCharsets.UTF_8))
+                        .getAsJsonObject();
                 if (obj.has("parent") && obj.get("parent").getAsString().startsWith("mmceu:")) {
                     String rel = obj.get("parent").getAsString().substring("mmceu:".length()) + ".json";
-                    assertTrue("Missing parent model in " + jsonPath + ": " + rel, Files.isRegularFile(modelsRoot.resolve(rel)));
+                    assertTrue(
+                            "Missing parent model in " + jsonPath + ": " + rel,
+                            Files.isRegularFile(modelsRoot.resolve(rel)));
                 }
                 if (obj.has("textures")) {
-                    for (java.util.Map.Entry<String, JsonElement> e : obj.getAsJsonObject("textures").entrySet()) {
+                    for (java.util.Map.Entry<String, JsonElement> e :
+                            obj.getAsJsonObject("textures").entrySet()) {
                         String val = e.getValue().getAsString();
                         if (val.startsWith("mmceu:")) {
                             String rel = val.substring("mmceu:".length()) + ".png";
-                            assertTrue("Missing texture in " + jsonPath + ": " + val, Files.isRegularFile(assets.resolve("textures").resolve(rel)));
+                            assertTrue(
+                                    "Missing texture in " + jsonPath + ": " + val,
+                                    Files.isRegularFile(
+                                            assets.resolve("textures").resolve(rel)));
                         }
                     }
                 }
@@ -324,13 +382,18 @@ public class AuditRemediationAndRestoreTest {
         Path varsDir = Files.createDirectories(machines.resolve("variables"));
         Path recipes = Files.createDirectories(tmp.resolve("recipes"));
 
-        Files.write(varsDir.resolve("custom.var.json"), """
+        Files.write(
+                varsDir.resolve("custom.var.json"),
+                """
                 {
                   "custom_shell": ["minecraft:stone", "minecraft:cobblestone"],
                   "nested_shell": ["custom_shell", "minecraft:iron_block"]
                 }
-                """.getBytes(StandardCharsets.UTF_8));
-        Files.write(machines.resolve("var_machine.json"), """
+                """
+                        .getBytes(StandardCharsets.UTF_8));
+        Files.write(
+                machines.resolve("var_machine.json"),
+                """
                 {
                   "registryname": "var_machine",
                   "localizedname": "Variable Machine",
@@ -339,7 +402,8 @@ public class AuditRemediationAndRestoreTest {
                     {"x": 1, "y": 0, "z": 0, "elements": "nested_shell"}
                   ]
                 }
-                """.getBytes(StandardCharsets.UTF_8));
+                """
+                        .getBytes(StandardCharsets.UTF_8));
 
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         BuiltinResources.registerAll(types);
@@ -348,16 +412,21 @@ public class AuditRemediationAndRestoreTest {
         assertEquals(1, bundle.machines.size());
         assertEquals(16, bundle.machines.get(0).behavior.defaultParallelLimit);
 
-        // Cyclic variable should report a clean error instead of StackOverflowError.
-        Files.write(varsDir.resolve("cycle.var.json"), """
+        Files.write(
+                varsDir.resolve("cycle.var.json"),
+                """
                 { "cyc_a": ["cyc_b"], "cyc_b": ["cyc_a"] }
-                """.getBytes(StandardCharsets.UTF_8));
-        Files.write(machines.resolve("bad_cycle.json"), """
+                """
+                        .getBytes(StandardCharsets.UTF_8));
+        Files.write(
+                machines.resolve("bad_cycle.json"),
+                """
                 {
                   "registryname": "bad_cycle",
                   "parts": [{"x": 1, "y": 0, "z": 0, "elements": "cyc_a"}]
                 }
-                """.getBytes(StandardCharsets.UTF_8));
+                """
+                        .getBytes(StandardCharsets.UTF_8));
         DefinitionIRBundle cyclic = new ParallelJsonDefinitionLoader(types, 2).loadMachinery(machines);
         assertFalse("Cyclic variable must fail validation cleanly", cyclic.report.valid());
     }
@@ -369,7 +438,8 @@ public class AuditRemediationAndRestoreTest {
         assertEquals(36, hatches.getById("mmceu:me_item_output").guiSchema().filterCount());
         assertEquals(9, hatches.getById("mmceu:me_fluid_input").guiSchema().filterCount());
         assertEquals(9, hatches.getById("mmceu:me_fluid_output").guiSchema().filterCount());
-        assertEquals(36, hatches.getById("mmceu:me_pattern_provider").guiSchema().filterCount());
+        assertEquals(
+                36, hatches.getById("mmceu:me_pattern_provider").guiSchema().filterCount());
 
         assertTrue(LegacyBlockAliases.isLegacyBlockId(new ResourceLocation("mmceu", "blockgasinputhatch")));
         assertTrue(LegacyBlockAliases.isLegacyBlockId(new ResourceLocation("mmceu", "blockgasoutputhatch")));
@@ -377,9 +447,9 @@ public class AuditRemediationAndRestoreTest {
         assertTrue(LegacyBlockAliases.isLegacyBlockId(new ResourceLocation("mmceu", "blockmegasoutputbus")));
         assertTrue(LegacyBlockAliases.isLegacyBlockId(new ResourceLocation("mmceu", "blockmepatternmirrorimage")));
 
-        // Verify ControllerSync.handleUpdateTag unbinds client TileController when Machine tag is absent.
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
-            TileController ctrl = new TileController(f.definition, EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
+            TileController ctrl =
+                    new TileController(f.definition, EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
             assertNotNull(ctrl.structure());
             ctrl.handleUpdateTag(new NBTTagCompound());
             assertNull("Removing Machine tag in update packet must unbind client controller", ctrl.structure());
@@ -389,30 +459,34 @@ public class AuditRemediationAndRestoreTest {
     @Test
     public void deferredControllerNbtSurvivesEarlyChunkLoadAndBindsOnReload() {
         try (ControllerFixture f = new ControllerFixture(1, 2, 6)) {
-            TileController savedCtrl = new TileController(f.definition, EnumFacing.EAST, f.types, new ControllerFixture.Driver());
+            TileController savedCtrl =
+                    new TileController(f.definition, EnumFacing.EAST, f.types, new ControllerFixture.Driver());
             savedCtrl.setColor(0x123456);
             savedCtrl.setDisabled(true);
             NBTTagCompound persisted = savedCtrl.writeToNBT(new NBTTagCompound());
 
-            // Simulate dedicated server spawn-chunk load before RegistryHolder.GLOBAL has any snapshot.
             TileController early = new TileController();
             early.readFromNBT(persisted);
             assertNull(early.structure());
             assertTrue("Deferred NBT must be retained while unbound", early.hasPendingNbt());
 
-            // Saving before reload must NOT drop Machine / Color / Disabled / Slots NBT.
             NBTTagCompound resaved = early.writeToNBT(new NBTTagCompound());
             assertEquals(f.definition.meta.id.toString(), resaved.getString("Machine"));
             assertEquals(EnumFacing.EAST.getHorizontalIndex(), resaved.getInteger("Facing"));
             assertEquals(0x123456, resaved.getInteger("Color"));
             assertTrue(resaved.getBoolean("Disabled"));
 
-            // Once a valid snapshot arrives, onRegistryReloaded binds and restores the controller state.
-            com.shiver.mmceu.recipe.loader.MachineDefinitionIR ir = new com.shiver.mmceu.recipe.loader.MachineDefinitionIR(
-                    "deferred", f.definition.meta, f.definition.blueprint, f.definition.behavior, f.definition.visual);
-            com.shiver.mmceu.core.registry.RegistrySnapshot snapshot = new com.shiver.mmceu.core.registry.RegistrySnapshotCompiler(
-                    f.types, new com.shiver.mmceu.recipe.adapter.AdapterRegistry(), 1)
-                    .compile(new DefinitionIRBundle.Builder().add(ir).build());
+            com.shiver.mmceu.recipe.loader.MachineDefinitionIR ir =
+                    new com.shiver.mmceu.recipe.loader.MachineDefinitionIR(
+                            "deferred",
+                            f.definition.meta,
+                            f.definition.blueprint,
+                            f.definition.behavior,
+                            f.definition.visual);
+            com.shiver.mmceu.core.registry.RegistrySnapshot snapshot =
+                    new com.shiver.mmceu.core.registry.RegistrySnapshotCompiler(
+                                    f.types, new com.shiver.mmceu.recipe.adapter.AdapterRegistry(), 1)
+                            .compile(new DefinitionIRBundle.Builder().add(ir).build());
             early.onRegistryReloaded(snapshot);
             assertNotNull(early.structure());
             assertFalse(early.hasPendingNbt());
@@ -431,7 +505,8 @@ public class AuditRemediationAndRestoreTest {
         assertEquals(0xFFFFFF, cfg.client.generalCasingColor);
         cfg.client.generalCasingColor = 0xFF921E;
         cfg.save();
-        com.shiver.mmceu.core.config.MMCEUConfig reloaded = new com.shiver.mmceu.core.config.MMCEUConfig(cfgFile.toFile());
+        com.shiver.mmceu.core.config.MMCEUConfig reloaded =
+                new com.shiver.mmceu.core.config.MMCEUConfig(cfgFile.toFile());
         assertEquals(0xFF921E, reloaded.client.generalCasingColor);
 
         com.shiver.mmceu.core.config.MMCEUConfig prev = com.shiver.mmceu.core.config.MMCEUConfig.current;
@@ -444,10 +519,11 @@ public class AuditRemediationAndRestoreTest {
             com.shiver.mmceu.core.config.MMCEUConfig.current = prev;
         }
 
-        // Custom controller-gui-background & factory-gui-background JSON parsing
         Path machines = Files.createDirectories(tmp.resolve("machinery"));
         Path recipes = Files.createDirectories(tmp.resolve("recipes"));
-        Files.write(machines.resolve("bg_machine.json"), """
+        Files.write(
+                machines.resolve("bg_machine.json"),
+                """
                 {
                   "registryname": "bg_machine",
                   "localizedname": "BG Machine",
@@ -455,44 +531,47 @@ public class AuditRemediationAndRestoreTest {
                   "factory-gui-background": "mmceu:textures/gui/custom_factory.png",
                   "parts": [{"x": 1, "y": 0, "z": 0, "elements": "minecraft:stone"}]
                 }
-                """.getBytes(StandardCharsets.UTF_8));
+                """
+                        .getBytes(StandardCharsets.UTF_8));
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         BuiltinResources.registerAll(types);
         DefinitionIRBundle bundle = new ParallelJsonDefinitionLoader(types, 2).loadMachinery(machines);
         assertTrue(bundle.report.diagnostics.toString(), bundle.report.valid());
-        assertEquals(new ResourceLocation("mmceu", "textures/gui/custom_ctrl.png"),
+        assertEquals(
+                new ResourceLocation("mmceu", "textures/gui/custom_ctrl.png"),
                 bundle.machines.get(0).visual.controllerGuiBackground);
-        assertEquals(new ResourceLocation("mmceu", "textures/gui/custom_factory.png"),
+        assertEquals(
+                new ResourceLocation("mmceu", "textures/gui/custom_factory.png"),
                 bundle.machines.get(0).visual.factoryGuiBackground);
 
-        // Per-machine JEI category UIDs, sub-categories, and MEInputRecipeTransferHandler prefix semantics
-        String mainUid = com.shiver.mmceu.client.jei.FlowRecipeCategory.uidFor(new ResourceLocation("mmceu", "arc_furnace"), "");
-        String subUid = com.shiver.mmceu.client.jei.FlowRecipeCategory.uidFor(new ResourceLocation("mmceu", "arc_furnace"), "alloy");
+        String mainUid =
+                com.shiver.mmceu.client.jei.FlowRecipeCategory.uidFor(new ResourceLocation("mmceu", "arc_furnace"), "");
+        String subUid = com.shiver.mmceu.client.jei.FlowRecipeCategory.uidFor(
+                new ResourceLocation("mmceu", "arc_furnace"), "alloy");
         assertEquals("mmceu.recipes.arc_furnace", mainUid);
         assertEquals("mmceu.recipes.arc_furnace.alloy", subUid);
         assertTrue(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory(mainUid));
         assertTrue(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory(subUid));
-        assertFalse(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory("modularmachinery.recipes.legacy"));
+        assertFalse(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory(
+                "modularmachinery.recipes.legacy"));
         assertFalse(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory("minecraft.smelting"));
 
-        // Life Essence hatch exposes BOTH Blood Orb item slot AND LP gauge simultaneously
         HatchRegistry hatches = allHatches();
-        com.shiver.mmceu.hatch.TileHatchTickable life = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:life_essence_input"));
+        com.shiver.mmceu.hatch.TileHatchTickable life =
+                new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:life_essence_input"));
         HatchContainer lifeContainer = new HatchContainer(life, new InventoryPlayer(null));
         assertEquals(1, lifeContainer.hatchItemSlots());
         assertEquals(100000L, lifeContainer.syncedData().getLong("Capacity"));
 
-        // Removing a blueprint or failing to rebind clears stale/pending controller state cleanly.
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
-            TileController ctrl = new TileController(f.definition, EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
+            TileController ctrl =
+                    new TileController(f.definition, EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
             assertNotNull(ctrl.structure());
-            // Rebind to an unknown machine via handleUpdateTag (client) / blueprint removal (pendingNbt)
             TileController pending = new TileController();
             NBTTagCompound tag = ctrl.writeToNBT(new NBTTagCompound());
             pending.readFromNBT(tag);
             assertTrue(pending.hasPendingNbt());
             pending.setBlueprintStack(ItemStack.EMPTY);
-            // Unbinding via handleUpdateTag without Machine key clears pending/bound state cleanly.
             pending.handleUpdateTag(new NBTTagCompound());
             assertNull(pending.structure());
         }

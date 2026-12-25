@@ -12,5 +12,4 @@ public interface IBlockStatePredicate extends Predicate<IBlockState> {
 
     @Override
     boolean test(IBlockState t);
-
 }

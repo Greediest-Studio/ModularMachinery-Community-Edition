@@ -9,17 +9,16 @@ import stanhebben.zenscript.annotations.ZenMethod;
 @ZenRegister
 @ZenClass("mods.modularmachinery.RecipeTickEvent")
 public class RecipeTickEvent extends RecipeEvent {
-    public final  Phase        phase;
-    private       boolean      isFailure          = false;
-    private       boolean      destructRecipe     = false;
-    private       boolean      preventProgressing = false;
-    private       String       failureReason      = null;
+    public final Phase phase;
+    private boolean isFailure = false;
+    private boolean destructRecipe = false;
+    private boolean preventProgressing = false;
+    private String failureReason = null;
 
     public RecipeTickEvent(IMachineController controller, RecipeThread recipeThread, Phase phase) {
         super(controller, recipeThread);
         this.phase = phase;
     }
-
 
     @ZenMethod
     public void preventProgressing(String reason) {

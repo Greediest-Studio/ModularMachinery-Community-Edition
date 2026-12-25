@@ -3,16 +3,10 @@ package com.shiver.mmceu.hatch.resource;
 import com.shiver.mmceu.MMCEUConstants;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.resource.TransactionLog;
-import net.minecraft.util.ResourceLocation;
-
 import java.util.List;
 import java.util.Objects;
+import net.minecraft.util.ResourceLocation;
 
-/**
- * The same plan is used for capacity probes and real multi-resource reservations.
- * Forge has no common undo API. External handlers must honor simulation and permit inverse
- * transfers during exclusive main-thread access. Reject known one-way capabilities up front.
- */
 public abstract class BaseResourceType<K, S, H> implements ResourceType<K, S, H> {
     private final ResourceLocation id;
     private final Class<H> handlerClass;
@@ -26,18 +20,26 @@ public abstract class BaseResourceType<K, S, H> implements ResourceType<K, S, H>
         this.handlerClass = handlerClass;
     }
 
-    @Override public final ResourceLocation id() { return id; }
-    @Override public final Class<H> handlerClass() { return handlerClass; }
+    @Override
+    public final ResourceLocation id() {
+        return id;
+    }
+
+    @Override
+    public final Class<H> handlerClass() {
+        return handlerClass;
+    }
 
     protected abstract long amount(S stack);
 
-    /** Return the amount staged, within [0, requested]. */
     protected abstract long stage(H handler, S stack, long requested, boolean output, TransactionLog tx);
 
     @Override
     public final int computeMaxOutputParallel(S stack, int cap, List<H> handlers) {
         long cost = amount(stack);
-        if (cap <= 0 || cost == 0) return Math.max(0, cap);
+        if (cap <= 0 || cost == 0) {
+            return Math.max(0, cap);
+        }
         long target = cost > Long.MAX_VALUE / cap ? Long.MAX_VALUE : cost * cap;
         TransactionLog probe = new TransactionLog();
         try {
@@ -52,7 +54,9 @@ public abstract class BaseResourceType<K, S, H> implements ResourceType<K, S, H>
         for (int i = 0; i < handlers.size() && left > 0; i++) {
             H handler = handlers.get(i);
             long staged = stage(handler, stack, left, output, tx);
-            if (staged < 0 || staged > left) throw new IllegalStateException("Invalid simulated transfer");
+            if (staged < 0 || staged > left) {
+                throw new IllegalStateException("Invalid simulated transfer");
+            }
             left -= staged;
         }
         return target - left;
@@ -75,7 +79,9 @@ public abstract class BaseResourceType<K, S, H> implements ResourceType<K, S, H>
     protected final boolean reserveAmount(S stack, long target, List<H> handlers, boolean output, TransactionLog tx) {
         tx.requireOpen();
         try {
-            if (target >= 0 && plan(stack, target, handlers, output, tx) == target) return true;
+            if (target >= 0 && plan(stack, target, handlers, output, tx) == target) {
+                return true;
+            }
         } catch (RuntimeException | Error ex) {
             try {
                 tx.rollback();
@@ -89,6 +95,8 @@ public abstract class BaseResourceType<K, S, H> implements ResourceType<K, S, H>
     }
 
     static void check(boolean valid) {
-        if (!valid) throw new IllegalStateException("Handler changed or rejected a reserved transfer");
+        if (!valid) {
+            throw new IllegalStateException("Handler changed or rejected a reserved transfer");
+        }
     }
 }

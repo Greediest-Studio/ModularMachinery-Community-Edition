@@ -1,9 +1,12 @@
 package com.shiver.mmceu.recipe.loader;
 
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.ConditionContext;
 import com.shiver.mmceu.api.recipe.RecipeCallbacks;
+import com.shiver.mmceu.api.recipe.RecipeCondition;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.structure.StructureState;
@@ -17,8 +20,14 @@ import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.recipe.CompiledRecipeDriver;
 import com.shiver.mmceu.recipe.adapter.*;
-import com.shiver.mmceu.api.recipe.RecipeCondition;
-import com.shiver.mmceu.structure.MachineDefinition;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
@@ -31,18 +40,10 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.Assert.*;
-
 public class ParallelJsonLoaderAndCompilerTest {
-    @Rule public final TemporaryFolder folder = new TemporaryFolder();
+    @Rule
+    public final TemporaryFolder folder = new TemporaryFolder();
+
     private final ResourceTypeRegistry types = new ResourceTypeRegistry();
     private final AdapterRegistry adapters = new AdapterRegistry();
     private final AtomicInteger reads = new AtomicInteger();
@@ -57,34 +58,82 @@ public class ParallelJsonLoaderAndCompilerTest {
             + "'dynamic-patterns':[{'name':'banks','start':[5,0,0],'step':[1,0,0],'minSize':1,'maxSize':3,"
             + "'parts':[{'elements':'minecraft:stone'}]}]}";
 
-    @BeforeClass public static void setup() { Bootstrap.register(); }
+    @BeforeClass
+    public static void setup() {
+        Bootstrap.register();
+    }
+
     public ParallelJsonLoaderAndCompilerTest() {
         BuiltinResources.registerAll(types);
-        adapters.register(new TabularMachineSource<>("test:source", () -> {
-            reads.incrementAndGet();
-            return Arrays.asList(1, 2);
-        }, (n, row) -> row.input(new ItemStack(Items.DIAMOND, n)).output(new ItemStack(Items.EMERALD))));
+        adapters.register(new TabularMachineSource<>(
+                "test:source",
+                () -> {
+                    reads.incrementAndGet();
+                    return Arrays.asList(1, 2);
+                },
+                (n, row) -> row.input(new ItemStack(Items.DIAMOND, n)).output(new ItemStack(Items.EMERALD))));
     }
 
     private static RecipeCondition testCondition(String key, java.util.function.Predicate<ConditionContext> test) {
         return new RecipeCondition() {
-            @Override public boolean test(ConditionContext context) { return test.test(context); }
-            @Override public String failureKey() { return "mmceu.condition." + key; }
+            @Override
+            public boolean test(ConditionContext context) {
+                return test.test(context);
+            }
+
+            @Override
+            public String failureKey() {
+                return "mmceu.condition." + key;
+            }
         };
     }
 
     private static RecipeDefinitionIR convertRecipe(String id, String machine) {
-        return new RecipeDefinitionIR("crafttweaker", id, machine, 6, 5, 1, 1,
+        return new RecipeDefinitionIR(
+                "crafttweaker",
+                id,
+                machine,
+                6,
+                5,
+                1,
+                1,
                 Arrays.asList(
-                        new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.INPUT,
-                                new ItemRequirementStack(Items.IRON_INGOT, 0, 1), false, 1.0f, "feed", true, false),
-                        new RecipeRequirement<>(BuiltinResources.FLUID, HatchRole.INPUT,
-                                new FluidRequirementStack(FluidRegistry.WATER, 10), false, 1.0f, "", true, false),
-                        new RecipeRequirement<>(BuiltinResources.ENERGY, HatchRole.INPUT,
-                                new EnergyRequirementStack(5, true), true, 1.0f, "", true, false),
-                        new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.OUTPUT,
-                                new ItemRequirementStack(Items.GOLD_INGOT, 0, 1), false, 1.0f, "", true, false)
-                ),
+                        new RecipeRequirement<>(
+                                BuiltinResources.ITEM,
+                                HatchRole.INPUT,
+                                new ItemRequirementStack(Items.IRON_INGOT, 0, 1),
+                                false,
+                                1.0f,
+                                "feed",
+                                true,
+                                false),
+                        new RecipeRequirement<>(
+                                BuiltinResources.FLUID,
+                                HatchRole.INPUT,
+                                new FluidRequirementStack(FluidRegistry.WATER, 10),
+                                false,
+                                1.0f,
+                                "",
+                                true,
+                                false),
+                        new RecipeRequirement<>(
+                                BuiltinResources.ENERGY,
+                                HatchRole.INPUT,
+                                new EnergyRequirementStack(5, true),
+                                true,
+                                1.0f,
+                                "",
+                                true,
+                                false),
+                        new RecipeRequirement<>(
+                                BuiltinResources.ITEM,
+                                HatchRole.OUTPUT,
+                                new ItemRequirementStack(Items.GOLD_INGOT, 0, 1),
+                                false,
+                                1.0f,
+                                "",
+                                true,
+                                false)),
                 Arrays.asList(
                         testCondition("dimension", ctx -> ctx.dimension() == 0),
                         testCondition("altitude", ctx -> ctx.altitude() >= 0 && ctx.altitude() <= 20),
@@ -92,9 +141,12 @@ public class ParallelJsonLoaderAndCompilerTest {
                         testCondition("time_of_day", ctx -> {
                             long t = ctx.worldTime() % 24000L;
                             return t >= 23000 || t <= 1000;
-                        })
-                ),
-                Collections.emptyList(), false, false, "rolling", RecipeCallbacks.EMPTY);
+                        })),
+                Collections.emptyList(),
+                false,
+                false,
+                "rolling",
+                RecipeCallbacks.EMPTY);
     }
 
     private Path write(String relative, String json) throws IOException {
@@ -106,26 +158,36 @@ public class ParallelJsonLoaderAndCompilerTest {
     private DefinitionIRBundle load() {
         return new ParallelJsonDefinitionLoader(types, 4).load(folder.getRoot().toPath());
     }
+
     private RegistrySnapshot compile(DefinitionIRBundle bundle) {
         return new RegistrySnapshotCompiler(types, adapters, 3).compile(bundle);
     }
 
-    @Test public void adapterSelectionsAreCheckedOnGlobalAndIndividualRules() throws Exception {
+    @Test
+    public void adapterSelectionsAreCheckedOnGlobalAndIndividualRules() throws Exception {
         write("machinery/press.json", PRESS.replace("'normal','fast'", "'speed=1','speed=2'"));
-        AdapterRuleSpec global = AdapterRuleSpec.builder().controls(Collections.singletonMap("speeed", 1),
-                Collections.emptyList()).build();
-        AdapterRuleSpec child = AdapterRuleSpec.builder().controls(Collections.singletonMap("speed", 3),
-                Collections.emptyList()).build();
-        AdapterBinding adapter = AdapterBinding.builder("press", "test:source").global(global).rule(child).build();
-        RegistrySnapshot result = compile(new DefinitionIRBundle.Builder().add(load())
-                .add(new AdapterBindingIR("ct", adapter)).build());
+        AdapterRuleSpec global = AdapterRuleSpec.builder()
+                .controls(Collections.singletonMap("speeed", 1), Collections.emptyList())
+                .build();
+        AdapterRuleSpec child = AdapterRuleSpec.builder()
+                .controls(Collections.singletonMap("speed", 3), Collections.emptyList())
+                .build();
+        AdapterBinding adapter = AdapterBinding.builder("press", "test:source")
+                .global(global)
+                .rule(child)
+                .build();
+        RegistrySnapshot result = compile(new DefinitionIRBundle.Builder()
+                .add(load())
+                .add(new AdapterBindingIR("ct", adapter))
+                .build());
         assertFalse(result.report.valid());
         String errors = result.report.diagnostics.toString();
         assertTrue(errors, errors.contains("Unknown mode speeed=1"));
         assertTrue(errors, errors.contains("Unknown mode speed=3"));
     }
 
-    @Test public void groupedModesMayExceedOneMaskButLegacyNamesMayNot() throws Exception {
+    @Test
+    public void groupedModesMayExceedOneMaskButLegacyNamesMayNot() throws Exception {
         java.util.StringJoiner grouped = new java.util.StringJoiner(","), legacy = new java.util.StringJoiner(",");
         for (int i = 0; i < 40; i++) {
             grouped.add("'bank" + (i / 20) + "=" + (i % 20) + "'");
@@ -140,10 +202,10 @@ public class ParallelJsonLoaderAndCompilerTest {
         assertFalse(load().report.valid());
     }
 
-    @Test public void realControllerFormsAndFinishesTheScriptRecipeOnJsonMachine() throws Exception {
+    @Test
+    public void realControllerFormsAndFinishesTheScriptRecipeOnJsonMachine() throws Exception {
         write("machinery/z/mill.json", SECOND);
         write("machinery/a/press.json", PRESS);
-        // Legacy recipes/ JSON files must be completely ignored now that recipes are CT-only.
         write("recipes/ignored.json", "{ broken json that must never be parsed");
         DefinitionIRBundle parsed = load();
         assertTrue(parsed.report.diagnostics.toString(), parsed.report.valid());
@@ -151,26 +213,45 @@ public class ParallelJsonLoaderAndCompilerTest {
         assertTrue(parsed.recipes.isEmpty());
         assertThrows(UnsupportedOperationException.class, parsed.recipes::clear);
 
-        RecipeDefinitionIR biomeRecipe = new RecipeDefinitionIR("crafttweaker", "biome", "mill", 4, 0, 1, ~0,
+        RecipeDefinitionIR biomeRecipe = new RecipeDefinitionIR(
+                "crafttweaker",
+                "biome",
+                "mill",
+                4,
+                0,
+                1,
+                ~0,
                 Collections.emptyList(),
                 Arrays.asList(
                         testCondition("biome", ctx -> new ResourceLocation("minecraft:plains").equals(ctx.biome())),
-                        testCondition("custom_data", ctx -> "on".equals(ctx.customData("flag")))
-                ),
-                Collections.emptyList(), false, false, "");
+                        testCondition("custom_data", ctx -> "on".equals(ctx.customData("flag")))),
+                Collections.emptyList(),
+                false,
+                false,
+                "");
 
-        DefinitionIRBundle bundle = new DefinitionIRBundle.Builder().add(parsed)
+        DefinitionIRBundle bundle = new DefinitionIRBundle.Builder()
+                .add(parsed)
                 .add(convertRecipe("modularmagic:convert", "press"))
                 .add(biomeRecipe)
-                .add(new AdapterBindingIR("crafttweaker", AdapterBinding.builder("modularmagic:mill", "test:source").build()))
-                .add(new AdapterBindingIR("crafttweaker", AdapterBinding.builder("press", "test:source")
-                        .global(AdapterRuleSpec.builder().priority(-2).build()).build())).build();
+                .add(new AdapterBindingIR(
+                        "crafttweaker",
+                        AdapterBinding.builder("modularmagic:mill", "test:source")
+                                .build()))
+                .add(new AdapterBindingIR(
+                        "crafttweaker",
+                        AdapterBinding.builder("press", "test:source")
+                                .global(AdapterRuleSpec.builder().priority(-2).build())
+                                .build()))
+                .build();
         RegistrySnapshot snapshot = compile(bundle);
         assertTrue(snapshot.report.diagnostics.toString(), snapshot.report.valid());
         assertEquals(1, reads.get());
         assertEquals(2, snapshot.machines.size());
         assertEquals(3, snapshot.books.get(ID).size());
-        assertThrows(IllegalStateException.class, () -> snapshot.books.get(ID).resources().register(BuiltinResources.ITEM));
+        assertThrows(
+                IllegalStateException.class,
+                () -> snapshot.books.get(ID).resources().register(BuiltinResources.ITEM));
         assertThrows(UnsupportedOperationException.class, snapshot.books::clear);
         MachineDefinition press = snapshot.machines.get(ID);
         assertEquals(0x12ab34, press.meta.color);
@@ -189,8 +270,15 @@ public class ParallelJsonLoaderAndCompilerTest {
         CompiledRecipe filter = snapshot.books.get(mill.meta.id).get(NamespaceAliases.parse("biome"));
         assertNotNull(filter.failure(ConditionContext.EMPTY));
         assertNull(filter.failure(new ConditionContext() {
-            @Override public ResourceLocation biome() { return new ResourceLocation("minecraft:plains"); }
-            @Override public String customData(String key) { return "flag".equals(key) ? "on" : null; }
+            @Override
+            public ResourceLocation biome() {
+                return new ResourceLocation("minecraft:plains");
+            }
+
+            @Override
+            public String customData(String key) {
+                return "flag".equals(key) ? "on" : null;
+            }
         }));
         CompiledRecipe recipe = snapshot.books.get(ID).get(NamespaceAliases.parse("convert"));
         assertEquals("rolling", recipe.jeiCategory);
@@ -204,7 +292,8 @@ public class ParallelJsonLoaderAndCompilerTest {
             h.getItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
             h.getEnergy().setEnergyLong(30);
             h.getFluids().fill(new FluidStack(FluidRegistry.WATER, 10), true);
-            TileController tile = new TileController(press, EnumFacing.NORTH, types, new CompiledRecipeDriver(snapshot.books.get(ID)));
+            TileController tile = new TileController(
+                    press, EnumFacing.NORTH, types, new CompiledRecipeDriver(snapshot.books.get(ID)));
             tile.attach(f.scheduler, f.index, f, holder);
             assertEquals(snapshot.snapshotVersion, tile.registrySnapshotVersion());
             f.form();
@@ -212,8 +301,12 @@ public class ParallelJsonLoaderAndCompilerTest {
             for (int tick = 1; tick <= 5; tick++) {
                 f.scheduler.tick(tick);
                 f.scheduler.awaitIdle();
-                if (tick == 2) assertEquals(3, tile.slots().get(0).durationTicks());
-                if (tick >= 3) assertEquals(30 - (tick - 2) * 10, h.getEnergy().getEnergyLong());
+                if (tick == 2) {
+                    assertEquals(3, tile.slots().get(0).durationTicks());
+                }
+                if (tick >= 3) {
+                    assertEquals(30 - (tick - 2) * 10, h.getEnergy().getEnergyLong());
+                }
             }
             assertEquals(1, f.scheduler.stats().committedCount);
             assertEquals(0, h.getEnergy().getEnergyLong());
@@ -223,7 +316,8 @@ public class ParallelJsonLoaderAndCompilerTest {
         }
     }
 
-    @Test public void badMachineJsonAndInvalidIrAreIsolatedAndCannotBePublished() throws Exception {
+    @Test
+    public void badMachineJsonAndInvalidIrAreIsolatedAndCannotBePublished() throws Exception {
         write("machinery/a.json", PRESS);
         RegistryHolder holder = new RegistryHolder();
         DefinitionIRBundle goodIr = new DefinitionIRBundle.Builder()
@@ -242,7 +336,9 @@ public class ParallelJsonLoaderAndCompilerTest {
                 .add(convertRecipe("modularmagic:convert", "press"))
                 .add(convertRecipe("modularmagic:convert", "press"))
                 .add(convertRecipe("no_machine", "bad"))
-                .add(new AdapterBindingIR("crafttweaker", AdapterBinding.builder("press", "bad:source").build()))
+                .add(new AdapterBindingIR(
+                        "crafttweaker",
+                        AdapterBinding.builder("press", "bad:source").build()))
                 .build();
         RegistrySnapshot failed = compile(badBundle);
         assertFalse(failed.report.valid());
@@ -256,11 +352,16 @@ public class ParallelJsonLoaderAndCompilerTest {
     }
 
     private static void diagnostic(RegistrySnapshot snapshot, String file, String path) {
-        assertTrue(snapshot.report.diagnostics.toString(), snapshot.report.diagnostics.stream().anyMatch(d ->
-                d.sourceLocation.replace('\\', '/').endsWith(file) && path.equals(d.jsonPath) && !d.message.isEmpty()));
+        assertTrue(
+                snapshot.report.diagnostics.toString(),
+                snapshot.report.diagnostics.stream()
+                        .anyMatch(d -> d.sourceLocation.replace('\\', '/').endsWith(file)
+                                && path.equals(d.jsonPath)
+                                && !d.message.isEmpty()));
     }
 
-    @Test public void loaderReadsPrimaryMachineryDirectlyAndJsonLoadersRemoved() throws IOException {
+    @Test
+    public void loaderReadsPrimaryMachineryDirectlyAndJsonLoadersRemoved() throws IOException {
         write("primary/machinery/new.json", SECOND);
         Path root = folder.getRoot().toPath();
         DefinitionIRBundle primary = new ParallelJsonDefinitionLoader(types, 1).load(root.resolve("primary"));
@@ -270,21 +371,27 @@ public class ParallelJsonLoaderAndCompilerTest {
         DefinitionIRBundle missing = new ParallelJsonDefinitionLoader(types, 1).load(root.resolve("missing"));
         assertFalse(missing.report.valid());
 
-        // Confirm RecipeJsonParser, HatchJsonLoader, and ResourceType#deserializeFromJson are gone.
-        assertThrows(ClassNotFoundException.class, () -> Class.forName("com.shiver.mmceu.recipe.loader.RecipeJsonParser"));
+        assertThrows(
+                ClassNotFoundException.class, () -> Class.forName("com.shiver.mmceu.recipe.loader.RecipeJsonParser"));
         assertThrows(ClassNotFoundException.class, () -> Class.forName("com.shiver.mmceu.hatch.HatchJsonLoader"));
         for (java.lang.reflect.Method m : ResourceType.class.getMethods()) {
             assertNotEquals("deserializeFromJson", m.getName());
         }
     }
 
-    @Test public void structureCanAddDurationAndInputAndOverrideOutputChance() throws Exception {
-        write("machinery/press.json", PRESS.replace("'modifier':{'target':'duration','multiplier':0.5}",
-                "'modifiers':[{'target':'duration','operation':0,'multiplier':-2},"
-                + "{'target':'item','operation':0,'multiplier':1},"
-                + "{'target':'item','io':'output','operation':1,'affectChance':true,'multiplier':0}]"));
-        RegistrySnapshot snapshot = compile(new DefinitionIRBundle.Builder().add(load())
-                .add(convertRecipe("convert", "press")).build());
+    @Test
+    public void structureCanAddDurationAndInputAndOverrideOutputChance() throws Exception {
+        write(
+                "machinery/press.json",
+                PRESS.replace(
+                        "'modifier':{'target':'duration','multiplier':0.5}",
+                        "'modifiers':[{'target':'duration','operation':0,'multiplier':-2},"
+                                + "{'target':'item','operation':0,'multiplier':1},"
+                                + "{'target':'item','io':'output','operation':1,'affectChance':true,'multiplier':0}]"));
+        RegistrySnapshot snapshot = compile(new DefinitionIRBundle.Builder()
+                .add(load())
+                .add(convertRecipe("convert", "press"))
+                .build());
         assertTrue(snapshot.report.diagnostics.toString(), snapshot.report.valid());
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             RegistryHolder holder = new RegistryHolder();
@@ -293,14 +400,19 @@ public class ParallelJsonLoaderAndCompilerTest {
             h.getItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 2));
             h.getEnergy().setEnergyLong(100);
             h.getFluids().fill(new FluidStack(FluidRegistry.WATER, 10), true);
-            TileController tile = new TileController(snapshot.machines.get(ID), EnumFacing.NORTH, types,
+            TileController tile = new TileController(
+                    snapshot.machines.get(ID),
+                    EnumFacing.NORTH,
+                    types,
                     new CompiledRecipeDriver(snapshot.books.get(ID)));
             tile.attach(f.scheduler, f.index, f, holder);
             f.form();
             for (int i = 1; i <= 6; i++) {
                 f.scheduler.tick(i);
                 f.scheduler.awaitIdle();
-                if (i == 2) assertEquals(4, tile.slots().get(0).durationTicks());
+                if (i == 2) {
+                    assertEquals(4, tile.slots().get(0).durationTicks());
+                }
             }
             assertEquals(1, f.scheduler.stats().committedCount);
             assertEquals(0, h.getItems().countItemMeta(Items.IRON_INGOT, 0));

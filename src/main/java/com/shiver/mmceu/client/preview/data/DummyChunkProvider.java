@@ -2,17 +2,16 @@ package com.shiver.mmceu.client.preview.data;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.IChunkProvider;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-
 public class DummyChunkProvider implements IChunkProvider {
 
-    private final World                 world;
+    private final World world;
     private final Long2ObjectMap<Chunk> loadedChunks = new Long2ObjectOpenHashMap<>();
 
     public DummyChunkProvider(World world) {

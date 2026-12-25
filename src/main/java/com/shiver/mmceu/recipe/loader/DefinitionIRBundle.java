@@ -6,7 +6,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-/** A builder is local to a single producer. Merge completed producers in source order. */
 public final class DefinitionIRBundle {
     public final List<MachineDefinitionIR> machines;
     public final List<MachinePatchIR> machinePatches;
@@ -35,10 +34,26 @@ public final class DefinitionIRBundle {
         private final List<AdapterBindingIR> adapters = new ArrayList<>();
         public final LoadReport.Builder report = new LoadReport.Builder();
 
-        public Builder add(MachineDefinitionIR machine) { machines.add(machine); return this; }
-        public Builder add(MachinePatchIR patch) { machinePatches.add(patch); return this; }
-        public Builder add(RecipeDefinitionIR recipe) { recipes.add(recipe); return this; }
-        public Builder add(AdapterBindingIR adapter) { adapters.add(adapter); return this; }
+        public Builder add(MachineDefinitionIR machine) {
+            machines.add(machine);
+            return this;
+        }
+
+        public Builder add(MachinePatchIR patch) {
+            machinePatches.add(patch);
+            return this;
+        }
+
+        public Builder add(RecipeDefinitionIR recipe) {
+            recipes.add(recipe);
+            return this;
+        }
+
+        public Builder add(AdapterBindingIR adapter) {
+            adapters.add(adapter);
+            return this;
+        }
+
         public Builder add(DefinitionIRBundle other) {
             machines.addAll(other.machines);
             machinePatches.addAll(other.machinePatches);
@@ -47,6 +62,9 @@ public final class DefinitionIRBundle {
             report.add(other.report);
             return this;
         }
-        public DefinitionIRBundle build() { return new DefinitionIRBundle(this); }
+
+        public DefinitionIRBundle build() {
+            return new DefinitionIRBundle(this);
+        }
     }
 }

@@ -2,6 +2,9 @@ package com.shiver.mmceu.client.preview.ui;
 
 import com.shiver.mmceu.client.preview.state.PreviewSceneController;
 import com.shiver.mmceu.client.preview.state.PreviewViewMode;
+import java.util.function.Consumer;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
@@ -9,36 +12,25 @@ import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.resources.I18n;
 import org.lwjgl.input.Mouse;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-import java.util.function.Consumer;
-
-/**
- * Reusable 3D blueprint viewport component shared by both the compact JEI panel
- * and the fullscreen Blueprint Inspector.
- * <p>
- * Handles LMB orbit, RMB distance-scaled pan, proportional wheel zoom,
- * click-to-pick via pure CPU 3D-DDA raycasting, XYZ orientation gizmo, and status/progress overlay.
- */
 public final class PreviewViewportWidget {
-    private static final int  CLICK_DRAG_TOLERANCE_PX = 5;
+    private static final int CLICK_DRAG_TOLERANCE_PX = 5;
     private static final long STALE_RELEASE_TIMEOUT_MS = 350L;
 
     private final PreviewSceneController controller;
-    private final boolean                fullscreenOverlay;
+    private final boolean fullscreenOverlay;
 
     private int x, y, width, height;
 
-    private boolean pressPending    = false;
-    private boolean dragStarted     = false;
-    private int     dragButton      = -1;
-    private int     pressMouseX     = 0;
-    private int     pressMouseY     = 0;
-    private int     pressRawMouseX  = 0;
-    private int     pressRawMouseY  = 0;
-    private int     lastRawMouseX   = 0;
-    private int     lastRawMouseY   = 0;
-    private long    buttonUpSeenMs  = 0L;
+    private boolean pressPending = false;
+    private boolean dragStarted = false;
+    private int dragButton = -1;
+    private int pressMouseX = 0;
+    private int pressMouseY = 0;
+    private int pressRawMouseX = 0;
+    private int pressRawMouseY = 0;
+    private int lastRawMouseX = 0;
+    private int lastRawMouseY = 0;
+    private long buttonUpSeenMs = 0L;
 
     @Nullable
     private Consumer<PreviewSceneController.SelectedBlockInfo> onBlockPicked;
@@ -63,18 +55,9 @@ public final class PreviewViewportWidget {
         return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
     }
 
-    /**
-     * Renders the recessed viewport frame, 3D scene, XYZ gizmo, and optional top/bottom overlays.
-     *
-     * @param absGuiX absolute GUI-space X (including JEI recipe translation offset) for FBO/scissor positioning
-     * @param absGuiY absolute GUI-space Y (including JEI recipe translation offset)
-     * @param drawX   local draw X in the current GL matrix space
-     * @param drawY   local draw Y in the current GL matrix space
-     */
     public void render(int absGuiX, int absGuiY, int drawX, int drawY, FontRenderer font) {
         pollHighFrequencyDrag();
 
-        // Recessed MC border around viewport
         PreviewGuiTextures.drawRecessedBox(drawX, drawY, width, height, PreviewGuiTextures.VIEWPORT_BG);
 
         int innerDrawX = drawX + 1;
@@ -84,19 +67,15 @@ public final class PreviewViewportWidget {
         int innerW = Math.max(1, width - 2);
         int innerH = Math.max(1, height - 2);
 
-        // Render 3D scene (FBO-cached when idle; FBO blits at local draw coords, direct fallback uses abs coords)
         controller.renderViewport(innerAbsX, innerAbsY, innerDrawX, innerDrawY, innerW, innerH);
 
-        // XYZ orientation triad in bottom-left corner
         int gizmoRadius = fullscreenOverlay ? 15 : 10;
         int gizmoX = innerDrawX + gizmoRadius + (fullscreenOverlay ? 10 : 6);
         int gizmoY = innerDrawY + innerH - gizmoRadius - (fullscreenOverlay ? 10 : 6);
         PreviewGuiTextures.drawXyzGizmo(gizmoX, gizmoY, gizmoRadius, controller.getCamera(), font);
 
-        // Top progress / layer status overlay
         renderTopStatusOverlay(innerDrawX, innerDrawY, innerW, font);
 
-        // Fullscreen bottom mouse hint pill
         if (fullscreenOverlay && innerW >= 200) {
             renderBottomControlsHint(innerDrawX, innerDrawY, innerW, innerH, font);
         }
@@ -127,7 +106,8 @@ public final class PreviewViewportWidget {
             } else if (controller.getEngine().isVramBudgetExceeded()) {
                 statusText = I18n.format("gui.preview.warn.vram_budget");
             } else if (controller.getEngine().getTesrTruncatedCount() > 0) {
-                statusText = I18n.format("gui.preview.warn.tesr_limit", controller.getEngine().getTesrTruncatedCount());
+                statusText = I18n.format(
+                        "gui.preview.warn.tesr_limit", controller.getEngine().getTesrTruncatedCount());
             }
 
             if (statusText != null) {
@@ -147,16 +127,16 @@ public final class PreviewViewportWidget {
                 }
             }
         } else {
-            // Compact JEI mode: unobtrusive 2px cyan bar only while compiling or tiny warning badge
             if (busy) {
                 float p = controller.getOverallProgress();
                 Gui.drawRect(innerX, innerY, innerX + innerW, innerY + 2, PreviewGuiTextures.PROGRESS_TRACK);
                 int fillW = Math.round(innerW * Math.min(1.0f, Math.max(0.05f, p)));
                 Gui.drawRect(innerX, innerY, innerX + fillW, innerY + 2, PreviewGuiTextures.PROGRESS_CYAN);
-            } else if (controller.getEngine().isVramBudgetExceeded() || controller.getEngine().getTesrTruncatedCount() > 0) {
+            } else if (controller.getEngine().isVramBudgetExceeded()
+                    || controller.getEngine().getTesrTruncatedCount() > 0) {
                 String warn = controller.getEngine().isVramBudgetExceeded()
-                    ? I18n.format("gui.preview.warn.vram_short")
-                    : I18n.format("gui.preview.warn.tesr_short");
+                        ? I18n.format("gui.preview.warn.vram_short")
+                        : I18n.format("gui.preview.warn.tesr_short");
                 PreviewGuiTextures.drawScaledString(font, warn, innerX + 3, innerY + 3, 0.65f, 0xFFFFCC55, true);
             }
         }
@@ -174,14 +154,13 @@ public final class PreviewViewportWidget {
         Gui.drawRect(px, py, px + pillW, py + 1, 0x55394A5E);
         Gui.drawRect(px, py + pillH - 1, px + pillW, py + pillH, 0x55394A5E);
         PreviewGuiTextures.drawScaledString(
-            font,
-            PreviewGuiTextures.trimWithEllipsis(font, hint, Math.round((pillW - 8) / scale)),
-            px + (pillW - Math.min(tw, pillW - 8)) / 2.0f,
-            py + 3.0f,
-            scale,
-            0xFFDCE4EE,
-            true
-        );
+                font,
+                PreviewGuiTextures.trimWithEllipsis(font, hint, Math.round((pillW - 8) / scale)),
+                px + (pillW - Math.min(tw, pillW - 8)) / 2.0f,
+                py + 3.0f,
+                scale,
+                0xFFDCE4EE,
+                true);
     }
 
     public boolean mouseClicked(int mouseX, int mouseY, int mouseButton) {
@@ -215,12 +194,11 @@ public final class PreviewViewportWidget {
         dragButton = -1;
         buttonUpSeenMs = 0L;
 
-        // Left-click without dragging -> pure CPU 3D-DDA block pick!
         if (btn == 0
-            && !wasDrag
-            && Math.abs(mouseX - pressMouseX) <= CLICK_DRAG_TOLERANCE_PX
-            && Math.abs(mouseY - pressMouseY) <= CLICK_DRAG_TOLERANCE_PX
-            && isMouseOver(mouseX, mouseY)) {
+                && !wasDrag
+                && Math.abs(mouseX - pressMouseX) <= CLICK_DRAG_TOLERANCE_PX
+                && Math.abs(mouseY - pressMouseY) <= CLICK_DRAG_TOLERANCE_PX
+                && isMouseOver(mouseX, mouseY)) {
             double localX = mouseX - (x + 1);
             double localY = mouseY - (y + 1);
             int innerW = Math.max(1, width - 2);
@@ -257,8 +235,6 @@ public final class PreviewViewportWidget {
         if (!pressPending) {
             return;
         }
-        // NOTE: GuiScreen.handleInput() only delivers mouseReleased at 20 TPS (every 50ms),
-        // while render() runs at 60-300 FPS. Never discard a non-drag click before mouseReleased arrives!
         if (!Mouse.isButtonDown(dragButton)) {
             if (dragStarted) {
                 pressPending = false;
@@ -305,7 +281,6 @@ public final class PreviewViewportWidget {
         lastRawMouseY = rawY;
 
         float dxGui = dxRaw / (float) scale;
-        // LWJGL raw mouse Y grows upward; GUI Y grows downward -> negate
         float dyGui = -dyRaw / (float) scale;
 
         if (dragButton == 0) {
@@ -317,8 +292,19 @@ public final class PreviewViewportWidget {
         }
     }
 
-    public int getX() { return x; }
-    public int getY() { return y; }
-    public int getWidth() { return width; }
-    public int getHeight() { return height; }
+    public int getX() {
+        return x;
+    }
+
+    public int getY() {
+        return y;
+    }
+
+    public int getWidth() {
+        return width;
+    }
+
+    public int getHeight() {
+        return height;
+    }
 }

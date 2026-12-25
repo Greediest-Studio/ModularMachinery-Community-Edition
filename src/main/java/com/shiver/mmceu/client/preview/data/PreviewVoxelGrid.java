@@ -1,35 +1,26 @@
 package com.shiver.mmceu.client.preview.data;
 
-import com.shiver.mmceu.structure.MachineDefinition;
-
 import com.shiver.mmceu.api.structure.BlockMatcher;
-
+import com.shiver.mmceu.structure.spec.MachineDefinition;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import java.util.List;
+import java.util.Map;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-import java.util.List;
-import java.util.Map;
-
-/**
- * Sparse 3D grid of 16x16x16 {@link PreviewSubChunk} sections representing a multiblock structure.
- * <p>
- * A 160x160x160 structure occupies at most 10x10x10 = 1,000 section slots (4 KB pointer array),
- * with empty sections kept {@code null}.
- */
 public final class PreviewVoxelGrid {
     private static final IBlockState AIR = Blocks.AIR.getDefaultState();
 
     private final BlockPos patternMin;
     private final BlockPos patternMax;
     private final BlockPos size;
-    private final int      yOffset;
+    private final int yOffset;
 
     private final BlockPos worldMin;
     private final BlockPos worldMax;
@@ -45,47 +36,62 @@ public final class PreviewVoxelGrid {
     private final PreviewSubChunk[] sections;
 
     private int[] nonEmptySectionIndices = new int[0];
-    private int[] dynamicSectionIndices  = new int[0];
-    private int   totalNonEmptyBlocks    = 0;
-    private int   totalTileEntities      = 0;
+    private int[] dynamicSectionIndices = new int[0];
+    private int totalNonEmptyBlocks = 0;
+    private int totalTileEntities = 0;
 
     @Nullable
-    private final BlockMatcher                    controllerInfo;
+    private final BlockMatcher controllerInfo;
+
     @Nullable
-    private final Map<BlockPos, BlockMatcher>     overrideInfos;
+    private final Map<BlockPos, BlockMatcher> overrideInfos;
+
     @Nullable
-    private final Map<BlockPos, BlockMatcher>     basePatternRef;
+    private final Map<BlockPos, BlockMatcher> basePatternRef;
+
     @Nullable
-    private final Map<BlockPos, BlockMatcher>     dynamicPatternInfos;
+    private final Map<BlockPos, BlockMatcher> dynamicPatternInfos;
+
     @Nullable
     private final Map<BlockPos, List<BlockMatcher>> modifierReplacements;
-    private final EnumFacing                                     rotation;
 
-    public PreviewVoxelGrid(@Nonnull BlockPos patternMin,
-                            @Nonnull BlockPos patternMax,
-                            int yOffset,
-                            @Nullable BlockMatcher controllerInfo,
-                            @Nullable Map<BlockPos, BlockMatcher> overrideInfos,
-                            @Nullable Map<BlockPos, BlockMatcher> basePatternRef) {
-        this(patternMin, patternMax, yOffset, controllerInfo, overrideInfos, basePatternRef, null, null, EnumFacing.NORTH);
+    private final EnumFacing rotation;
+
+    public PreviewVoxelGrid(
+            @Nonnull BlockPos patternMin,
+            @Nonnull BlockPos patternMax,
+            int yOffset,
+            @Nullable BlockMatcher controllerInfo,
+            @Nullable Map<BlockPos, BlockMatcher> overrideInfos,
+            @Nullable Map<BlockPos, BlockMatcher> basePatternRef) {
+        this(
+                patternMin,
+                patternMax,
+                yOffset,
+                controllerInfo,
+                overrideInfos,
+                basePatternRef,
+                null,
+                null,
+                EnumFacing.NORTH);
     }
 
-    public PreviewVoxelGrid(@Nonnull BlockPos patternMin,
-                            @Nonnull BlockPos patternMax,
-                            int yOffset,
-                            @Nullable BlockMatcher controllerInfo,
-                            @Nullable Map<BlockPos, BlockMatcher> overrideInfos,
-                            @Nullable Map<BlockPos, BlockMatcher> basePatternRef,
-                            @Nullable Map<BlockPos, BlockMatcher> dynamicPatternInfos,
-                            @Nullable Map<BlockPos, List<BlockMatcher>> modifierReplacements,
-                            @Nonnull EnumFacing rotation) {
+    public PreviewVoxelGrid(
+            @Nonnull BlockPos patternMin,
+            @Nonnull BlockPos patternMax,
+            int yOffset,
+            @Nullable BlockMatcher controllerInfo,
+            @Nullable Map<BlockPos, BlockMatcher> overrideInfos,
+            @Nullable Map<BlockPos, BlockMatcher> basePatternRef,
+            @Nullable Map<BlockPos, BlockMatcher> dynamicPatternInfos,
+            @Nullable Map<BlockPos, List<BlockMatcher>> modifierReplacements,
+            @Nonnull EnumFacing rotation) {
         this.patternMin = patternMin;
         this.patternMax = patternMax;
         this.size = new BlockPos(
-            patternMax.getX() - patternMin.getX() + 1,
-            patternMax.getY() - patternMin.getY() + 1,
-            patternMax.getZ() - patternMin.getZ() + 1
-        );
+                patternMax.getX() - patternMin.getX() + 1,
+                patternMax.getY() - patternMin.getY() + 1,
+                patternMax.getZ() - patternMin.getZ() + 1);
         this.yOffset = yOffset;
         this.worldMin = new BlockPos(patternMin.getX(), patternMin.getY() + yOffset, patternMin.getZ());
         this.worldMax = new BlockPos(patternMax.getX(), patternMax.getY() + yOffset, patternMax.getZ());
@@ -112,7 +118,11 @@ public final class PreviewVoxelGrid {
     }
 
     private PreviewPattern pattern;
-    void attachPattern(PreviewPattern pattern) { this.pattern = pattern; }
+
+    void attachPattern(PreviewPattern pattern) {
+        this.pattern = pattern;
+    }
+
     public int sectionGridIndex(int sx, int sy, int sz) {
         int rx = sx - secMinX;
         int ry = sy - secMinY;
@@ -160,7 +170,11 @@ public final class PreviewVoxelGrid {
         int sy = wy >> PreviewSubChunk.SECTION_SHIFT;
         int sz = wz >> PreviewSubChunk.SECTION_SHIFT;
         PreviewSubChunk section = getOrCreateSection(sx, sy, sz);
-        section.setBlock(wx & PreviewSubChunk.SECTION_MASK, wy & PreviewSubChunk.SECTION_MASK, wz & PreviewSubChunk.SECTION_MASK, state);
+        section.setBlock(
+                wx & PreviewSubChunk.SECTION_MASK,
+                wy & PreviewSubChunk.SECTION_MASK,
+                wz & PreviewSubChunk.SECTION_MASK,
+                state);
     }
 
     public void markDynamicWorld(int wx, int wy, int wz, @Nonnull BlockMatcher info) {
@@ -168,7 +182,11 @@ public final class PreviewVoxelGrid {
         int sy = wy >> PreviewSubChunk.SECTION_SHIFT;
         int sz = wz >> PreviewSubChunk.SECTION_SHIFT;
         PreviewSubChunk section = getOrCreateSection(sx, sy, sz);
-        section.addDynamicSlot(wx & PreviewSubChunk.SECTION_MASK, wy & PreviewSubChunk.SECTION_MASK, wz & PreviewSubChunk.SECTION_MASK, info);
+        section.addDynamicSlot(
+                wx & PreviewSubChunk.SECTION_MASK,
+                wy & PreviewSubChunk.SECTION_MASK,
+                wz & PreviewSubChunk.SECTION_MASK,
+                info);
     }
 
     public void putTileRecordWorld(int wx, int wy, int wz, @Nonnull PreviewSubChunk.TileRecord record) {
@@ -176,7 +194,11 @@ public final class PreviewVoxelGrid {
         int sy = wy >> PreviewSubChunk.SECTION_SHIFT;
         int sz = wz >> PreviewSubChunk.SECTION_SHIFT;
         PreviewSubChunk section = getOrCreateSection(sx, sy, sz);
-        section.putTileRecord(wx & PreviewSubChunk.SECTION_MASK, wy & PreviewSubChunk.SECTION_MASK, wz & PreviewSubChunk.SECTION_MASK, record);
+        section.putTileRecord(
+                wx & PreviewSubChunk.SECTION_MASK,
+                wy & PreviewSubChunk.SECTION_MASK,
+                wz & PreviewSubChunk.SECTION_MASK,
+                record);
     }
 
     public void markRequiresNbtOrAdvancedCheckWorld(int wx, int wy, int wz) {
@@ -189,9 +211,6 @@ public final class PreviewVoxelGrid {
         }
     }
 
-    /**
-     * Finalizes section summary indices and drops any empty sections created transiently.
-     */
     public void finalizeGrid() {
         IntArrayList nonEmpty = new IntArrayList();
         IntArrayList dynamic = new IntArrayList();
@@ -224,26 +243,30 @@ public final class PreviewVoxelGrid {
     @Nonnull
     public IBlockState getBlockState(int wx, int wy, int wz) {
         PreviewSubChunk section = getSection(
-            wx >> PreviewSubChunk.SECTION_SHIFT,
-            wy >> PreviewSubChunk.SECTION_SHIFT,
-            wz >> PreviewSubChunk.SECTION_SHIFT
-        );
+                wx >> PreviewSubChunk.SECTION_SHIFT,
+                wy >> PreviewSubChunk.SECTION_SHIFT,
+                wz >> PreviewSubChunk.SECTION_SHIFT);
         if (section == null) {
             return AIR;
         }
-        return section.getBlockState(wx & PreviewSubChunk.SECTION_MASK, wy & PreviewSubChunk.SECTION_MASK, wz & PreviewSubChunk.SECTION_MASK);
+        return section.getBlockState(
+                wx & PreviewSubChunk.SECTION_MASK,
+                wy & PreviewSubChunk.SECTION_MASK,
+                wz & PreviewSubChunk.SECTION_MASK);
     }
 
     public boolean isOpaque(int wx, int wy, int wz) {
         PreviewSubChunk section = getSection(
-            wx >> PreviewSubChunk.SECTION_SHIFT,
-            wy >> PreviewSubChunk.SECTION_SHIFT,
-            wz >> PreviewSubChunk.SECTION_SHIFT
-        );
+                wx >> PreviewSubChunk.SECTION_SHIFT,
+                wy >> PreviewSubChunk.SECTION_SHIFT,
+                wz >> PreviewSubChunk.SECTION_SHIFT);
         if (section == null) {
             return false;
         }
-        return section.isOpaque(wx & PreviewSubChunk.SECTION_MASK, wy & PreviewSubChunk.SECTION_MASK, wz & PreviewSubChunk.SECTION_MASK);
+        return section.isOpaque(
+                wx & PreviewSubChunk.SECTION_MASK,
+                wy & PreviewSubChunk.SECTION_MASK,
+                wz & PreviewSubChunk.SECTION_MASK);
     }
 
     public boolean isSectionFullyOpaque(int sx, int sy, int sz) {
@@ -251,46 +274,41 @@ public final class PreviewVoxelGrid {
         return section != null && section.isFullyOpaque();
     }
 
-    /**
-     * Returns {@code true} if the section and all 6 of its axis-aligned neighbor sections are completely full of opaque cubes,
-     * meaning no block face inside this section can ever be visible in full 3D view.
-     */
     public boolean isSectionCompletelyOccluded(int sx, int sy, int sz) {
         PreviewSubChunk self = getSection(sx, sy, sz);
         if (self == null || !self.isFullyOpaque()) {
             return false;
         }
         return isSectionFullyOpaque(sx - 1, sy, sz)
-            && isSectionFullyOpaque(sx + 1, sy, sz)
-            && isSectionFullyOpaque(sx, sy - 1, sz)
-            && isSectionFullyOpaque(sx, sy + 1, sz)
-            && isSectionFullyOpaque(sx, sy, sz - 1)
-            && isSectionFullyOpaque(sx, sy, sz + 1);
+                && isSectionFullyOpaque(sx + 1, sy, sz)
+                && isSectionFullyOpaque(sx, sy - 1, sz)
+                && isSectionFullyOpaque(sx, sy + 1, sz)
+                && isSectionFullyOpaque(sx, sy, sz - 1)
+                && isSectionFullyOpaque(sx, sy, sz + 1);
     }
 
-    /**
-     * Returns {@code true} if all 6 axis-aligned neighbors of the given world voxel are full opaque cubes.
-     */
     public boolean areAllSixNeighborsOpaque(int wx, int wy, int wz) {
         return isOpaque(wx - 1, wy, wz)
-            && isOpaque(wx + 1, wy, wz)
-            && isOpaque(wx, wy - 1, wz)
-            && isOpaque(wx, wy + 1, wz)
-            && isOpaque(wx, wy, wz - 1)
-            && isOpaque(wx, wy, wz + 1);
+                && isOpaque(wx + 1, wy, wz)
+                && isOpaque(wx, wy - 1, wz)
+                && isOpaque(wx, wy + 1, wz)
+                && isOpaque(wx, wy, wz - 1)
+                && isOpaque(wx, wy, wz + 1);
     }
 
     @Nullable
     public PreviewSubChunk.TileRecord getTileRecord(int wx, int wy, int wz) {
         PreviewSubChunk section = getSection(
-            wx >> PreviewSubChunk.SECTION_SHIFT,
-            wy >> PreviewSubChunk.SECTION_SHIFT,
-            wz >> PreviewSubChunk.SECTION_SHIFT
-        );
+                wx >> PreviewSubChunk.SECTION_SHIFT,
+                wy >> PreviewSubChunk.SECTION_SHIFT,
+                wz >> PreviewSubChunk.SECTION_SHIFT);
         if (section == null) {
             return null;
         }
-        return section.getTileRecord(wx & PreviewSubChunk.SECTION_MASK, wy & PreviewSubChunk.SECTION_MASK, wz & PreviewSubChunk.SECTION_MASK);
+        return section.getTileRecord(
+                wx & PreviewSubChunk.SECTION_MASK,
+                wy & PreviewSubChunk.SECTION_MASK,
+                wz & PreviewSubChunk.SECTION_MASK);
     }
 
     @Nullable
@@ -310,28 +328,21 @@ public final class PreviewVoxelGrid {
         return getPrimaryBlockInformationAtGridPos(px, worldPos.getY(), pz);
     }
 
-    /**
-     * Returns the exact primary {@link BlockMatcher} (controller, dynamic pattern, or base pattern)
-     * at the given grid-local voxel coordinates, without merging modifier replacements into it.
-     */
     @Nullable
     public BlockMatcher getPrimaryBlockInformationAtGridPos(int wx, int wy, int wz) {
         return getPrimaryBlockInformationAtGridPos(wx, wy, wz, new BlockPos.MutableBlockPos());
     }
 
-    /**
-     * Allocation-free overload using a caller-owned {@link BlockPos.MutableBlockPos} scratch key.
-     */
     @Nullable
-    public BlockMatcher getPrimaryBlockInformationAtGridPos(int wx,
-                                                                           int wy,
-                                                                           int wz,
-                                                                           @Nonnull BlockPos.MutableBlockPos reusablePos) {
+    public BlockMatcher getPrimaryBlockInformationAtGridPos(
+            int wx, int wy, int wz, @Nonnull BlockPos.MutableBlockPos reusablePos) {
         int py = wy - yOffset;
         if (wx == 0 && py == 0 && wz == 0 && controllerInfo != null) {
             return controllerInfo;
         }
-        if (pattern != null) return pattern.at(wx, py, wz);
+        if (pattern != null) {
+            return pattern.at(wx, py, wz);
+        }
         reusablePos.setPos(wx, py, wz);
         if (dynamicPatternInfos != null) {
             BlockMatcher dyn = dynamicPatternInfos.get(reusablePos);
@@ -348,10 +359,6 @@ public final class PreviewVoxelGrid {
         return overrideInfos == null ? null : overrideInfos.get(reusablePos);
     }
 
-    /**
-     * Returns optional modifier replacement {@link BlockMatcher} alternatives at the given
-     * grid-local voxel coordinates (already rotated to {@link #getRotation()}).
-     */
     @Nullable
     public List<BlockMatcher> getModifierReplacementsAtGridPos(int wx, int wy, int wz) {
         if (modifierReplacements == null || modifierReplacements.isEmpty()) {
@@ -360,14 +367,9 @@ public final class PreviewVoxelGrid {
         return getModifierReplacementsAtGridPos(wx, wy, wz, new BlockPos.MutableBlockPos());
     }
 
-    /**
-     * Allocation-free overload using a caller-owned {@link BlockPos.MutableBlockPos} scratch key.
-     */
     @Nullable
-    public List<BlockMatcher> getModifierReplacementsAtGridPos(int wx,
-                                                                              int wy,
-                                                                              int wz,
-                                                                              @Nonnull BlockPos.MutableBlockPos reusablePos) {
+    public List<BlockMatcher> getModifierReplacementsAtGridPos(
+            int wx, int wy, int wz, @Nonnull BlockPos.MutableBlockPos reusablePos) {
         if (modifierReplacements == null || modifierReplacements.isEmpty()) {
             return null;
         }
@@ -380,21 +382,17 @@ public final class PreviewVoxelGrid {
         return rotation;
     }
 
-    /**
-     * Incrementally updates only sections that have dynamic replaceable slots.
-     *
-     * @return grid indices of sections whose voxel contents (or shared opaque boundary faces) actually changed.
-     */
     @Nonnull
     public int[] updateCyclingTick(long tickSnap) {
         return updateCyclingTick(tickSnap, null, false, null);
     }
 
     @Nonnull
-    public int[] updateCyclingTick(long tickSnap,
-                                   @Nullable PreviewBlockAccess access,
-                                   boolean structureFormed,
-                                   @Nullable MachineDefinition machine) {
+    public int[] updateCyclingTick(
+            long tickSnap,
+            @Nullable PreviewBlockAccess access,
+            boolean structureFormed,
+            @Nullable MachineDefinition machine) {
         if (dynamicSectionIndices.length == 0) {
             return new int[0];
         }
@@ -416,12 +414,24 @@ public final class PreviewVoxelGrid {
                 int sx = section.secX;
                 int sy = section.secY;
                 int sz = section.secZ;
-                if ((mask & (1 << 1)) != 0) addNonEmptyNeighbor(dirty, sx - 1, sy, sz);
-                if ((mask & (1 << 2)) != 0) addNonEmptyNeighbor(dirty, sx + 1, sy, sz);
-                if ((mask & (1 << 3)) != 0) addNonEmptyNeighbor(dirty, sx, sy - 1, sz);
-                if ((mask & (1 << 4)) != 0) addNonEmptyNeighbor(dirty, sx, sy + 1, sz);
-                if ((mask & (1 << 5)) != 0) addNonEmptyNeighbor(dirty, sx, sy, sz - 1);
-                if ((mask & (1 << 6)) != 0) addNonEmptyNeighbor(dirty, sx, sy, sz + 1);
+                if ((mask & (1 << 1)) != 0) {
+                    addNonEmptyNeighbor(dirty, sx - 1, sy, sz);
+                }
+                if ((mask & (1 << 2)) != 0) {
+                    addNonEmptyNeighbor(dirty, sx + 1, sy, sz);
+                }
+                if ((mask & (1 << 3)) != 0) {
+                    addNonEmptyNeighbor(dirty, sx, sy - 1, sz);
+                }
+                if ((mask & (1 << 4)) != 0) {
+                    addNonEmptyNeighbor(dirty, sx, sy + 1, sz);
+                }
+                if ((mask & (1 << 5)) != 0) {
+                    addNonEmptyNeighbor(dirty, sx, sy, sz - 1);
+                }
+                if ((mask & (1 << 6)) != 0) {
+                    addNonEmptyNeighbor(dirty, sx, sy, sz + 1);
+                }
             }
         }
         return dirty == null ? new int[0] : dirty.toIntArray();

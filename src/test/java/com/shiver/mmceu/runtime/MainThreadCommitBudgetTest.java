@@ -1,16 +1,16 @@
 package com.shiver.mmceu.runtime;
 
-import org.junit.Test;
+import static org.junit.Assert.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
-
-import static org.junit.Assert.*;
+import org.junit.Test;
 
 public class MainThreadCommitBudgetTest {
-    @Test public void boundedFifoDefersRemainingWorkAndAlwaysMakesProgress() {
+    @Test
+    public void boundedFifoDefersRemainingWorkAndAlwaysMakesProgress() {
         AtomicLong now = new AtomicLong();
         MainThreadCommitBudget queue = new MainThreadCommitBudget(4, now::get);
         List<Integer> order = new ArrayList<>();
@@ -30,7 +30,8 @@ public class MainThreadCommitBudgetTest {
         assertEquals(Arrays.asList(0, 1, 2, 3), order);
     }
 
-    @Test public void callbacksCannotExtendTheCurrentBatch() {
+    @Test
+    public void callbacksCannotExtendTheCurrentBatch() {
         MainThreadCommitBudget queue = new MainThreadCommitBudget(1, () -> 0L);
         AtomicLong count = new AtomicLong();
         queue.submit(() -> assertTrue(queue.submit(count::incrementAndGet)));

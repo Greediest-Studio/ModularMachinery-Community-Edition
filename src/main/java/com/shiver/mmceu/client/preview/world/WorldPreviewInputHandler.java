@@ -1,11 +1,9 @@
 package com.shiver.mmceu.client.preview.world;
 
-import com.shiver.mmceu.core.item.ItemBlueprint;
-
-import com.shiver.mmceu.core.item.ItemMachineProjector;
-
 import com.shiver.mmceu.core.config.MMCEUConfig;
-
+import com.shiver.mmceu.core.item.ItemBlueprint;
+import com.shiver.mmceu.core.item.ItemMachineProjector;
+import javax.annotation.Nonnull;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiScreen;
@@ -24,12 +22,6 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.InputEvent;
 import org.lwjgl.input.Keyboard;
 
-import javax.annotation.Nonnull;
-
-/**
- * Input handler for in-world structure previews: keybindings, Alt/Ctrl scroll gestures,
- * placement cancellation, and client-side chunk load/unload dirty hooks.
- */
 public final class WorldPreviewInputHandler {
 
     public static final WorldPreviewInputHandler INSTANCE = new WorldPreviewInputHandler();
@@ -37,52 +29,37 @@ public final class WorldPreviewInputHandler {
     private static final String KEY_CATEGORY = "key.categories.mmce.world_preview";
 
     public static final KeyBinding KEY_ROTATE = new KeyBinding(
-        "key.mmce.world_preview.rotate",
-        KeyConflictContext.IN_GAME,
-        KeyModifier.ALT,
-        Keyboard.KEY_F,
-        KEY_CATEGORY
-    );
+            "key.mmce.world_preview.rotate", KeyConflictContext.IN_GAME, KeyModifier.ALT, Keyboard.KEY_F, KEY_CATEGORY);
     public static final KeyBinding KEY_LAYER_UP = new KeyBinding(
-        "key.mmce.world_preview.layer_up",
-        KeyConflictContext.IN_GAME,
-        KeyModifier.NONE,
-        Keyboard.KEY_PRIOR,
-        KEY_CATEGORY
-    );
+            "key.mmce.world_preview.layer_up",
+            KeyConflictContext.IN_GAME,
+            KeyModifier.NONE,
+            Keyboard.KEY_PRIOR,
+            KEY_CATEGORY);
     public static final KeyBinding KEY_LAYER_DOWN = new KeyBinding(
-        "key.mmce.world_preview.layer_down",
-        KeyConflictContext.IN_GAME,
-        KeyModifier.NONE,
-        Keyboard.KEY_NEXT,
-        KEY_CATEGORY
-    );
+            "key.mmce.world_preview.layer_down",
+            KeyConflictContext.IN_GAME,
+            KeyModifier.NONE,
+            Keyboard.KEY_NEXT,
+            KEY_CATEGORY);
     public static final KeyBinding KEY_CYCLE_LAYER_MODE = new KeyBinding(
-        "key.mmce.world_preview.cycle_layer_mode",
-        KeyConflictContext.IN_GAME,
-        KeyModifier.NONE,
-        Keyboard.KEY_NONE,
-        KEY_CATEGORY
-    );
+            "key.mmce.world_preview.cycle_layer_mode",
+            KeyConflictContext.IN_GAME,
+            KeyModifier.NONE,
+            Keyboard.KEY_NONE,
+            KEY_CATEGORY);
     public static final KeyBinding KEY_TOGGLE_LOCK = new KeyBinding(
-        "key.mmce.world_preview.toggle_lock",
-        KeyConflictContext.IN_GAME,
-        KeyModifier.NONE,
-        Keyboard.KEY_NONE,
-        KEY_CATEGORY
-    );
+            "key.mmce.world_preview.toggle_lock",
+            KeyConflictContext.IN_GAME,
+            KeyModifier.NONE,
+            Keyboard.KEY_NONE,
+            KEY_CATEGORY);
     public static final KeyBinding KEY_CLEAR = new KeyBinding(
-        "key.mmce.world_preview.clear",
-        KeyConflictContext.IN_GAME,
-        KeyModifier.ALT,
-        Keyboard.KEY_X,
-        KEY_CATEGORY
-    );
+            "key.mmce.world_preview.clear", KeyConflictContext.IN_GAME, KeyModifier.ALT, Keyboard.KEY_X, KEY_CATEGORY);
 
     private static boolean keysRegistered = false;
 
-    private WorldPreviewInputHandler() {
-    }
+    private WorldPreviewInputHandler() {}
 
     @Nonnull
     public static String getRotateKeyDisplayName() {
@@ -100,14 +77,13 @@ public final class WorldPreviewInputHandler {
             return "-";
         }
         String raw = binding.getDisplayName();
-        return raw
-            .replace("LMENU", "Alt")
-            .replace("RMENU", "Alt")
-            .replace("LCONTROL", "Ctrl")
-            .replace("RCONTROL", "Ctrl")
-            .replace("LSHIFT", "Shift")
-            .replace("RSHIFT", "Shift")
-            .replace(" + ", "+");
+        return raw.replace("LMENU", "Alt")
+                .replace("RMENU", "Alt")
+                .replace("LCONTROL", "Ctrl")
+                .replace("RCONTROL", "Ctrl")
+                .replace("LSHIFT", "Shift")
+                .replace("RSHIFT", "Shift")
+                .replace(" + ", "+");
     }
 
     public static void registerKeyBindings() {
@@ -159,7 +135,6 @@ public final class WorldPreviewInputHandler {
             return;
         }
 
-        // PLACED state
         if (alt) {
             EnumFacing axis = WorldPreviewPlacement.getLookDominantAxis(mc.player.rotationYaw, mc.player.rotationPitch);
             int amount = (shift ? 16 : 1) * step;
@@ -208,7 +183,6 @@ public final class WorldPreviewInputHandler {
 
     @SubscribeEvent
     public void onGuiOpen(GuiOpenEvent event) {
-        // Pressing Esc while in PLACING mode cancels placement instead of opening the pause menu
         if (event.getGui() instanceof GuiIngameMenu && WorldPreviewManager.INSTANCE.isPlacing()) {
             WorldPreviewManager.INSTANCE.cancelPlacing();
             event.setCanceled(true);

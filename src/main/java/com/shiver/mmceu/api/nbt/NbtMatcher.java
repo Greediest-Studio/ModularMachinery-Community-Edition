@@ -1,5 +1,12 @@
 package com.shiver.mmceu.api.nbt;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
+import javax.annotation.Nullable;
 import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTPrimitive;
 import net.minecraft.nbt.NBTTagByteArray;
@@ -10,20 +17,6 @@ import net.minecraft.nbt.NBTTagIntArray;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.nbt.NBTTagString;
 
-import javax.annotation.Nullable;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
-
-/**
- * Advanced NBT matcher supporting subset compound/list matching, numeric comparison expressions
- * ({@code <}, {@code <=}, {@code >}, {@code >=}, {@code ==}), and regex string matching
- * (via {@link NBTPatternString} or regex-patterned {@link NBTTagString}).
- * Zero-overhead fast path when {@code expected == null}.
- */
 public final class NbtMatcher {
     private static final int MAX_PATTERN_CACHE = 512;
     private static final ConcurrentHashMap<String, Pattern> PATTERN_CACHE = new ConcurrentHashMap<>();
@@ -32,15 +25,23 @@ public final class NbtMatcher {
     private NbtMatcher() {}
 
     public static boolean match(@Nullable NBTTagCompound expected, @Nullable NBTTagCompound actual) {
-        if (expected == null) return true;
-        if (actual == null) return expected.getKeySet().isEmpty();
+        if (expected == null) {
+            return true;
+        }
+        if (actual == null) {
+            return expected.getKeySet().isEmpty();
+        }
         return matchCompound(expected, actual);
     }
 
     private static boolean matchCompound(NBTTagCompound expected, NBTTagCompound actual) {
         for (String key : expected.getKeySet()) {
-            if (!actual.hasKey(key)) return false;
-            if (!matchBase(expected.getTag(key), actual.getTag(key))) return false;
+            if (!actual.hasKey(key)) {
+                return false;
+            }
+            if (!matchBase(expected.getTag(key), actual.getTag(key))) {
+                return false;
+            }
         }
         return true;
     }
@@ -81,11 +82,17 @@ public final class NbtMatcher {
 
     private static boolean matchList(NBTTagList expected, NBTTagList actual) {
         int needed = expected.tagCount();
-        if (needed == 0) return true;
+        if (needed == 0) {
+            return true;
+        }
         int have = actual.tagCount();
-        if (have < needed) return false;
+        if (have < needed) {
+            return false;
+        }
         List<NBTBase> pool = new ArrayList<>(have);
-        for (int i = 0; i < have; i++) pool.add(actual.get(i));
+        for (int i = 0; i < have; i++) {
+            pool.add(actual.get(i));
+        }
         for (int i = 0; i < needed; i++) {
             NBTBase req = expected.get(i);
             boolean matched = false;
@@ -96,38 +103,56 @@ public final class NbtMatcher {
                     break;
                 }
             }
-            if (!matched) return false;
+            if (!matched) {
+                return false;
+            }
         }
         return true;
     }
 
     private static boolean comparePrimitives(NBTPrimitive expected, NBTPrimitive actual) {
-        if (expected.equals(actual)) return true;
-        if (expected instanceof NBTTagFloat || expected instanceof NBTTagDouble
-                || actual instanceof NBTTagFloat || actual instanceof NBTTagDouble) {
+        if (expected.equals(actual)) {
+            return true;
+        }
+        if (expected instanceof NBTTagFloat
+                || expected instanceof NBTTagDouble
+                || actual instanceof NBTTagFloat
+                || actual instanceof NBTTagDouble) {
             return Double.compare(expected.getDouble(), actual.getDouble()) == 0;
         }
         return expected.getLong() == actual.getLong();
     }
 
-    /**
-     * Evaluates comparison expressions of the form {@code <=N}, {@code >=N}, {@code ==N}, {@code <N}, {@code >N}
-     * (optional whitespace and optional {@code b/s/l/f/d} NBT numeric suffix).
-     */
     public static boolean matchNumericExpression(String expr, NBTPrimitive actual) {
-        if (expr == null) return false;
+        if (expr == null) {
+            return false;
+        }
         String trimmed = expr.trim();
         int opLen;
-        int op; // 0: <, 1: <=, 2: ==, 3: >=, 4: >
-        if (trimmed.startsWith("<=")) { op = 1; opLen = 2; }
-        else if (trimmed.startsWith(">=")) { op = 3; opLen = 2; }
-        else if (trimmed.startsWith("==")) { op = 2; opLen = 2; }
-        else if (trimmed.startsWith("<")) { op = 0; opLen = 1; }
-        else if (trimmed.startsWith(">")) { op = 4; opLen = 1; }
-        else return false;
+        int op;
+        if (trimmed.startsWith("<=")) {
+            op = 1;
+            opLen = 2;
+        } else if (trimmed.startsWith(">=")) {
+            op = 3;
+            opLen = 2;
+        } else if (trimmed.startsWith("==")) {
+            op = 2;
+            opLen = 2;
+        } else if (trimmed.startsWith("<")) {
+            op = 0;
+            opLen = 1;
+        } else if (trimmed.startsWith(">")) {
+            op = 4;
+            opLen = 1;
+        } else {
+            return false;
+        }
 
         String numStr = trimmed.substring(opLen).trim();
-        if (numStr.isEmpty()) return false;
+        if (numStr.isEmpty()) {
+            return false;
+        }
         char last = numStr.charAt(numStr.length() - 1);
         boolean isFloatType = actual instanceof NBTTagFloat || actual instanceof NBTTagDouble;
         if (last == 'b' || last == 'B' || last == 's' || last == 'S' || last == 'l' || last == 'L') {
@@ -143,7 +168,9 @@ public final class NbtMatcher {
             int cmp;
             if (isFloatType) {
                 double threshold = Double.parseDouble(numStr);
-                if (!Double.isFinite(threshold)) return false;
+                if (!Double.isFinite(threshold)) {
+                    return false;
+                }
                 cmp = Double.compare(actual.getDouble(), threshold);
             } else {
                 long threshold = Long.parseLong(numStr);
@@ -163,14 +190,18 @@ public final class NbtMatcher {
     }
 
     private static boolean matchStringExpression(String expr, String actual) {
-        if (expr.equals(actual)) return true;
+        if (expr.equals(actual)) {
+            return true;
+        }
         String regex = expr;
         boolean explicit = false;
         if (regex.startsWith("regex:")) {
             regex = regex.substring("regex:".length());
             explicit = true;
         }
-        if (!explicit && !hasRegexMetachar(regex)) return false;
+        if (!explicit && !hasRegexMetachar(regex)) {
+            return false;
+        }
         Pattern compiled = compileCached(regex);
         return compiled != null && compiled.matcher(actual).matches();
     }
@@ -178,8 +209,8 @@ public final class NbtMatcher {
     private static boolean hasRegexMetachar(String s) {
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (c == '^' || c == '$' || c == '*' || c == '+' || c == '?'
-                    || c == '[' || c == '(' || c == '|' || c == '\\') {
+            if (c == '^' || c == '$' || c == '*' || c == '+' || c == '?' || c == '[' || c == '(' || c == '|'
+                    || c == '\\') {
                 return true;
             }
         }
@@ -189,8 +220,12 @@ public final class NbtMatcher {
     @Nullable
     private static Pattern compileCached(String regex) {
         Pattern cached = PATTERN_CACHE.get(regex);
-        if (cached != null) return cached == INVALID_SENTINEL ? null : cached;
-        if (PATTERN_CACHE.size() >= MAX_PATTERN_CACHE) PATTERN_CACHE.clear();
+        if (cached != null) {
+            return cached == INVALID_SENTINEL ? null : cached;
+        }
+        if (PATTERN_CACHE.size() >= MAX_PATTERN_CACHE) {
+            PATTERN_CACHE.clear();
+        }
         try {
             Pattern compiled = Pattern.compile(regex, Pattern.CASE_INSENSITIVE);
             PATTERN_CACHE.put(regex, compiled);

@@ -10,10 +10,11 @@ import stanhebben.zenscript.annotations.ZenSetter;
 @ZenRegister
 @ZenClass("mods.modularmachinery.RecipeFailureEvent")
 public class RecipeFailureEvent extends RecipeEvent {
-    private final String  cause;
-    private       boolean destructRecipe;
+    private final String cause;
+    private boolean destructRecipe;
 
-    public RecipeFailureEvent(IMachineController controller, RecipeThread thread, String cause, boolean destructRecipe) {
+    public RecipeFailureEvent(
+            IMachineController controller, RecipeThread thread, String cause, boolean destructRecipe) {
         super(controller, thread);
         this.cause = cause;
         this.destructRecipe = destructRecipe;

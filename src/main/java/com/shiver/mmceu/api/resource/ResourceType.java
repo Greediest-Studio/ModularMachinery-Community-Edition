@@ -1,13 +1,11 @@
 package com.shiver.mmceu.api.resource;
 
 import io.netty.buffer.ByteBuf;
-import net.minecraft.util.ResourceLocation;
-
-import javax.annotation.Nullable;
 import java.util.List;
 import java.util.function.Consumer;
+import javax.annotation.Nullable;
+import net.minecraft.util.ResourceLocation;
 
-/** One transaction spans all resource types participating in a single operation. */
 public interface ResourceType<K, S, H> {
     ResourceLocation id();
 
@@ -23,7 +21,6 @@ public interface ResourceType<K, S, H> {
 
     int computeMaxOutputParallel(S outPerOp, int cap, List<H> outputHandlers);
 
-    /** Test all outputs against the same reservations, including competition for empty slots. */
     default int computeMaxOutputParallel(List<S> outputs, int cap, List<H> handlers) {
         int low = 0, high = Math.max(0, cap);
         TransactionLog probe = new TransactionLog();
@@ -40,28 +37,38 @@ public interface ResourceType<K, S, H> {
             } finally {
                 probe.clear();
             }
-            if (fits) low = mid;
-            else high = mid - 1;
+            if (fits) {
+                low = mid;
+            } else {
+                high = mid - 1;
+            }
         }
         return low;
     }
 
-    /** Stage only. A failed reservation aborts the entire log, including earlier resources. */
     boolean reserveInput(S costPerOp, int parallel, List<H> inputHandlers, TransactionLog tx);
 
     boolean reserveOutput(S outPerOp, int parallel, List<H> outputHandlers, TransactionLog tx);
 
-    default void commit(TransactionLog tx) { tx.commit(); }
+    default void commit(TransactionLog tx) {
+        tx.commit();
+    }
 
-    default void rollback(TransactionLog tx) { tx.rollback(); }
+    default void rollback(TransactionLog tx) {
+        tx.rollback();
+    }
 
     void writeStack(ByteBuf buf, S stack);
 
     S readStack(ByteBuf buf);
 
     @Nullable
-    default ResourceJeiRenderer<S> jeiRenderer() { return null; }
+    default ResourceJeiRenderer<S> jeiRenderer() {
+        return null;
+    }
 
     @Nullable
-    default ResourceTopFormatter<H> topFormatter() { return null; }
+    default ResourceTopFormatter<H> topFormatter() {
+        return null;
+    }
 }

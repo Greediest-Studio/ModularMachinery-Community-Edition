@@ -1,8 +1,8 @@
 package com.shiver.mmceu.core.network;
 
-import org.junit.Test;
-
 import static org.junit.Assert.*;
+
+import org.junit.Test;
 
 public class SyncRateLimiterTest {
     private final SyncRateLimiter limiter = new SyncRateLimiter();

@@ -1,5 +1,8 @@
 package com.shiver.mmceu.compat.mekanism;
 
+import static java.util.Collections.singletonList;
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.HatchTier;
@@ -9,6 +12,10 @@ import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.TileHatchStatic;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import mekanism.api.gas.Gas;
 import mekanism.api.gas.GasRegistry;
 import mekanism.api.gas.GasStack;
@@ -19,25 +26,19 @@ import net.minecraft.util.ResourceLocation;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static java.util.Collections.singletonList;
-import static org.junit.Assert.*;
-
 public class GasResourceTypeTest {
     private static final GasResourceType TYPE = MekanismCompatPlugin.GAS;
     private static Gas a, b;
 
-    @BeforeClass public static void init() {
+    @BeforeClass
+    public static void init() {
         Bootstrap.register();
         a = GasRegistry.register(new Gas("mmceu_test_a", 0x112233));
         b = GasRegistry.register(new Gas("mmceu_test_b", 0x445566));
     }
 
-    @Test public void oneGasOneSlotAndSnapshotIsolation() {
+    @Test
+    public void oneGasOneSlotAndSnapshotIsolation() {
         FlatGasStorage storage = new FlatGasStorage(2, 100, true);
         assertEquals(200, storage.capacity());
         assertEquals(0, storage.amount());
@@ -66,7 +67,8 @@ public class GasResourceTypeTest {
         assertEquals(3, changes.get());
     }
 
-    @Test public void distinctSourcesLongBalancesAndResidualDeductions() {
+    @Test
+    public void distinctSourcesLongBalancesAndResidualDeductions() {
         FlatGasStorage first = new FlatGasStorage(3, Integer.MAX_VALUE);
         FlatGasStorage second = new FlatGasStorage(1, 20);
         long total = 2L * Integer.MAX_VALUE;
@@ -95,7 +97,8 @@ public class GasResourceTypeTest {
         assertEquals(20, second.stored(a));
     }
 
-    @Test public void competingProductsAndUncommittedOutputs() {
+    @Test
+    public void competingProductsAndUncommittedOutputs() {
         FlatGasStorage tank = new FlatGasStorage(1, 100);
         GasRequirementStack x = new GasRequirementStack(a, 30), y = new GasRequirementStack(b, 20);
         List<FlatGasStorage> shared = Arrays.asList(tank, tank);
@@ -120,7 +123,8 @@ public class GasResourceTypeTest {
         assertEquals(90, tank.stored(a));
     }
 
-    @Test public void commitFailureRestoresTanksInReverseOrder() {
+    @Test
+    public void commitFailureRestoresTanksInReverseOrder() {
         FlatGasStorage first = new FlatGasStorage(2, 50), second = new FlatGasStorage(2, 50);
         first.fill(a, 80, true);
         StringBuilder events = new StringBuilder();
@@ -130,8 +134,15 @@ public class GasResourceTypeTest {
         assertTrue(TYPE.reserveInput(new GasRequirementStack(a, 60), 1, singletonList(first), tx));
         assertTrue(TYPE.reserveOutput(new GasRequirementStack(b, 75), 1, singletonList(second), tx));
         tx.record(new TransactionLog.Action() {
-            @Override public void commit() { throw new IllegalStateException("abort"); }
-            @Override public void rollback() { events.append('X'); }
+            @Override
+            public void commit() {
+                throw new IllegalStateException("abort");
+            }
+
+            @Override
+            public void rollback() {
+                events.append('X');
+            }
         });
         assertThrows(IllegalStateException.class, tx::commit);
         assertEquals("ABXBA", events.toString());
@@ -140,7 +151,8 @@ public class GasResourceTypeTest {
         assertEquals(0, second.stored(b));
     }
 
-    @Test public void externalWritesSurviveFailedValidationAndListenerFailureIsReversible() {
+    @Test
+    public void externalWritesSurviveFailedValidationAndListenerFailureIsReversible() {
         FlatGasStorage tank = new FlatGasStorage(1, 100);
         TransactionLog tx = new TransactionLog();
         GasRequirementStack stack = new GasRequirementStack(a, 25);
@@ -149,13 +161,16 @@ public class GasResourceTypeTest {
         assertThrows(IllegalStateException.class, tx::commit);
         assertEquals(50, tank.stored(b));
         tx.clear();
-        tank.setChangeListener(() -> { throw new IllegalStateException("listener"); });
+        tank.setChangeListener(() -> {
+            throw new IllegalStateException("listener");
+        });
         assertTrue(TYPE.reserveInput(new GasRequirementStack(b, 50), 1, singletonList(tank), tx));
         assertThrows(IllegalStateException.class, tx::commit);
         assertEquals(50, tank.stored(b));
     }
 
-    @Test public void roundTripsAndRejectsInvalidGas() {
+    @Test
+    public void roundTripsAndRejectsInvalidGas() {
         GasRequirementStack stack = new GasRequirementStack(a, Long.MAX_VALUE);
         ByteBuf buf = Unpooled.buffer();
         try {
@@ -170,7 +185,8 @@ public class GasResourceTypeTest {
         assertThrows(IllegalArgumentException.class, () -> new GasRequirementStack(a, -1));
     }
 
-    @Test public void allTiersArePassiveAndRestoreStorage() {
+    @Test
+    public void allTiersArePassiveAndRestoreStorage() {
         MekanismCompatPlugin plugin = new MekanismCompatPlugin();
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         HatchRegistry hatches = new HatchRegistry();
@@ -179,7 +195,9 @@ public class GasResourceTypeTest {
         assertSame(TYPE, types.getById(new ResourceLocation("mmceu:gas")));
         assertEquals(18, hatches.size());
         for (HatchTier tier : HatchTier.values()) {
-            if (tier == HatchTier.CUSTOM) continue;
+            if (tier == HatchTier.CUSTOM) {
+                continue;
+            }
             assertEquals(2, hatches.byTier(tier).size());
             for (HatchSpec spec : hatches.byTier(tier)) {
                 assertTrue(spec.role() == HatchRole.INPUT || spec.role() == HatchRole.OUTPUT);
@@ -198,16 +216,20 @@ public class GasResourceTypeTest {
             }
         }
     }
-    @Test public void unknownGasAndBadSlotsAreSkippedAndDrawSearchesAllTanks() {
+
+    @Test
+    public void unknownGasAndBadSlotsAreSkippedAndDrawSearchesAllTanks() {
         NBTTagCompound tag = new NBTTagCompound();
         NBTTagList entries = new NBTTagList();
         tag.setTag("Gases", entries);
-        for (int slot : new int[]{-1, 5, 0, 0, 2, 3, 1}) {
+        for (int slot : new int[] {-1, 5, 0, 0, 2, 3, 1}) {
             NBTTagCompound entry = new NBTTagCompound();
             new GasStack(slot == 1 ? b : a, slot == 3 ? 0 : slot == 0 ? 1000 : 40).write(entry);
             if (slot == 2) {
                 for (String key : new ArrayList<>(entry.getKeySet())) {
-                    if (entry.hasKey(key, 8)) entry.setString(key, "missing_gas_mod");
+                    if (entry.hasKey(key, 8)) {
+                        entry.setString(key, "missing_gas_mod");
+                    }
                 }
             }
             entry.setInteger("Tank", slot);

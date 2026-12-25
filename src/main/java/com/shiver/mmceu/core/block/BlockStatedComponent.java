@@ -2,6 +2,7 @@ package com.shiver.mmceu.core.block;
 
 import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
+import java.util.Locale;
 import net.minecraft.block.Block;
 import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
@@ -12,15 +13,10 @@ import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.IStringSerializable;
 import net.minecraft.util.ResourceLocation;
 
-import java.util.Locale;
-
-/**
- * Declarative stated machine component block (e.g. {@code mmceu:crushing_wheels} or blocks built via
- * {@code StatedMachineComponentBuilder}) with {@code working_state=idle|working} and optional casing tinting.
- */
 public final class BlockStatedComponent extends Block implements BlockMatcher.StatedComponent {
     public enum WorkingState implements IStringSerializable {
-        IDLE, WORKING;
+        IDLE,
+        WORKING;
 
         @Override
         public String getName() {
@@ -41,12 +37,13 @@ public final class BlockStatedComponent extends Block implements BlockMatcher.St
         setTranslationKey(normalized.getNamespace() + "." + normalized.getPath());
         setHardness(3.0F);
         setSoundType(SoundType.METAL);
-        setResistance(10.0F * 5 / 3); // 1.12 stores three times the argument and reports one fifth.
+        setResistance(10.0F * 5 / 3);
         setHarvestLevel("pickaxe", 1);
         setDefaultState(blockState.getBaseState().withProperty(WORKING_STATE, WorkingState.IDLE));
     }
 
-    @Override public IBlockState withWorkingState(IBlockState state, boolean working) {
+    @Override
+    public IBlockState withWorkingState(IBlockState state, boolean working) {
         return state.withProperty(WORKING_STATE, working ? WorkingState.WORKING : WorkingState.IDLE);
     }
 
@@ -71,7 +68,6 @@ public final class BlockStatedComponent extends Block implements BlockMatcher.St
 
     @Override
     public IBlockState getStateFromMeta(int meta) {
-        return getDefaultState().withProperty(WORKING_STATE,
-                meta == 1 ? WorkingState.WORKING : WorkingState.IDLE);
+        return getDefaultState().withProperty(WORKING_STATE, meta == 1 ? WorkingState.WORKING : WorkingState.IDLE);
     }
 }

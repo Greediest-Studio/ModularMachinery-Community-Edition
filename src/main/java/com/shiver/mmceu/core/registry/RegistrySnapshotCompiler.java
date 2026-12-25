@@ -6,20 +6,20 @@ import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
 import com.shiver.mmceu.recipe.adapter.RecipeAdapterEngine;
 import com.shiver.mmceu.recipe.adapter.SharedRecipePrototype;
 import com.shiver.mmceu.recipe.loader.*;
-import com.shiver.mmceu.structure.MachineDefinition;
-import net.minecraft.util.ResourceLocation;
-
+import com.shiver.mmceu.structure.spec.MachineDefinition;
 import java.util.*;
 import java.util.concurrent.*;
+import net.minecraft.util.ResourceLocation;
 
-/** Each invocation owns its source cache and workers. Only completed values enter the snapshot. */
 public final class RegistrySnapshotCompiler {
     private final ResourceTypeRegistry types;
     private final AdapterRegistry adapters;
     private final int workers;
 
     public RegistrySnapshotCompiler(ResourceTypeRegistry types, AdapterRegistry adapters, int workers) {
-        if (workers < 1) throw new IllegalArgumentException("Invalid worker count");
+        if (workers < 1) {
+            throw new IllegalArgumentException("Invalid worker count");
+        }
         this.types = types;
         this.adapters = adapters;
         this.workers = workers;
@@ -37,10 +37,15 @@ public final class RegistrySnapshotCompiler {
         Plan(MachineDefinitionIR ir) {
             machine = ir;
             List<String> modes = ir.meta.modes;
-            boolean singleGroup = modes.stream().map(id -> id.substring(0, Math.max(0, id.lastIndexOf('='))))
-                    .distinct().limit(2).count() == 1;
-            for (int i = 0; i < modes.size(); i++)
+            boolean singleGroup = modes.stream()
+                            .map(id -> id.substring(0, Math.max(0, id.lastIndexOf('='))))
+                            .distinct()
+                            .limit(2)
+                            .count()
+                    == 1;
+            for (int i = 0; i < modes.size(); i++) {
                 modeMasks.put(modes.get(i), singleGroup && i < 32 ? 1 << i : ~0);
+            }
         }
 
         boolean validateModes(Map<String, Integer> selections, String source, String path, LoadReport.Builder report) {
@@ -56,7 +61,9 @@ public final class RegistrySnapshotCompiler {
         }
 
         void addRecipe(RecipeDefinitionIR recipe, LoadReport.Builder report) {
-            if (!validateModes(recipe.modeSelections, recipe.sourceLocation, "$.modes", report)) return;
+            if (!validateModes(recipe.modeSelections, recipe.sourceLocation, "$.modes", report)) {
+                return;
+            }
             int mask = recipe.requiredModeMask;
             for (Map.Entry<String, Integer> selection : recipe.modeSelections.entrySet()) {
                 String key = selection.getKey() + "=" + selection.getValue();
@@ -71,37 +78,54 @@ public final class RegistrySnapshotCompiler {
         LoadReport.Builder report = new LoadReport.Builder();
         report.add(bundle.report);
         Map<ResourceLocation, Plan> plans = validate(bundle, report);
-        // Resolve external factories first. Some introduce an additional resource type when first used.
         Map<ResourceLocation, String> failures = new HashMap<>();
         for (AdapterBindingIR b : bundle.adapters) {
-            if (!plans.containsKey(b.machineId) || !adapters.ids().contains(b.sourceId) || failures.containsKey(b.sourceId)) continue;
-            try { adapters.get(b.sourceId); }
-            catch (RuntimeException | LinkageError e) { failures.put(b.sourceId, e.toString()); }
+            if (!plans.containsKey(b.machineId)
+                    || !adapters.ids().contains(b.sourceId)
+                    || failures.containsKey(b.sourceId)) {
+                continue;
+            }
+            try {
+                adapters.get(b.sourceId);
+            } catch (RuntimeException | LinkageError e) {
+                failures.put(b.sourceId, e.toString());
+            }
         }
         ResourceTypeRegistry frozen = types.frozenCopy();
-        if (frozen.size() > 32) report.error("resources", "$", "Resource mask capacity exceeded");
+        if (frozen.size() > 32) {
+            report.error("resources", "$", "Resource mask capacity exceeded");
+        }
         RecipeAdapterEngine engine = new RecipeAdapterEngine(frozen, adapters);
-        // Freeze optional mod sources before parallel mapping. A failing source is read only once.
         for (AdapterBindingIR b : bundle.adapters) {
             Plan plan = plans.get(b.machineId);
-            if (plan == null) continue;
+            if (plan == null) {
+                continue;
+            }
             if (adapters.ids().contains(b.sourceId)) {
                 if (!failures.containsKey(b.sourceId)) {
-                    try { engine.prototypes(b.sourceId); }
-                    catch (RuntimeException | LinkageError e) { failures.put(b.sourceId, e.toString()); }
+                    try {
+                        engine.prototypes(b.sourceId);
+                    } catch (RuntimeException | LinkageError e) {
+                        failures.put(b.sourceId, e.toString());
+                    }
                 }
-                if (failures.containsKey(b.sourceId)) report.error(b.sourceLocation, "$.adapter", failures.get(b.sourceId));
-                else plan.externalBindings.add(b);
+                if (failures.containsKey(b.sourceId)) {
+                    report.error(b.sourceLocation, "$.adapter", failures.get(b.sourceId));
+                } else {
+                    plan.externalBindings.add(b);
+                }
             } else if (plans.containsKey(b.sourceId)) {
                 if (b.machineId.equals(b.sourceId)) {
-                    report.error(b.sourceLocation, "$.adapter", "Cyclic machine adapter: " + b.machineId + " -> " + b.sourceId);
+                    report.error(
+                            b.sourceLocation,
+                            "$.adapter",
+                            "Cyclic machine adapter: " + b.machineId + " -> " + b.sourceId);
                 } else {
                     plan.machineBindings.add(b);
                 }
             }
         }
 
-        // Topological sort for machine-to-machine adapters (supports chained A -> B -> C and detects cycles).
         Map<ResourceLocation, Set<ResourceLocation>> deps = new LinkedHashMap<>();
         Map<ResourceLocation, List<ResourceLocation>> dependents = new HashMap<>();
         for (Plan plan : plans.values()) {
@@ -109,7 +133,9 @@ public final class RegistrySnapshotCompiler {
             Set<ResourceLocation> targetDeps = new LinkedHashSet<>();
             for (AdapterBindingIR b : plan.machineBindings) {
                 if (targetDeps.add(b.sourceId)) {
-                    dependents.computeIfAbsent(b.sourceId, k -> new ArrayList<>()).add(target);
+                    dependents
+                            .computeIfAbsent(b.sourceId, k -> new ArrayList<>())
+                            .add(target);
                 }
             }
             deps.put(target, targetDeps);
@@ -119,7 +145,9 @@ public final class RegistrySnapshotCompiler {
         for (Map.Entry<ResourceLocation, Set<ResourceLocation>> entry : deps.entrySet()) {
             int deg = entry.getValue().size();
             inDegree.put(entry.getKey(), deg);
-            if (deg == 0) wave.add(entry.getKey());
+            if (deg == 0) {
+                wave.add(entry.getKey());
+            }
         }
 
         Map<ResourceLocation, MachineDefinition> machines = new LinkedHashMap<>();
@@ -127,26 +155,26 @@ public final class RegistrySnapshotCompiler {
         Map<ResourceLocation, List<SharedRecipePrototype>> machinePrototypes = new ConcurrentHashMap<>();
         ExecutorService pool = Executors.newFixedThreadPool(workers);
         try {
-            // Structures are independent; compile all orientations in parallel.
             for (Plan plan : plans.values()) {
                 MachineDefinitionIR m = plan.machine;
                 try {
-                    plan.structure = MachineDefinition.compileAsync(m.meta, m.blueprint.resolveModifiers(frozen),
-                            m.behavior, m.visual, pool);
+                    plan.structure = MachineDefinition.compileAsync(
+                            m.meta, m.blueprint.resolveModifiers(frozen), m.behavior, m.visual, pool);
                 } catch (IllegalArgumentException e) {
                     plan.structure = new CompletableFuture<>();
                     plan.structure.completeExceptionally(e);
                 }
             }
 
-            // Compile recipe books in topological waves so chained machine adapters see completed source books.
             Set<ResourceLocation> compiledBooks = new HashSet<>();
             while (!wave.isEmpty()) {
                 Map<ResourceLocation, CompletableFuture<CompiledRecipeBook>> futures = new LinkedHashMap<>();
                 for (ResourceLocation id : wave) {
                     Plan plan = plans.get(id);
-                    futures.put(id, CompletableFuture.supplyAsync(
-                            () -> compileBook(plan, engine, frozen, machinePrototypes, true), pool));
+                    futures.put(
+                            id,
+                            CompletableFuture.supplyAsync(
+                                    () -> compileBook(plan, engine, frozen, machinePrototypes, true), pool));
                 }
                 List<ResourceLocation> nextWave = new ArrayList<>();
                 for (Map.Entry<ResourceLocation, CompletableFuture<CompiledRecipeBook>> entry : futures.entrySet()) {
@@ -160,25 +188,31 @@ public final class RegistrySnapshotCompiler {
                             machinePrototypes.put(id, engine.prototypesFromMachine(id, book));
                         }
                     } catch (CompletionException e) {
-                        report.error(plan.machine.sourceLocation, "$", e.getCause().toString());
+                        report.error(
+                                plan.machine.sourceLocation, "$", e.getCause().toString());
                     }
                     for (ResourceLocation downstream : dependents.getOrDefault(id, Collections.emptyList())) {
                         int remaining = inDegree.get(downstream) - 1;
                         inDegree.put(downstream, remaining);
-                        if (remaining == 0) nextWave.add(downstream);
+                        if (remaining == 0) {
+                            nextWave.add(downstream);
+                        }
                     }
                 }
                 wave = nextWave;
             }
 
-            // Any machine still uncompiled belongs to or depends on a machine adapter cycle.
             if (compiledBooks.size() < plans.size()) {
                 for (Plan plan : plans.values()) {
                     ResourceLocation id = plan.machine.meta.id;
-                    if (compiledBooks.contains(id)) continue;
+                    if (compiledBooks.contains(id)) {
+                        continue;
+                    }
                     for (AdapterBindingIR b : plan.machineBindings) {
                         if (!compiledBooks.contains(b.sourceId)) {
-                            report.error(b.sourceLocation, "$.adapter",
+                            report.error(
+                                    b.sourceLocation,
+                                    "$.adapter",
                                     "Cyclic machine adapter dependency: " + b.machineId + " -> " + b.sourceId);
                         }
                     }
@@ -192,11 +226,16 @@ public final class RegistrySnapshotCompiler {
 
             for (Plan plan : plans.values()) {
                 MachineDefinitionIR m = plan.machine;
-                try { machines.put(m.meta.id, plan.structure.join()); }
-                catch (CompletionException e) { report.error(m.sourceLocation, "$.parts", e.getCause().toString()); }
+                try {
+                    machines.put(m.meta.id, plan.structure.join());
+                } catch (CompletionException e) {
+                    report.error(m.sourceLocation, "$.parts", e.getCause().toString());
+                }
                 report.add(plan.report.build());
             }
-        } finally { pool.shutdown(); }
+        } finally {
+            pool.shutdown();
+        }
         return new RegistrySnapshot(machines, books, report.build(), System.nanoTime() - start);
     }
 
@@ -205,8 +244,12 @@ public final class RegistrySnapshotCompiler {
         Map<ResourceLocation, MachineDefinitionIR> definitions = new LinkedHashMap<>();
         for (MachineDefinitionIR m : bundle.machines) {
             MachineDefinitionIR previous = definitions.putIfAbsent(m.meta.id, m);
-            if (previous != null) report.error(m.sourceLocation, "$.registryname",
-                    "Duplicate machine " + m.meta.id + " first defined in " + previous.sourceLocation);
+            if (previous != null) {
+                report.error(
+                        m.sourceLocation,
+                        "$.registryname",
+                        "Duplicate machine " + m.meta.id + " first defined in " + previous.sourceLocation);
+            }
         }
         for (MachinePatchIR patch : bundle.machinePatches) {
             MachineDefinitionIR target = definitions.get(patch.id);
@@ -214,68 +257,108 @@ public final class RegistrySnapshotCompiler {
                 report.warning("CT " + patch.id, "$.machine", "Unknown machine " + patch.id);
                 continue;
             }
-            try { definitions.put(patch.id, patch.apply(target, 1)); }
-            catch (RuntimeException e) { report.error("CT " + patch.id, "$.machine", e.toString()); }
+            try {
+                definitions.put(patch.id, patch.apply(target, 1));
+            } catch (RuntimeException e) {
+                report.error("CT " + patch.id, "$.machine", e.toString());
+            }
         }
         for (MachineDefinitionIR m : definitions.values()) {
             if (m.meta.modes.size() > 32 && m.meta.modes.stream().anyMatch(id -> !id.contains("="))
-                    || new HashSet<>(m.meta.modes).size() != m.meta.modes.size())
+                    || new HashSet<>(m.meta.modes).size() != m.meta.modes.size()) {
                 report.error(m.sourceLocation, "$.modes", "Invalid mode list");
+            }
             plans.put(m.meta.id, new Plan(m));
         }
         Map<ResourceLocation, String> ids = new HashMap<>();
         for (RecipeDefinitionIR r : bundle.recipes) {
             Plan plan = plans.get(r.machineId);
             String first = ids.putIfAbsent(r.id, r.sourceLocation);
-            if (first != null) report.error(r.sourceLocation, "$.registryName", "Duplicate recipe " + r.id + " first defined in " + first);
-            if (plan == null) report.error(r.sourceLocation, "$.machine", "Unknown machine " + r.machineId);
-            if (r.durationTicks < 1) report.error(r.sourceLocation, "$.recipeTime", "Expected positive duration");
-            if (r.recipeMaxParallelism < 1) report.error(r.sourceLocation, "$.maxParallel", "Expected positive parallel limit");
-            if (r.requiredModeMask == 0) report.error(r.sourceLocation, "$.modes", "No permitted mode");
-            if (plan != null && first == null && r.durationTicks > 0 && r.recipeMaxParallelism > 0 && r.requiredModeMask != 0)
+            if (first != null) {
+                report.error(
+                        r.sourceLocation, "$.registryName", "Duplicate recipe " + r.id + " first defined in " + first);
+            }
+            if (plan == null) {
+                report.error(r.sourceLocation, "$.machine", "Unknown machine " + r.machineId);
+            }
+            if (r.durationTicks < 1) {
+                report.error(r.sourceLocation, "$.recipeTime", "Expected positive duration");
+            }
+            if (r.recipeMaxParallelism < 1) {
+                report.error(r.sourceLocation, "$.maxParallel", "Expected positive parallel limit");
+            }
+            if (r.requiredModeMask == 0) {
+                report.error(r.sourceLocation, "$.modes", "No permitted mode");
+            }
+            if (plan != null
+                    && first == null
+                    && r.durationTicks > 0
+                    && r.recipeMaxParallelism > 0
+                    && r.requiredModeMask != 0) {
                 plan.addRecipe(r, report);
+            }
         }
         for (AdapterBindingIR b : bundle.adapters) {
             Plan target = plans.get(b.machineId);
-            if (target == null) report.error(b.sourceLocation, "$.machine", "Unknown machine " + b.machineId);
-            else {
+            if (target == null) {
+                report.error(b.sourceLocation, "$.machine", "Unknown machine " + b.machineId);
+            } else {
                 target.validateModes(b.binding.global.modeSelections, b.sourceLocation, "$.global.modes", report);
-                for (int i = 0; i < b.binding.rules.size(); i++)
-                    target.validateModes(b.binding.rules.get(i).modeSelections, b.sourceLocation,
-                            "$.rules[" + i + "].modes", report);
+                for (int i = 0; i < b.binding.rules.size(); i++) {
+                    target.validateModes(
+                            b.binding.rules.get(i).modeSelections,
+                            b.sourceLocation,
+                            "$.rules[" + i + "].modes",
+                            report);
+                }
             }
-            if (!adapters.ids().contains(b.sourceId) && !plans.containsKey(b.sourceId))
+            if (!adapters.ids().contains(b.sourceId) && !plans.containsKey(b.sourceId)) {
                 report.error(b.sourceLocation, "$.adapter", "Unknown adapter " + b.sourceId);
+            }
         }
         return plans;
     }
 
-    private static CompiledRecipeBook compileBook(Plan plan, RecipeAdapterEngine engine, ResourceTypeRegistry types,
-                                                  Map<ResourceLocation, List<SharedRecipePrototype>> machinePrototypes,
-                                                  boolean includeMachineBindings) {
+    private static CompiledRecipeBook compileBook(
+            Plan plan,
+            RecipeAdapterEngine engine,
+            ResourceTypeRegistry types,
+            Map<ResourceLocation, List<SharedRecipePrototype>> machinePrototypes,
+            boolean includeMachineBindings) {
         Map<ResourceLocation, CompiledRecipe> all = new LinkedHashMap<>();
         for (RecipeDefinitionIR recipe : plan.recipes) {
-            try { all.put(recipe.id, recipe.compile(types)); }
-            catch (RuntimeException e) { plan.report.error(recipe.sourceLocation, "$.requirements", e.toString()); }
+            try {
+                all.put(recipe.id, recipe.compile(types));
+            } catch (RuntimeException e) {
+                plan.report.error(recipe.sourceLocation, "$.requirements", e.toString());
+            }
         }
         for (AdapterBindingIR b : plan.externalBindings) {
             try {
                 for (CompiledRecipe recipe : engine.adapt(b.binding)) {
-                    if (all.putIfAbsent(recipe.id, recipe) != null)
+                    if (all.putIfAbsent(recipe.id, recipe) != null) {
                         plan.report.error(b.sourceLocation, "$.adapter", "Duplicate adapted recipe " + recipe.id);
+                    }
                 }
-            } catch (RuntimeException | LinkageError e) { plan.report.error(b.sourceLocation, "$.adapter", e.toString()); }
+            } catch (RuntimeException | LinkageError e) {
+                plan.report.error(b.sourceLocation, "$.adapter", e.toString());
+            }
         }
         if (includeMachineBindings) {
             for (AdapterBindingIR b : plan.machineBindings) {
                 List<SharedRecipePrototype> rows = machinePrototypes.get(b.sourceId);
-                if (rows == null) continue;
+                if (rows == null) {
+                    continue;
+                }
                 try {
                     for (CompiledRecipe recipe : engine.adapt(b.binding, rows)) {
-                        if (all.putIfAbsent(recipe.id, recipe) != null)
+                        if (all.putIfAbsent(recipe.id, recipe) != null) {
                             plan.report.error(b.sourceLocation, "$.adapter", "Duplicate adapted recipe " + recipe.id);
+                        }
                     }
-                } catch (RuntimeException | LinkageError e) { plan.report.error(b.sourceLocation, "$.adapter", e.toString()); }
+                } catch (RuntimeException | LinkageError e) {
+                    plan.report.error(b.sourceLocation, "$.adapter", e.toString());
+                }
             }
         }
         return new CompiledRecipeBook(types, plan.machine.meta.id, all.values());

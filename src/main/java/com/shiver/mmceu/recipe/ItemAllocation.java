@@ -7,25 +7,34 @@ import com.shiver.mmceu.hatch.resource.ItemLedger;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
 import com.shiver.mmceu.hatch.resource.ItemResourceType;
 import com.shiver.mmceu.hatch.resource.ResourceAmounts;
-import net.minecraftforge.items.IItemHandler;
-
 import java.util.Arrays;
 import java.util.List;
+import net.minecraftforge.items.IItemHandler;
 
-/** Capacitated ingredient/slot matching. A later demand may displace an earlier flexible one. */
 final class ItemAllocation {
     private static final ThreadLocal<ItemAllocation> LOCAL = ThreadLocal.withInitial(ItemAllocation::new);
-    static ItemAllocation current() { return LOCAL.get(); }
+
+    static ItemAllocation current() {
+        return LOCAL.get();
+    }
 
     static boolean required(Bucket b) {
-        if (b.size() < 2 || !(b.type instanceof ItemResourceType)) return false;
+        if (b.size() < 2 || !(b.type instanceof ItemResourceType)) {
+            return false;
+        }
         int flexible = 0;
         for (int i = 0; i < b.size(); i++) {
-            if (((ItemRequirementStack) b.get(i).stack).isFuel()) return false;
+            if (((ItemRequirementStack) b.get(i).stack).isFuel()) {
+                return false;
+            }
         }
         for (int i = 0; i < b.size(); i++) {
-            if (!b.get(i).selectorTag.isEmpty()) return true;
-            if (b.get(i).specificity() < 2 && ++flexible > 1) return true;
+            if (!b.get(i).selectorTag.isEmpty()) {
+                return true;
+            }
+            if (b.get(i).specificity() < 2 && ++flexible > 1) {
+                return true;
+            }
         }
         return false;
     }
@@ -43,58 +52,86 @@ final class ItemAllocation {
             allowed = new boolean[edges];
             flow = new long[edges];
         }
-        if (slots > remaining.length) remaining = new long[slots];
+        if (slots > remaining.length) {
+            remaining = new long[slots];
+        }
         if (rows + slots > parent.length) {
             parent = new int[rows + slots];
             queue = new int[parent.length];
         }
         for (int i = 0; i < rows; i++) {
             RecipeRequirement<?, ?, ?> line = b.get(i);
-            List<Object> selected = scope == null || line.selectorTag.isEmpty() ? null
+            List<Object> selected = scope == null || line.selectorTag.isEmpty()
+                    ? null
                     : scope.handlers(b.ordinal, true, line.selectorTag);
             for (int s = 0; s < slots; s++) {
                 allowed[i * slots + s] = ledger.accepts(s, (ItemRequirementStack) line.stack)
-                        && (selected == null || contains(selected, scope.handlers(b.ordinal, true, "").get(ledger.sourceAt(s))));
+                        && (selected == null
+                                || contains(
+                                        selected,
+                                        scope.handlers(b.ordinal, true, "").get(ledger.sourceAt(s))));
             }
         }
     }
 
     private static boolean contains(List<Object> handlers, Object target) {
-        for (Object handler : handlers) if (handler == target) return true;
+        for (Object handler : handlers) {
+            if (handler == target) {
+                return true;
+            }
+        }
         return false;
     }
 
     int limit(Bucket b, ItemLedger ledger, RecipeInventory.Scope scope, double multiplier, int cap) {
         prepare(b, ledger, scope);
-        if (fits(b, ledger, multiplier, cap, false)) return cap;
+        if (fits(b, ledger, multiplier, cap, false)) {
+            return cap;
+        }
         int low = 0, high = cap - 1;
         while (low < high) {
             int p = low + ((high - low + 1) >>> 1);
-            if (fits(b, ledger, multiplier, p, false)) low = p;
-            else high = p - 1;
+            if (fits(b, ledger, multiplier, p, false)) {
+                low = p;
+            } else {
+                high = p - 1;
+            }
         }
         return low;
     }
 
     private boolean fits(Bucket b, ItemLedger ledger, double multiplier, int parallel, boolean ticking) {
         Arrays.fill(flow, 0, slots * rows, 0);
-        for (int s = 0; s < slots; s++) remaining[s] = ledger.amountAt(s);
+        for (int s = 0; s < slots; s++) {
+            remaining[s] = ledger.amountAt(s);
+        }
         for (int i = 0; i < rows; i++) {
             RecipeRequirement<?, ?, ?> line = b.get(i);
-            if (line.isTriggered() || (ticking && !line.perTick)) continue;
+            if (line.isTriggered() || (ticking && !line.perTick)) {
+                continue;
+            }
             long unit = ParallelRecipeSolver.amount(line, multiplier, 1);
             if (line.chance == 0) {
                 long need = unit;
-                for (int s = 0; s < slots && need > 0; s++)
-                    if (allowed[i * slots + s]) need -= ledger.amountAt(s);
-                if (need > 0) return false;
+                for (int s = 0; s < slots && need > 0; s++) {
+                    if (allowed[i * slots + s]) {
+                        need -= ledger.amountAt(s);
+                    }
+                }
+                if (need > 0) {
+                    return false;
+                }
                 continue;
             }
             long demand = ResourceAmounts.required(unit, line.fixedAmount ? 1 : parallel);
-            if (demand < 0) return false;
+            if (demand < 0) {
+                return false;
+            }
             while (demand > 0) {
                 long sent = augment(i, demand);
-                if (sent == 0) return false;
+                if (sent == 0) {
+                    return false;
+                }
                 demand -= sent;
             }
         }
@@ -111,27 +148,34 @@ final class ItemAllocation {
             if (node >= rows) {
                 int s = node - rows;
                 for (int i = 0; i < rows; i++) {
-                    if (parent[i] >= 0 || flow[i * slots + s] == 0) continue;
+                    if (parent[i] >= 0 || flow[i * slots + s] == 0) {
+                        continue;
+                    }
                     parent[i] = node;
                     queue[tail++] = i;
                 }
                 continue;
             }
             for (int s = 0; s < slots; s++) {
-                if (!allowed[node * slots + s] || parent[rows + s] >= 0) continue;
+                if (!allowed[node * slots + s] || parent[rows + s] >= 0) {
+                    continue;
+                }
                 parent[rows + s] = node;
                 if (remaining[s] == 0) {
                     queue[tail++] = rows + s;
                     continue;
                 }
                 long sent = Math.min(amount, remaining[s]);
-                for (int i = node; i != root; i = parent[parent[i]])
+                for (int i = node; i != root; i = parent[parent[i]]) {
                     sent = Math.min(sent, flow[i * slots + parent[i] - rows]);
+                }
                 remaining[s] -= sent;
                 for (int v = rows + s; ; v = parent[parent[v]]) {
                     int i = parent[v];
                     flow[i * slots + v - rows] += sent;
-                    if (i == root) break;
+                    if (i == root) {
+                        break;
+                    }
                     flow[i * slots + parent[i] - rows] -= sent;
                 }
                 return sent;
@@ -140,22 +184,39 @@ final class ItemAllocation {
         return 0;
     }
 
-    boolean reserve(Bucket b, RecipeInventory.Scope scope, double factor, int p, RecipeExecution.Line[] lines,
-                    int offset, boolean tick, TransactionLog tx) {
-        if (tick) scope.refresh();
+    boolean reserve(
+            Bucket b,
+            RecipeInventory.Scope scope,
+            double factor,
+            int p,
+            RecipeExecution.Line[] lines,
+            int offset,
+            boolean tick,
+            TransactionLog tx) {
+        if (tick) {
+            scope.refresh();
+        }
         ItemLedger ledger = (ItemLedger) scope.balances[b.ordinal];
         prepare(b, ledger, scope);
-        if (!fits(b, ledger, factor, p, tick)) return false;
+        if (!fits(b, ledger, factor, p, tick)) {
+            return false;
+        }
         List<Object> handlers = scope.handlers(b.ordinal, true, "");
         for (int i = 0; i < rows; i++) {
             RecipeExecution.Line line = lines[offset + i];
-            if (line.stack == null || line.requirement.isTriggered() || tick != line.requirement.perTick) continue;
+            if (line.stack == null || line.requirement.isTriggered() || tick != line.requirement.perTick) {
+                continue;
+            }
             for (int s = 0; s < slots; s++) {
                 int count = Math.toIntExact(flow[i * slots + s]);
-                if (count == 0) continue;
+                if (count == 0) {
+                    continue;
+                }
                 IItemHandler handler = (IItemHandler) handlers.get(ledger.sourceAt(s));
-                if (!((ItemResourceType) b.type).reserveSlot(handler, ledger.slotAt(s),
-                        (ItemRequirementStack) line.stack, count, tx)) return false;
+                if (!((ItemResourceType) b.type)
+                        .reserveSlot(handler, ledger.slotAt(s), (ItemRequirementStack) line.stack, count, tx)) {
+                    return false;
+                }
             }
         }
         return true;

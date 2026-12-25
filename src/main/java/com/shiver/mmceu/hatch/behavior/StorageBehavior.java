@@ -6,25 +6,24 @@ import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.storage.HybridMultiStorage;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Supplier;
+import javax.annotation.Nullable;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.energy.CapabilityEnergy;
 import net.minecraftforge.energy.IEnergyStorage;
-import net.minecraftforge.fluids.capability.IFluidHandler;
-import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.fluids.capability.CapabilityFluidHandler;
+import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.items.CapabilityItemHandler;
+import net.minecraftforge.items.IItemHandler;
 
-import javax.annotation.Nullable;
-import java.util.List;
-import java.util.Objects;
-import java.util.function.Supplier;
-
-/** Factory state is immutable. The actual handler belongs to exactly one tile. */
 public class StorageBehavior<H> implements HatchBehavior {
     public interface NbtCodec<H> {
         void write(H handler, NBTTagCompound tag);
+
         void read(H handler, NBTTagCompound tag);
     }
 
@@ -42,8 +41,12 @@ public class StorageBehavior<H> implements HatchBehavior {
         this(type, factory, codec, mask, true);
     }
 
-    private StorageBehavior(@Nullable ResourceType<?, ?, ?> type, Supplier<? extends H> factory, NbtCodec<H> codec,
-                            int mask, boolean exposeCapability) {
+    private StorageBehavior(
+            @Nullable ResourceType<?, ?, ?> type,
+            Supplier<? extends H> factory,
+            NbtCodec<H> codec,
+            int mask,
+            boolean exposeCapability) {
         this.exposeCapability = exposeCapability;
         this.type = type;
         this.factory = Objects.requireNonNull(factory);
@@ -51,25 +54,34 @@ public class StorageBehavior<H> implements HatchBehavior {
         this.mask = mask;
     }
 
-    @Override public StorageBehavior<H> newInstance() { return new StorageBehavior<>(type, factory, codec, mask, exposeCapability); }
+    @Override
+    public StorageBehavior<H> newInstance() {
+        return new StorageBehavior<>(type, factory, codec, mask, exposeCapability);
+    }
 
-    /** Create a recipe/GUI-only storage prototype for an ME buffer. */
     public StorageBehavior<H> internalOnly() {
         return new StorageBehavior<>(type, factory, codec, mask, false);
     }
 
-    /** Manual access is bidirectional, but never grants access to internal ME buffers. */
-    @Nullable public com.shiver.mmceu.hatch.storage.FlatFluidStorage manualTank() {
-        return exposeCapability && type == BuiltinResources.FLUID
-                && handler instanceof com.shiver.mmceu.hatch.storage.FlatFluidStorage tank ? tank : null;
+    @Nullable
+    public com.shiver.mmceu.hatch.storage.FlatFluidStorage manualTank() {
+        return exposeCapability
+                        && type == BuiltinResources.FLUID
+                        && handler instanceof com.shiver.mmceu.hatch.storage.FlatFluidStorage tank
+                ? tank
+                : null;
     }
 
-    public H handler() { return Objects.requireNonNull(handler, "Storage has not been attached"); }
+    public H handler() {
+        return Objects.requireNonNull(handler, "Storage has not been attached");
+    }
 
     @Override
     public void onAttach(HatchContext ctx) {
         handler = Objects.requireNonNull(factory.get(), "Storage factory returned null");
-        if (type != null) type.handlerClass().cast(handler);
+        if (type != null) {
+            type.handlerClass().cast(handler);
+        }
         if (handler instanceof HybridMultiStorage) {
             ((HybridMultiStorage) handler).setResourceListener(ctx::notifyContentChanged);
         } else if (handler instanceof ChangeSource) {
@@ -77,24 +89,43 @@ public class StorageBehavior<H> implements HatchBehavior {
         }
     }
 
-    @Override public void writeToNbt(HatchContext ctx, NBTTagCompound tag) { codec.write(handler(), tag); }
-    @Override public void readFromNbt(HatchContext ctx, NBTTagCompound tag) { codec.read(handler(), tag); }
+    @Override
+    public void writeToNbt(HatchContext ctx, NBTTagCompound tag) {
+        codec.write(handler(), tag);
+    }
+
+    @Override
+    public void readFromNbt(HatchContext ctx, NBTTagCompound tag) {
+        codec.read(handler(), tag);
+    }
 
     @Nullable
     private Object find(ResourceType<?, ?, ?> resource) {
-        if (type == resource) return handler;
-        if (!(handler instanceof HybridMultiStorage)) return null;
+        if (type == resource) {
+            return handler;
+        }
+        if (!(handler instanceof HybridMultiStorage)) {
+            return null;
+        }
         HybridMultiStorage hybrid = (HybridMultiStorage) handler;
-        if (resource == BuiltinResources.ITEM) return hybrid.getItems();
-        if (resource == BuiltinResources.FLUID) return hybrid.getFluids();
-        if (resource == BuiltinResources.ENERGY) return hybrid.getEnergy();
+        if (resource == BuiltinResources.ITEM) {
+            return hybrid.getItems();
+        }
+        if (resource == BuiltinResources.FLUID) {
+            return hybrid.getFluids();
+        }
+        if (resource == BuiltinResources.ENERGY) {
+            return hybrid.getEnergy();
+        }
         return hybrid.get(resource);
     }
 
     @Override
     public <T> void collectResourceHandlers(HatchContext ctx, ResourceType<?, ?, T> resource, List<T> out) {
         Object found = find(resource);
-        if (found != null) out.add(resource.handlerClass().cast(found));
+        if (found != null) {
+            out.add(resource.handlerClass().cast(found));
+        }
     }
 
     private <T> T transport(ResourceType<?, ?, T> standard) {
@@ -105,25 +136,33 @@ public class StorageBehavior<H> implements HatchBehavior {
     @Override
     @Nullable
     public <T> T getCapability(HatchContext ctx, Capability<T> cap, @Nullable EnumFacing side) {
-        if (!exposeCapability || cap == null) return null;
+        if (!exposeCapability || cap == null) {
+            return null;
+        }
         if (cap == CapabilityItemHandler.ITEM_HANDLER_CAPABILITY) {
             if (items == null) {
                 IItemHandler storage = transport(BuiltinResources.ITEM);
-                if (storage != null) items = DirectedStorage.items(ctx, storage);
+                if (storage != null) {
+                    items = DirectedStorage.items(ctx, storage);
+                }
             }
             return CapabilityItemHandler.ITEM_HANDLER_CAPABILITY.cast(items);
         }
         if (cap == CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY) {
             if (fluids == null) {
                 IFluidHandler storage = transport(BuiltinResources.FLUID);
-                if (storage != null) fluids = DirectedStorage.fluids(ctx, storage);
+                if (storage != null) {
+                    fluids = DirectedStorage.fluids(ctx, storage);
+                }
             }
             return CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY.cast(fluids);
         }
         if (cap == CapabilityEnergy.ENERGY) {
             if (energy == null) {
                 IEnergyStorage storage = transport(BuiltinResources.ENERGY);
-                if (storage != null) energy = DirectedStorage.energy(ctx, storage);
+                if (storage != null) {
+                    energy = DirectedStorage.energy(ctx, storage);
+                }
             }
             return CapabilityEnergy.ENERGY.cast(energy);
         }

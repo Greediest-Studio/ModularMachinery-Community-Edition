@@ -1,11 +1,11 @@
 package com.shiver.mmceu.runtime;
 
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.machine.CommitProposal;
 import com.shiver.mmceu.api.machine.SearchProposal;
 import com.shiver.mmceu.api.machine.SearchVersionSnapshot;
 import com.shiver.mmceu.api.machine.SearchVersionSnapshot.HatchVersions;
-import org.junit.Test;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -14,8 +14,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-
-import static org.junit.Assert.*;
+import org.junit.Test;
 
 public class MachineRuntimeSchedulerTest {
     private static MachineRuntimeScheduler scheduler() {
@@ -30,13 +29,16 @@ public class MachineRuntimeSchedulerTest {
         }
     }
 
-    @Test public void sleepingMachinesReceiveNoTicksAndPushesCoalesce() throws Exception {
+    @Test
+    public void sleepingMachinesReceiveNoTicksAndPushesCoalesce() throws Exception {
         try (MachineRuntimeScheduler scheduler = scheduler()) {
             Host idle = new Host(1), scripted = new Host(2);
             scripted.machineEvent = true;
             scheduler.register(idle);
             scheduler.register(scripted);
-            for (int i = 1; i <= 1000; i++) scheduler.tick(i);
+            for (int i = 1; i <= 1000; i++) {
+                scheduler.tick(i);
+            }
             assertEquals(0, idle.ticks);
             assertEquals(0, idle.searches);
             assertEquals(1000, scripted.events);
@@ -63,14 +65,19 @@ public class MachineRuntimeSchedulerTest {
         }
     }
 
-    @Test public void recipeFactoryAndResourceTicksNeverJumpButMachineEventsCanCoexistWithTimers() throws Exception {
+    @Test
+    public void recipeFactoryAndResourceTicksNeverJumpButMachineEventsCanCoexistWithTimers() throws Exception {
         try (MachineRuntimeScheduler scheduler = scheduler()) {
-            Host plain = new Host(0), machine = new Host(1), recipe = new Host(2), factory = new Host(3), cost = new Host(4);
+            Host plain = new Host(0),
+                    machine = new Host(1),
+                    recipe = new Host(2),
+                    factory = new Host(3),
+                    cost = new Host(4);
             machine.machineEvent = true;
             recipe.recipeEvent = true;
             factory.factoryEvent = true;
             cost.perTick = true;
-            for (Host host : new Host[]{plain, machine, recipe, factory, cost}) {
+            for (Host host : new Host[] {plain, machine, recipe, factory, cost}) {
                 host.demand = true;
                 scheduler.register(host);
             }
@@ -80,7 +87,9 @@ public class MachineRuntimeSchedulerTest {
             assertEquals(5, scheduler.stats().committedCount);
             assertEquals(1, scheduler.stats().timedWaitCount);
             assertEquals(4, scheduler.stats().activeTickCount);
-            for (int i = 3; i <= 6; i++) scheduler.tick(i);
+            for (int i = 3; i <= 6; i++) {
+                scheduler.tick(i);
+            }
             assertEquals(0, plain.completions + machine.completions);
             scheduler.tick(7);
             assertEquals(7, plain.finish);
@@ -88,7 +97,7 @@ public class MachineRuntimeSchedulerTest {
             assertEquals(0, plain.ticks);
             assertEquals(0, machine.recipeTicks);
             assertEquals(7, machine.events);
-            for (Host host : new Host[]{recipe, factory, cost}) {
+            for (Host host : new Host[] {recipe, factory, cost}) {
                 assertEquals(5, host.recipeTicks);
                 assertEquals(0, host.completions);
             }
@@ -98,16 +107,18 @@ public class MachineRuntimeSchedulerTest {
         }
     }
 
-    @Test public void unregisterDuringEventDoesNotSkipTheSwappedPeer() {
+    @Test
+    public void unregisterDuringEventDoesNotSkipTheSwappedPeer() {
         try (MachineRuntimeScheduler scheduler = scheduler()) {
             Host first = new Host(1), last = new Host(3);
             Host middle = new Host(2) {
-                @Override public boolean tickActive(long tick) {
+                @Override
+                public boolean tickActive(long tick) {
                     scheduler.unregister(first);
                     return super.tickActive(tick);
                 }
             };
-            for (Host host : new Host[]{first, middle, last}) {
+            for (Host host : new Host[] {first, middle, last}) {
                 host.machineEvent = true;
                 scheduler.register(host);
             }
@@ -120,11 +131,13 @@ public class MachineRuntimeSchedulerTest {
         }
     }
 
-    @Test public void twoTimedSlotsOnOneHostCompleteIndependently() throws Exception {
+    @Test
+    public void twoTimedSlotsOnOneHostCompleteIndependently() throws Exception {
         try (MachineRuntimeScheduler scheduler = scheduler()) {
             List<Integer> slots = new ArrayList<>();
             Host host = new Host(1) {
-                @Override public void onTimedSlotComplete(int index, long tick) {
+                @Override
+                public void onTimedSlotComplete(int index, long tick) {
                     slots.add(index);
                     super.onTimedSlotComplete(index, tick);
                 }
@@ -150,7 +163,8 @@ public class MachineRuntimeSchedulerTest {
         }
     }
 
-    @Test public void frozenVectorRejectsChangesEvenWhenRevisionIsRestored() {
+    @Test
+    public void frozenVectorRejectsChangesEvenWhenRevisionIsRestored() {
         long[] input = {0, 3, 5};
         HatchVersions hatches = new HatchVersions(input);
         SearchVersionSnapshot snapshot = new SearchVersionSnapshot(hatches, 1, 2, 3, 4);
@@ -164,7 +178,8 @@ public class MachineRuntimeSchedulerTest {
         assertFalse(snapshot.matches(hatches, 1, 2, 3, 4));
     }
 
-    @Test(timeout = 20000) public void allFiveRacingChangesAreRejectedAndSearchedAgainNextTick() throws Exception {
+    @Test(timeout = 20000)
+    public void allFiveRacingChangesAreRejectedAndSearchedAgainNextTick() throws Exception {
         for (int axis = 0; axis < 5; axis++) {
             try (MachineRuntimeScheduler scheduler = scheduler()) {
                 Host host = new Host(1);
@@ -179,12 +194,23 @@ public class MachineRuntimeSchedulerTest {
                 scheduler.tick(1);
                 await(entered);
                 switch (axis) {
-                    case 0: host.revisions.set(2, 77); break;
-                    case 1: host.mode++; break;
-                    case 2: host.structure++; break;
-                    case 3: host.modifier++; break;
-                    case 4: host.registry++; break;
-                    default: throw new AssertionError();
+                    case 0:
+                        host.revisions.set(2, 77);
+                        break;
+                    case 1:
+                        host.mode++;
+                        break;
+                    case 2:
+                        host.structure++;
+                        break;
+                    case 3:
+                        host.modifier++;
+                        break;
+                    case 4:
+                        host.registry++;
+                        break;
+                    default:
+                        throw new AssertionError();
                 }
                 release.countDown();
                 scheduler.awaitIdle();
@@ -202,7 +228,8 @@ public class MachineRuntimeSchedulerTest {
         }
     }
 
-    @Test(timeout = 10000) public void sharedHatchSearchesRunInOrderWhileAnIndependentMachineRunsInParallel() throws Exception {
+    @Test(timeout = 10000)
+    public void sharedHatchSearchesRunInOrderWhileAnIndependentMachineRunsInParallel() throws Exception {
         try (MachineRuntimeScheduler scheduler = scheduler()) {
             Host first = new Host(1, 42), second = new Host(2, 42), independent = new Host(3, 99);
             CountDownLatch entered = new CountDownLatch(1), overlap = new CountDownLatch(1);
@@ -218,7 +245,7 @@ public class MachineRuntimeSchedulerTest {
                 await(entered);
                 overlap.countDown();
             };
-            for (Host machine : new Host[]{first, second, independent}) {
+            for (Host machine : new Host[] {first, second, independent}) {
                 machine.demand = true;
                 scheduler.register(machine);
             }
@@ -231,7 +258,8 @@ public class MachineRuntimeSchedulerTest {
         }
     }
 
-    @Test public void physicalHatchWithOneItemCannotBeDebitedTwice() throws Exception {
+    @Test
+    public void physicalHatchWithOneItemCannotBeDebitedTwice() throws Exception {
         AtomicInteger stock = new AtomicInteger(1);
         HatchVersions shared = new HatchVersions(0);
         class ConsumerHost extends Host {
@@ -240,10 +268,14 @@ public class MachineRuntimeSchedulerTest {
                 revisions = shared;
                 demand = true;
             }
-            @Override public Callable<CommitProposal> buildAsyncSearch(SearchProposal input) {
+
+            @Override
+            public Callable<CommitProposal> buildAsyncSearch(SearchProposal input) {
                 return stock.get() == 0 ? () -> null : super.buildAsyncSearch(input);
             }
-            @Override public boolean commitProposal(CommitProposal proposal, long tick) {
+
+            @Override
+            public boolean commitProposal(CommitProposal proposal, long tick) {
                 assertEquals(1, stock.getAndDecrement());
                 revisions.set(0, 1);
                 return super.commitProposal(proposal, tick);
@@ -269,7 +301,8 @@ public class MachineRuntimeSchedulerTest {
         }
     }
 
-    @Test public void boundedSubmissionsDeferWithoutDroppingResultsOrStarvingWaiters() throws Exception {
+    @Test
+    public void boundedSubmissionsDeferWithoutDroppingResultsOrStarvingWaiters() throws Exception {
         AtomicLong clock = new AtomicLong();
         try (MachineRuntimeScheduler scheduler = new MachineRuntimeScheduler(2, 2, 10, () -> clock.getAndAdd(10))) {
             for (int i = 0; i < 6; i++) {
@@ -290,18 +323,21 @@ public class MachineRuntimeSchedulerTest {
         }
     }
 
-    @Test public void simultaneousFinishesRespectBudgetAndUnregisterInvalidatesDeferredCallback() throws Exception {
+    @Test
+    public void simultaneousFinishesRespectBudgetAndUnregisterInvalidatesDeferredCallback() throws Exception {
         AtomicLong clock = new AtomicLong();
         try (MachineRuntimeScheduler scheduler = new MachineRuntimeScheduler(1, 3, 10, () -> clock.getAndAdd(10))) {
             Host a = new Host(1), b = new Host(2), c = new Host(3);
-            for (Host host : new Host[]{a, b, c}) {
+            for (Host host : new Host[] {a, b, c}) {
                 host.demand = true;
                 host.duration = 7 - host.id;
                 scheduler.register(host);
             }
             scheduler.tick(1);
             scheduler.awaitIdle();
-            for (int tick = 2; tick <= 7; tick++) scheduler.tick(tick);
+            for (int tick = 2; tick <= 7; tick++) {
+                scheduler.tick(tick);
+            }
             assertEquals(3, scheduler.stats().timedWaitCount);
             scheduler.tick(8);
             assertEquals(8, a.finish);
@@ -315,7 +351,8 @@ public class MachineRuntimeSchedulerTest {
         }
     }
 
-    @Test(timeout = 10000) public void mergingGroupsWaitsOnlyForTheAffectedInFlightSearches() throws Exception {
+    @Test(timeout = 10000)
+    public void mergingGroupsWaitsOnlyForTheAffectedInFlightSearches() throws Exception {
         try (MachineRuntimeScheduler scheduler = scheduler()) {
             Host a = new Host(1, 7), b = new Host(2, 8), independent = new Host(3, 9);
             CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1);
@@ -329,7 +366,7 @@ public class MachineRuntimeSchedulerTest {
             scheduler.register(independent);
             scheduler.tick(1);
             await(entered);
-            b.hatches = new long[]{7};
+            b.hatches = new long[] {7};
             b.demand = independent.demand = true;
             scheduler.notifyTopologyChanged(b);
             scheduler.notifyWakeup(independent);
@@ -347,10 +384,11 @@ public class MachineRuntimeSchedulerTest {
         }
     }
 
-    @Test public void pauseResumeCancelAndUnregisterDoNotLeakTimedCallbacks() throws Exception {
+    @Test
+    public void pauseResumeCancelAndUnregisterDoNotLeakTimedCallbacks() throws Exception {
         try (MachineRuntimeScheduler scheduler = scheduler()) {
             Host host = new Host(1), removed = new Host(2), cancelled = new Host(3);
-            for (Host machine : new Host[]{host, removed, cancelled}) {
+            for (Host machine : new Host[] {host, removed, cancelled}) {
                 machine.demand = true;
                 scheduler.register(machine);
             }
@@ -375,7 +413,8 @@ public class MachineRuntimeSchedulerTest {
         }
     }
 
-    @Test public void obsoleteResultsCannotCommitAfterReplacementOrModeWakeup() throws Exception {
+    @Test
+    public void obsoleteResultsCannotCommitAfterReplacementOrModeWakeup() throws Exception {
         try (MachineRuntimeScheduler scheduler = scheduler()) {
             Host old = new Host(1), changing = new Host(2);
             old.demand = changing.demand = true;

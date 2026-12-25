@@ -2,7 +2,6 @@ package com.shiver.mmceu.core.diagnostics;
 
 import java.util.Arrays;
 
-/** Fixed-size duration window. Values stay in nanoseconds until a snapshot is requested. */
 public final class RollingMicrosWindow {
     private final long[] samples;
     private int next;
@@ -59,7 +58,6 @@ public final class RollingMicrosWindow {
             p99Micros = percentile(sorted, 99);
         }
 
-        // Nearest rank, including partially filled windows.
         private static double percentile(long[] sorted, int p) {
             if (sorted.length == 0) {
                 return 0;

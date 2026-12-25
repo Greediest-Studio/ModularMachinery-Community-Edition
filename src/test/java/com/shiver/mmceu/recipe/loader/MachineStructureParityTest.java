@@ -1,36 +1,45 @@
 package com.shiver.mmceu.recipe.loader;
 
+import static org.junit.Assert.*;
+
 import com.google.gson.JsonParser;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
-import com.shiver.mmceu.recipe.CompiledRecipeBook;
-import com.shiver.mmceu.recipe.CompiledRecipeDriver;
 import com.shiver.mmceu.api.structure.*;
 import com.shiver.mmceu.assembly.AssemblyPlan;
 import com.shiver.mmceu.assembly.StructureMaterialAggregator;
 import com.shiver.mmceu.client.preview.data.PreviewPattern;
 import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
 import com.shiver.mmceu.client.preview.data.PreviewUpgrade;
-import com.shiver.mmceu.core.item.ConstructSelection;
-import com.shiver.mmceu.core.block.BlockStatedComponent;
-import com.shiver.mmceu.core.registry.*;
 import com.shiver.mmceu.core.block.BlockCasing;
+import com.shiver.mmceu.core.block.BlockStatedComponent;
 import com.shiver.mmceu.core.block.TileCasing;
+import com.shiver.mmceu.core.item.ConstructSelection;
+import com.shiver.mmceu.core.registry.*;
 import com.shiver.mmceu.hatch.BlockHatch;
-import com.shiver.mmceu.machine.BlockController;
-import com.shiver.mmceu.recipe.RecipeInventory;
-import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
-import net.minecraft.init.Items;
-import net.minecraft.item.ItemStack;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.machine.component.HatchBusIndex;
-import com.shiver.mmceu.structure.*;
+import com.shiver.mmceu.recipe.CompiledRecipeBook;
+import com.shiver.mmceu.recipe.CompiledRecipeDriver;
+import com.shiver.mmceu.recipe.RecipeInventory;
+import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
+import com.shiver.mmceu.structure.compiled.CompiledStructure;
+import com.shiver.mmceu.structure.compiled.HorizontalRotation;
+import com.shiver.mmceu.structure.spec.DynamicPatternSpec;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
+import com.shiver.mmceu.structure.spec.StructureBlueprint;
+import com.shiver.mmceu.structure.validation.IncrementalStructureValidator;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
@@ -39,13 +48,11 @@ import net.minecraft.util.math.BlockPos;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.util.HashMap;
-import java.util.Map;
-
-import static org.junit.Assert.*;
-
 public class MachineStructureParityTest {
-    @BeforeClass public static void bootstrap() { Bootstrap.register(); }
+    @BeforeClass
+    public static void bootstrap() {
+        Bootstrap.register();
+    }
 
     private static MachineDefinition parse(String fields) {
         String json = "{'registryname':'press'," + fields + "}";
@@ -54,7 +61,8 @@ public class MachineStructureParityTest {
         return new MachineDefinition(ir.meta, ir.blueprint, ir.behavior, ir.visual);
     }
 
-    @Test public void overlaysReplaceSlotsAndKeepPreviewIndependentOfMatching() {
+    @Test
+    public void overlaysReplaceSlotsAndKeepPreviewIndependentOfMatching() {
         MachineDefinition machine = parse("'hide-components-when-formed':false,'hide-structure':true,"
                 + "'controller-bounding-box':[-0.25,0,0.125,2.5,1,3],"
                 + "'parts':[{'x':{'min':-20,'max':20},'y':[-1,0,1],'z':[0,1],'elements':'minecraft:stone'},"
@@ -81,25 +89,32 @@ public class MachineStructureParityTest {
         assertThrows(JsonField.Invalid.class, () -> parse("'controller-bounding-box':[1,2]," + core));
     }
 
-    @Test public void exportedDirectionalMetadataRoundTripsThroughTheMachineCompiler() {
+    @Test
+    public void exportedDirectionalMetadataRoundTripsThroughTheMachineCompiler() {
         BlockController block = new BlockController(false);
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
             BlockHatch hatch = new BlockHatch(f.hatches[0].spec());
             for (EnumFacing facing : EnumFacing.Plane.HORIZONTAL) {
                 HorizontalRotation rotation = HorizontalRotation.of(facing);
                 IBlockState[] states = {
-                        block.getDefaultState().withProperty(BlockController.FACING, facing),
-                        Blocks.FURNACE.getStateFromMeta(4), Blocks.OAK_STAIRS.getStateFromMeta(0),
-                        Blocks.OAK_STAIRS.getStateFromMeta(7), Blocks.PISTON.getStateFromMeta(5),
-                        Blocks.LOG.getStateFromMeta(4), Blocks.LOG.getStateFromMeta(8)
+                    block.getDefaultState().withProperty(BlockController.FACING, facing),
+                    Blocks.FURNACE.getStateFromMeta(4),
+                    Blocks.OAK_STAIRS.getStateFromMeta(0),
+                    Blocks.OAK_STAIRS.getStateFromMeta(7),
+                    Blocks.PISTON.getStateFromMeta(5),
+                    Blocks.LOG.getStateFromMeta(4),
+                    Blocks.LOG.getStateFromMeta(8)
                 };
                 ConstructSelection.ExportResult exported = ConstructSelection.export(
-                        (x, y, z) -> states[x - 10], new BlockPos(10, 64, 20),
-                        new BlockPos(9 + states.length, 64, 20), "rotated", "Rotated");
+                        (x, y, z) -> states[x - 10],
+                        new BlockPos(10, 64, 20),
+                        new BlockPos(9 + states.length, 64, 20),
+                        "rotated",
+                        "Rotated");
                 assertEquals(facing, exported.controllerFacing);
                 assertEquals(states.length - 1, exported.blockCount);
-                MachineDefinitionIR ir = new MachineJsonParser(f.types).parse("rotated.json",
-                        new JsonField("$", new JsonParser().parse(exported.json)));
+                MachineDefinitionIR ir = new MachineJsonParser(f.types)
+                        .parse("rotated.json", new JsonField("$", new JsonParser().parse(exported.json)));
                 MachineDefinition def = new MachineDefinition(ir.meta, ir.blueprint, ir.behavior, ir.visual);
                 CompiledStructure compiled = def.compiled.get(facing);
                 for (int x = 1; x < states.length; x++) {
@@ -109,16 +124,21 @@ public class MachineStructureParityTest {
                     assertEquals(1, matcher.variants().size());
                     assertNull(matcher.match(states[x], null));
                 }
-                IBlockState local = hatch.getDefaultState().withProperty(BlockHatch.FACING, facing)
+                IBlockState local = hatch.getDefaultState()
+                        .withProperty(BlockHatch.FACING, facing)
                         .withRotation(rotation.inverse().rotation);
                 assertEquals(EnumFacing.NORTH, local.getValue(BlockHatch.FACING));
-                assertEquals(facing, hatch.getStateFromMeta(hatch.getMetaFromState(local))
-                        .withRotation(rotation.rotation).getValue(BlockHatch.FACING));
+                assertEquals(
+                        facing,
+                        hatch.getStateFromMeta(hatch.getMetaFromState(local))
+                                .withRotation(rotation.rotation)
+                                .getValue(BlockHatch.FACING));
             }
         }
     }
 
-    @Test public void previewShowsOnlySelectedJsonUpgradesAndDeduplicatesLegacySlots() {
+    @Test
+    public void previewShowsOnlySelectedJsonUpgradesAndDeduplicatesLegacySlots() {
         MachineDefinition def = parse("'parts':[{'x':1,'elements':'minecraft:stone'},"
                 + "{'x':2,'kind':'MODIFIER','elements':'minecraft:iron_block','target':'duration','value':0.5}],"
                 + "'modifiers':[{'x':1,'description':'lens','elements':'minecraft:glass','target':'duration','value':0.5},"
@@ -126,18 +146,25 @@ public class MachineStructureParityTest {
                 + "'dynamic-patterns':[{'name':'arm','start':[4,0,0],'faces':['north','south'],'minSize':1,'maxSize':3,"
                 + "'parts':[{'elements':'minecraft:stone'}],'modifiers':[{'y':1,'elements':'minecraft:dirt',"
                 + "'description':'slice','target':'duration','value':0.5}]}]");
-        for (int length : new int[]{1, 2, 3}) {
+        for (int length : new int[] {1, 2, 3}) {
             PreviewStructureBuilder.BuildResult preview = PreviewStructureBuilder.build(
                     new PreviewStructureBuilder.BuildRequest(def, length, false, 0, 4, EnumFacing.EAST),
                     new java.util.concurrent.atomic.AtomicInteger(4));
             Map<BlockPos, PreviewUpgrade> upgrades = new HashMap<>();
-            for (PreviewUpgrade upgrade : preview.getUpgrades()) assertNull(upgrades.put(upgrade.position, upgrade));
+            for (PreviewUpgrade upgrade : preview.getUpgrades()) {
+                assertNull(upgrades.put(upgrade.position, upgrade));
+            }
             assertEquals(3 + length, upgrades.size());
-            assertEquals("lens", upgrades.get(new BlockPos(0, 0, 1)).description().get(0));
-            assertEquals("extra", upgrades.get(new BlockPos(0, 0, 3)).description().get(0));
+            assertEquals(
+                    "lens", upgrades.get(new BlockPos(0, 0, 1)).description().get(0));
+            assertEquals(
+                    "extra", upgrades.get(new BlockPos(0, 0, 3)).description().get(0));
             assertTrue(upgrades.containsKey(new BlockPos(0, 0, 2)));
-            for (int r = 0; r < length; r++)
-                assertEquals("slice", upgrades.get(new BlockPos(r, 1, 4)).description().get(0));
+            for (int r = 0; r < length; r++) {
+                assertEquals(
+                        "slice",
+                        upgrades.get(new BlockPos(r, 1, 4)).description().get(0));
+            }
             assertEquals(2 + length, new AssemblyPlan(def.compiled.get(EnumFacing.EAST), length).size());
         }
     }
@@ -148,23 +175,41 @@ public class MachineStructureParityTest {
         int reads, tilesRead, nbtReads;
         int missing = Integer.MIN_VALUE;
         NBTTagCompound nbt;
-        void put(int x, int y, int z, Block block) { cells.put(new BlockPos(x, y, z), block.getDefaultState()); }
-        public boolean isChunkLoaded(int x, int z) { return x != missing; }
+
+        void put(int x, int y, int z, Block block) {
+            cells.put(new BlockPos(x, y, z), block.getDefaultState());
+        }
+
+        public boolean isChunkLoaded(int x, int z) {
+            return x != missing;
+        }
+
         public IBlockState getBlockState(int x, int y, int z) {
             assertNotEquals("read in unloaded column", missing, x >> 4);
             reads++;
             return cells.getOrDefault(new BlockPos(x, y, z), Blocks.AIR.getDefaultState());
         }
-        public void setComponentState(int x, int y, int z, IBlockState state) { cells.put(new BlockPos(x, y, z), state); }
-        public NBTTagCompound getTileNbt(int x, int y, int z) { nbtReads++; return nbt; }
-        public Object getTileEntity(int x, int y, int z) { tilesRead++; return tiles.get(new BlockPos(x, y, z)); }
+
+        public void setComponentState(int x, int y, int z, IBlockState state) {
+            cells.put(new BlockPos(x, y, z), state);
+        }
+
+        public NBTTagCompound getTileNbt(int x, int y, int z) {
+            nbtReads++;
+            return nbt;
+        }
+
+        public Object getTileEntity(int x, int y, int z) {
+            tilesRead++;
+            return tiles.get(new BlockPos(x, y, z));
+        }
     }
 
     private static RegistryHolder registry(ControllerFixture f, String... definitions) {
         DefinitionIRBundle.Builder bundle = new DefinitionIRBundle.Builder();
         for (String json : definitions) {
-            bundle.add(new MachineJsonParser(f.types).parse("test.json",
-                    new JsonField("$", new JsonParser().parse(json.replace('\'', '"')))));
+            bundle.add(new MachineJsonParser(f.types)
+                    .parse("test.json", new JsonField("$", new JsonParser().parse(json.replace('\'', '"')))));
         }
         RegistryHolder holder = new RegistryHolder();
         holder.swap(new RegistrySnapshotCompiler(f.types, new AdapterRegistry(), 1).compile(bundle.build()));
@@ -184,9 +229,11 @@ public class MachineStructureParityTest {
         return stack;
     }
 
-    @Test public void ordinaryAndFactoryControllersRematchOnlyAfterBreakingAndRespectBlueprints() {
+    @Test
+    public void ordinaryAndFactoryControllersRematchOnlyAfterBreakingAndRespectBlueprints() {
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
-            RegistryHolder holder = registry(f,
+            RegistryHolder holder = registry(
+                    f,
                     "{'registryname':'exclusive','factory-only':true,'parts':[{'x':1,'elements':'minecraft:glass'}]}",
                     "{'registryname':'manual','requires-blueprint':true,'parts':[{'x':1,'elements':'minecraft:glass'}]}",
                     "{'registryname':'shared','has-factory':true,'parts':[{'x':1,'elements':'minecraft:dirt'}]}",
@@ -197,7 +244,9 @@ public class MachineStructureParityTest {
             tile.attach(f.scheduler, f.index, world, holder);
             assertEquals(2, f.validator.tick(world));
             assertNull(tile.structure());
-            for (int i = 0; i < 39; i++) assertEquals(0, f.validator.tick(world));
+            for (int i = 0; i < 39; i++) {
+                assertEquals(0, f.validator.tick(world));
+            }
             assertEquals(2, f.validator.tick(world));
             assertEquals(4, world.reads);
             world.put(0, 0, 1, Blocks.STONE);
@@ -207,7 +256,9 @@ public class MachineStructureParityTest {
             assertEquals(StructureState.FORMED, tile.structure().structureState());
             assertEquals(0, f.index.pendingCount());
             world.reads = 0;
-            for (int i = 0; i < 1000; i++) assertEquals(0, f.validator.tick(world));
+            for (int i = 0; i < 1000; i++) {
+                assertEquals(0, f.validator.tick(world));
+            }
             assertEquals(0, world.reads);
 
             world.put(0, 0, 1, Blocks.DIRT);
@@ -261,13 +312,22 @@ public class MachineStructureParityTest {
         }
     }
 
-    @Test public void autoFormUsesNearestNonAirAnchorAndSharesOneCellBudgetAcrossFrames() {
+    @Test
+    public void autoFormUsesNearestNonAirAnchorAndSharesOneCellBudgetAcrossFrames() {
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
-            RegistryHolder holder = registry(f, "{'registryname':'column','parts':[{'x':1,'elements':'minecraft:air'},"
-                    + "{'x':[17,2],'elements':'minecraft:stone'}]}");
-            for (HorizontalRotation rotation : HorizontalRotation.values())
-                assertEquals(rotation.toWorld(BlockPos.ORIGIN, 2, 0, 0),
-                        holder.current().autoForm.candidates(rotation.facing, false).get(0).offset);
+            RegistryHolder holder = registry(
+                    f,
+                    "{'registryname':'column','parts':[{'x':1,'elements':'minecraft:air'},"
+                            + "{'x':[17,2],'elements':'minecraft:stone'}]}");
+            for (HorizontalRotation rotation : HorizontalRotation.values()) {
+                assertEquals(
+                        rotation.toWorld(BlockPos.ORIGIN, 2, 0, 0),
+                        holder.current()
+                                .autoForm
+                                .candidates(rotation.facing, false)
+                                .get(0)
+                                .offset);
+            }
             IncrementalStructureValidator validator = new IncrementalStructureValidator(f.index, 1);
             World world = new World();
             TileController tile = generic(false, EnumFacing.NORTH);
@@ -278,31 +338,54 @@ public class MachineStructureParityTest {
             world.put(17, 0, 0, Blocks.STONE);
             world.missing = 1;
             validator.onBlockChanged(world, 2, 0, 0);
-            for (int i = 0; i < 4; i++) assertEquals(1, validator.tick(world));
+            for (int i = 0; i < 4; i++) {
+                assertEquals(1, validator.tick(world));
+            }
             assertNull(tile.structure());
             world.missing = -99;
             validator.onChunkLoad(world, 1, 0);
-            for (int i = 0; i < 4; i++) assertEquals(1, validator.tick(world));
+            for (int i = 0; i < 4; i++) {
+                assertEquals(1, validator.tick(world));
+            }
             assertTrue(tile.canRun());
             assertEquals(0, f.index.pendingCount());
             tile.detach();
         }
     }
 
-    @Test public void revisionChecksUseHandlerIdentityEvenWithDynamicSelectors() {
+    @Test
+    public void revisionChecksUseHandlerIdentityEvenWithDynamicSelectors() {
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
-            class Energy extends net.minecraftforge.energy.EnergyStorage implements com.shiver.mmceu.api.resource.ResourceHandler {
+            class Energy extends net.minecraftforge.energy.EnergyStorage
+                    implements com.shiver.mmceu.api.resource.ResourceHandler {
                 int reads;
-                Energy() { super(1000); }
-                @Override public long getRevision() { reads++; return 1; }
-                @Override public int hashCode() { return 0; }
-                @Override public boolean equals(Object o) { return o instanceof Energy; }
+
+                Energy() {
+                    super(1000);
+                }
+
+                @Override
+                public long getRevision() {
+                    reads++;
+                    return 1;
+                }
+
+                @Override
+                public int hashCode() {
+                    return 0;
+                }
+
+                @Override
+                public boolean equals(Object o) {
+                    return o instanceof Energy;
+                }
             }
             Energy a = new Energy(), b = new Energy();
             RecipeInventory inventory = new RecipeInventory.Builder(f.types)
                     .add(BuiltinResources.ENERGY, HatchRole.INPUT, "power", 0, a)
                     .add(BuiltinResources.ENERGY, HatchRole.INPUT, "power_arm_0", 0, a)
-                    .add(BuiltinResources.ENERGY, HatchRole.INPUT, "power_arm_1", 0, b).build();
+                    .add(BuiltinResources.ENERGY, HatchRole.INPUT, "power_arm_1", 0, b)
+                    .build();
             long version = inventory.refresh();
             a.reads = b.reads = 0;
             assertEquals(version, inventory.refresh());
@@ -311,29 +394,37 @@ public class MachineStructureParityTest {
         }
     }
 
-    @Test public void jsonReplacementsPreserveHatchesAndChangeActiveDurationAndEnergyLocally() throws Exception {
+    @Test
+    public void jsonReplacementsPreserveHatchesAndChangeActiveDurationAndEnergyLocally() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
-            RegistryHolder holder = registry(f, "{'registryname':'press','parts':["
-                    + "{'x':1,'elements':'minecraft:stone','tag':'feed'},"
-                    + "{'x':{'min':2,'max':15},'elements':'minecraft:stone'}],"
-                    + "'modifiers':[{'x':1,'elements':'minecraft:glass','description':'lens',"
-                    + "'modifier':{'target':'duration','multiplier':0.5}},"
-                    + "{'x':20,'elements':'minecraft:dirt','description':'boost','modifier':["
-                    + "{'target':'duration','multiplier':0.5},{'target':'energy','multiplier':0.25}]}]}");
+            RegistryHolder holder = registry(
+                    f,
+                    "{'registryname':'press','parts':["
+                            + "{'x':1,'elements':'minecraft:stone','tag':'feed'},"
+                            + "{'x':{'min':2,'max':15},'elements':'minecraft:stone'}],"
+                            + "'modifiers':[{'x':1,'elements':'minecraft:glass','description':'lens',"
+                            + "'modifier':{'target':'duration','multiplier':0.5}},"
+                            + "{'x':20,'elements':'minecraft:dirt','description':'boost','modifier':["
+                            + "{'target':'duration','multiplier':0.5},{'target':'energy','multiplier':0.25}]}]}");
             MachineDefinition def = holder.current().machines.get(new ResourceLocation("mmceu:press"));
             World world = new World();
-            for (int i = 1; i <= 15; i++) world.put(0, 0, -i, Blocks.STONE);
+            for (int i = 1; i <= 15; i++) {
+                world.put(0, 0, -i, Blocks.STONE);
+            }
             world.tiles.put(new BlockPos(0, 0, -1), f.hatches[0]);
             CompiledRecipe recipe = new CompiledRecipe.Builder(def.meta.id, new ResourceLocation("mmceu:timed"))
-                    .duration(40).build(f.types::ordinalOf);
-            CompiledRecipeDriver driver = new CompiledRecipeDriver(new CompiledRecipeBook(f.types, def.meta.id,
-                    java.util.Collections.singletonList(recipe)));
+                    .duration(40)
+                    .build(f.types::ordinalOf);
+            CompiledRecipeDriver driver = new CompiledRecipeDriver(
+                    new CompiledRecipeBook(f.types, def.meta.id, java.util.Collections.singletonList(recipe)));
             TileController tile = new TileController(def, EnumFacing.WEST, f.types, driver);
             tile.attach(f.scheduler, f.index, world);
             f.validator.tick(world);
             assertTrue(tile.canRun());
             assertTrue(tile.structure().foundModifiers().isEmpty());
-            assertEquals(FunctionalSlotKind.HATCH, tile.structure().compiledStructure().functionalSlots.at(0, 0, -1).kind);
+            assertEquals(
+                    FunctionalSlotKind.HATCH,
+                    tile.structure().compiledStructure().functionalSlots.at(0, 0, -1).kind);
             for (int i = 1; i <= 2; i++) {
                 f.scheduler.tick(i);
                 f.scheduler.awaitIdle();
@@ -378,7 +469,8 @@ public class MachineStructureParityTest {
         }
     }
 
-    @Test public void sparseColorsReachCasingBodyAndCapAndSameStateUpdatesOnlyReadNbtMatchers() {
+    @Test
+    public void sparseColorsReachCasingBodyAndCapAndSameStateUpdatesOnlyReadNbtMatchers() {
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
             BlockCasing casing = new BlockCasing();
             BlockHatch hatch = new BlockHatch(f.hatches[0].spec());
@@ -395,10 +487,16 @@ public class MachineStructureParityTest {
                 world.put(x, 0, 0, Blocks.STONE);
             }
             DynamicPatternSpec.Builder dynamic = DynamicPatternSpec.builder("extension")
-                    .start(100, 0, 0).step(1, 0, 0).repeats(1, 2).place(0, 0, 0, BlockMatcher.wildcard(hatch));
+                    .start(100, 0, 0)
+                    .step(1, 0, 0)
+                    .repeats(1, 2)
+                    .place(0, 0, 0, BlockMatcher.wildcard(hatch));
             dynamic.end().place(0, 0, 0, BlockMatcher.wildcard(casing));
-            MachineDefinition def = new MachineDefinition(f.definition.meta, builder.dynamic(dynamic.build()).build(),
-                    f.definition.behavior, f.definition.visual);
+            MachineDefinition def = new MachineDefinition(
+                    f.definition.meta,
+                    builder.dynamic(dynamic.build()).build(),
+                    f.definition.behavior,
+                    f.definition.visual);
             TileController tile = new TileController(def, EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
             TileCasing core = new TileCasing(), end = new TileCasing();
             world.put(1, 0, 0, casing);
@@ -459,18 +557,22 @@ public class MachineStructureParityTest {
             + "'parts':[{'elements':'minecraft:stone','selector-tag':'input'}],"
             + "'parts-end':[{'elements':'minecraft:glass','selector-tag':'input'}]}]";
 
-    @Test public void optionalSliceModifiersFollowTheActiveBranchAndKeepTheirHatchRole() {
-        String json = ARM.replace("'parts-end':", "'modifiers':[{'elements':'minecraft:dirt','description':'body',"
-                + "'modifier':{'target':'duration','multiplier':0.5}},"
-                + "{'y':1,'elements':'minecraft:dirt','description':'extra',"
-                + "'modifier':{'target':'duration','multiplier':0.5}}],'parts-end':");
+    @Test
+    public void optionalSliceModifiersFollowTheActiveBranchAndKeepTheirHatchRole() {
+        String json = ARM.replace(
+                "'parts-end':",
+                "'modifiers':[{'elements':'minecraft:dirt','description':'body',"
+                        + "'modifier':{'target':'duration','multiplier':0.5}},"
+                        + "{'y':1,'elements':'minecraft:dirt','description':'extra',"
+                        + "'modifier':{'target':'duration','multiplier':0.5}}],'parts-end':");
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
             World world = new World();
             world.put(0, -1, 0, Blocks.STONE);
             world.put(2, 0, 0, Blocks.STONE);
             world.put(2, 0, -1, Blocks.GLASS);
             world.put(2, 1, 1, Blocks.DIRT);
-            TileController tile = new TileController(parse(json), EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
+            TileController tile =
+                    new TileController(parse(json), EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
             tile.attach(f.scheduler, f.index, world);
             f.validator.tick(world);
             assertTrue(tile.canRun());
@@ -493,18 +595,22 @@ public class MachineStructureParityTest {
         }
     }
 
-    @Test public void extensionEventsGrowBodiesAndCapsAndSelectLongerAlternateFace() {
-        for (boolean cap : new boolean[]{false, true}) {
+    @Test
+    public void extensionEventsGrowBodiesAndCapsAndSelectLongerAlternateFace() {
+        for (boolean cap : new boolean[] {false, true}) {
             try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
                 String json = cap ? ARM : ARM.substring(0, ARM.indexOf(",'parts-end'")) + "} ]";
                 World world = new World();
                 world.put(0, -1, 0, Blocks.STONE);
                 world.put(2, 0, 0, Blocks.STONE);
-                if (cap) world.put(2, 0, -1, Blocks.GLASS);
-                TileController tile = new TileController(parse(json), EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
+                if (cap) {
+                    world.put(2, 0, -1, Blocks.GLASS);
+                }
+                TileController tile =
+                        new TileController(parse(json), EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
                 tile.attach(f.scheduler, f.index, world);
                 f.validator.tick(world);
-                assertArrayEquals(new int[]{1}, tile.structure().activeDynamicRepeats());
+                assertArrayEquals(new int[] {1}, tile.structure().activeDynamicRepeats());
                 world.put(2, 0, -1, Blocks.STONE);
                 f.validator.onBlockChanged(world, 2, 0, -1);
                 if (cap) {
@@ -514,22 +620,25 @@ public class MachineStructureParityTest {
                 assertTrue(tile.canRun());
                 f.validator.tick(world);
                 assertTrue(tile.canRun());
-                assertArrayEquals(new int[]{2}, tile.structure().activeDynamicRepeats());
+                assertArrayEquals(new int[] {2}, tile.structure().activeDynamicRepeats());
                 world.put(2, 0, 1, Blocks.STONE);
                 world.put(2, 0, 2, Blocks.STONE);
-                if (cap) world.put(2, 0, 3, Blocks.GLASS);
+                if (cap) {
+                    world.put(2, 0, 3, Blocks.GLASS);
+                }
                 f.validator.onBlockChanged(world, 2, 0, 2);
                 assertTrue(tile.canRun());
                 f.validator.tick(world);
                 assertEquals(EnumFacing.SOUTH, tile.structure().activePattern(0).facing);
-                assertArrayEquals(new int[]{3}, tile.structure().activeDynamicRepeats());
+                assertArrayEquals(new int[] {3}, tile.structure().activeDynamicRepeats());
                 assertEquals(0, f.index.pendingCount());
                 tile.detach();
             }
         }
     }
 
-    @Test public void bestRotatedFaceDrivesPreviewRoutingPersistenceAndSinglePointValidation() {
+    @Test
+    public void bestRotatedFaceDrivesPreviewRoutingPersistenceAndSinglePointValidation() {
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
             MachineDefinition machine = parse(ARM);
             TileController tile = new TileController(machine, EnumFacing.WEST, f.types, new ControllerFixture.Driver());
@@ -542,9 +651,11 @@ public class MachineStructureParityTest {
             }
             tile.attach(f.scheduler, f.index, world);
             IncrementalStructureValidator validator = new IncrementalStructureValidator(f.index, 1);
-            for (int i = 0; i < 20 && f.index.pendingCount() > 0; i++) assertEquals(1, validator.tick(world));
+            for (int i = 0; i < 20 && f.index.pendingCount() > 0; i++) {
+                assertEquals(1, validator.tick(world));
+            }
             assertEquals(StructureState.FORMED, tile.structure().structureState());
-            assertArrayEquals(new int[]{3}, tile.structure().activeDynamicRepeats());
+            assertArrayEquals(new int[] {3}, tile.structure().activeDynamicRepeats());
             assertEquals(EnumFacing.EAST, tile.structure().activePattern(0).facing);
             assertEquals(0, validator.tick(world));
             HatchBusIndex bus = tile.hatches();
@@ -558,17 +669,24 @@ public class MachineStructureParityTest {
                 assertSame(bus.handler(base, r), bus.handler(alias, 0));
             }
             CompiledStructure c = tile.structure().compiledStructure();
-            PreviewPattern preview = new PreviewPattern(c, tile.structure().activeDynamicRepeats(),
-                    tile.structure().activeDynamicDirections());
+            PreviewPattern preview = new PreviewPattern(
+                    c, tile.structure().activeDynamicRepeats(), tile.structure().activeDynamicDirections());
             assertSame(Blocks.GLASS, preview.at(3, 0, -2).representativeState().getBlock());
             assertNull(preview.at(-1, 0, -2));
             Map<BlockPos, Block> visited = new HashMap<>();
-            preview.visit((x, y, z, id) -> visited.put(new BlockPos(x, y, z),
-                    c.matcher(id).representativeState().getBlock()), () -> false);
+            preview.visit(
+                    (x, y, z, id) -> visited.put(
+                            new BlockPos(x, y, z),
+                            c.matcher(id).representativeState().getBlock()),
+                    () -> false);
             assertSame(Blocks.GLASS, visited.get(new BlockPos(3, 0, -2)));
             assertEquals(5, visited.size());
             assertEquals(5, new AssemblyPlan(c, 3).size());
-            assertEquals(5, StructureMaterialAggregator.aggregate(c, 3).values().stream().mapToLong(Long::longValue).sum());
+            assertEquals(
+                    5,
+                    StructureMaterialAggregator.aggregate(c, 3).values().stream()
+                            .mapToLong(Long::longValue)
+                            .sum());
             NBTTagCompound saved = new NBTTagCompound();
             tile.structure().write(saved);
             TileController copy = new TileController(machine, EnumFacing.WEST, f.types, new ControllerFixture.Driver());
@@ -595,20 +713,24 @@ public class MachineStructureParityTest {
         }
     }
 
-    @Test public void vectorOverridesFacesAndCapCanReclaimOnlyTheLastBody() {
+    @Test
+    public void vectorOverridesFacesAndCapCanReclaimOnlyTheLastBody() {
         String fields = ARM.replace("'maxSize':4", "'maxSize':3,'structure-size-offset':{'x':16}")
-                .replace("'elements':'minecraft:stone','selector-tag'", "'elements':['minecraft:stone','minecraft:glass'],'selector-tag'");
+                .replace(
+                        "'elements':'minecraft:stone','selector-tag'",
+                        "'elements':['minecraft:stone','minecraft:glass'],'selector-tag'");
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
             World world = new World();
             world.put(0, -1, 0, Blocks.STONE);
             world.put(2, 0, 0, Blocks.STONE);
             world.put(18, 0, 0, Blocks.STONE);
             world.put(34, 0, 0, Blocks.GLASS);
-            TileController tile = new TileController(parse(fields), EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
+            TileController tile =
+                    new TileController(parse(fields), EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
             tile.attach(f.scheduler, f.index, world);
             assertNotNull(f.index.getAtChunk(3, 0));
             f.validator.tick(world);
-            assertArrayEquals(new int[]{2}, tile.structure().activeDynamicRepeats());
+            assertArrayEquals(new int[] {2}, tile.structure().activeDynamicRepeats());
             world.put(34, 0, 0, Blocks.STONE);
             f.validator.onBlockChanged(world, 34, 0, 0);
             assertEquals(StructureState.FORMED, tile.structure().structureState());
@@ -621,7 +743,7 @@ public class MachineStructureParityTest {
             world.put(50, 0, 0, Blocks.GLASS);
             f.validator.onBlockChanged(world, 50, 0, 0);
             f.validator.tick(world);
-            assertArrayEquals(new int[]{3}, tile.structure().activeDynamicRepeats());
+            assertArrayEquals(new int[] {3}, tile.structure().activeDynamicRepeats());
             world.put(50, 0, 0, Blocks.AIR);
             f.validator.onBlockChanged(world, 50, 0, 0);
             assertEquals(StructureState.UNFORMED, tile.structure().structureState());
@@ -629,12 +751,14 @@ public class MachineStructureParityTest {
         }
     }
 
-    @Test public void zeroBodiesStillRequireCapAndConflictingExpansionsAreRejected() {
+    @Test
+    public void zeroBodiesStillRequireCapAndConflictingExpansionsAreRejected() {
         String vertical = ARM.replace("'minSize':1", "'minSize':0").replace("'north','south'", "'up','down'");
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
             World world = new World();
             world.put(0, -1, 0, Blocks.STONE);
-            TileController tile = new TileController(parse(vertical), EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
+            TileController tile =
+                    new TileController(parse(vertical), EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
             tile.attach(f.scheduler, f.index, world);
             f.validator.tick(world);
             assertEquals(StructureState.UNFORMED, tile.structure().structureState());
@@ -642,31 +766,39 @@ public class MachineStructureParityTest {
             f.validator.onBlockChanged(world, 2, 0, 0);
             f.validator.tick(world);
             assertEquals(StructureState.FORMED, tile.structure().structureState());
-            assertArrayEquals(new int[]{0}, tile.structure().activeDynamicRepeats());
+            assertArrayEquals(new int[] {0}, tile.structure().activeDynamicRepeats());
             world.put(2, 0, 0, Blocks.STONE);
             world.put(2, -1, 0, Blocks.GLASS);
             f.validator.onBlockChanged(world, 2, 0, 0);
             f.validator.tick(world);
             assertEquals(EnumFacing.DOWN, tile.structure().activePattern(0).facing);
-            assertArrayEquals(new int[]{1}, tile.structure().activeDynamicRepeats());
+            assertArrayEquals(new int[] {1}, tile.structure().activeDynamicRepeats());
             tile.detach();
         }
         assertThrows(JsonField.Invalid.class, () -> parse(ARM.replace("'y':-1", "'x':2,'z':4")));
         assertThrows(JsonField.Invalid.class, () -> parse(ARM.replace("'parts-end':[{", "'parts-end':[{'z':-1,")));
         assertThrows(JsonField.Invalid.class, () -> parse(ARM.replace("'south'", "'bad'")));
-        assertThrows(JsonField.Invalid.class, () -> parse(ARM.replace("'x':2", "'x':159").replace("'south'", "'east'")));
+        assertThrows(
+                JsonField.Invalid.class,
+                () -> parse(ARM.replace("'x':2", "'x':159").replace("'south'", "'east'")));
     }
 
-    @Test public void statedEndUsesOnlyTheActiveDirectionAndLength() {
+    @Test
+    public void statedEndUsesOnlyTheActiveDirectionAndLength() {
         BlockStatedComponent cap = new BlockStatedComponent(new ResourceLocation("mmceu:test_cap"), false);
-        DynamicPatternSpec.Builder spec = DynamicPatternSpec.builder("tower").face(EnumFacing.UP).face(EnumFacing.DOWN)
-                .start(2, 0, 0).repeats(1, 3).place(0, 0, 0, BlockMatcher.wildcard(Blocks.STONE));
+        DynamicPatternSpec.Builder spec = DynamicPatternSpec.builder("tower")
+                .face(EnumFacing.UP)
+                .face(EnumFacing.DOWN)
+                .start(2, 0, 0)
+                .repeats(1, 3)
+                .place(0, 0, 0, BlockMatcher.wildcard(Blocks.STONE));
         spec.end().place(0, 0, 0, BlockMatcher.of(cap.getDefaultState()));
-        CompiledStructure c = CompiledStructure.compile(StructureBlueprint.builder().dynamic(spec.build()).build(), EnumFacing.NORTH);
+        CompiledStructure c = CompiledStructure.compile(
+                StructureBlueprint.builder().dynamic(spec.build()).build(), EnumFacing.NORTH);
         World world = new World();
         world.put(2, -2, 0, cap);
         world.put(2, 2, 0, cap);
-        c.updateStatedComponents(world, BlockPos.ORIGIN, new int[]{2}, new int[]{1}, true);
+        c.updateStatedComponents(world, BlockPos.ORIGIN, new int[] {2}, new int[] {1}, true);
         assertEquals(1, world.reads);
         assertSame(cap.getStateFromMeta(1), world.getBlockState(2, -2, 0));
         assertSame(cap.getDefaultState(), world.getBlockState(2, 2, 0));

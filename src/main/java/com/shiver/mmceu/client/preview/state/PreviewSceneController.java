@@ -1,41 +1,19 @@
 package com.shiver.mmceu.client.preview.state;
 
-import com.shiver.mmceu.structure.DynamicPatternSpec;
-
-import com.shiver.mmceu.structure.CompiledStructure;
-
-import com.shiver.mmceu.structure.MachineDefinition;
-
-import com.shiver.mmceu.api.structure.BlockMatcher;
-
-import com.shiver.mmceu.machine.BlockController;
-
-import com.shiver.mmceu.core.block.ModContent;
-
 import com.shiver.mmceu.MMCEUMod;
-
+import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.client.preview.ClientClock;
-
-import com.shiver.mmceu.client.preview.data.PreviewUpgrade;
-
-import com.shiver.mmceu.client.preview.data.PreviewMaterials;
-
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
+import com.shiver.mmceu.client.preview.data.PreviewMaterials;
 import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
+import com.shiver.mmceu.client.preview.data.PreviewUpgrade;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
 import com.shiver.mmceu.client.preview.render.PreviewRenderEngine;
 import com.shiver.mmceu.client.preview.render.VoxelRaycaster;
+import com.shiver.mmceu.machine.BlockController;
+import com.shiver.mmceu.structure.spec.DynamicPatternSpec;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.I18n;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.world.World;
-
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -44,29 +22,33 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.I18n;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.RayTraceResult;
+import net.minecraft.world.World;
 
-/**
- * Shared state and lifecycle controller for a single {@link MachineDefinition} structure preview.
- * <p>
- * Shared seamlessly between the compact JEI embedded panel and the fullscreen Blueprint Inspector
- * so toggling fullscreen preserves camera, slice layer, highlights, and GPU meshes with zero recompilation.
- */
 public final class PreviewSceneController {
-    private static final long CYCLE_INTERVAL_MS          = 1500L;
+    private static final long CYCLE_INTERVAL_MS = 1500L;
     private static final long DRAG_HIGHLIGHT_DEBOUNCE_MS = 140L;
 
     public static final class SelectedBlockInfo {
-        private final BlockPos        worldPos;
-        private final BlockPos        relativePos;
-        private final ItemStack       mainStack;
-        private final String          displayName;
+        private final BlockPos worldPos;
+        private final BlockPos relativePos;
+        private final ItemStack mainStack;
+        private final String displayName;
         private final List<ItemStack> replaceableVariants;
 
-        public SelectedBlockInfo(@Nonnull BlockPos worldPos,
-                                 @Nonnull BlockPos relativePos,
-                                 @Nonnull ItemStack mainStack,
-                                 @Nonnull String displayName,
-                                 @Nonnull List<ItemStack> replaceableVariants) {
+        public SelectedBlockInfo(
+                @Nonnull BlockPos worldPos,
+                @Nonnull BlockPos relativePos,
+                @Nonnull ItemStack mainStack,
+                @Nonnull String displayName,
+                @Nonnull List<ItemStack> replaceableVariants) {
             this.worldPos = worldPos;
             this.relativePos = relativePos;
             this.mainStack = mainStack;
@@ -74,44 +56,68 @@ public final class PreviewSceneController {
             this.replaceableVariants = replaceableVariants;
         }
 
-        @Nonnull public BlockPos getWorldPos() { return worldPos; }
-        @Nonnull public BlockPos getRelativePos() { return relativePos; }
-        @Nonnull public ItemStack getMainStack() { return mainStack; }
-        @Nonnull public String getDisplayName() { return displayName; }
-        @Nonnull public List<ItemStack> getReplaceableVariants() { return replaceableVariants; }
+        @Nonnull
+        public BlockPos getWorldPos() {
+            return worldPos;
+        }
+
+        @Nonnull
+        public BlockPos getRelativePos() {
+            return relativePos;
+        }
+
+        @Nonnull
+        public ItemStack getMainStack() {
+            return mainStack;
+        }
+
+        @Nonnull
+        public String getDisplayName() {
+            return displayName;
+        }
+
+        @Nonnull
+        public List<ItemStack> getReplaceableVariants() {
+            return replaceableVariants;
+        }
     }
 
-    private final MachineDefinition      machine;
-    private final PreviewCamera       camera = new PreviewCamera();
+    private final MachineDefinition machine;
+    private final PreviewCamera camera = new PreviewCamera();
     private final PreviewRenderEngine engine = new PreviewRenderEngine();
-    private final AtomicInteger       buildGeneration = new AtomicInteger(0);
+    private final AtomicInteger buildGeneration = new AtomicInteger(0);
 
     @Nullable
     private CompletableFuture<PreviewStructureBuilder.BuildResult> pendingBuild;
-    @Nullable
-    private PreviewStructureBuilder.BuildResult                    activeBuild;
 
-    private PreviewViewMode viewMode            = PreviewViewMode.FULL_3D;
-    private int             currentLayerPatternY = 0;
-    private boolean         layerSliderDragging = false;
-    private boolean         highlightsDirtyAfterDrag = false;
-    private long            lastDragLayerChangeMs    = 0L;
+    @Nullable
+    private PreviewStructureBuilder.BuildResult activeBuild;
+
+    private PreviewViewMode viewMode = PreviewViewMode.FULL_3D;
+    private int currentLayerPatternY = 0;
+    private boolean layerSliderDragging = false;
+    private boolean highlightsDirtyAfterDrag = false;
+    private long lastDragLayerChangeMs = 0L;
 
     private boolean highlightController = true;
-    private boolean structureFormed     = false;
-    private boolean cycleBlocks         = true;
-    private int     dynamicPatternSize  = 0;
-    private long    tickSnap            = ClientClock.ticks();
-    private long    lastCycleMs         = System.currentTimeMillis();
+    private boolean structureFormed = false;
+    private boolean cycleBlocks = true;
+    private int dynamicPatternSize = 0;
+    private long tickSnap = ClientClock.ticks();
+    private long lastCycleMs = System.currentTimeMillis();
     private boolean resetCameraOnNextBuild = true;
 
     @Nullable
     private SelectedBlockInfo selectedBlock;
+
     private List<PreviewMaterials.MaterialEntry> currentMaterials = Collections.emptyList();
+
     @Nullable
     private PreviewMaterials.ItemStackKey highlightedMaterialKey;
+
     @Nullable
     private Set<BlockMatcher> highlightedMaterialSourceInfos;
+
     private final IntOpenHashSet activeUpgradeIndices = new IntOpenHashSet();
 
     private ItemStack controllerIconStack = ItemStack.EMPTY;
@@ -141,23 +147,17 @@ public final class PreviewSceneController {
         }
         this.resetCameraOnNextBuild = this.resetCameraOnNextBuild || resetCamera;
         int gen = buildGeneration.incrementAndGet();
-        PreviewStructureBuilder.BuildRequest req = new PreviewStructureBuilder.BuildRequest(
-            machine, dynamicPatternSize, structureFormed, tickSnap, gen
-        );
+        PreviewStructureBuilder.BuildRequest req =
+                new PreviewStructureBuilder.BuildRequest(machine, dynamicPatternSize, structureFormed, tickSnap, gen);
         this.pendingBuild = PreviewStructureBuilder.submitBuild(req, buildGeneration);
     }
 
-    /**
-     * Per-frame update on the Minecraft render thread: consumes finished async snapshots,
-     * processes time-sliced VBO uploads, updates smooth camera, and performs incremental block cycling.
-     */
     public void tickRenderFrame() {
         if (disposed) {
             return;
         }
         touch();
 
-        // 1. Poll async structure snapshot completion
         CompletableFuture<PreviewStructureBuilder.BuildResult> future = this.pendingBuild;
         if (future != null && future.isDone()) {
             this.pendingBuild = null;
@@ -170,24 +170,21 @@ public final class PreviewSceneController {
             }
         }
 
-        // 2. Drain time-sliced GPU VBO uploads (<= 2.5 ms / 8 MiB per frame) and enforce VRAM budget
         if (engine.processUploads()) {
             PreviewSceneCache.enforceBudget(machine);
         }
 
-        // 3. Smooth camera damping
         if (camera.updateSmooth(System.nanoTime())) {
             engine.markDirty();
         }
 
-        // 3b. Flush debounced highlight refresh once Y-slider drag settles
         if (highlightsDirtyAfterDrag
-            && (!layerSliderDragging || System.currentTimeMillis() - lastDragLayerChangeMs >= DRAG_HIGHLIGHT_DEBOUNCE_MS)) {
+                && (!layerSliderDragging
+                        || System.currentTimeMillis() - lastDragLayerChangeMs >= DRAG_HIGHLIGHT_DEBOUNCE_MS)) {
             highlightsDirtyAfterDrag = false;
             refreshActiveHighlightsForCurrentLayer();
         }
 
-        // 4. Incremental replaceable-block cycling (zero cost for static structures!)
         long nowMs = System.currentTimeMillis();
         if (cycleBlocks && activeBuild != null && nowMs - lastCycleMs >= CYCLE_INTERVAL_MS) {
             lastCycleMs = nowMs;
@@ -197,7 +194,6 @@ public final class PreviewSceneController {
                 int[] dirty = grid.updateCyclingTick(tickSnap, activeBuild.getBlockAccess(), structureFormed, machine);
                 if (dirty.length > 0) {
                     engine.recompileSections(dirty);
-                    // Re-aggregate materials in O(U) (< 0.1 ms) so the Materials tab stays in sync with cycling blocks
                     refreshMaterialsForCurrentTick();
                     if (highlightedMaterialKey != null || highlightedMaterialSourceInfos != null) {
                         syncHighlightedKeyAfterCycle();
@@ -229,7 +225,6 @@ public final class PreviewSceneController {
 
         engine.loadScene(machine, grid, res.getBlockAccess(), structureFormed, camera, res.getPendingMainThreadTiles());
 
-        // Re-apply active highlights on rebuilt scene
         if (highlightedMaterialKey != null || highlightedMaterialSourceInfos != null) {
             syncHighlightedKeyAfterCycle();
             rebuildMaterialHighlight();
@@ -252,22 +247,20 @@ public final class PreviewSceneController {
             return;
         }
         engine.renderViewport(
-            absGuiX, absGuiY, drawX, drawY, width, height,
-            camera,
-            viewMode,
-            getCurrentWorldY(),
-            highlightController,
-            selectedBlock == null ? null : selectedBlock.getWorldPos(),
-            false
-        );
+                absGuiX,
+                absGuiY,
+                drawX,
+                drawY,
+                width,
+                height,
+                camera,
+                viewMode,
+                getCurrentWorldY(),
+                highlightController,
+                selectedBlock == null ? null : selectedBlock.getWorldPos(),
+                false);
     }
 
-    /**
-     * Pure CPU two-level 3D-DDA raycast from local viewport coordinates.
-     * Selects the hit block (or clears selection if clicked empty space).
-     *
-     * @return newly selected block info, or {@code null} if nothing was hit.
-     */
     @Nullable
     public SelectedBlockInfo pickBlockAt(double localX, double localY, int viewportW, int viewportH) {
         if (activeBuild == null) {
@@ -276,9 +269,7 @@ public final class PreviewSceneController {
         long t0 = PreviewRenderEngine.PROFILE_ENABLED ? System.nanoTime() : 0L;
 
         VoxelRaycaster.Ray ray = VoxelRaycaster.screenToWorldRay(
-            localX, localY, viewportW, viewportH,
-            engine.getProjMatrix(), engine.getModelViewMatrix()
-        );
+                localX, localY, viewportW, viewportH, engine.getProjMatrix(), engine.getModelViewMatrix());
         if (ray == null) {
             clearSelection();
             return null;
@@ -291,8 +282,10 @@ public final class PreviewSceneController {
 
         if (PreviewRenderEngine.PROFILE_ENABLED) {
             double us = (System.nanoTime() - t0) / 1000.0;
-            MMCEUMod.LOG.info("[MMCE-PreviewProfile] CPU 3D-DDA raycast: {} us -> {}",
-                String.format("%.1f", us), hit == null ? "MISS" : hit.getBlockPos());
+            MMCEUMod.LOG.info(
+                    "[MMCE-PreviewProfile] CPU 3D-DDA raycast: {} us -> {}",
+                    String.format("%.1f", us),
+                    hit == null ? "MISS" : hit.getBlockPos());
         }
 
         if (hit == null || hit.getBlockPos() == null) {
@@ -315,23 +308,22 @@ public final class PreviewSceneController {
             return null;
         }
 
-        BlockPos relativePos = new BlockPos(
-            worldPos.getX(),
-            worldPos.getY() - grid.getYOffset(),
-            worldPos.getZ()
-        );
+        BlockPos relativePos = new BlockPos(worldPos.getX(), worldPos.getY() - grid.getYOffset(), worldPos.getZ());
 
         ItemStack mainStack = ItemStack.EMPTY;
         try {
             World dummyWorld = access.getOrCreateDummyWorld();
-            mainStack = state.getBlock().getPickBlock(
-                state,
-                new RayTraceResult(new net.minecraft.util.math.Vec3d(worldPos.getX() + 0.5, worldPos.getY() + 0.5, worldPos.getZ() + 0.5),
-                    net.minecraft.util.EnumFacing.UP, worldPos),
-                dummyWorld,
-                worldPos,
-                Minecraft.getMinecraft().player
-            );
+            mainStack = state.getBlock()
+                    .getPickBlock(
+                            state,
+                            new RayTraceResult(
+                                    new net.minecraft.util.math.Vec3d(
+                                            worldPos.getX() + 0.5, worldPos.getY() + 0.5, worldPos.getZ() + 0.5),
+                                    net.minecraft.util.EnumFacing.UP,
+                                    worldPos),
+                            dummyWorld,
+                            worldPos,
+                            Minecraft.getMinecraft().player);
         } catch (Throwable ignored) {
         }
         if (mainStack == null || mainStack.isEmpty()) {
@@ -343,16 +335,15 @@ public final class PreviewSceneController {
         if (info != null) {
             try {
                 final ItemStack mainFinal = mainStack;
-                variants = PreviewMaterials.variants(info).stream().map(PreviewMaterials::stack)
-                               .filter(s -> !s.isEmpty() && !ItemStack.areItemsEqual(mainFinal, s))
-                               .collect(Collectors.toList());
+                variants = PreviewMaterials.variants(info).stream()
+                        .map(PreviewMaterials::stack)
+                        .filter(s -> !s.isEmpty() && !ItemStack.areItemsEqual(mainFinal, s))
+                        .collect(Collectors.toList());
             } catch (Throwable ignored) {
             }
         }
 
-        String displayName = mainStack.isEmpty()
-            ? state.getBlock().getLocalizedName()
-            : mainStack.getDisplayName();
+        String displayName = mainStack.isEmpty() ? state.getBlock().getLocalizedName() : mainStack.getDisplayName();
 
         this.selectedBlock = new SelectedBlockInfo(worldPos, relativePos, mainStack, displayName, variants);
         engine.markDirty();
@@ -365,8 +356,6 @@ public final class PreviewSceneController {
             engine.markDirty();
         }
     }
-
-    // ---- View Mode & Layer Controls ----
 
     public PreviewViewMode getViewMode() {
         return viewMode;
@@ -408,9 +397,6 @@ public final class PreviewSceneController {
         return currentLayerPatternY + activeBuild.getGrid().getYOffset();
     }
 
-    /**
-     * Returns 1-indexed human-friendly layer number [1..totalLayers].
-     */
     public int getCurrentLayerDisplayIndex() {
         int minY = getMinPatternY();
         return Math.max(1, currentLayerPatternY - minY + 1);
@@ -438,7 +424,6 @@ public final class PreviewSceneController {
         int clamped = clamp(patternY, getMinPatternY(), getMaxPatternY());
         boolean modeChanged = false;
         if (viewMode == PreviewViewMode.FULL_3D) {
-            // Dragging the Y slider from FULL_3D automatically enters BUILD_UP for intuitive instant slicing!
             viewMode = PreviewViewMode.BUILD_UP;
             modeChanged = true;
         }
@@ -454,7 +439,9 @@ public final class PreviewSceneController {
             engine.requestBuildUpCap(getCurrentWorldY());
         }
         if (fromDragging) {
-            if (highlightedMaterialKey != null || highlightedMaterialSourceInfos != null || !activeUpgradeIndices.isEmpty()) {
+            if (highlightedMaterialKey != null
+                    || highlightedMaterialSourceInfos != null
+                    || !activeUpgradeIndices.isEmpty()) {
                 highlightsDirtyAfterDrag = true;
                 lastDragLayerChangeMs = System.currentTimeMillis();
             }
@@ -483,8 +470,6 @@ public final class PreviewSceneController {
     public void stepLayer(int delta) {
         setCurrentLayerPatternY(currentLayerPatternY + delta, false);
     }
-
-    // ---- Toggles & Actions ----
 
     public boolean isHighlightController() {
         return highlightController;
@@ -560,11 +545,10 @@ public final class PreviewSceneController {
     }
 
     public void projectToWorld() {
-        com.shiver.mmceu.client.preview.world.WorldPreviewManager.INSTANCE.startPreview(machine, dynamicPatternSize, tickSnap);
+        com.shiver.mmceu.client.preview.world.WorldPreviewManager.INSTANCE.startPreview(
+                machine, dynamicPatternSize, tickSnap);
         Minecraft.getMinecraft().displayGuiScreen(null);
     }
-
-    // ---- Material & Upgrade Highlighting ----
 
     @Nullable
     public PreviewMaterials.ItemStackKey getHighlightedMaterialKey() {
@@ -577,8 +561,8 @@ public final class PreviewSceneController {
             highlightedMaterialSourceInfos = null;
         } else {
             highlightedMaterialKey = entry.getKey();
-            highlightedMaterialSourceInfos = entry.getSourceInfos().isEmpty()
-                ? null : new HashSet<>(entry.getSourceInfos());
+            highlightedMaterialSourceInfos =
+                    entry.getSourceInfos().isEmpty() ? null : new HashSet<>(entry.getSourceInfos());
         }
         rebuildMaterialHighlight();
     }
@@ -610,12 +594,11 @@ public final class PreviewSceneController {
             return;
         }
         this.currentMaterials = PreviewMaterials.aggregatePreviewMaterials(
-            activeBuild.getMaterialCounts(),
-            tickSnap,
-            null,
-            activeBuild.getGrid().getControllerWorldPos(),
-            activeBuild.getControllerInfo()
-        );
+                activeBuild.getMaterialCounts(),
+                tickSnap,
+                null,
+                activeBuild.getGrid().getControllerWorldPos(),
+                activeBuild.getControllerInfo());
     }
 
     private void syncHighlightedKeyAfterCycle() {
@@ -677,7 +660,8 @@ public final class PreviewSceneController {
                 }
             }
         }
-        engine.rebuildMaterialHighlight(highlightedMaterialKey, targetStates, getMinVisibleWorldY(grid), getMaxVisibleWorldY(grid));
+        engine.rebuildMaterialHighlight(
+                highlightedMaterialKey, targetStates, getMinVisibleWorldY(grid), getMaxVisibleWorldY(grid));
     }
 
     private void rebuildUpgradeHighlight() {
@@ -688,7 +672,8 @@ public final class PreviewSceneController {
         List<PreviewUpgrade> upgrades = activeBuild.getUpgrades();
         int minY = viewMode == PreviewViewMode.SINGLE_SLICE ? getCurrentWorldY() : Integer.MIN_VALUE;
         int maxY = (viewMode == PreviewViewMode.SINGLE_SLICE || viewMode == PreviewViewMode.BUILD_UP)
-            ? getCurrentWorldY() : Integer.MAX_VALUE;
+                ? getCurrentWorldY()
+                : Integer.MAX_VALUE;
         if (activeUpgradeIndices.isEmpty() || upgrades.isEmpty()) {
             engine.rebuildUpgradeHighlight(Collections.emptyList(), minY, maxY);
             return;
@@ -697,15 +682,18 @@ public final class PreviewSceneController {
         int yOff = grid.getYOffset();
         for (int idx : activeUpgradeIndices) {
             if (idx >= 0 && idx < upgrades.size()) {
-                for (BlockPos pos : upgrades.get(idx).positions)
+                for (BlockPos pos : upgrades.get(idx).positions) {
                     worldPositions.add(pos.add(0, yOff, 0));
+                }
             }
         }
         engine.rebuildUpgradeHighlight(worldPositions, minY, maxY);
     }
 
     private int getMinVisibleWorldY(PreviewVoxelGrid grid) {
-        return viewMode == PreviewViewMode.SINGLE_SLICE ? getCurrentWorldY() : grid.getWorldMin().getY();
+        return viewMode == PreviewViewMode.SINGLE_SLICE
+                ? getCurrentWorldY()
+                : grid.getWorldMin().getY();
     }
 
     private int getMaxVisibleWorldY(PreviewVoxelGrid grid) {
@@ -714,8 +702,6 @@ public final class PreviewSceneController {
         }
         return grid.getWorldMax().getY();
     }
-
-    // ---- Info & Getters ----
 
     @Nonnull
     public MachineDefinition getMachine() {
@@ -742,8 +728,9 @@ public final class PreviewSceneController {
         if (activeBuild != null) {
             return activeBuild.getGrid().getSize();
         }
-        com.shiver.mmceu.structure.CompiledStructure c = machine.compiled.get(net.minecraft.util.EnumFacing.NORTH);
-        BlockPos s = new BlockPos(c.maxX-c.minX+1, c.maxY-c.minY+1, c.maxZ-c.minZ+1);
+        com.shiver.mmceu.structure.compiled.CompiledStructure c =
+                machine.compiled.get(net.minecraft.util.EnumFacing.NORTH);
+        BlockPos s = new BlockPos(c.maxX - c.minX + 1, c.maxY - c.minY + 1, c.maxZ - c.minZ + 1);
         return (s.getX() <= 0 || s.getY() <= 0 || s.getZ() <= 0) ? new BlockPos(1, 1, 1) : s;
     }
 
@@ -804,7 +791,8 @@ public final class PreviewSceneController {
         tips.add(I18n.format("gui.preview.button.machine_info.xyz.1", size.getX(), size.getY(), size.getZ()));
         tips.add(I18n.format("gui.preview.button.machine_info.controller_y_pos", Math.abs(getMinPatternY())));
         if (activeBuild != null) {
-            tips.add(I18n.format("gui.preview.info.total_blocks", activeBuild.getGrid().getTotalNonEmptyBlocks()));
+            tips.add(I18n.format(
+                    "gui.preview.info.total_blocks", activeBuild.getGrid().getTotalNonEmptyBlocks()));
         }
         tips.add(I18n.format("gui.preview.button.machine_info.max_parallelism", machine.behavior.defaultParallelLimit));
         tips.add(I18n.format("gui.preview.button.machine_info.max_threads", machine.meta.maxExecutionSlots));
@@ -834,8 +822,10 @@ public final class PreviewSceneController {
 
     private static ItemStack resolveControllerIcon(MachineDefinition machine) {
         net.minecraft.block.Block block = net.minecraft.block.Block.REGISTRY.getObject(machine.meta.id);
-        return new ItemStack(block instanceof BlockController ? block : com.shiver.mmceu.core.block.ModContent.CONTROLLER);
+        return new ItemStack(
+                block instanceof BlockController ? block : com.shiver.mmceu.core.block.ModContent.CONTROLLER);
     }
+
     private static int clamp(int val, int min, int max) {
         return val < min ? min : Math.min(val, max);
     }

@@ -8,6 +8,7 @@ plugins {
     id("org.jetbrains.gradle.plugin.idea-ext") version "1.1.7"
     id("eclipse")
     id("com.gtnewhorizons.retrofuturagradle") version "1.4.3"
+    id("com.diffplug.spotless") version "6.25.0"
 }
 
 // Project properties
@@ -89,6 +90,17 @@ tasks.compileJava.configure {
 
 tasks.compileTestJava.configure {
     options.encoding = "UTF-8"
+}
+
+spotless {
+    encoding("UTF-8")
+    java {
+        target("src/main/java/**/*.java", "src/test/java/**/*.java")
+        palantirJavaFormat()
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
 }
 
 tasks.test {

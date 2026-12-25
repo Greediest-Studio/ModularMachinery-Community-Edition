@@ -4,15 +4,13 @@ import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.HatchRegistry;
-import net.minecraftforge.fml.common.Loader;
-
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
+import net.minecraftforge.fml.common.Loader;
 
-/** One manager per registry build. Optional classes are resolved only after the mod check. */
 public final class CompatPluginManager {
     private final Predicate<String> modLoaded;
     private final ClassLoader loader;
@@ -20,7 +18,10 @@ public final class CompatPluginManager {
     private final Map<String, ICompatPlugin> active = new LinkedHashMap<>();
     private final Map<String, Throwable> failures = new LinkedHashMap<>();
 
-    public CompatPluginManager() { this(Loader::isModLoaded); }
+    public CompatPluginManager() {
+        this(Loader::isModLoaded);
+    }
+
     public CompatPluginManager(Predicate<String> modLoaded) {
         this(modLoaded, CompatPluginManager.class.getClassLoader());
     }
@@ -52,29 +53,51 @@ public final class CompatPluginManager {
                 .register("redstoneflux", "com.shiver.mmceu.compat.rf.RFCompatPlugin");
     }
 
-    public Map<String, Throwable> failures() { return Collections.unmodifiableMap(failures); }
-    public Map<String, ICompatPlugin> active() { return Collections.unmodifiableMap(active); }
+    public Map<String, Throwable> failures() {
+        return Collections.unmodifiableMap(failures);
+    }
+
+    public Map<String, ICompatPlugin> active() {
+        return Collections.unmodifiableMap(active);
+    }
 
     public void load(ResourceTypeRegistry resources, HatchRegistry hatches) {
         for (Map.Entry<String, String> entry : definitions.entrySet()) {
             String id = entry.getKey();
-            if (active.containsKey(id) || failures.containsKey(id)) continue;
+            if (active.containsKey(id) || failures.containsKey(id)) {
+                continue;
+            }
             try {
-                if (!modLoaded.test(id)) continue;
-                ICompatPlugin plugin = Class.forName(entry.getValue(), false, loader).asSubclass(ICompatPlugin.class)
-                        .getDeclaredConstructor().newInstance();
-                if (!id.equals(plugin.modId())) throw new IllegalStateException("Unexpected mod ID " + plugin.modId());
+                if (!modLoaded.test(id)) {
+                    continue;
+                }
+                ICompatPlugin plugin = Class.forName(entry.getValue(), false, loader)
+                        .asSubclass(ICompatPlugin.class)
+                        .getDeclaredConstructor()
+                        .newInstance();
+                if (!id.equals(plugin.modId())) {
+                    throw new IllegalStateException("Unexpected mod ID " + plugin.modId());
+                }
 
-                // Stage against the same order and aliases. A broken plugin cannot leak half its definitions.
                 ResourceTypeRegistry staged = new ResourceTypeRegistry();
-                for (ResourceType<?, ?, ?> type : resources.all()) staged.register(type);
+                for (ResourceType<?, ?, ?> type : resources.all()) {
+                    staged.register(type);
+                }
                 HatchRegistry specs = new HatchRegistry();
-                for (HatchSpec spec : hatches.all()) specs.register(spec);
+                for (HatchSpec spec : hatches.all()) {
+                    specs.register(spec);
+                }
                 plugin.registerResources(staged);
                 plugin.registerHatches(specs);
                 plugin.init();
-                for (int i = resources.size(); i < staged.size(); i++) resources.register(staged.getByOrdinal(i));
-                for (HatchSpec spec : specs.all()) if (hatches.getById(spec.id()) == null) hatches.register(spec);
+                for (int i = resources.size(); i < staged.size(); i++) {
+                    resources.register(staged.getByOrdinal(i));
+                }
+                for (HatchSpec spec : specs.all()) {
+                    if (hatches.getById(spec.id()) == null) {
+                        hatches.register(spec);
+                    }
+                }
                 active.put(id, plugin);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
                 failures.put(id, ex);

@@ -4,20 +4,23 @@ import cofh.redstoneflux.api.IEnergyProvider;
 import cofh.redstoneflux.api.IEnergyReceiver;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.hatch.TileHatchStatic;
+import javax.annotation.Nullable;
 import net.minecraft.util.EnumFacing;
 
-import javax.annotation.Nullable;
-
-/** Passive energy hatch tile exposing RedstoneFlux {@link IEnergyReceiver} / {@link IEnergyProvider}. */
 public final class TileRFEnergyHatch extends TileHatchStatic implements IEnergyReceiver, IEnergyProvider {
     private RFEnergyBridge bridge;
 
     public TileRFEnergyHatch() {}
-    public TileRFEnergyHatch(HatchSpec spec) { super(spec); }
+
+    public TileRFEnergyHatch(HatchSpec spec) {
+        super(spec);
+    }
 
     @Nullable
     private RFEnergyBridge bridge() {
-        if (bridge == null) bridge = RFEnergyBridge.forHatch(this);
+        if (bridge == null) {
+            bridge = RFEnergyBridge.forHatch(this);
+        }
         return bridge;
     }
 

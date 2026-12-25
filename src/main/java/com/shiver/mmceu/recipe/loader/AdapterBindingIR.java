@@ -1,9 +1,8 @@
 package com.shiver.mmceu.recipe.loader;
 
 import com.shiver.mmceu.recipe.adapter.AdapterBinding;
-import net.minecraft.util.ResourceLocation;
-
 import java.util.Objects;
+import net.minecraft.util.ResourceLocation;
 
 public final class AdapterBindingIR {
     public final String sourceLocation;

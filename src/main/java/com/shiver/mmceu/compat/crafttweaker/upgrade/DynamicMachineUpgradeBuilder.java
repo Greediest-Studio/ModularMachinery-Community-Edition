@@ -32,43 +32,51 @@ public class DynamicMachineUpgradeBuilder {
     }
 
     @ZenMethod
-    public static DynamicMachineUpgradeBuilder newBuilder(String name, String localizedName, float level, int maxStack) {
+    public static DynamicMachineUpgradeBuilder newBuilder(
+            String name, String localizedName, float level, int maxStack) {
         if (RegistryUpgrade.getUpgrade(name) != null) {
             CraftTweakerAPI.logError("[ModularMachinery] Already registered SimpleMachineUpgrade " + name + '!');
             return null;
         }
-        return new DynamicMachineUpgradeBuilder(new SimpleDynamicMachineUpgrade(new UpgradeType(name, localizedName, level, maxStack)));
+        return new DynamicMachineUpgradeBuilder(
+                new SimpleDynamicMachineUpgrade(new UpgradeType(name, localizedName, level, maxStack)));
     }
 
     @ZenMethod
-    public DynamicMachineUpgradeBuilder setDescriptionHandler(IFunction<SimpleDynamicMachineUpgrade, String[]> handler) {
+    public DynamicMachineUpgradeBuilder setDescriptionHandler(
+            IFunction<SimpleDynamicMachineUpgrade, String[]> handler) {
         machineUpgrade.setDescriptionHandler(handler);
         return this;
     }
 
     @ZenMethod
-    public DynamicMachineUpgradeBuilder setBusGUIDescriptionHandler(IFunction<SimpleDynamicMachineUpgrade, String[]> handler) {
+    public DynamicMachineUpgradeBuilder setBusGUIDescriptionHandler(
+            IFunction<SimpleDynamicMachineUpgrade, String[]> handler) {
         machineUpgrade.setBusGUIDescriptionHandler(handler);
         return this;
     }
 
     @ZenMethod
     public DynamicMachineUpgradeBuilder addCompatibleMachines(String... machineNames) {
-        for (String id : machineNames) machineUpgrade.getType().addCompatibleMachine(id);
+        for (String id : machineNames) {
+            machineUpgrade.getType().addCompatibleMachine(id);
+        }
         return this;
     }
 
     @ZenMethod
     public DynamicMachineUpgradeBuilder addIncompatibleMachines(String... machineNames) {
-        for (String id : machineNames) machineUpgrade.getType().addIncompatibleMachine(id);
+        for (String id : machineNames) {
+            machineUpgrade.getType().addIncompatibleMachine(id);
+        }
         return this;
     }
-
 
     @Deprecated
     @ZenMethod
     public DynamicMachineUpgradeBuilder addRecipeCheckHandler(UpgradeEventHandlerCT handler) {
-        CraftTweakerAPI.logWarning("[ModularMachinery] Deprecated method addRecipeCheckHandler()! Consider using addPostRecipeCheckHandler()");
+        CraftTweakerAPI.logWarning(
+                "[ModularMachinery] Deprecated method addRecipeCheckHandler()! Consider using addPostRecipeCheckHandler()");
         addEventHandler(RecipeCheckEvent.class, handler);
         return this;
     }
@@ -124,7 +132,8 @@ public class DynamicMachineUpgradeBuilder {
     @ZenMethod
     @Deprecated
     public DynamicMachineUpgradeBuilder addRecipeTickHandler(UpgradeEventHandlerCT handler) {
-        CraftTweakerAPI.logWarning("[ModularMachinery] Deprecated method addTickHandler()! Consider using addPostTickHandler()");
+        CraftTweakerAPI.logWarning(
+                "[ModularMachinery] Deprecated method addTickHandler()! Consider using addPostTickHandler()");
         return addRecipePostTickHandler(handler);
     }
 

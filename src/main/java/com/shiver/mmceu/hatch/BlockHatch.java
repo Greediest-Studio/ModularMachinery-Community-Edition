@@ -4,8 +4,8 @@ import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.hatch.behavior.RedstoneBehavior;
 import net.minecraft.block.Block;
-import net.minecraft.block.SoundType;
 import net.minecraft.block.BlockHorizontal;
+import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.BlockStateContainer;
 import net.minecraft.block.state.IBlockState;
@@ -23,14 +23,19 @@ import net.minecraftforge.fluids.FluidUtil;
 import net.minecraftforge.fluids.capability.CapabilityFluidHandler;
 
 public final class BlockHatch extends BlockHorizontal implements com.shiver.mmceu.api.structure.BlockMatcher.Colorable {
-    @Override public boolean acceptsMachineColor() { return spec.colorable(); }
-    private final HatchSpec spec;
-    private static final java.util.Map<ResourceLocation, java.util.function.Function<HatchSpec, TileHatch>>
-            FACTORIES = new java.util.HashMap<>();
+    @Override
+    public boolean acceptsMachineColor() {
+        return spec.colorable();
+    }
 
-    public static void registerFactory(ResourceLocation id,
-                                       java.util.function.Function<HatchSpec, TileHatch> factory) {
-        if (FACTORIES.putIfAbsent(id, factory) != null) throw new IllegalStateException("Duplicate hatch factory " + id);
+    private final HatchSpec spec;
+    private static final java.util.Map<ResourceLocation, java.util.function.Function<HatchSpec, TileHatch>> FACTORIES =
+            new java.util.HashMap<>();
+
+    public static void registerFactory(ResourceLocation id, java.util.function.Function<HatchSpec, TileHatch> factory) {
+        if (FACTORIES.putIfAbsent(id, factory) != null) {
+            throw new IllegalStateException("Duplicate hatch factory " + id);
+        }
     }
 
     public BlockHatch(HatchSpec spec) {
@@ -41,48 +46,77 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
         setTranslationKey(id.getNamespace() + "." + id.getPath());
         setHardness(3.0F);
         setSoundType(SoundType.METAL);
-        setResistance(10.0F * 5 / 3); // 1.12 stores three times the argument and reports one fifth.
+        setResistance(10.0F * 5 / 3);
         setHarvestLevel("pickaxe", 1);
         setDefaultState(blockState.getBaseState().withProperty(FACING, EnumFacing.NORTH));
     }
 
-    public HatchSpec spec() { return spec; }
+    public HatchSpec spec() {
+        return spec;
+    }
 
-    @Override public boolean canRenderInLayer(IBlockState state, BlockRenderLayer layer) {
+    @Override
+    public boolean canRenderInLayer(IBlockState state, BlockRenderLayer layer) {
         return layer == BlockRenderLayer.CUTOUT;
     }
 
-    @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this, FACING); }
-    @Override public IBlockState withRotation(IBlockState state, net.minecraft.util.Rotation rotation) {
+    @Override
+    protected BlockStateContainer createBlockState() {
+        return new BlockStateContainer(this, FACING);
+    }
+
+    @Override
+    public IBlockState withRotation(IBlockState state, net.minecraft.util.Rotation rotation) {
         return state.withProperty(FACING, rotation.rotate(state.getValue(FACING)));
     }
-    @Override public int getMetaFromState(IBlockState state) { return state.getValue(FACING).getHorizontalIndex(); }
-    @Override public IBlockState getStateFromMeta(int meta) {
+
+    @Override
+    public int getMetaFromState(IBlockState state) {
+        return state.getValue(FACING).getHorizontalIndex();
+    }
+
+    @Override
+    public IBlockState getStateFromMeta(int meta) {
         return getDefaultState().withProperty(FACING, EnumFacing.byHorizontalIndex(meta & 3));
     }
 
     @Override
-    public IBlockState getStateForPlacement(World world, BlockPos pos, EnumFacing side, float x, float y, float z,
-                                            int meta, EntityLivingBase placer) {
-        return getDefaultState().withProperty(FACING, placer.getHorizontalFacing().getOpposite());
-    }
-
-    @Override public void onBlockPlacedBy(World world, BlockPos pos, IBlockState state, EntityLivingBase placer,
-                                          net.minecraft.item.ItemStack stack) {
-        super.onBlockPlacedBy(world, pos, state, placer, stack);
-        if (!world.isRemote && world.getTileEntity(pos) instanceof TileHatch hatch) hatch.placedBy(placer);
+    public IBlockState getStateForPlacement(
+            World world, BlockPos pos, EnumFacing side, float x, float y, float z, int meta, EntityLivingBase placer) {
+        return getDefaultState()
+                .withProperty(FACING, placer.getHorizontalFacing().getOpposite());
     }
 
     @Override
-    public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player,
-                                    EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ) {
+    public void onBlockPlacedBy(
+            World world, BlockPos pos, IBlockState state, EntityLivingBase placer, net.minecraft.item.ItemStack stack) {
+        super.onBlockPlacedBy(world, pos, state, placer, stack);
+        if (!world.isRemote && world.getTileEntity(pos) instanceof TileHatch hatch) {
+            hatch.placedBy(placer);
+        }
+    }
+
+    @Override
+    public boolean onBlockActivated(
+            World world,
+            BlockPos pos,
+            IBlockState state,
+            EntityPlayer player,
+            EnumHand hand,
+            EnumFacing facing,
+            float hitX,
+            float hitY,
+            float hitZ) {
         var held = player.getHeldItem(hand);
-        if (!player.isSneaking() && !held.isEmpty() && FluidUtil.getFluidHandler(held) != null
+        if (!player.isSneaking()
+                && !held.isEmpty()
+                && FluidUtil.getFluidHandler(held) != null
                 && world.getTileEntity(pos) instanceof TileHatch hatch) {
             var tank = hatch.manualTank();
             if (tank != null) {
-                // Consume even a failed transfer so the bucket cannot place fluid beside the hatch.
-                if (!world.isRemote) FluidUtil.interactWithFluidHandler(player, hand, tank);
+                if (!world.isRemote) {
+                    FluidUtil.interactWithFluidHandler(player, hand, tank);
+                }
                 return true;
             }
             if (hatch.hasCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, facing)) {
@@ -103,32 +137,49 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
         super.breakBlock(world, pos, state);
     }
 
-    @Override public boolean hasTileEntity(IBlockState state) { return true; }
+    @Override
+    public boolean hasTileEntity(IBlockState state) {
+        return true;
+    }
 
     @Override
     public TileHatch createTileEntity(World world, IBlockState state) {
         java.util.function.Function<HatchSpec, TileHatch> factory = FACTORIES.get(spec.id());
-        if (factory != null) return factory.apply(spec);
+        if (factory != null) {
+            return factory.apply(spec);
+        }
         return spec.requiresTick() ? new TileHatchTickable(spec) : new TileHatchStatic(spec);
     }
 
     @Override
     public void neighborChanged(IBlockState state, World world, BlockPos pos, Block block, BlockPos from) {
-        if (world.isRemote) return;
+        if (world.isRemote) {
+            return;
+        }
         TileEntity tile = world.getTileEntity(pos);
         if (tile instanceof TileHatch) {
             RedstoneBehavior gate = ((TileHatch) tile).behavior(RedstoneBehavior.class);
-            if (gate != null) gate.setPowered(world.isBlockPowered(pos));
+            if (gate != null) {
+                gate.setPowered(world.isBlockPowered(pos));
+            }
         }
     }
 
     @Override
     public boolean recolorBlock(World world, BlockPos pos, EnumFacing side, EnumDyeColor color) {
-        if (!spec.colorable()) return false;
+        if (!spec.colorable()) {
+            return false;
+        }
         TileEntity tile = world.getTileEntity(pos);
-        if (!(tile instanceof TileHatch)) return false;
-        if (world.isRemote) return true;
-        if (!((TileHatch) tile).setColor(color.getColorValue())) return false;
+        if (!(tile instanceof TileHatch)) {
+            return false;
+        }
+        if (world.isRemote) {
+            return true;
+        }
+        if (!((TileHatch) tile).setColor(color.getColorValue())) {
+            return false;
+        }
         IBlockState state = world.getBlockState(pos);
         world.notifyBlockUpdate(pos, state, state, 3);
         return true;

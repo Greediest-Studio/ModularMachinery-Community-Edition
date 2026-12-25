@@ -6,7 +6,9 @@ import com.shiver.mmceu.core.registry.RegistryHolder;
 import com.shiver.mmceu.core.registry.RegistrySnapshot;
 import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.machine.TileController;
-import com.shiver.mmceu.structure.MachineDefinition;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
+import java.util.List;
+import javax.annotation.Nullable;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.creativetab.CreativeTabs;
@@ -27,9 +29,6 @@ import net.minecraft.world.World;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
-import javax.annotation.Nullable;
-import java.util.List;
-
 public final class ItemBlueprint extends Item {
     private static final String KEY = "dynamicmachine";
 
@@ -41,16 +40,23 @@ public final class ItemBlueprint extends Item {
 
     public static void setAssociatedMachine(ItemStack stack, ResourceLocation id) {
         NBTTagCompound tag = stack.getTagCompound();
-        if (tag == null) stack.setTagCompound(tag = new NBTTagCompound());
+        if (tag == null) {
+            stack.setTagCompound(tag = new NBTTagCompound());
+        }
         tag.setString(KEY, NamespaceAliases.parse(id.toString()).toString());
     }
 
     @Nullable
     public static ResourceLocation getAssociatedMachineKey(ItemStack stack) {
         NBTTagCompound tag = stack.getTagCompound();
-        if (tag == null || tag.getString(KEY).isEmpty()) return null;
-        try { return NamespaceAliases.parse(tag.getString(KEY)); }
-        catch (IllegalArgumentException badId) { return null; }
+        if (tag == null || tag.getString(KEY).isEmpty()) {
+            return null;
+        }
+        try {
+            return NamespaceAliases.parse(tag.getString(KEY));
+        } catch (IllegalArgumentException badId) {
+            return null;
+        }
     }
 
     @Nullable
@@ -62,7 +68,9 @@ public final class ItemBlueprint extends Item {
 
     @Override
     public void getSubItems(CreativeTabs tab, NonNullList<ItemStack> items) {
-        if (!isInCreativeTab(tab)) return;
+        if (!isInCreativeTab(tab)) {
+            return;
+        }
         RegistrySnapshot current = RegistryHolder.GLOBAL.current();
         if (current == null || current.machines.isEmpty()) {
             items.add(new ItemStack(this));
@@ -83,8 +91,8 @@ public final class ItemBlueprint extends Item {
             ResourceLocation key = getAssociatedMachineKey(stack);
             tooltip.add(TextFormatting.GRAY + (key == null ? I18n.format("tooltip.machinery.empty") : key.toString()));
         } else {
-            tooltip.add(TextFormatting.GRAY + I18n.format("tooltip.machinery.blueprint",
-                    TextFormatting.YELLOW + machine.meta.localizedName()));
+            tooltip.add(TextFormatting.GRAY
+                    + I18n.format("tooltip.machinery.blueprint", TextFormatting.YELLOW + machine.meta.localizedName()));
         }
     }
 
@@ -92,20 +100,30 @@ public final class ItemBlueprint extends Item {
     public ActionResult<ItemStack> onItemRightClick(World world, EntityPlayer player, EnumHand hand) {
         ItemStack stack = player.getHeldItem(hand);
         ResourceLocation id = getAssociatedMachineKey(stack);
-        if (world.isRemote && id != null) MMCEUMod.proxy.inspect(id);
+        if (world.isRemote && id != null) {
+            MMCEUMod.proxy.inspect(id);
+        }
         return new ActionResult<>(id == null ? EnumActionResult.PASS : EnumActionResult.SUCCESS, stack);
     }
 
     @Override
-    public EnumActionResult onItemUse(EntityPlayer player, World world, BlockPos pos, EnumHand hand,
-                                      EnumFacing side, float x, float y, float z) {
-        if (!world.isBlockLoaded(pos)) return EnumActionResult.PASS;
-        if (!(world.getBlockState(pos).getBlock() instanceof BlockController)) return EnumActionResult.PASS;
+    public EnumActionResult onItemUse(
+            EntityPlayer player, World world, BlockPos pos, EnumHand hand, EnumFacing side, float x, float y, float z) {
+        if (!world.isBlockLoaded(pos)) {
+            return EnumActionResult.PASS;
+        }
+        if (!(world.getBlockState(pos).getBlock() instanceof BlockController)) {
+            return EnumActionResult.PASS;
+        }
         ItemStack held = player.getHeldItem(hand);
         ResourceLocation id = getAssociatedMachineKey(held);
-        if (id == null || RegistryHolder.GLOBAL.current() == null || !RegistryHolder.GLOBAL.current().machines.containsKey(id)
-                || !world.isBlockModifiable(player, pos) || !player.canPlayerEdit(pos, side, held))
+        if (id == null
+                || RegistryHolder.GLOBAL.current() == null
+                || !RegistryHolder.GLOBAL.current().machines.containsKey(id)
+                || !world.isBlockModifiable(player, pos)
+                || !player.canPlayerEdit(pos, side, held)) {
             return EnumActionResult.PASS;
+        }
         TileEntity existing = world.getTileEntity(pos);
         if (existing instanceof TileController controller && controller.structure() != null) {
             return EnumActionResult.PASS;

@@ -8,20 +8,33 @@ import stanhebben.zenscript.annotations.ZenMethod;
 @ZenClass("mods.modularmachinery.RecipeBuilder")
 public class RecipeBuilder {
     @ZenMethod
-    public static RecipePrimer newBuilder(String recipeRegistryName, String associatedMachineRegistryName, int processingTickTime) {
-        return new RecipePrimer(recipeRegistryName, associatedMachineRegistryName, processingTickTime,
-                0, false);
+    public static RecipePrimer newBuilder(
+            String recipeRegistryName, String associatedMachineRegistryName, int processingTickTime) {
+        return new RecipePrimer(recipeRegistryName, associatedMachineRegistryName, processingTickTime, 0, false);
     }
 
     @ZenMethod
-    public static RecipePrimer newBuilder(String recipeRegistryName, String associatedMachineRegistryName, int processingTickTime, int sortingPriority) {
-        return new RecipePrimer(recipeRegistryName, associatedMachineRegistryName, processingTickTime,
-                sortingPriority, false);
+    public static RecipePrimer newBuilder(
+            String recipeRegistryName,
+            String associatedMachineRegistryName,
+            int processingTickTime,
+            int sortingPriority) {
+        return new RecipePrimer(
+                recipeRegistryName, associatedMachineRegistryName, processingTickTime, sortingPriority, false);
     }
 
     @ZenMethod
-    public static RecipePrimer newBuilder(String recipeRegistryName, String associatedMachineRegistryName, int processingTickTime, int sortingPriority, boolean cancelIfPerTickFails) {
-        return new RecipePrimer(recipeRegistryName, associatedMachineRegistryName, processingTickTime,
-                sortingPriority, cancelIfPerTickFails);
+    public static RecipePrimer newBuilder(
+            String recipeRegistryName,
+            String associatedMachineRegistryName,
+            int processingTickTime,
+            int sortingPriority,
+            boolean cancelIfPerTickFails) {
+        return new RecipePrimer(
+                recipeRegistryName,
+                associatedMachineRegistryName,
+                processingTickTime,
+                sortingPriority,
+                cancelIfPerTickFails);
     }
 }

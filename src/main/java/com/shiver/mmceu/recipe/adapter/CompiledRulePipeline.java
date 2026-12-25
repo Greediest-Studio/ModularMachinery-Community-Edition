@@ -1,25 +1,23 @@
 package com.shiver.mmceu.recipe.adapter;
 
-import com.shiver.mmceu.api.recipe.SmartInterfaceRequirement;
+import static com.shiver.mmceu.api.hatch.HatchRole.INPUT;
+import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
+
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.api.recipe.PreCheckHook;
 import com.shiver.mmceu.api.recipe.RecipeCallbacks;
 import com.shiver.mmceu.api.recipe.RecipeCommandContainer;
-import com.shiver.mmceu.api.recipe.PreCheckHook;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.recipe.RecipeStack;
+import com.shiver.mmceu.api.recipe.SmartInterfaceRequirement;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
 import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
 import com.shiver.mmceu.recipe.adapter.AdapterRuleSpec.Replacement;
-
 import java.util.ArrayList;
 import java.util.List;
 
-import static com.shiver.mmceu.api.hatch.HatchRole.INPUT;
-import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
-
-/** Filters inspect original features. Sum additions before multiplying, then round once. */
 public final class CompiledRulePipeline {
     private final AdapterBinding binding;
     private final ResourceTypeRegistry types;
@@ -32,9 +30,12 @@ public final class CompiledRulePipeline {
         changes = binding.rules.stream().filter(r -> !r.remove).toArray(AdapterRuleSpec[]::new);
     }
 
-    /** Returns null for a removed row, before allocating a view or applying any modifiers. */
     public CompiledRecipe apply(SharedRecipePrototype p) {
-        for (AdapterRuleSpec r : removals) if (r.matches(p)) return null;
+        for (AdapterRuleSpec r : removals) {
+            if (r.matches(p)) {
+                return null;
+            }
+        }
         CompiledRecipe.Builder out = new CompiledRecipe.Builder(binding.machine, p.adaptedId);
         Modifiers mods = new Modifiers(out);
         CompiledRecipe inherited = p.sourceRecipe;
@@ -53,37 +54,64 @@ public final class CompiledRulePipeline {
                 mods.checks = new ArrayList<>();
                 mods.checks.add(inherited.preCheck);
             }
-            for (int c = 0; c < inherited.conditionCount(); c++) out.when(inherited.condition(c));
+            for (int c = 0; c < inherited.conditionCount(); c++) {
+                out.when(inherited.condition(c));
+            }
             mods.parallelized = inherited.parallelized;
             mods.multiple = inherited.multipleParallelism;
             mods.bonus = inherited.maxParallelismModifier;
             mods.limit = inherited.recipeMaxParallelism;
             mods.append(inherited.tooltips, inherited.commands);
-            out.visibleInJei(inherited.visibleInJei).threadName(inherited.threadName).maxThreads(inherited.maxThreads);
+            out.visibleInJei(inherited.visibleInJei)
+                    .threadName(inherited.threadName)
+                    .maxThreads(inherited.maxThreads);
         }
         mods.apply(binding.global);
-        for (AdapterRuleSpec r : changes) if (r.matches(p)) mods.apply(r);
+        for (AdapterRuleSpec r : changes) {
+            if (r.matches(p)) {
+                mods.apply(r);
+            }
+        }
         out.parallelism(mods.parallelized, mods.multiple, mods.bonus, mods.limit);
-        if (mods.tooltips != null) out.tooltips(mods.tooltips);
-        if (mods.commands != null) out.commands(mods.commands.build());
-        if (mods.callbacks != null) out.callbacks(mods.callbacks.build());
+        if (mods.tooltips != null) {
+            out.tooltips(mods.tooltips);
+        }
+        if (mods.commands != null) {
+            out.commands(mods.commands.build());
+        }
+        if (mods.callbacks != null) {
+            out.callbacks(mods.callbacks.build());
+        }
         if (mods.checks != null) {
             List<PreCheckHook> hooks = mods.checks;
             out.preCheck(context -> {
                 for (PreCheckHook hook : hooks) {
-                    if (context.cancellation() != null) break;
+                    if (context.cancellation() != null) {
+                        break;
+                    }
                     hook.check(context);
                 }
             });
         }
-        if (mods.selections != null) out.controls(mods.selections, mods.interfaces);
-        out.events(mods.recipeTick, mods.factoryTick).duration(mods.duration(p.baseDuration))
-                .priority(mods.priority).modes(mods.modes).jeiCategory(mods.category);
+        if (mods.selections != null) {
+            out.controls(mods.selections, mods.interfaces);
+        }
+        out.events(mods.recipeTick, mods.factoryTick)
+                .duration(mods.duration(p.baseDuration))
+                .priority(mods.priority)
+                .modes(mods.modes)
+                .jeiCategory(mods.category);
         for (int i = 0; i < p.size(); i++) {
             RecipeRequirement<?, ?, ?> r = mods.rewrite(p.get(i));
-            if (r != null) out.add(r);
+            if (r != null) {
+                out.add(r);
+            }
         }
-        if (mods.extra != null) for (RecipeRequirement<?, ?, ?> r : mods.extra) out.add(r);
+        if (mods.extra != null) {
+            for (RecipeRequirement<?, ?, ?> r : mods.extra) {
+                out.add(r);
+            }
+        }
         return out.build(types::ordinalOf);
     }
 
@@ -94,7 +122,9 @@ public final class CompiledRulePipeline {
         List<SmartInterfaceRequirement> interfaces;
 
         void controls(java.util.Map<String, Integer> values, List<SmartInterfaceRequirement> smart) {
-            if (values.isEmpty() && smart.isEmpty()) return;
+            if (values.isEmpty() && smart.isEmpty()) {
+                return;
+            }
             if (selections == null) {
                 selections = new java.util.LinkedHashMap<>();
                 interfaces = new ArrayList<>();
@@ -102,6 +132,7 @@ public final class CompiledRulePipeline {
             selections.putAll(values);
             interfaces.addAll(smart);
         }
+
         boolean parallelized = true;
         int multiple = 1, bonus, limit = Integer.MAX_VALUE;
         List<String> tooltips;
@@ -109,21 +140,28 @@ public final class CompiledRulePipeline {
 
         void append(List<String> tips, RecipeCommandContainer actions) {
             if (!tips.isEmpty()) {
-                if (tooltips == null) tooltips = new ArrayList<>();
+                if (tooltips == null) {
+                    tooltips = new ArrayList<>();
+                }
                 tooltips.addAll(tips);
             }
             if (!actions.isEmpty()) {
-                if (commands == null) commands = new RecipeCommandContainer.Builder();
+                if (commands == null) {
+                    commands = new RecipeCommandContainer.Builder();
+                }
                 commands.addAll(actions);
             }
         }
+
         String category = "";
         final CompiledRecipe.Builder out;
         RecipeCallbacks.Builder callbacks;
         List<PreCheckHook> checks;
         boolean recipeTick, factoryTick;
 
-        Modifiers(CompiledRecipe.Builder out) { this.out = out; }
+        Modifiers(CompiledRecipe.Builder out) {
+            this.out = out;
+        }
 
         List<AdapterRuleSpec.Adjustment> adjustments;
         List<Replacement> replace;
@@ -131,95 +169,161 @@ public final class CompiledRulePipeline {
 
         int duration(int base) {
             double add = 0, factor = duration;
-            if (adjustments != null) for (AdapterRuleSpec.Adjustment a : adjustments) {
-                if (!"mmceu".equals(a.type.getNamespace()) || !"duration".equals(a.type.getPath()) || a.chance) continue;
-                if (a.multiply) factor *= a.value;
-                else add += a.value;
+            if (adjustments != null) {
+                for (AdapterRuleSpec.Adjustment a : adjustments) {
+                    if (!"mmceu".equals(a.type.getNamespace()) || !"duration".equals(a.type.getPath()) || a.chance) {
+                        continue;
+                    }
+                    if (a.multiply) {
+                        factor *= a.value;
+                    } else {
+                        add += a.value;
+                    }
+                }
             }
             double result = (base + add) * factor;
-            if (!Double.isFinite(result)) throw new ArithmeticException("Invalid duration");
+            if (!Double.isFinite(result)) {
+                throw new ArithmeticException("Invalid duration");
+            }
             return Math.toIntExact(Math.max(1L, Math.round(result)));
         }
 
         void apply(AdapterRuleSpec r) {
             if (r.callbacks != RecipeCallbacks.EMPTY) {
-                if (callbacks == null) callbacks = new RecipeCallbacks.Builder();
+                if (callbacks == null) {
+                    callbacks = new RecipeCallbacks.Builder();
+                }
                 callbacks.addAll(r.callbacks);
             }
             if (!r.checks.isEmpty()) {
-                if (checks == null) checks = new ArrayList<>();
+                if (checks == null) {
+                    checks = new ArrayList<>();
+                }
                 checks.addAll(r.checks);
             }
-            if (!r.conditions.isEmpty()) r.conditions.forEach(out::when);
+            if (!r.conditions.isEmpty()) {
+                r.conditions.forEach(out::when);
+            }
             recipeTick |= r.recipeTick;
             factoryTick |= r.factoryTick;
             if (!r.adjustments.isEmpty()) {
-                if (adjustments == null) adjustments = new ArrayList<>();
+                if (adjustments == null) {
+                    adjustments = new ArrayList<>();
+                }
                 adjustments.addAll(r.adjustments);
             }
             input *= r.input;
             output *= r.output;
             duration *= r.duration;
             energy *= r.energy;
-            if (r.priority != null) priority = r.priority;
+            if (r.priority != null) {
+                priority = r.priority;
+            }
             if (r.modes != null) {
                 modes = r.modes;
-                if (r.modeSelections.isEmpty() && selections != null) selections.clear();
+                if (r.modeSelections.isEmpty() && selections != null) {
+                    selections.clear();
+                }
             }
             controls(r.modeSelections, r.smartInterfaces);
-            if (r.category != null) category = r.category;
-            if (r.parallelized != null) parallelized = r.parallelized;
-            if (r.multipleParallelism != null) multiple = r.multipleParallelism;
-            if (r.maxParallelismModifier != null) bonus = r.maxParallelismModifier;
-            if (r.recipeMaxParallelism != null) limit = r.recipeMaxParallelism;
-            if (r.maxThreads != null) out.maxThreads(r.maxThreads);
-            if (r.threadName != null) out.threadName(r.threadName);
-            if (r.visibleInJei != null) out.visibleInJei(r.visibleInJei);
+            if (r.category != null) {
+                category = r.category;
+            }
+            if (r.parallelized != null) {
+                parallelized = r.parallelized;
+            }
+            if (r.multipleParallelism != null) {
+                multiple = r.multipleParallelism;
+            }
+            if (r.maxParallelismModifier != null) {
+                bonus = r.maxParallelismModifier;
+            }
+            if (r.recipeMaxParallelism != null) {
+                limit = r.recipeMaxParallelism;
+            }
+            if (r.maxThreads != null) {
+                out.maxThreads(r.maxThreads);
+            }
+            if (r.threadName != null) {
+                out.threadName(r.threadName);
+            }
+            if (r.visibleInJei != null) {
+                out.visibleInJei(r.visibleInJei);
+            }
             append(r.tooltips, r.commands);
             if (!r.replacements.isEmpty()) {
-                if (replace == null) replace = new ArrayList<>();
+                if (replace == null) {
+                    replace = new ArrayList<>();
+                }
                 replace.addAll(r.replacements);
             }
             if (!r.additions.isEmpty()) {
-                if (extra == null) extra = new ArrayList<>();
+                if (extra == null) {
+                    extra = new ArrayList<>();
+                }
                 extra.addAll(r.additions);
             }
         }
 
         RecipeRequirement<?, ?, ?> rewrite(RecipeRequirement<?, ?, ?> r) {
             double factor = r.stack instanceof EnergyRequirementStack ? energy : r.io == INPUT ? input : output;
-            if (replace != null && (r.stack instanceof ItemRequirementStack || r.stack instanceof FluidRequirementStack)) {
-                for (Replacement change : replace) if (r.io == change.role) r = replace(r, change);
+            if (replace != null
+                    && (r.stack instanceof ItemRequirementStack || r.stack instanceof FluidRequirementStack)) {
+                for (Replacement change : replace) {
+                    if (r.io == change.role) {
+                        r = replace(r, change);
+                    }
+                }
             }
-            if (factor == 1 && adjustments == null) return r;
-            if (!(r.stack instanceof RecipeStack)) throw new IllegalArgumentException("Cannot scale " + r.type.id());
+            if (factor == 1 && adjustments == null) {
+                return r;
+            }
+            if (!(r.stack instanceof RecipeStack)) {
+                throw new IllegalArgumentException("Cannot scale " + r.type.id());
+            }
             RecipeStack<?> stack = (RecipeStack<?>) r.stack;
             double add = 0, chanceAdd = 0, chanceScale = 1;
-            if (adjustments != null) for (AdapterRuleSpec.Adjustment a : adjustments) {
-                if (a.role != r.io || !a.type.equals(r.type.id())) continue;
-                if (a.chance) {
-                    if (a.multiply) chanceScale *= a.value;
-                    else chanceAdd += a.value;
-                } else if (a.multiply) factor *= a.value;
-                else add += a.value;
+            if (adjustments != null) {
+                for (AdapterRuleSpec.Adjustment a : adjustments) {
+                    if (a.role != r.io || !a.type.equals(r.type.id())) {
+                        continue;
+                    }
+                    if (a.chance) {
+                        if (a.multiply) {
+                            chanceScale *= a.value;
+                        } else {
+                            chanceAdd += a.value;
+                        }
+                    } else if (a.multiply) {
+                        factor *= a.value;
+                    } else {
+                        add += a.value;
+                    }
+                }
             }
             if (stack instanceof ItemRequirementStack item && item.spec != null) {
                 ItemRequirementStack changed = adjust(item, add, factor, chanceAdd, chanceScale);
-                // Array chance belongs to the members. Do not roll a second copy of the same probability.
-                return itemLine(r, changed, item.spec.ingredientArray ? r.chance : chance(r.chance, chanceAdd, chanceScale));
+                return itemLine(
+                        r, changed, item.spec.ingredientArray ? r.chance : chance(r.chance, chanceAdd, chanceScale));
             }
             double amount = (stack.amount() + add) * factor;
             double chance = (r.chance + chanceAdd) * chanceScale;
-            if (!Double.isFinite(amount) || amount >= 0x1p63) throw new ArithmeticException("Adapter amount overflow");
+            if (!Double.isFinite(amount) || amount >= 0x1p63) {
+                throw new ArithmeticException("Adapter amount overflow");
+            }
             long count = Math.round(amount);
-            if (count == stack.amount() && chance == r.chance) return r;
+            if (count == stack.amount() && chance == r.chance) {
+                return r;
+            }
             return count <= 0 ? null : resize(r, count, (float) Math.max(0, Math.min(1, chance)));
         }
     }
 
     private static long scale(long count, double add, double factor) {
         double result = (count + add) * factor;
-        if (!Double.isFinite(result) || result >= 0x1p63) throw new ArithmeticException("Adapter amount overflow");
+        if (!Double.isFinite(result) || result >= 0x1p63) {
+            throw new ArithmeticException("Adapter amount overflow");
+        }
         return Math.max(0, Math.round(result));
     }
 
@@ -227,30 +331,57 @@ public final class CompiledRulePipeline {
         return (float) Math.max(0, Math.min(1, (chance + add) * factor));
     }
 
-    private static ItemRequirementStack adjust(ItemRequirementStack item, double add, double factor,
-                                                double chanceAdd, double chanceScale) {
+    private static ItemRequirementStack adjust(
+            ItemRequirementStack item, double add, double factor, double chanceAdd, double chanceScale) {
         long count = scale(item.amount(), add, factor);
         ItemRequirementStack result = item.withAmount(count);
         if (item.spec.ingredientArray) {
             List<ItemRequirementStack> choices = new ArrayList<>();
-            for (ItemRequirementStack member : item.alternatives())
+            for (ItemRequirementStack member : item.alternatives()) {
                 choices.add(adjust(member, add, factor, chanceAdd, chanceScale));
+            }
             result = new ItemRequirementStack(choices, count);
         }
-        return result.withSpec(item.spec.adjusted(scale(item.minAmount(), add, factor),
-                scale(item.maxAmount(), add, factor), chance(item.spec.chance, chanceAdd, chanceScale)));
+        return result.withSpec(item.spec.adjusted(
+                scale(item.minAmount(), add, factor),
+                scale(item.maxAmount(), add, factor),
+                chance(item.spec.chance, chanceAdd, chanceScale)));
     }
 
-    private static RecipeRequirement<?, ?, ?> itemLine(RecipeRequirement<?, ?, ?> r, ItemRequirementStack item, float chance) {
-        return new RecipeRequirement<>(ITEM, r.io, item, r.perTick, chance, r.selectorTag, r.indexable, false,
-                r.fixedAmount, r.triggerTime, r.triggerRepeatable, r.ignoreOutputCheck);
+    private static RecipeRequirement<?, ?, ?> itemLine(
+            RecipeRequirement<?, ?, ?> r, ItemRequirementStack item, float chance) {
+        return new RecipeRequirement<>(
+                ITEM,
+                r.io,
+                item,
+                r.perTick,
+                chance,
+                r.selectorTag,
+                r.indexable,
+                false,
+                r.fixedAmount,
+                r.triggerTime,
+                r.triggerRepeatable,
+                r.ignoreOutputCheck);
     }
 
     @SuppressWarnings("unchecked")
-    private static <K, S, H> RecipeRequirement<K, S, H> resize(RecipeRequirement<K, S, H> r, long amount, float chance) {
+    private static <K, S, H> RecipeRequirement<K, S, H> resize(
+            RecipeRequirement<K, S, H> r, long amount, float chance) {
         S stack = ((RecipeStack<S>) r.stack).withAmount(amount);
-        return new RecipeRequirement<>(r.type, r.io, stack, r.perTick, chance, r.selectorTag, r.indexable, r.zeroable,
-                r.fixedAmount, r.triggerTime, r.triggerRepeatable, r.ignoreOutputCheck);
+        return new RecipeRequirement<>(
+                r.type,
+                r.io,
+                stack,
+                r.perTick,
+                chance,
+                r.selectorTag,
+                r.indexable,
+                r.zeroable,
+                r.fixedAmount,
+                r.triggerTime,
+                r.triggerRepeatable,
+                r.ignoreOutputCheck);
     }
 
     private static RecipeRequirement<?, ?, ?> replace(RecipeRequirement<?, ?, ?> r, Replacement change) {
@@ -260,23 +391,48 @@ public final class CompiledRulePipeline {
             if (!choices.isEmpty()) {
                 List<ItemRequirementStack> copy = null;
                 for (int i = 0; i < choices.size(); i++) {
-                    if (!change.from.matches(choices.get(i))) continue;
-                    if (!(change.to instanceof ItemRequirementStack))
+                    if (!change.from.matches(choices.get(i))) {
+                        continue;
+                    }
+                    if (!(change.to instanceof ItemRequirementStack)) {
                         throw new IllegalArgumentException("Cannot mix fluid and item choices");
-                    if (copy == null) copy = new ArrayList<>(choices);
+                    }
+                    if (copy == null) {
+                        copy = new ArrayList<>(choices);
+                    }
                     ItemRequirementStack original = choices.get(i);
-                    copy.set(i, ((ItemRequirementStack) change.to.withAmount(original.amount())).withSpec(original.spec));
+                    copy.set(
+                            i,
+                            ((ItemRequirementStack) change.to.withAmount(original.amount())).withSpec(original.spec));
                 }
-                if (copy == null) return r;
-                return itemLine(r, new ItemRequirementStack(copy, stack.amount()).withSpec(((ItemRequirementStack) stack).spec), r.chance);
+                if (copy == null) {
+                    return r;
+                }
+                return itemLine(
+                        r,
+                        new ItemRequirementStack(copy, stack.amount()).withSpec(((ItemRequirementStack) stack).spec),
+                        r.chance);
             }
         }
-        if (!change.from.matches(stack)) return r;
+        if (!change.from.matches(stack)) {
+            return r;
+        }
         Object result = change.to.withAmount(stack.amount());
         return result instanceof ItemRequirementStack
-                ? itemLine(r, stack instanceof ItemRequirementStack from
-                        ? ((ItemRequirementStack) result).withSpec(from.spec) : (ItemRequirementStack) result, r.chance)
-                : new RecipeRequirement<>(FLUID, r.io, (FluidRequirementStack) result, r.perTick, r.chance,
-                        r.selectorTag, r.indexable, r.zeroable);
+                ? itemLine(
+                        r,
+                        stack instanceof ItemRequirementStack from
+                                ? ((ItemRequirementStack) result).withSpec(from.spec)
+                                : (ItemRequirementStack) result,
+                        r.chance)
+                : new RecipeRequirement<>(
+                        FLUID,
+                        r.io,
+                        (FluidRequirementStack) result,
+                        r.perTick,
+                        r.chance,
+                        r.selectorTag,
+                        r.indexable,
+                        r.zeroable);
     }
 }

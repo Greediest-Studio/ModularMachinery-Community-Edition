@@ -4,14 +4,12 @@ import com.shiver.mmceu.api.hatch.ChangeSource;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.api.resource.ResourceHandler;
 import com.shiver.mmceu.api.resource.ResourceType;
-
-import javax.annotation.Nullable;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.IntConsumer;
+import javax.annotation.Nullable;
 
-/** Extensions can expose a revision via ResourceHandler, or signal external changes with markDirty(). */
 public final class HybridMultiStorage implements ResourceHandler, ChangeSource {
     private IntConsumer listener;
 
@@ -25,15 +23,23 @@ public final class HybridMultiStorage implements ResourceHandler, ChangeSource {
         bind(items, ResourceMask.ITEM);
         bind(fluids, ResourceMask.FLUID);
         bind(energy, ResourceMask.ENERGY);
-        for (Object handler : extensions.values()) bind(handler, ResourceMask.CUSTOM);
+        for (Object handler : extensions.values()) {
+            bind(handler, ResourceMask.CUSTOM);
+        }
     }
 
     private void bind(Object child, int mask) {
         if (child instanceof ChangeSource) {
-            ((ChangeSource) child).setChangeListener(listener == null ? null : () -> {
-                if (!(child instanceof ResourceHandler)) revision++;
-                listener.accept(mask);
-            });
+            ((ChangeSource) child)
+                    .setChangeListener(
+                            listener == null
+                                    ? null
+                                    : () -> {
+                                        if (!(child instanceof ResourceHandler)) {
+                                            revision++;
+                                        }
+                                        listener.accept(mask);
+                                    });
         }
     }
 
@@ -43,31 +49,52 @@ public final class HybridMultiStorage implements ResourceHandler, ChangeSource {
     private final Map<ResourceType<?, ?, ?>, Object> extensions = new IdentityHashMap<>();
     private long revision;
 
-    public HybridMultiStorage(@Nullable FlatItemStorage items, @Nullable FlatFluidStorage fluids,
-                              @Nullable LongEnergyStorage energy) {
+    public HybridMultiStorage(
+            @Nullable FlatItemStorage items, @Nullable FlatFluidStorage fluids, @Nullable LongEnergyStorage energy) {
         this.items = items;
         this.fluids = fluids;
         this.energy = energy;
     }
 
-    @Nullable public FlatItemStorage getItems() { return items; }
-    @Nullable public FlatFluidStorage getFluids() { return fluids; }
-    @Nullable public LongEnergyStorage getEnergy() { return energy; }
+    @Nullable
+    public FlatItemStorage getItems() {
+        return items;
+    }
+
+    @Nullable
+    public FlatFluidStorage getFluids() {
+        return fluids;
+    }
+
+    @Nullable
+    public LongEnergyStorage getEnergy() {
+        return energy;
+    }
 
     public <H> void register(ResourceType<?, ?, H> type, H handler) {
-        if (handler == this) throw new IllegalArgumentException("Recursive storage");
+        if (handler == this) {
+            throw new IllegalArgumentException("Recursive storage");
+        }
         H checked = type.handlerClass().cast(Objects.requireNonNull(handler));
-        if (extensions.putIfAbsent(type, checked) != null) throw new IllegalStateException("Duplicate " + type.id());
-        if (listener != null) bind(checked, ResourceMask.CUSTOM);
+        if (extensions.putIfAbsent(type, checked) != null) {
+            throw new IllegalStateException("Duplicate " + type.id());
+        }
+        if (listener != null) {
+            bind(checked, ResourceMask.CUSTOM);
+        }
         markDirty();
     }
 
     @Nullable
-    public <H> H get(ResourceType<?, ?, H> type) { return type.handlerClass().cast(extensions.get(type)); }
+    public <H> H get(ResourceType<?, ?, H> type) {
+        return type.handlerClass().cast(extensions.get(type));
+    }
 
     public void markDirty() {
         revision++;
-        if (listener != null) listener.accept(ResourceMask.CUSTOM);
+        if (listener != null) {
+            listener.accept(ResourceMask.CUSTOM);
+        }
     }
 
     private static long revisionOf(Object handler) {
@@ -77,7 +104,9 @@ public final class HybridMultiStorage implements ResourceHandler, ChangeSource {
     @Override
     public long getRevision() {
         long result = revision + revisionOf(items) + revisionOf(fluids) + revisionOf(energy);
-        for (Object handler : extensions.values()) result += revisionOf(handler);
+        for (Object handler : extensions.values()) {
+            result += revisionOf(handler);
+        }
         return result;
     }
 }

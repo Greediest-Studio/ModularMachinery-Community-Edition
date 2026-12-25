@@ -2,15 +2,14 @@ package com.shiver.mmceu.assembly;
 
 import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.assembly.StructureMaterialAggregator.Ingredient;
-import com.shiver.mmceu.structure.CompiledDynamicPattern;
-import com.shiver.mmceu.structure.CompiledStructure;
-import com.shiver.mmceu.structure.StructureBlueprint;
-import com.shiver.mmceu.structure.StructureSection;
+import com.shiver.mmceu.structure.compiled.CompiledDynamicPattern;
+import com.shiver.mmceu.structure.compiled.CompiledStructure;
+import com.shiver.mmceu.structure.compiled.StructureSection;
+import com.shiver.mmceu.structure.spec.StructureBlueprint;
 import it.unimi.dsi.fastutil.longs.LongArrays;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.nbt.NBTTagCompound;
 
-/** World-independent, reusable forward/reverse plan. Each cell fits in one long, sorted Y, Z, X, ID. */
 public final class AssemblyPlan {
     private static final int BIAS = StructureBlueprint.MAX_EDGE;
     private final long[] cells;
@@ -27,12 +26,16 @@ public final class AssemblyPlan {
         for (int s = 0; s < structure.sectionCount(); s++) {
             StructureSection section = structure.section(s);
             for (int i = section.nextIndex(0); i >= 0; i = section.nextIndex(i + 1)) {
-                cells[cursor++] = pack(section.offsetX + (i & 15), section.offsetY + (i >>> 8),
-                        section.offsetZ + ((i >>> 4) & 15), section.paletteIndex(i));
+                cells[cursor++] = pack(
+                        section.offsetX + (i & 15),
+                        section.offsetY + (i >>> 8),
+                        section.offsetZ + ((i >>> 4) & 15),
+                        section.paletteIndex(i));
             }
         }
         for (int p = 0; p < repeats.length; p++) {
-            CompiledDynamicPattern pattern = structure.dynamicPattern(p).direction(directions == null ? 0 : directions[p]);
+            CompiledDynamicPattern pattern =
+                    structure.dynamicPattern(p).direction(directions == null ? 0 : directions[p]);
             for (int r = 0; r < pattern.segmentCount(repeats[p]); r++) {
                 CompiledDynamicPattern.RepeatableSlice slice = pattern.segment(r, repeats[p]);
                 int x = pattern.offsetX(r), y = pattern.offsetY(r), z = pattern.offsetZ(r);
@@ -44,7 +47,9 @@ public final class AssemblyPlan {
         LongArrays.radixSort(cells);
         for (long cell : cells) {
             int id = (int) cell;
-            if (palette[id] == null) palette[id] = new Target(structure.matcher(id));
+            if (palette[id] == null) {
+                palette[id] = new Target(structure.matcher(id));
+            }
         }
     }
 
@@ -52,11 +57,25 @@ public final class AssemblyPlan {
         return ((long) (y + BIAS) << 50) | ((long) (z + BIAS) << 41) | ((long) (x + BIAS) << 32) | id;
     }
 
-    public int size() { return cells.length; }
-    int x(int i) { return (int) (cells[i] >>> 32 & 511) - BIAS; }
-    int y(int i) { return (int) (cells[i] >>> 50) - BIAS; }
-    int z(int i) { return (int) (cells[i] >>> 41 & 511) - BIAS; }
-    Target target(int i) { return palette[(int) cells[i]]; }
+    public int size() {
+        return cells.length;
+    }
+
+    int x(int i) {
+        return (int) (cells[i] >>> 32 & 511) - BIAS;
+    }
+
+    int y(int i) {
+        return (int) (cells[i] >>> 50) - BIAS;
+    }
+
+    int z(int i) {
+        return (int) (cells[i] >>> 41 & 511) - BIAS;
+    }
+
+    Target target(int i) {
+        return palette[(int) cells[i]];
+    }
 
     static final class Target {
         final BlockMatcher matcher;

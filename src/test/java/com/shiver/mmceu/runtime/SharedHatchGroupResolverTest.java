@@ -1,17 +1,19 @@
 package com.shiver.mmceu.runtime;
 
-import org.junit.Test;
+import static org.junit.Assert.*;
 
 import java.util.HashSet;
 import java.util.Set;
-
-import static org.junit.Assert.*;
+import org.junit.Test;
 
 public class SharedHatchGroupResolverTest {
-    @Test public void unrelatedMachinesDoNotShareQueuesAndSteadyLookupsDoNotRescanHatches() {
+    @Test
+    public void unrelatedMachinesDoNotShareQueuesAndSteadyLookupsDoNotRescanHatches() {
         SharedHatchGroupResolver groups = new SharedHatchGroupResolver();
         Host[] hosts = new Host[100];
-        for (int i = 0; i < hosts.length; i++) groups.register(hosts[i] = new Host(i, i, i));
+        for (int i = 0; i < hosts.length; i++) {
+            groups.register(hosts[i] = new Host(i, i, i));
+        }
         assertEquals(100, groups.groupCount());
         Set<Integer> ids = new HashSet<>();
         for (Host host : hosts) {
@@ -22,7 +24,8 @@ public class SharedHatchGroupResolverTest {
         assertThrows(IllegalStateException.class, () -> groups.register(new Host(0)));
     }
 
-    @Test public void transitiveComponentsSplitOnRemovalAndTopologyChange() {
+    @Test
+    public void transitiveComponentsSplitOnRemovalAndTopologyChange() {
         SharedHatchGroupResolver groups = new SharedHatchGroupResolver();
         Host a = new Host(1, 1), b = new Host(2, 1, 2), c = new Host(3, 2), d = new Host(4, 3);
         groups.register(a);
@@ -37,7 +40,7 @@ public class SharedHatchGroupResolverTest {
         groups.unregister(b);
         assertEquals(3, groups.groupCount());
         assertNotEquals(groups.groupOf(1), groups.groupOf(3));
-        c.hatches = new long[]{1};
+        c.hatches = new long[] {1};
         groups.topologyChanged();
         assertEquals(2, groups.groupCount());
         assertEquals(groups.groupOf(1), groups.groupOf(3));

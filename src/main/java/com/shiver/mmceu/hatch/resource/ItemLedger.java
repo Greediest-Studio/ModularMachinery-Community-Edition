@@ -3,13 +3,11 @@ package com.shiver.mmceu.hatch.resource;
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
+import java.util.Arrays;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.oredict.OreDictionary;
 
-import java.util.Arrays;
-
-/** Each slot contributes once. Ore aliases, tags and wildcards all spend the same primitive balances. */
 public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> {
     private final Int2LongOpenHashMap totals = new Int2LongOpenHashMap();
     private int[] keys = new int[16];
@@ -21,7 +19,9 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     private int size;
 
     private void ensure(int length) {
-        if (length <= keys.length) return;
+        if (length <= keys.length) {
+            return;
+        }
         int capacity = Math.max(length, keys.length * 2);
         keys = Arrays.copyOf(keys, capacity);
         sourceIds = Arrays.copyOf(sourceIds, capacity);
@@ -31,31 +31,39 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         burnTimes = Arrays.copyOf(burnTimes, capacity);
     }
 
-    void beginSource() { sourceCount++; }
+    void beginSource() {
+        sourceCount++;
+    }
 
     void add(ItemStack stack, int slot) {
-        if (stack.isEmpty()) return;
+        if (stack.isEmpty()) {
+            return;
+        }
         ensure(size + 1);
         int key = FlatItemStorage.key(stack.getItem(), stack.getMetadata());
         keys[size] = key;
         slots[size] = slot;
         sourceIds[size] = sourceCount - 1;
         amounts[size] = stack.getCount();
-        burnTimes[size] = -1; // Lazily computed only if a cumulative fuel requirement is evaluated.
+        burnTimes[size] = -1;
         tags[size++] = StackTags.copy(stack.getTagCompound());
         totals.addTo(key, stack.getCount());
     }
 
     private int burnTimeAt(int index) {
         int cached = burnTimes[index];
-        if (cached >= 0) return cached;
+        if (cached >= 0) {
+            return cached;
+        }
         net.minecraft.item.Item item = net.minecraft.item.Item.getItemById(keys[index] >>> 16);
         if (item == null) {
             burnTimes[index] = 0;
             return 0;
         }
         ItemStack probe = new ItemStack(item, 1, keys[index] & 0xffff);
-        if (tags[index] != null) probe.setTagCompound(tags[index]);
+        if (tags[index] != null) {
+            probe.setTagCompound(tags[index]);
+        }
         int computed = ItemRequirementStack.burnTime(probe);
         burnTimes[index] = computed;
         return computed;
@@ -70,22 +78,49 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         sourceCount = 0;
     }
 
-    @Override public boolean isEmpty() { return totals.isEmpty(); }
+    @Override
+    public boolean isEmpty() {
+        return totals.isEmpty();
+    }
 
-    public int entryCount() { return size; }
-    public int keyAt(int index) { return keys[index]; }
-    public long amountAt(int index) { return amounts[index]; }
-    public int sourceAt(int index) { return sourceIds[index]; }
-    public int slotAt(int index) { return slots[index]; }
-    public boolean accepts(int index, ItemRequirementStack cost) { return cost.matches(keys[index], tags[index]); }
+    public int entryCount() {
+        return size;
+    }
 
-    @Override public long available(Integer key) { return available(key.intValue()); }
+    public int keyAt(int index) {
+        return keys[index];
+    }
+
+    public long amountAt(int index) {
+        return amounts[index];
+    }
+
+    public int sourceAt(int index) {
+        return sourceIds[index];
+    }
+
+    public int slotAt(int index) {
+        return slots[index];
+    }
+
+    public boolean accepts(int index, ItemRequirementStack cost) {
+        return cost.matches(keys[index], tags[index]);
+    }
+
+    @Override
+    public long available(Integer key) {
+        return available(key.intValue());
+    }
 
     public long available(int key) {
-        if ((key & 0xffff) != OreDictionary.WILDCARD_VALUE) return totals.get(key);
+        if ((key & 0xffff) != OreDictionary.WILDCARD_VALUE) {
+            return totals.get(key);
+        }
         long sum = 0;
         for (int i = 0; i < size; i++) {
-            if ((keys[i] >>> 16) == (key >>> 16)) sum += amounts[i];
+            if ((keys[i] >>> 16) == (key >>> 16)) {
+                sum += amounts[i];
+            }
         }
         return sum;
     }
@@ -94,25 +129,35 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         if (cost.isFuel()) {
             long totalBurn = 0;
             for (int i = 0; i < size; i++) {
-                if (amounts[i] == 0) continue;
+                if (amounts[i] == 0) {
+                    continue;
+                }
                 int burn = burnTimeAt(i);
-                if (burn <= 0) continue;
+                if (burn <= 0) {
+                    continue;
+                }
                 long add = amounts[i] > Long.MAX_VALUE / burn ? Long.MAX_VALUE : amounts[i] * burn;
                 totalBurn = ResourceAmounts.add(totalBurn, add);
             }
             return totalBurn;
         }
-        if (cost.isExact() && !cost.hasTag()) return totals.get(FlatItemStorage.key(cost.item(), cost.meta()));
+        if (cost.isExact() && !cost.hasTag()) {
+            return totals.get(FlatItemStorage.key(cost.item(), cost.meta()));
+        }
         long sum = 0;
         for (int i = 0; i < size; i++) {
-            if (amounts[i] != 0 && cost.matches(keys[i], tags[i])) sum += amounts[i];
+            if (amounts[i] != 0 && cost.matches(keys[i], tags[i])) {
+                sum += amounts[i];
+            }
         }
         return sum;
     }
 
     @Override
     public void copyResidualsTo(ResourceLedgerView<Integer, ItemRequirementStack> scratch) {
-        if (scratch == this) return;
+        if (scratch == this) {
+            return;
+        }
         ItemLedger other = (ItemLedger) scratch;
         copySourcesTo(other);
         other.ensure(size);
@@ -131,32 +176,48 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     public boolean tryDeduct(ItemRequirementStack cost, int parallel) {
         if (cost.isFuel()) {
             long neededBurn = ResourceAmounts.required(cost.amount(), parallel);
-            if (neededBurn < 0 || neededBurn > available(cost)) return false;
+            if (neededBurn < 0 || neededBurn > available(cost)) {
+                return false;
+            }
             for (int i = 0; i < size && neededBurn > 0; i++) {
-                if (amounts[i] == 0) continue;
+                if (amounts[i] == 0) {
+                    continue;
+                }
                 int burn = burnTimeAt(i);
-                if (burn <= 0) continue;
+                if (burn <= 0) {
+                    continue;
+                }
                 long maxItems = neededBurn / burn + (neededBurn % burn == 0 ? 0 : 1);
                 long used = Math.min(amounts[i], maxItems);
                 amounts[i] -= used;
                 long provided = used > Long.MAX_VALUE / burn ? Long.MAX_VALUE : used * burn;
                 neededBurn = Math.max(0L, neededBurn - provided);
                 long left = totals.get(keys[i]) - used;
-                if (left == 0) totals.remove(keys[i]);
-                else totals.put(keys[i], left);
+                if (left == 0) {
+                    totals.remove(keys[i]);
+                } else {
+                    totals.put(keys[i], left);
+                }
             }
             return neededBurn <= 0;
         }
         long needed = ResourceAmounts.required(cost.amount(), parallel);
-        if (needed < 0 || needed > available(cost)) return false;
+        if (needed < 0 || needed > available(cost)) {
+            return false;
+        }
         for (int i = 0; i < size && needed > 0; i++) {
-            if (amounts[i] == 0 || !cost.matches(keys[i], tags[i])) continue;
+            if (amounts[i] == 0 || !cost.matches(keys[i], tags[i])) {
+                continue;
+            }
             long used = Math.min(needed, amounts[i]);
             amounts[i] -= used;
             needed -= used;
             long left = totals.get(keys[i]) - used;
-            if (left == 0) totals.remove(keys[i]);
-            else totals.put(keys[i], left);
+            if (left == 0) {
+                totals.remove(keys[i]);
+            } else {
+                totals.put(keys[i], left);
+            }
         }
         return true;
     }

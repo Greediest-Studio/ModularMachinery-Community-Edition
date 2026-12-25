@@ -1,18 +1,16 @@
 package com.shiver.mmceu.compat.crafttweaker;
 
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
-import com.shiver.mmceu.compat.adapter.VanillaFurnaceAdapter;
+import com.shiver.mmceu.api.structure.FunctionalSlotKind;
 import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
 import com.shiver.mmceu.client.preview.data.PreviewUpgrade;
-import net.minecraft.util.math.BlockPos;
+import com.shiver.mmceu.compat.adapter.VanillaFurnaceAdapter;
 import com.shiver.mmceu.compat.crafttweaker.builder.*;
 import com.shiver.mmceu.compat.crafttweaker.controller.FactoryRecipeThread;
 import com.shiver.mmceu.compat.crafttweaker.controller.MachineController;
-import com.shiver.mmceu.api.structure.FunctionalSlotKind;
-import com.shiver.mmceu.structure.CompiledStructure;
-import com.shiver.mmceu.structure.MachineDefinition;
-import net.minecraft.nbt.NBTTagCompound;
 import com.shiver.mmceu.compat.crafttweaker.value.*;
 import com.shiver.mmceu.core.registry.*;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
@@ -21,16 +19,26 @@ import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.recipe.CompiledRecipeBook;
 import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
 import com.shiver.mmceu.recipe.loader.*;
+import com.shiver.mmceu.structure.compiled.CompiledStructure;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
 import crafttweaker.api.item.IItemStack;
 import crafttweaker.api.liquid.ILiquidStack;
 import crafttweaker.api.oredict.IOreDictEntry;
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+import java.util.stream.Stream;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.oredict.OreDictionary;
@@ -38,15 +46,6 @@ import org.junit.*;
 import org.junit.rules.TemporaryFolder;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
-
-import java.lang.ref.WeakReference;
-import java.lang.reflect.Proxy;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.*;
-import java.util.*;
-import java.util.stream.Stream;
-
-import static org.junit.Assert.*;
 
 public class CraftTweakerBuilderAndReloadTest {
     private static final String LEGACY = "modularmachinery:mega_forge";
@@ -56,39 +55,58 @@ public class CraftTweakerBuilderAndReloadTest {
     private final CraftTweakerIRBridge bridge = CraftTweakerIRBridge.GLOBAL;
     private final RegistryHolder holder = new RegistryHolder();
     private final int[] starts = new int[11], finishes = new int[11], checks = new int[11];
-    @Rule public final TemporaryFolder temporary = new TemporaryFolder();
+
+    @Rule
+    public final TemporaryFolder temporary = new TemporaryFolder();
+
     private ControllerFixture fixture;
     private TileController tile;
     private ZenUtilsReloadBridge reload;
     private Path json;
     private int bookSize, furnaceFinishes;
 
-    @BeforeClass public static void bootstrap() {
+    @BeforeClass
+    public static void bootstrap() {
         Bootstrap.register();
         OreDictionary.registerOre(ORE, new ItemStack(Items.GOLD_INGOT));
     }
 
-    @After public void close() {
-        if (tile != null) tile.detach();
-        if (fixture != null) fixture.close();
+    @After
+    public void close() {
+        if (tile != null) {
+            tile.detach();
+        }
+        if (fixture != null) {
+            fixture.close();
+        }
         bridge.abortReload();
         bridge.clearForReload();
     }
 
-    @Test public void everyZenRegistrationLivesUnderTheFacade() throws Exception {
+    @Test
+    public void everyZenRegistrationLivesUnderTheFacade() throws Exception {
         int classes = 0, expansions = 0;
         Set<String> registered = new TreeSet<>();
         try (Stream<Path> paths = Files.walk(Paths.get("build/classes/java/main"))) {
-            for (Iterator<Path> it = paths.filter(p -> p.toString().endsWith(".class")).iterator(); it.hasNext();) {
+            for (Iterator<Path> it =
+                            paths.filter(p -> p.toString().endsWith(".class")).iterator();
+                    it.hasNext(); ) {
                 ClassNode node = new ClassNode();
-                new ClassReader(Files.readAllBytes(it.next())).accept(node,
-                        ClassReader.SKIP_CODE | ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-                if (node.visibleAnnotations == null || node.visibleAnnotations.stream()
-                        .noneMatch(a -> "Lcrafttweaker/annotations/ZenRegister;".equals(a.desc))) continue;
+                new ClassReader(Files.readAllBytes(it.next()))
+                        .accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
+                if (node.visibleAnnotations == null
+                        || node.visibleAnnotations.stream()
+                                .noneMatch(a -> "Lcrafttweaker/annotations/ZenRegister;".equals(a.desc))) {
+                    continue;
+                }
                 assertTrue(node.name, node.name.startsWith("com/shiver/mmceu/compat/crafttweaker/"));
                 assertTrue(node.name, registered.add(node.name));
-                if (node.visibleAnnotations.stream().anyMatch(a -> a.desc.endsWith("/ZenClass;"))) classes++;
-                if (node.visibleAnnotations.stream().anyMatch(a -> a.desc.endsWith("/ZenExpansion;"))) expansions++;
+                if (node.visibleAnnotations.stream().anyMatch(a -> a.desc.endsWith("/ZenClass;"))) {
+                    classes++;
+                }
+                if (node.visibleAnnotations.stream().anyMatch(a -> a.desc.endsWith("/ZenExpansion;"))) {
+                    expansions++;
+                }
             }
         }
         assertEquals(68, registered.size());
@@ -98,65 +116,88 @@ public class CraftTweakerBuilderAndReloadTest {
 
     private void setup() throws Exception {
         fixture = new ControllerFixture(1, 1, 0);
-        // Exercise script compilation with API-free descriptors and no mod classes.
-        for (String id : "aura constellation grid_power rainbow life_essence starlight will mana impetus".split(" "))
+        for (String id : "aura constellation grid_power rainbow life_essence starlight will mana impetus".split(" ")) {
             fixture.types.register(com.shiver.mmceu.compat.magic.MagicResourceType.of(id));
+        }
         AdapterRegistry adapters = new AdapterRegistry();
         adapters.register(new VanillaFurnaceAdapter());
         Path root = temporary.getRoot().toPath();
         json = temporary.newFolder("machinery").toPath().resolve("json.json");
-        Files.write(json, ("{\"registryname\":\"json_machine\",\"parts\":[{\"x\":1,\"y\":0,\"z\":0,"
-                + "\"elements\":[\"minecraft:stone\"]}]}").getBytes(StandardCharsets.UTF_8));
-        ReloadCoordinator coordinator = new ReloadCoordinator(holder, fixture.types, adapters, 2,
-                () -> new ParallelJsonDefinitionLoader(fixture.types, 2).load(root), bridge::snapshot);
+        Files.write(
+                json,
+                ("{\"registryname\":\"json_machine\",\"parts\":[{\"x\":1,\"y\":0,\"z\":0,"
+                                + "\"elements\":[\"minecraft:stone\"]}]}")
+                        .getBytes(StandardCharsets.UTF_8));
+        ReloadCoordinator coordinator = new ReloadCoordinator(
+                holder,
+                fixture.types,
+                adapters,
+                2,
+                () -> new ParallelJsonDefinitionLoader(fixture.types, 2).load(root),
+                bridge::snapshot);
         reload = new ZenUtilsReloadBridge(bridge, coordinator);
     }
 
-    // Only the CT value wrappers are simulated. All builders, registries, storage and scheduling are real.
     private static <T> T value(Class<T> type, Object raw) {
-        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, (proxy, method, args) -> {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
             switch (method.getName()) {
-                case "getInternal": return raw;
-                case "getName": return raw.toString();
-                case "getAmount": return raw instanceof FluidStack ? ((FluidStack) raw).amount : 1;
-                default: throw new AssertionError(method);
+                case "getInternal":
+                    return raw;
+                case "getName":
+                    return raw.toString();
+                case "getAmount":
+                    return raw instanceof FluidStack ? ((FluidStack) raw).amount : 1;
+                default:
+                    throw new AssertionError(method);
             }
         }));
     }
-    private static IItemStack item(Item item) { return value(IItemStack.class, new ItemStack(item)); }
+
+    private static IItemStack item(Item item) {
+        return value(IItemStack.class, new ItemStack(item));
+    }
 
     private void scripts(int version) {
         MachineBuilder.registerMachine(LEGACY, "Forge " + version);
         MachineBuilder machine = MachineBuilder.getBuilder("mmceu:mega_forge");
         BlockArrayBuilder array = machine.getBlockArrayBuilder();
-        array.addBlock(1, 0, 0, "minecraft:stone").setTag("primary")
+        array.addBlock(1, 0, 0, "minecraft:stone")
+                .setTag("primary")
                 .addBlock(2, 0, 0, "minecraft:stone")
-                .addBlock(4, 0, 0, "minecraft:stone").setTag("secondary")
-                .addBlock(5, 0, 0, "minecraft:stone").setTag("output");
-        MachineModifier.addControllerMode(LEGACY, ControllerMode.create("mode", 7)
-                .addMode(7, "Forge").addMode(9, "Other"));
+                .addBlock(4, 0, 0, "minecraft:stone")
+                .setTag("secondary")
+                .addBlock(5, 0, 0, "minecraft:stone")
+                .setTag("output");
+        MachineModifier.addControllerMode(
+                LEGACY, ControllerMode.create("mode", 7).addMode(7, "Forge").addMode(9, "Other"));
         MachineModifier.addSmartInterfaceType(LEGACY, SmartInterfaceType.create("heat", 3));
-        machine.addSingleBlockModifier(2, 0, 0, "minecraft:stone", "upgrade",
-                new RecipeModifier("duration", "input", 1, 1, false));
+        machine.addSingleBlockModifier(
+                2, 0, 0, "minecraft:stone", "upgrade", new RecipeModifier("duration", "input", 1, 1, false));
         machine.build();
-        IngredientArrayPrimer options = IngredientArrayBuilder.newBuilder()
-                .addIngredients(item(Items.FLINT), item(Items.COAL));
+        IngredientArrayPrimer options =
+                IngredientArrayBuilder.newBuilder().addIngredients(item(Items.FLINT), item(Items.COAL));
         RecipeBuilder.newBuilder("modularmachinery:smelt", LEGACY, 30, 100)
                 .addItemInput(item(Items.IRON_INGOT))
                 .addItemInput(value(IOreDictEntry.class, ORE), 1)
                 .addIngredientArrayInput(options)
                 .addFluidInput(value(ILiquidStack.class, new FluidStack(FluidRegistry.WATER, 250)))
-                .addEnergyPerTickInput(2).addModeSelect("mode", 7)
-                .addItemOutput(item(Items.DIAMOND)).setChance(1)
-                .addItemOutput(item(Items.EMERALD)).setChance(0.25f)
+                .addEnergyPerTickInput(2)
+                .addModeSelect("mode", 7)
+                .addItemOutput(item(Items.DIAMOND))
+                .setChance(1)
+                .addItemOutput(item(Items.EMERALD))
+                .setChance(0.25f)
                 .addPreCheckHandler(e -> checks[version]++)
                 .addStartHandler(e -> starts[version]++)
-                .addFinishHandler(e -> finishes[version]++).build();
+                .addFinishHandler(e -> finishes[version]++)
+                .build();
 
         RecipeAdapterBuilder adapter = RecipeAdapterBuilder.create(LEGACY, "minecraft:furnace");
         adapter.forOutput(item(Items.GOLD_INGOT)).remove().build();
-        adapter.forInput(item(Item.getItemFromBlock(Blocks.IRON_ORE))).setJEICategory("iron")
-                .addFinishHandler(event -> furnaceFinishes++).build();
+        adapter.forInput(item(Item.getItemFromBlock(Blocks.IRON_ORE)))
+                .setJEICategory("iron")
+                .addFinishHandler(event -> furnaceFinishes++)
+                .build();
         adapter.addModifier(new RecipeModifier("item", "output", 2, 1, false)).build();
     }
 
@@ -171,7 +212,9 @@ public class CraftTweakerBuilderAndReloadTest {
         assertEquals(Collections.singletonList("heat"), live.machines.get(MACHINE).behavior.smartInterfacePresets);
         assertFalse(live.machines.get(MACHINE).meta.modeButton("mode").visible);
         CompiledRecipeBook book = live.books.get(MACHINE);
-        if (version == 1) bookSize = book.size();
+        if (version == 1) {
+            bookSize = book.size();
+        }
         assertEquals(bookSize, book.size());
         assertNotNull(book.get(RECIPE));
         assertEquals(1, book.get(RECIPE).requiredModeMask);
@@ -197,7 +240,9 @@ public class CraftTweakerBuilderAndReloadTest {
         tile.attach(fixture.scheduler, fixture.index, fixture, holder);
         fixture.form();
         assertEquals(7, MachineController.of(tile).getControllerMode("mode"));
-        if (book.get(RECIPE) != null) assertTrue(MachineController.of(tile).hasModifier("mmceu:structure/0"));
+        if (book.get(RECIPE) != null) {
+            assertTrue(MachineController.of(tile).hasModifier("mmceu:structure/0"));
+        }
         assertEquals("FORMED", tile.structure().structureState().name());
     }
 
@@ -211,19 +256,24 @@ public class CraftTweakerBuilderAndReloadTest {
 
     private int count(Item item) {
         int total = 0;
-        for (ControllerFixture.Hatch hatch : Arrays.asList(fixture.hatches[0], fixture.dynamic[0], fixture.dynamic[1])) {
+        for (ControllerFixture.Hatch hatch :
+                Arrays.asList(fixture.hatches[0], fixture.dynamic[0], fixture.dynamic[1])) {
             for (int i = 0; i < 2; i++) {
                 ItemStack stack = hatch.storage.getItems().getStackInSlot(i);
-                if (stack.getItem() == item) total += stack.getCount();
+                if (stack.getItem() == item) {
+                    total += stack.getCount();
+                }
             }
         }
         return total;
     }
 
-    @Test public void adapterModeTyposAreReportedAfterDeferredModeEdits() throws Exception {
+    @Test
+    public void adapterModeTyposAreReportedAfterDeferredModeEdits() throws Exception {
         setup();
         reload.beforeScripts();
-        MachineModifier.addControllerMode("json_machine", ControllerMode.create("speed", 7).addMode(7, "Fast"));
+        MachineModifier.addControllerMode(
+                "json_machine", ControllerMode.create("speed", 7).addMode(7, "Fast"));
         RecipeAdapterBuilder adapter = RecipeAdapterBuilder.create("json_machine", "minecraft:furnace");
         adapter.addModeSelect("speed", 7);
         RecipeAdapterRule rule = adapter.forInput(item(Items.IRON_INGOT));
@@ -237,19 +287,28 @@ public class CraftTweakerBuilderAndReloadTest {
         assertFalse(errors, errors.contains("Unknown mode speed=7"));
     }
 
-    @Test public void scriptModifiersFollowTheWorldAndPublishOnlyChanges() throws Exception {
+    @Test
+    public void scriptModifiersFollowTheWorldAndPublishOnlyChanges() throws Exception {
         setup();
         reload.beforeScripts();
         MachineBuilder.registerMachine(LEGACY, "Forge", true, false);
         MachineBuilder machine = MachineBuilder.getBuilder(LEGACY);
         machine.getBlockArrayBuilder().addBlock(1, 0, 0, "minecraft:stone").setTag("feed");
-        machine.addSingleBlockModifier(1, 0, 0, "minecraft:glass", "lens",
+        machine.addSingleBlockModifier(
+                1,
+                0,
+                0,
+                "minecraft:glass",
+                "lens",
                 new RecipeModifier("duration", "input", 0.5f, 1, false),
                 new RecipeModifier("energy", "input", 0.25f, 1, false));
         machine.addMultiBlockModifier(MultiBlockModifierBuilder.newBuilder("pair")
-                .setBlockArray(BlockArrayBuilder.newBuilder().addBlock(2, 0, 0, "minecraft:dirt")
-                        .addBlock(3, 0, 0, "minecraft:dirt").getBlockArray())
-                .addModifier(new RecipeModifier("duration", "input", 0.5f, 1, false)).build());
+                .setBlockArray(BlockArrayBuilder.newBuilder()
+                        .addBlock(2, 0, 0, "minecraft:dirt")
+                        .addBlock(3, 0, 0, "minecraft:dirt")
+                        .getBlockArray())
+                .addModifier(new RecipeModifier("duration", "input", 0.5f, 1, false))
+                .build());
         machine.build();
         int[] updates = {0};
         com.shiver.mmceu.compat.crafttweaker.event.MMEvents.onStructureUpdate(LEGACY, event -> updates[0]++);
@@ -264,7 +323,8 @@ public class CraftTweakerBuilderAndReloadTest {
         List<PreviewUpgrade> upgrades = preview.getUpgrades();
         assertEquals(3, upgrades.size());
         assertEquals(new BlockPos(0, 0, -1), upgrades.get(0).position);
-        assertSame(Item.getItemFromBlock(Blocks.GLASS), upgrades.get(0).descStack().getItem());
+        assertSame(
+                Item.getItemFromBlock(Blocks.GLASS), upgrades.get(0).descStack().getItem());
         assertEquals("lens", upgrades.get(0).description().get(0));
         Set<BlockPos> pair = new HashSet<>(Arrays.asList(new BlockPos(0, 0, -2), new BlockPos(0, 0, -3)));
         assertEquals(pair, upgrades.get(1).positions);
@@ -274,10 +334,21 @@ public class CraftTweakerBuilderAndReloadTest {
         tile = new TileController(def, EnumFacing.NORTH, book.resources(), bridge.driver(book));
         net.minecraft.block.Block[] blocks = {Blocks.AIR, Blocks.STONE, Blocks.AIR, Blocks.AIR};
         com.shiver.mmceu.api.structure.StructureAccess world = new com.shiver.mmceu.api.structure.StructureAccess() {
-            public boolean isChunkLoaded(int x, int z) { return true; }
-            public net.minecraft.block.state.IBlockState getBlockState(int x, int y, int z) { return blocks[x].getDefaultState(); }
-            public NBTTagCompound getTileNbt(int x, int y, int z) { return null; }
-            public Object getTileEntity(int x, int y, int z) { return x == 1 ? fixture.hatches[0] : null; }
+            public boolean isChunkLoaded(int x, int z) {
+                return true;
+            }
+
+            public net.minecraft.block.state.IBlockState getBlockState(int x, int y, int z) {
+                return blocks[x].getDefaultState();
+            }
+
+            public NBTTagCompound getTileNbt(int x, int y, int z) {
+                return null;
+            }
+
+            public Object getTileEntity(int x, int y, int z) {
+                return x == 1 ? fixture.hatches[0] : null;
+            }
         };
         tile.attach(fixture.scheduler, fixture.index, world, holder);
         fixture.validator.tick(world);
@@ -300,9 +371,12 @@ public class CraftTweakerBuilderAndReloadTest {
         fixture.validator.onBlockChanged(world, 1, 0, 0);
         assertEquals(2, updates[0]);
         assertTrue(controller.hasModifierReplacement("lens"));
-        assertArrayEquals(new String[]{"lens", "pair"}, controller.getFoundModifierReplacements());
+        assertArrayEquals(new String[] {"lens", "pair"}, controller.getFoundModifierReplacements());
         assertEquals(0.25, tile.modifiers().resolved().duration, 0);
-        assertEquals(0.25, tile.modifiers().resolved().input(book.resources().ordinalOf(NamespaceAliases.parse("energy"))), 0);
+        assertEquals(
+                0.25,
+                tile.modifiers().resolved().input(book.resources().ordinalOf(NamespaceAliases.parse("energy"))),
+                0);
         assertEquals(1, tile.sharedHatchIds().length);
         blocks[1] = Blocks.STONE;
         blocks[2] = Blocks.AIR;
@@ -316,22 +390,38 @@ public class CraftTweakerBuilderAndReloadTest {
         assertTrue(tile.canRun());
     }
 
-    @Test public void jsonMachineConsumesDeferredEditsAndRunsOnlyInSelectedMode() throws Exception {
+    @Test
+    public void jsonMachineConsumesDeferredEditsAndRunsOnlyInSelectedMode() throws Exception {
         setup();
-        Files.write(json, ("{'registryname':'json_machine','color':'#abcdef','hide-structure':true,"
-                + "'core-threads':['existing'],'controller-bounding-box':[0,0,0,2,1,1],"
-                + "'parts':[{'x':1,'elements':'minecraft:stone','selector-tag':'in'}]}")
-                .replace('\'', '"').getBytes(StandardCharsets.UTF_8));
+        Files.write(
+                json,
+                ("{'registryname':'json_machine','color':'#abcdef','hide-structure':true,"
+                                + "'core-threads':['existing'],'controller-bounding-box':[0,0,0,2,1,1],"
+                                + "'parts':[{'x':1,'elements':'minecraft:stone','selector-tag':'in'}]}")
+                        .replace('\'', '"')
+                        .getBytes(StandardCharsets.UTF_8));
         reload.beforeScripts();
         String id = "json_machine";
         ResourceLocation key = NamespaceAliases.parse(id);
-        RecipeBuilder.newBuilder("smelt", id, 3, 100).addItemInput(item(Items.IRON_INGOT))
-                .addItemOutput(item(Items.DIAMOND)).addModeSelect("heat", 3).build();
-        MachineModifier.addControllerMode("modularmachinery:" + id, ControllerMode.create("heat", 7)
-                .addMode(3, "Hot").addMode(7, "Cold").setControllerButtonVisible(true)
-                .setControllerButtonTooltip("switch.heat", "Heat %s"));
-        MachineModifier.addSmartInterfaceType(id, SmartInterfaceType.create("sensor", 1).setNotEqualMessage("Too low")
-                .setHeaderInfo("sensor.title").setValueInfo("Heat %.1f").setFooterInfo("sensor.note"));
+        RecipeBuilder.newBuilder("smelt", id, 3, 100)
+                .addItemInput(item(Items.IRON_INGOT))
+                .addItemOutput(item(Items.DIAMOND))
+                .addModeSelect("heat", 3)
+                .build();
+        MachineModifier.addControllerMode(
+                "modularmachinery:" + id,
+                ControllerMode.create("heat", 7)
+                        .addMode(3, "Hot")
+                        .addMode(7, "Cold")
+                        .setControllerButtonVisible(true)
+                        .setControllerButtonTooltip("switch.heat", "Heat %s"));
+        MachineModifier.addSmartInterfaceType(
+                id,
+                SmartInterfaceType.create("sensor", 1)
+                        .setNotEqualMessage("Too low")
+                        .setHeaderInfo("sensor.title")
+                        .setValueInfo("Heat %.1f")
+                        .setFooterInfo("sensor.note"));
         MachineModifier.addJEICategory(id, "normal");
         MachineModifier.addJEICategory(id, "hot", "Hot", item(Items.DIAMOND), 5);
         MachineModifier.setMaxParallelism("mmceu:" + id, 8);
@@ -388,19 +478,28 @@ public class CraftTweakerBuilderAndReloadTest {
         assertEquals(1, count(Items.DIAMOND));
     }
 
-    @Test public void finalModeTableRejectsUnknownSelectionsAndPreservesFrozenPatches() throws Exception {
+    @Test
+    public void finalModeTableRejectsUnknownSelectionsAndPreservesFrozenPatches() throws Exception {
         setup();
         reload.beforeScripts();
-        MachineModifier.addControllerMode("json_machine", ControllerMode.create("a", 1).addMode(1, "One"));
-        MachineModifier.addControllerMode("json_machine", ControllerMode.create("b", 2).addMode(2, "Two"));
+        MachineModifier.addControllerMode(
+                "json_machine", ControllerMode.create("a", 1).addMode(1, "One"));
+        MachineModifier.addControllerMode(
+                "json_machine", ControllerMode.create("b", 2).addMode(2, "Two"));
         MachineModifier.setMaxParallelism("json_machine", 42);
-        RecipeBuilder.newBuilder("smelt", "json_machine", 3, 1).addModeSelect("a", 1)
-                .addModeSelect("b", 2).addItemOutput(item(Items.EMERALD)).build();
-        RecipeBuilder.newBuilder("bad", "json_machine", 3, 1).addModeSelect("a", 2)
-                .addItemOutput(item(Items.EMERALD)).build();
+        RecipeBuilder.newBuilder("smelt", "json_machine", 3, 1)
+                .addModeSelect("a", 1)
+                .addModeSelect("b", 2)
+                .addItemOutput(item(Items.EMERALD))
+                .build();
+        RecipeBuilder.newBuilder("bad", "json_machine", 3, 1)
+                .addModeSelect("a", 2)
+                .addItemOutput(item(Items.EMERALD))
+                .build();
         DefinitionIRBundle scripts = bridge.snapshot();
         MachineModifier.setMaxParallelism("json_machine", 4);
-        DefinitionIRBundle data = new ParallelJsonDefinitionLoader(fixture.types, 1).load(temporary.getRoot().toPath());
+        DefinitionIRBundle data = new ParallelJsonDefinitionLoader(fixture.types, 1)
+                .load(temporary.getRoot().toPath());
         RegistrySnapshot snapshot = new RegistrySnapshotCompiler(fixture.types, new AdapterRegistry(), 1)
                 .compile(new DefinitionIRBundle.Builder().add(scripts).add(data).build());
         ResourceLocation id = NamespaceAliases.parse("json_machine");
@@ -411,30 +510,41 @@ public class CraftTweakerBuilderAndReloadTest {
         assertEquals(~0, snapshot.books.get(id).get(RECIPE).requiredModeMask);
     }
 
-    @Test public void batchDecoratorsCoverTheWholeCartesianProductAndResetOnTheNextAdd() {
+    @Test
+    public void batchDecoratorsCoverTheWholeCartesianProductAndResetOnTheNextAdd() {
         NBTTagCompound match = new NBTTagCompound(), preview = new NBTTagCompound();
         match.setInteger("tier", 3);
         preview.setInteger("tier", 9);
         BlockArrayBuilder builder = BlockArrayBuilder.newBuilder()
-                .addBlock(new int[]{0, 1, 2}, new int[]{0, 1}, new int[]{0}, "minecraft:stone[variant=granite]")
-                .setTag("port").setNBT(ScriptData.read(match)).setPreviewNBT(ScriptData.read(preview))
-                .setBlockChecker((world, pos, state, data) -> true).slot(FunctionalSlotKind.MODIFIER)
-                .addBlock(0, 0, 0, "minecraft:air").setTag("skipped")
-                .addBlock(3, 0, 0, "minecraft:stone@*").setTag("next")
+                .addBlock(new int[] {0, 1, 2}, new int[] {0, 1}, new int[] {0}, "minecraft:stone[variant=granite]")
+                .setTag("port")
+                .setNBT(ScriptData.read(match))
+                .setPreviewNBT(ScriptData.read(preview))
+                .setBlockChecker((world, pos, state, data) -> true)
+                .slot(FunctionalSlotKind.MODIFIER)
+                .addBlock(0, 0, 0, "minecraft:air")
+                .setTag("skipped")
+                .addBlock(3, 0, 0, "minecraft:stone@*")
+                .setTag("next")
                 .addBlock(4, 0, 0, "minecraft:stone@-1")
                 .addBlock(5, 0, 0, "minecraft:stone[*]");
         CompiledStructure c = CompiledStructure.compile(builder.getBlockArray().blueprint(), EnumFacing.NORTH);
         assertEquals(8, c.totalBlockCount);
         assertNull(c.matcherAt(0, 0, 0));
-        for (int x = 0; x <= 2; x++) for (int y = 0; y <= 1; y++) {
-            if ((x | y) == 0) continue;
-            assertEquals("port", c.functionalSlots.at(x, y, 0).selectorTag);
-            assertEquals(FunctionalSlotKind.MODIFIER, c.functionalSlots.at(x, y, 0).kind);
-            assertEquals(match, c.matcherAt(x, y, 0).placementNbt());
-            assertEquals(preview, c.matcherAt(x, y, 0).previewNbt());
-            assertTrue(c.matcherAt(x, y, 0).hasPredicate());
-            assertEquals(Blocks.STONE.getStateFromMeta(1), c.matcherAt(x, y, 0).representativeState());
-            assertNotNull(c.matcherAt(x, y, 0).match(Blocks.STONE.getDefaultState(), match));
+        for (int x = 0; x <= 2; x++) {
+            for (int y = 0; y <= 1; y++) {
+                if ((x | y) == 0) {
+                    continue;
+                }
+                assertEquals("port", c.functionalSlots.at(x, y, 0).selectorTag);
+                assertEquals(FunctionalSlotKind.MODIFIER, c.functionalSlots.at(x, y, 0).kind);
+                assertEquals(match, c.matcherAt(x, y, 0).placementNbt());
+                assertEquals(preview, c.matcherAt(x, y, 0).previewNbt());
+                assertTrue(c.matcherAt(x, y, 0).hasPredicate());
+                assertEquals(
+                        Blocks.STONE.getStateFromMeta(1), c.matcherAt(x, y, 0).representativeState());
+                assertNotNull(c.matcherAt(x, y, 0).match(Blocks.STONE.getDefaultState(), match));
+            }
         }
         assertEquals("next", c.functionalSlots.at(3, 0, 0).selectorTag);
         for (int x = 3; x <= 5; x++) {
@@ -444,15 +554,19 @@ public class CraftTweakerBuilderAndReloadTest {
         }
     }
 
-    @Test public void scriptsAndFurnaceRunOnOneController() throws Exception {
+    @Test
+    public void scriptsAndFurnaceRunOnOneController() throws Exception {
         setup();
         publish(1);
         CompiledRecipeBook book = holder.current().books.get(MACHINE);
         boolean iron = false;
         for (int i = 0; i < book.size(); i++) {
             CompiledRecipe recipe = book.at(i);
-            if (recipe.id.equals(RECIPE)) continue;
-            ItemRequirementStack output = (ItemRequirementStack) recipe.output(0).get(0).stack;
+            if (recipe.id.equals(RECIPE)) {
+                continue;
+            }
+            ItemRequirementStack output =
+                    (ItemRequirementStack) recipe.output(0).get(0).stack;
             assertNotSame(Items.GOLD_INGOT, output.item());
             if ("iron".equals(recipe.jeiCategory)) {
                 assertSame(Items.IRON_INGOT, output.item());
@@ -471,7 +585,11 @@ public class CraftTweakerBuilderAndReloadTest {
         assertEquals(0, count(Items.FLINT));
         assertEquals(0, count(Items.GOLD_INGOT));
         assertEquals(4940, fixture.hatches[0].storage.getEnergy().getEnergyLong());
-        assertTrue(fixture.dynamic[1].storage.getItems().insertItem(0, new ItemStack(Blocks.IRON_ORE), false).isEmpty());
+        assertTrue(fixture.dynamic[1]
+                .storage
+                .getItems()
+                .insertItem(0, new ItemStack(Blocks.IRON_ORE), false)
+                .isEmpty());
         assertEquals(1, count(Item.getItemFromBlock(Blocks.IRON_ORE)));
         tick(135);
         assertEquals(2, count(Items.IRON_INGOT));
@@ -482,21 +600,31 @@ public class CraftTweakerBuilderAndReloadTest {
 
     private void catalyticScript() {
         MachineBuilder.registerMachine(LEGACY, "Catalyst");
-        MachineBuilder.getBuilder(LEGACY).getBlockArrayBuilder()
-                .addBlock(1, 0, 0, "minecraft:stone").setTag("primary")
-                .addBlock(4, 0, 0, "minecraft:stone").setTag("secondary")
-                .addBlock(5, 0, 0, "minecraft:stone").setTag("output");
-        MachineModifier.addControllerMode(LEGACY, ControllerMode.create("mode", 7).addMode(7, "Forge"));
+        MachineBuilder.getBuilder(LEGACY)
+                .getBlockArrayBuilder()
+                .addBlock(1, 0, 0, "minecraft:stone")
+                .setTag("primary")
+                .addBlock(4, 0, 0, "minecraft:stone")
+                .setTag("secondary")
+                .addBlock(5, 0, 0, "minecraft:stone")
+                .setTag("output");
+        MachineModifier.addControllerMode(
+                LEGACY, ControllerMode.create("mode", 7).addMode(7, "Forge"));
         RecipeBuilder.newBuilder("catalytic", LEGACY, 10)
                 .addItemInput(item(Items.IRON_INGOT))
-                .addCatalystInput(item(Items.GOLD_INGOT), new String[0],
-                        new RecipeModifier[]{new RecipeModifier("item", "output", 2, 1, false)}, false)
+                .addCatalystInput(
+                        item(Items.GOLD_INGOT),
+                        new String[0],
+                        new RecipeModifier[] {new RecipeModifier("item", "output", 2, 1, false)},
+                        false)
                 .addRandomItemOutput(IngredientArrayBuilder.newBuilder()
-                        .addChancedIngredient(item(Items.EMERALD), 0).addIngredient(item(Items.DIAMOND)))
+                        .addChancedIngredient(item(Items.EMERALD), 0)
+                        .addIngredient(item(Items.DIAMOND)))
                 .build();
     }
 
-    @Test public void optionalCatalystAndRolledOutputSurviveReload() throws Exception {
+    @Test
+    public void optionalCatalystAndRolledOutputSurviveReload() throws Exception {
         setup();
         reload.beforeScripts();
         catalyticScript();
@@ -516,23 +644,28 @@ public class CraftTweakerBuilderAndReloadTest {
         assertEquals(0, count(Items.EMERALD));
     }
 
-    @Test public void gasRequirementsUseTheRegisteredType() throws Exception {
+    @Test
+    public void gasRequirementsUseTheRegisteredType() throws Exception {
         setup();
         com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin plugin =
                 new com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin();
         plugin.registerResources(fixture.types);
-        mekanism.api.gas.Gas gas = mekanism.api.gas.GasRegistry.register(new mekanism.api.gas.Gas("mmceu5b2", 0x223344));
+        mekanism.api.gas.Gas gas =
+                mekanism.api.gas.GasRegistry.register(new mekanism.api.gas.Gas("mmceu5b2", 0x223344));
         reload.beforeScripts();
         scripts(1);
-        RecipeBuilder.newBuilder("gas_cost", LEGACY, 2).addGasInput(gas.getName(), 30)
-                .addGasOutput(gas.getName(), 20).build();
+        RecipeBuilder.newBuilder("gas_cost", LEGACY, 2)
+                .addGasInput(gas.getName(), 30)
+                .addGasOutput(gas.getName(), 20)
+                .build();
         LoadReport report = reload.afterScripts(true);
         assertTrue(report.diagnostics.toString(), report.valid());
         CompiledRecipe gasRecipe = holder.current().books.get(MACHINE).get(new ResourceLocation("mmceu:gas_cost"));
         assertSame(fixture.types.getById(new ResourceLocation("mmceu:gas")), gasRecipe.input(0).type);
     }
 
-    @Test public void allMagicExpansionsCompileWithoutOptionalMods() throws Exception {
+    @Test
+    public void allMagicExpansionsCompileWithoutOptionalMods() throws Exception {
         setup();
         reload.beforeScripts();
         scripts(1);
@@ -566,19 +699,25 @@ public class CraftTweakerBuilderAndReloadTest {
             keys.add(((com.shiver.mmceu.compat.magic.MagicResourceType.Cost) line.stack).key());
         }
         assertEquals(20, keys.size());
-        assertEquals("11.5", ((com.shiver.mmceu.compat.magic.MagicResourceType.Cost) lines.get(10).stack).displayAmount());
+        assertEquals(
+                "11.5", ((com.shiver.mmceu.compat.magic.MagicResourceType.Cost) lines.get(10).stack).displayAmount());
         assertTrue(lines.get(16).perTick);
         LoadReport report = reload.afterScripts(true);
         assertTrue(report.diagnostics.toString(), report.valid());
         CompiledRecipe magic = holder.current().books.get(MACHINE).get(new ResourceLocation("mmceu:magic"));
         int inputs = 0, outputs = 0;
-        for (int i = 0; i < magic.inputCount(); i++) inputs += magic.input(i).size();
-        for (int i = 0; i < magic.outputCount(); i++) outputs += magic.output(i).size();
+        for (int i = 0; i < magic.inputCount(); i++) {
+            inputs += magic.input(i).size();
+        }
+        for (int i = 0; i < magic.outputCount(); i++) {
+            outputs += magic.output(i).size();
+        }
         assertEquals(11, inputs);
         assertEquals(9, outputs);
     }
 
-    @Test public void plainReloadReusesFrozenCallbacksWithoutZenUtils() throws Exception {
+    @Test
+    public void plainReloadReusesFrozenCallbacksWithoutZenUtils() throws Exception {
         setup();
         scripts(1);
         RecipePrimer abandoned = RecipeBuilder.newBuilder("smelt", LEGACY, 20);
@@ -593,7 +732,8 @@ public class CraftTweakerBuilderAndReloadTest {
         assertEquals(1, finishes[1]);
     }
 
-    @Test public void rejectedScriptsAndMalformedJsonKeepLiveHandlersAndBook() throws Exception {
+    @Test
+    public void rejectedScriptsAndMalformedJsonKeepLiveHandlersAndBook() throws Exception {
         setup();
         publish(1);
         attach();
@@ -609,7 +749,7 @@ public class CraftTweakerBuilderAndReloadTest {
         assertFalse(report.valid());
         assertTrue(report.diagnostics.toString().contains("Duplicate recipe"));
         assertSame(previous, holder.current());
-        Files.write(json, new byte[]{'{'});
+        Files.write(json, new byte[] {'{'});
         reload.beforeScripts();
         scripts(4);
         assertFalse(reload.afterScripts(true).valid());
@@ -620,13 +760,18 @@ public class CraftTweakerBuilderAndReloadTest {
         assertEquals(1, Arrays.stream(starts).sum());
     }
 
-    @Test public void tenReloadsMigratePaidWorkAndReleaseAllNineSnapshots() throws Exception {
+    @Test
+    public void tenReloadsMigratePaidWorkAndReleaseAllNineSnapshots() throws Exception {
         setup();
         List<WeakReference<RegistrySnapshot>> previous = new ArrayList<>();
         for (int version = 1; version <= 10; version++) {
-            if (version > 1) previous.add(new WeakReference<>(holder.current()));
+            if (version > 1) {
+                previous.add(new WeakReference<>(holder.current()));
+            }
             publish(version);
-            if (version == 1) attach();
+            if (version == 1) {
+                attach();
+            }
             tick(version == 1 ? 5 : 1);
             assertEquals(1, starts[1]);
             assertEquals(1, Arrays.stream(starts).sum());

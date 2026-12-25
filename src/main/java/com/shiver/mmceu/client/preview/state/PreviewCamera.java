@@ -1,23 +1,16 @@
 package com.shiver.mmceu.client.preview.state;
 
+import javax.annotation.Nonnull;
 import net.minecraft.util.math.BlockPos;
 
-import javax.annotation.Nonnull;
-
-/**
- * Adaptive bounding-sphere orbit camera for structures of arbitrary scale (from 3^3 up to 160^3+).
- * <p>
- * Computes exact column-major OpenGL Projection and ModelView matrices on CPU so GPU rendering,
- * frustum culling, and CPU 3D-DDA raycasting always share identical transforms without {@code glGetFloat}.
- */
 public final class PreviewCamera {
-    public static final float DEFAULT_FOV_DEGREES       = 60.0f;
-    public static final float DEFAULT_AZIMUTH_DEGREES   = -135.0f; // Faces controller North (-Z) from front-left isometric
+    public static final float DEFAULT_FOV_DEGREES = 60.0f;
+    public static final float DEFAULT_AZIMUTH_DEGREES = -135.0f;
     public static final float DEFAULT_ELEVATION_DEGREES = 28.0f;
 
     private static final float MIN_ELEVATION = -89.0f;
     private static final float MAX_ELEVATION = 89.0f;
-    private static final float ZOOM_STEP     = 1.15f;
+    private static final float ZOOM_STEP = 1.15f;
 
     private float defaultCenterX = 0.5f;
     private float defaultCenterY = 0.5f;
@@ -51,9 +44,6 @@ public final class PreviewCamera {
         recomputeBasis();
     }
 
-    /**
-     * Fits the camera smoothly (or immediately) to the given world-space bounding box.
-     */
     public void fitToBounds(@Nonnull BlockPos worldMin, @Nonnull BlockPos worldMax, boolean immediate) {
         float minX = worldMin.getX();
         float minY = worldMin.getY();
@@ -71,7 +61,6 @@ public final class PreviewCamera {
         float dz = maxZ - minZ;
         boundingRadius = Math.max(0.866f, 0.5f * (float) Math.sqrt(dx * dx + dy * dy + dz * dz));
 
-        // d0 = (R / sin(FOV / 2)) * 1.15
         double halfFovRad = Math.toRadians(DEFAULT_FOV_DEGREES * 0.5);
         defaultDistance = (float) Math.max(3.2, (boundingRadius / Math.sin(halfFovRad)) * 1.15);
 
@@ -103,7 +92,6 @@ public final class PreviewCamera {
     public void orbitByPixels(float deltaX, float deltaY) {
         targetAzimuthDeg += deltaX * 0.45f;
         targetElevationDeg = clamp(targetElevationDeg + deltaY * 0.45f, MIN_ELEVATION, MAX_ELEVATION);
-        // Keep orbit snappy while dragging
         azimuthDeg = targetAzimuthDeg;
         elevationDeg = targetElevationDeg;
         recomputeBasis();
@@ -112,7 +100,6 @@ public final class PreviewCamera {
     public void panByPixels(float deltaX, float deltaY, int viewportHeight) {
         recomputeBasis();
         float vh = Math.max(1.0f, viewportHeight);
-        // Scale pan speed linearly with current camera distance so 3^3 and 160^3 feel equally responsive
         float worldUnitsPerPixel = (float) (2.0 * distance * Math.tan(Math.toRadians(DEFAULT_FOV_DEGREES * 0.5)) / vh);
         float moveRight = -deltaX * worldUnitsPerPixel;
         float moveUp = deltaY * worldUnitsPerPixel;
@@ -140,11 +127,6 @@ public final class PreviewCamera {
         targetDistance = clamp(targetDistance * factor, minDist, maxDist);
     }
 
-    /**
-     * Advances smooth exponential damping.
-     *
-     * @return {@code true} if the camera moved this frame (caller should mark FBO dirty).
-     */
     public boolean updateSmooth(long nowNanos) {
         if (lastUpdateNanos == 0L) {
             lastUpdateNanos = nowNanos;
@@ -169,8 +151,8 @@ public final class PreviewCamera {
         }
 
         if (Math.abs(targetCenterX - centerX) > 1.0e-3f
-            || Math.abs(targetCenterY - centerY) > 1.0e-3f
-            || Math.abs(targetCenterZ - centerZ) > 1.0e-3f) {
+                || Math.abs(targetCenterY - centerY) > 1.0e-3f
+                || Math.abs(targetCenterZ - centerZ) > 1.0e-3f) {
             centerX += (targetCenterX - centerX) * alpha;
             centerY += (targetCenterY - centerY) * alpha;
             centerZ += (targetCenterZ - centerZ) * alpha;
@@ -183,7 +165,7 @@ public final class PreviewCamera {
         }
 
         if (Math.abs(targetAzimuthDeg - azimuthDeg) > 1.0e-2f
-            || Math.abs(targetElevationDeg - elevationDeg) > 1.0e-2f) {
+                || Math.abs(targetElevationDeg - elevationDeg) > 1.0e-2f) {
             azimuthDeg += (targetAzimuthDeg - azimuthDeg) * alpha;
             elevationDeg += (targetElevationDeg - elevationDeg) * alpha;
             moved = true;
@@ -207,9 +189,6 @@ public final class PreviewCamera {
         return Math.max(1000.0f, distance + boundingRadius * 4.5f);
     }
 
-    /**
-     * Computes column-major OpenGL Projection and ModelView 4x4 matrices.
-     */
     public void computeMatrices(int viewportWidth, int viewportHeight, float[] projOut, float[] modelViewOut) {
         recomputeBasis();
         float aspect = Math.max(1.0f, viewportWidth) / Math.max(1.0f, (float) viewportHeight);
@@ -227,7 +206,6 @@ public final class PreviewCamera {
         eyeY = centerY + (float) (sinEl * distance);
         eyeZ = centerZ + (float) (Math.sin(azRad) * cosEl * distance);
 
-        // forward = normalize(center - eye)
         float fx = centerX - eyeX;
         float fy = centerY - eyeY;
         float fz = centerZ - eyeZ;
@@ -237,13 +215,14 @@ public final class PreviewCamera {
             fy /= fLen;
             fz /= fLen;
         } else {
-            fx = 0; fy = 0; fz = -1;
+            fx = 0;
+            fy = 0;
+            fz = -1;
         }
         forwardX = fx;
         forwardY = fy;
         forwardZ = fz;
 
-        // right = normalize(cross(forward, (0,1,0))) = (-fz, 0, fx)
         float rx = -fz;
         float ry = 0.0f;
         float rz = fx;
@@ -259,7 +238,6 @@ public final class PreviewCamera {
         rightY = ry;
         rightZ = rz;
 
-        // up = cross(right, forward)
         upX = ry * fz - rz * fy;
         upY = rz * fx - rx * fz;
         upZ = rx * fy - ry * fx;
@@ -282,39 +260,109 @@ public final class PreviewCamera {
         float ux = upX, uy = upY, uz = upZ;
         float fx = forwardX, fy = forwardY, fz = forwardZ;
 
-        out[0] = sx;  out[4] = sy;  out[8]  = sz;  out[12] = -(sx * ex + sy * ey + sz * ez);
-        out[1] = ux;  out[5] = uy;  out[9]  = uz;  out[13] = -(ux * ex + uy * ey + uz * ez);
-        out[2] = -fx; out[6] = -fy; out[10] = -fz; out[14] = (fx * ex + fy * ey + fz * ez);
-        out[3] = 0f;  out[7] = 0f;  out[11] = 0f;  out[15] = 1.0f;
+        out[0] = sx;
+        out[4] = sy;
+        out[8] = sz;
+        out[12] = -(sx * ex + sy * ey + sz * ez);
+        out[1] = ux;
+        out[5] = uy;
+        out[9] = uz;
+        out[13] = -(ux * ex + uy * ey + uz * ez);
+        out[2] = -fx;
+        out[6] = -fy;
+        out[10] = -fz;
+        out[14] = (fx * ex + fy * ey + fz * ez);
+        out[3] = 0f;
+        out[7] = 0f;
+        out[11] = 0f;
+        out[15] = 1.0f;
     }
 
     private static float clamp(float val, float min, float max) {
         return val < min ? min : (Math.min(val, max));
     }
 
-    public float getEyeX() { return eyeX; }
-    public float getEyeY() { return eyeY; }
-    public float getEyeZ() { return eyeZ; }
+    public float getEyeX() {
+        return eyeX;
+    }
 
-    public float getCenterX() { return centerX; }
-    public float getCenterY() { return centerY; }
-    public float getCenterZ() { return centerZ; }
+    public float getEyeY() {
+        return eyeY;
+    }
 
-    public float getDistance() { return distance; }
-    public float getTargetDistance() { return targetDistance; }
-    public float getDefaultDistance() { return defaultDistance; }
-    public float getBoundingRadius() { return boundingRadius; }
+    public float getEyeZ() {
+        return eyeZ;
+    }
 
-    public float getAzimuthDeg() { return azimuthDeg; }
-    public float getElevationDeg() { return elevationDeg; }
+    public float getCenterX() {
+        return centerX;
+    }
 
-    public float getRightX() { return rightX; }
-    public float getRightY() { return rightY; }
-    public float getRightZ() { return rightZ; }
-    public float getUpX() { return upX; }
-    public float getUpY() { return upY; }
-    public float getUpZ() { return upZ; }
-    public float getForwardX() { return forwardX; }
-    public float getForwardY() { return forwardY; }
-    public float getForwardZ() { return forwardZ; }
+    public float getCenterY() {
+        return centerY;
+    }
+
+    public float getCenterZ() {
+        return centerZ;
+    }
+
+    public float getDistance() {
+        return distance;
+    }
+
+    public float getTargetDistance() {
+        return targetDistance;
+    }
+
+    public float getDefaultDistance() {
+        return defaultDistance;
+    }
+
+    public float getBoundingRadius() {
+        return boundingRadius;
+    }
+
+    public float getAzimuthDeg() {
+        return azimuthDeg;
+    }
+
+    public float getElevationDeg() {
+        return elevationDeg;
+    }
+
+    public float getRightX() {
+        return rightX;
+    }
+
+    public float getRightY() {
+        return rightY;
+    }
+
+    public float getRightZ() {
+        return rightZ;
+    }
+
+    public float getUpX() {
+        return upX;
+    }
+
+    public float getUpY() {
+        return upY;
+    }
+
+    public float getUpZ() {
+        return upZ;
+    }
+
+    public float getForwardX() {
+        return forwardX;
+    }
+
+    public float getForwardY() {
+        return forwardY;
+    }
+
+    public float getForwardZ() {
+        return forwardZ;
+    }
 }

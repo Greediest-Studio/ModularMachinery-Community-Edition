@@ -4,15 +4,14 @@ import com.shiver.mmceu.api.structure.StructureAccess;
 import com.shiver.mmceu.core.registry.RegistryHolder;
 import com.shiver.mmceu.core.registry.RegistrySnapshot;
 import com.shiver.mmceu.runtime.MachineRuntimeScheduler;
-import com.shiver.mmceu.structure.AutoFormIndex;
-import com.shiver.mmceu.structure.AutoFormQueue;
-import com.shiver.mmceu.structure.WorldStructureIndex;
+import com.shiver.mmceu.structure.validation.AutoFormIndex;
+import com.shiver.mmceu.structure.validation.AutoFormQueue;
+import com.shiver.mmceu.structure.validation.WorldStructureIndex;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 
-/** Owns the server attachment even while a shared controller has no machine or scheduler entry. */
 public abstract class ControllerBinding extends ControllerSync implements AutoFormQueue.Target {
     protected MachineRuntimeScheduler scheduler;
     protected WorldStructureIndex index;
@@ -30,22 +29,42 @@ public abstract class ControllerBinding extends ControllerSync implements AutoFo
 
     public void requestAutoForm() {
         TileController tile = (TileController) this;
-        if (index == null || tile.structure() != null || !generic || !getBlueprintStack().isEmpty()
-                || isDedicatedController()) return;
+        if (index == null
+                || tile.structure() != null
+                || !generic
+                || !getBlueprintStack().isEmpty()
+                || isDedicatedController()) {
+            return;
+        }
         RegistrySnapshot current = registry.current();
-        if (current != null) index.autoForm.schedule(this, pos, current.autoForm.candidates(orientation, factory));
+        if (current != null) {
+            index.autoForm.schedule(this, pos, current.autoForm.candidates(orientation, factory));
+        }
     }
 
-    @Override public void matched(AutoFormIndex.Candidate candidate, int[] repeats, int[] directions) {
+    @Override
+    public void matched(AutoFormIndex.Candidate candidate, int[] repeats, int[] directions) {
         TileController tile = (TileController) this;
         RegistrySnapshot current = registry.current();
-        if (index == null || tile.structure() != null || !getBlueprintStack().isEmpty() || isDedicatedController()
-                || current == null || current.machines.get(candidate.machine.meta.id) != candidate.machine) return;
-        if (!BlockController.bind(tile, current, candidate.machine.meta.id, orientation)) return;
+        if (index == null
+                || tile.structure() != null
+                || !getBlueprintStack().isEmpty()
+                || isDedicatedController()
+                || current == null
+                || current.machines.get(candidate.machine.meta.id) != candidate.machine) {
+            return;
+        }
+        if (!BlockController.bind(tile, current, candidate.machine.meta.id, orientation)) {
+            return;
+        }
         automatic = true;
         NBTTagCompound saved = takeAutomaticState(candidate.machine.meta.id, orientation);
-        if (saved != null) tile.restoreBoundState(saved);
-        if (world != null) tile.readPower();
+        if (saved != null) {
+            tile.restoreBoundState(saved);
+        }
+        if (world != null) {
+            tile.readPower();
+        }
         tile.attachMachine(access, repeats, directions);
     }
 
@@ -53,8 +72,14 @@ public abstract class ControllerBinding extends ControllerSync implements AutoFo
         attach(scheduler, index, access, RegistryHolder.GLOBAL);
     }
 
-    public void attach(MachineRuntimeScheduler scheduler, WorldStructureIndex index, StructureAccess access, RegistryHolder holder) {
-        if (this.scheduler != null) throw new IllegalStateException("Controller already attached");
+    public void attach(
+            MachineRuntimeScheduler scheduler,
+            WorldStructureIndex index,
+            StructureAccess access,
+            RegistryHolder holder) {
+        if (this.scheduler != null) {
+            throw new IllegalStateException("Controller already attached");
+        }
         TileController tile = (TileController) this;
         this.scheduler = scheduler;
         this.index = index;
@@ -62,27 +87,42 @@ public abstract class ControllerBinding extends ControllerSync implements AutoFo
         registry = holder;
         registry.register(tile);
         if (automatic && tile.structure() != null) {
-            // Forge can reattach the same tile instance after unloading a chunk.
             NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
             tile.clearBinding();
             storePendingNbt(saved);
         }
         if (tile.structure() == null) {
-            if (!isDedicatedController()) generic = true;
-            if (!getBlueprintStack().isEmpty()) applyBlueprintBinding(tile);
-            else requestAutoForm();
-        } else tile.attachMachine(access, null, null);
+            if (!isDedicatedController()) {
+                generic = true;
+            }
+            if (!getBlueprintStack().isEmpty()) {
+                applyBlueprintBinding(tile);
+            } else {
+                requestAutoForm();
+            }
+        } else {
+            tile.attachMachine(access, null, null);
+        }
     }
 
     void changeBinding(ResourceLocation id, EnumFacing dir) {
         TileController tile = (TileController) this;
-        if (index != null) index.autoForm.cancel(this);
+        if (index != null) {
+            index.autoForm.cancel(this);
+        }
         tile.unbindBlueprint();
         if (id != null && BlockController.bind(tile, registry.current(), id, dir)) {
-            if (world != null && !world.isRemote) tile.readPower();
-            if (scheduler != null) tile.attachMachine(access, null, null);
-            else attachBoundToWorld(tile, registry);
-        } else if (id == null) requestAutoForm();
+            if (world != null && !world.isRemote) {
+                tile.readPower();
+            }
+            if (scheduler != null) {
+                tile.attachMachine(access, null, null);
+            } else {
+                attachBoundToWorld(tile, registry);
+            }
+        } else if (id == null) {
+            requestAutoForm();
+        }
         syncVisual();
     }
 
@@ -97,8 +137,12 @@ public abstract class ControllerBinding extends ControllerSync implements AutoFo
             return;
         }
         NBTTagCompound saved = bindPendingNbt(tile, next);
-        if (saved == null) return;
-        if (!saved.getBoolean("DedicatedFresh")) tile.restoreBoundState(saved);
+        if (saved == null) {
+            return;
+        }
+        if (!saved.getBoolean("DedicatedFresh")) {
+            tile.restoreBoundState(saved);
+        }
         if (world != null && !world.isRemote && scheduler == null) {
             clearPendingListener(tile, registry);
             tile.readPower();
@@ -107,15 +151,21 @@ public abstract class ControllerBinding extends ControllerSync implements AutoFo
         }
     }
 
-    @Override public void onLoad() {
+    @Override
+    public void onLoad() {
         super.onLoad();
         visualChanged(true);
-        if (world == null || world.isRemote || scheduler != null) return;
+        if (world == null || world.isRemote || scheduler != null) {
+            return;
+        }
         TileController tile = (TileController) this;
         IBlockState state = world.getBlockState(pos);
         if (state.getBlock() instanceof BlockController block) {
-            if (block.boundMachineId() == null) configureGeneric(state.getValue(BlockController.FACING), block.isFactory());
-            else markDedicated();
+            if (block.boundMachineId() == null) {
+                configureGeneric(state.getValue(BlockController.FACING), block.isFactory());
+            } else {
+                markDedicated();
+            }
         }
         if (tile.structure() == null && hasPendingNbt() && !automatic) {
             NBTTagCompound saved = bindPendingNbt(tile, registry.current());
@@ -124,7 +174,9 @@ public abstract class ControllerBinding extends ControllerSync implements AutoFo
                 syncFormedState();
                 return;
             }
-            if (!saved.getBoolean("DedicatedFresh")) tile.restoreBoundState(saved);
+            if (!saved.getBoolean("DedicatedFresh")) {
+                tile.restoreBoundState(saved);
+            }
         }
         tile.readPower();
         attachBoundToWorld(tile, registry);
@@ -135,7 +187,9 @@ public abstract class ControllerBinding extends ControllerSync implements AutoFo
         TileController tile = (TileController) this;
         visualChanged(false);
         clearPendingListener(tile, registry);
-        if (scheduler == null) return;
+        if (scheduler == null) {
+            return;
+        }
         registry.unregister(tile);
         index.autoForm.cancel(this);
         tile.detachMachine();
@@ -144,10 +198,27 @@ public abstract class ControllerBinding extends ControllerSync implements AutoFo
         access = null;
     }
 
-    @Override public void onChunkUnload() { detach(); super.onChunkUnload(); }
-    @Override public void invalidate() { detach(); super.invalidate(); }
+    @Override
+    public void onChunkUnload() {
+        detach();
+        super.onChunkUnload();
+    }
 
-    protected boolean factoryController() { return factory; }
-    protected EnumFacing bindingFacing() { return orientation; }
-    protected boolean attachedGeneric() { return generic && scheduler != null; }
+    @Override
+    public void invalidate() {
+        detach();
+        super.invalidate();
+    }
+
+    protected boolean factoryController() {
+        return factory;
+    }
+
+    protected EnumFacing bindingFacing() {
+        return orientation;
+    }
+
+    protected boolean attachedGeneric() {
+        return generic && scheduler != null;
+    }
 }

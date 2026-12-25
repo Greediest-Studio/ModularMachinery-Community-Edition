@@ -1,14 +1,13 @@
 package com.shiver.mmceu.core.registry;
 
-import com.shiver.mmceu.api.resource.ResourceType;
-import com.shiver.mmceu.hatch.resource.BuiltinResources;
-import net.minecraft.util.ResourceLocation;
-import org.junit.Test;
-
-import java.lang.reflect.Proxy;
-
 import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
 import static org.junit.Assert.*;
+
+import com.shiver.mmceu.api.resource.ResourceType;
+import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import java.lang.reflect.Proxy;
+import net.minecraft.util.ResourceLocation;
+import org.junit.Test;
 
 public class ResourceTypeRegistryTest {
     @Test
@@ -32,7 +31,8 @@ public class ResourceTypeRegistryTest {
     public void aliasesNormalizeOnBothRegistrationAndLookup() {
         ResourceTypeRegistry registry = new ResourceTypeRegistry();
         ResourceType<?, ?, ?> alias = (ResourceType<?, ?, ?>) Proxy.newProxyInstance(
-                ResourceType.class.getClassLoader(), new Class<?>[]{ResourceType.class},
+                ResourceType.class.getClassLoader(),
+                new Class<?>[] {ResourceType.class},
                 (proxy, method, args) -> new ResourceLocation("modularmagic:item"));
         registry.register(alias);
         assertSame(alias, registry.getById(new ResourceLocation("mmceu:item")));

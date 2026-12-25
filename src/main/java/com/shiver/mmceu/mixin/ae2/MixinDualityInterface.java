@@ -1,12 +1,11 @@
 package com.shiver.mmceu.mixin.ae2;
 
-import com.shiver.mmceu.compat.ae2.PatternInterfaceHost;
-
 import appeng.api.config.Upgrades;
 import appeng.helpers.DualityInterface;
 import appeng.helpers.IInterfaceHost;
 import appeng.me.helpers.AENetworkProxy;
 import appeng.tile.inventory.AppEngInternalInventory;
+import com.shiver.mmceu.compat.ae2.pattern.PatternInterfaceHost;
 import net.minecraft.tileentity.TileEntity;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;

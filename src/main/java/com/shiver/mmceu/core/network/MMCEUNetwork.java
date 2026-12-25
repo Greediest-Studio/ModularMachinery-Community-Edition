@@ -1,8 +1,7 @@
 package com.shiver.mmceu.core.network;
 
-import com.shiver.mmceu.MMCEUMod;
 import com.shiver.mmceu.MMCEUConstants;
-
+import com.shiver.mmceu.MMCEUMod;
 import net.minecraftforge.fml.common.network.NetworkRegistry;
 import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 
@@ -19,8 +18,12 @@ public final class MMCEUNetwork {
         PacketRegistry plan = PacketRegistry.plan(ae2, astralSorcery);
         plan.bind(CHANNEL::registerMessage);
         registry = plan;
-        MMCEUMod.LOG.info("MMCEU network protocol {} ({} handlers, AE2={}, Astral Sorcery={})",
-                plan.getProtocolHash(), plan.entries().size(), ae2, astralSorcery);
+        MMCEUMod.LOG.info(
+                "MMCEU network protocol {} ({} handlers, AE2={}, Astral Sorcery={})",
+                plan.getProtocolHash(),
+                plan.entries().size(),
+                ae2,
+                astralSorcery);
     }
 
     public static synchronized String getProtocolHash() {

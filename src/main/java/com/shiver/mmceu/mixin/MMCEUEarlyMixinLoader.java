@@ -1,10 +1,9 @@
 package com.shiver.mmceu.mixin;
 
+import java.util.Map;
+import javax.annotation.Nullable;
 import net.minecraftforge.fml.relauncher.IFMLLoadingPlugin;
 import org.spongepowered.asm.mixin.Mixins;
-
-import javax.annotation.Nullable;
-import java.util.Map;
 
 @SuppressWarnings("unused")
 public class MMCEUEarlyMixinLoader implements IFMLLoadingPlugin {

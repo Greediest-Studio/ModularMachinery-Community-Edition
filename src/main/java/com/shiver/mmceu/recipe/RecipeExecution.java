@@ -1,38 +1,35 @@
 package com.shiver.mmceu.recipe;
 
-import com.shiver.mmceu.api.machine.MachineHandle;
+import static com.shiver.mmceu.recipe.ParallelRecipeSolver.*;
+
 import com.shiver.mmceu.api.machine.ExecutionPreview;
-import com.shiver.mmceu.api.recipe.RecipeStack;
+import com.shiver.mmceu.api.machine.MachineHandle;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
-import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
-import com.shiver.mmceu.hatch.resource.BuiltinResources;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagList;
-import java.util.ArrayList;
-import java.util.Collections;
-import com.shiver.mmceu.api.recipe.ResultChance;
-import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
+import com.shiver.mmceu.api.recipe.RecipeStack;
+import com.shiver.mmceu.api.recipe.ResultChance;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.resource.TransactionLog;
+import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
+import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
 import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
+import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
 import com.shiver.mmceu.hatch.resource.ResourceAmounts;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
 import com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason;
 import com.shiver.mmceu.machine.component.ExecutionSlotPool.TickCost;
 import com.shiver.mmceu.recipe.ParallelRecipeSolver.Match;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.fluids.FluidStack;
 
-import java.util.List;
-import java.util.Random;
-import java.util.concurrent.ThreadLocalRandom;
-
-import static com.shiver.mmceu.recipe.ParallelRecipeSolver.*;
-
-/** Paid inputs, live tick costs and stable batch outcomes for one execution slot. */
 @SuppressWarnings({"rawtypes", "unchecked"})
 public final class RecipeExecution {
     public CompiledRecipe recipe;
@@ -57,7 +54,10 @@ public final class RecipeExecution {
     private final MachineHandle machine;
     private List<ItemRequirementStack> dynamic;
     private final NBTTagCompound recipeData;
-    public NBTTagCompound recipeData() { return recipeData == null ? null : recipeData.copy(); }
+
+    public NBTTagCompound recipeData() {
+        return recipeData == null ? null : recipeData.copy();
+    }
 
     static final class Line {
         final int ordinal;
@@ -81,11 +81,14 @@ public final class RecipeExecution {
 
         void roll(ResultChance source, MachineHandle machine) {
             float chance = requirement.chance;
-            boolean hit = chance > 0 && (source != null ? source.canWork(chance)
-                    : chance >= 1 || ThreadLocalRandom.current().nextFloat() < chance);
+            boolean hit = chance > 0
+                    && (source != null
+                            ? source.canWork(chance)
+                            : chance >= 1 || ThreadLocalRandom.current().nextFloat() < chance);
             stack = hit ? scaled : null;
-            if (!input && stack != null && requirement.advanced())
+            if (!input && stack != null && requirement.advanced()) {
                 stack = ItemProducts.output(requirement, multiplier, machine, true);
+            }
         }
     }
 
@@ -109,7 +112,9 @@ public final class RecipeExecution {
         multipliers = new double[this.recipe.inputCount() + this.recipe.outputCount()];
         localFactors = match.check == null ? null : new double[multipliers.length];
         for (int i = 0; i < multipliers.length; i++) {
-            if (localFactors != null) localFactors[i] = match.check.factor(bucket(i).ordinal, i < recipe.inputCount());
+            if (localFactors != null) {
+                localFactors[i] = match.check.factor(bucket(i).ordinal, i < recipe.inputCount());
+            }
             multipliers[i] = factor(match.query.modifiers, match.check, bucket(i).ordinal, i < recipe.inputCount());
         }
         lines = compile();
@@ -119,19 +124,30 @@ public final class RecipeExecution {
         this(recipe, parallel, data, types, null);
     }
 
-    RecipeExecution(CompiledRecipe recipe, int parallel, NBTTagCompound data, ResourceTypeRegistry types, MachineHandle machine) {
+    RecipeExecution(
+            CompiledRecipe recipe,
+            int parallel,
+            NBTTagCompound data,
+            ResourceTypeRegistry types,
+            MachineHandle machine) {
         this.machine = machine;
         NBTTagList saved = data.getTagList("DynamicOutputs", 10);
         if (!saved.isEmpty() || !recipe.callbacks.dynamicOutputs.isEmpty()) {
             dynamic = new ArrayList<>();
-            for (int i = 0; i < saved.tagCount(); i++) dynamic.add(ItemProducts.read(saved.getCompoundTagAt(i)));
+            for (int i = 0; i < saved.tagCount(); i++) {
+                dynamic.add(ItemProducts.read(saved.getCompoundTagAt(i)));
+            }
         }
-        recipeData = data.hasKey("ScriptData") ? data.getCompoundTag("ScriptData").copy() : null;
+        recipeData =
+                data.hasKey("ScriptData") ? data.getCompoundTag("ScriptData").copy() : null;
         base = recipe;
         localTime = data.hasKey("LocalTime") ? data.getDouble("LocalTime") : 1;
         localAdd = data.getDouble("LocalAdd");
-        localAdjustments = data.hasKey("LocalAdjustments") ? CostAdjustments.read(data.getCompoundTag("LocalAdjustments"), types) : null;
-        adjustments = data.hasKey("Adjustments") ? CostAdjustments.read(data.getCompoundTag("Adjustments"), types) : null;
+        localAdjustments = data.hasKey("LocalAdjustments")
+                ? CostAdjustments.read(data.getCompoundTag("LocalAdjustments"), types)
+                : null;
+        adjustments =
+                data.hasKey("Adjustments") ? CostAdjustments.read(data.getCompoundTag("Adjustments"), types) : null;
         this.recipe = adjustments == null ? recipe : adjustments.apply(recipe);
         this.parallel = parallel;
         parallelLimit = data.hasKey("ParallelLimit") ? data.getInteger("ParallelLimit") : parallel;
@@ -142,56 +158,86 @@ public final class RecipeExecution {
         multipliers = new double[this.recipe.inputCount() + this.recipe.outputCount()];
         localFactors = data.hasKey("LocalFactor0") ? new double[multipliers.length] : null;
         for (int i = 0; i < multipliers.length; i++) {
-            if (localFactors != null) localFactors[i] = data.getDouble("LocalFactor" + i);
+            if (localFactors != null) {
+                localFactors[i] = data.getDouble("LocalFactor" + i);
+            }
             multipliers[i] = data.getDouble("Multiplier" + i);
         }
         lines = compile();
         triggeredMask = data.getLong("TriggeredMask");
         if (extraMasks != null) {
-            for (int i = 0; i < extraMasks.length; i++) extraMasks[i] = data.getLong("TriggerWord" + i);
+            for (int i = 0; i < extraMasks.length; i++) {
+                extraMasks[i] = data.getLong("TriggerWord" + i);
+            }
         }
         byte[] outcomes = data.getByteArray("Rolls");
         if (outcomes.length == lines.length && data.hasKey("Rolls")) {
             for (int i = 0; i < lines.length; i++) {
-                if ((outcomes[i] & 1) == 0) lines[i].stack = null;
+                if ((outcomes[i] & 1) == 0) {
+                    lines[i].stack = null;
+                }
                 lines[i].attempted = (outcomes[i] & 2) != 0;
-                if (!lines[i].input && lines[i].requirement.advanced() && data.hasKey("Product" + i))
+                if (!lines[i].input && lines[i].requirement.advanced() && data.hasKey("Product" + i)) {
                     lines[i].stack = ItemProducts.read(data.getCompoundTag("Product" + i));
+                }
             }
             outputsRolled = data.getBoolean("OutputsRolled");
         }
         started = inputsRolled = true;
     }
 
-    /** Duration edits apply to new batches. A paid batch may only migrate with identical debits and products. */
     boolean compatible(CompiledRecipe next) {
-        if (next != null && adjustments != null) next = adjustments.apply(next);
-        if (next == null || next.maxParallel < parallel || recipe.requiredModeMask != next.requiredModeMask
+        if (next != null && adjustments != null) {
+            next = adjustments.apply(next);
+        }
+        if (next == null
+                || next.maxParallel < parallel
+                || recipe.requiredModeMask != next.requiredModeMask
                 || !recipe.modeSelections.equals(next.modeSelections)
                 || recipe.callbacks.dynamicOutputs.size() != next.callbacks.dynamicOutputs.size()
-                || recipe.recipeTick != next.recipeTick || recipe.factoryTick != next.factoryTick
-                || !recipe.threadName.equals(next.threadName) || !recipe.commands.equals(next.commands)
-                || recipe.inputCount() != next.inputCount() || recipe.outputCount() != next.outputCount()) return false;
+                || recipe.recipeTick != next.recipeTick
+                || recipe.factoryTick != next.factoryTick
+                || !recipe.threadName.equals(next.threadName)
+                || !recipe.commands.equals(next.commands)
+                || recipe.inputCount() != next.inputCount()
+                || recipe.outputCount() != next.outputCount()) {
+            return false;
+        }
         for (int i = 0; i < multipliers.length; i++) {
             CompiledRecipe.Bucket a = bucket(i);
             CompiledRecipe.Bucket b = i < next.inputCount() ? next.input(i) : next.output(i - next.inputCount());
-            if (a.type != b.type || a.ordinal != b.ordinal || a.size() != b.size()) return false;
+            if (a.type != b.type || a.ordinal != b.ordinal || a.size() != b.size()) {
+                return false;
+            }
             for (int j = 0; j < a.size(); j++) {
                 RecipeRequirement x = a.get(j), y = b.get(j);
-                if (x.amountAdd != y.amountAdd || x.fixedAmount != y.fixedAmount || x.perTick != y.perTick || x.chance != y.chance
-                        || x.triggerTime != y.triggerTime || x.triggerRepeatable != y.triggerRepeatable
+                if (x.amountAdd != y.amountAdd
+                        || x.fixedAmount != y.fixedAmount
+                        || x.perTick != y.perTick
+                        || x.chance != y.chance
+                        || x.triggerTime != y.triggerTime
+                        || x.triggerRepeatable != y.triggerRepeatable
                         || x.ignoreOutputCheck != y.ignoreOutputCheck
                         || !x.selectorTag.equals(y.selectorTag)
-                        || x.zeroable != y.zeroable || x.indexable != y.indexable || !sameStack(x, y)) return false;
+                        || x.zeroable != y.zeroable
+                        || x.indexable != y.indexable
+                        || !sameStack(x, y)) {
+                    return false;
+                }
             }
         }
         return true;
     }
 
     private static boolean sameStack(RecipeRequirement a, RecipeRequirement b) {
-        if (a.stack == b.stack) return true;
-        if (a.stack instanceof ItemRequirementStack x && b.stack instanceof ItemRequirementStack y
-                && !sameOptions(x, y)) return false;
+        if (a.stack == b.stack) {
+            return true;
+        }
+        if (a.stack instanceof ItemRequirementStack x
+                && b.stack instanceof ItemRequirementStack y
+                && !sameOptions(x, y)) {
+            return false;
+        }
         io.netty.buffer.ByteBuf left = io.netty.buffer.Unpooled.buffer();
         io.netty.buffer.ByteBuf right = io.netty.buffer.Unpooled.buffer();
         try {
@@ -199,67 +245,101 @@ public final class RecipeExecution {
             b.type.writeStack(right, b.stack);
             return left.equals(right);
         } catch (RuntimeException failure) {
-            java.util.logging.Logger.getLogger(RecipeExecution.class.getName()).log(java.util.logging.Level.WARNING,
-                    "Cannot compare reload costs for " + a.type.id(), failure);
+            java.util.logging.Logger.getLogger(RecipeExecution.class.getName())
+                    .log(java.util.logging.Level.WARNING, "Cannot compare reload costs for " + a.type.id(), failure);
             return false;
-        } finally { left.release(); right.release(); }
+        } finally {
+            left.release();
+            right.release();
+        }
     }
 
     private static boolean sameOptions(ItemRequirementStack a, ItemRequirementStack b) {
-        if (a.spec != b.spec && (a.spec == null || !a.spec.compatible(b.spec))) return false;
-        if (a.alternatives().size() != b.alternatives().size()) return false;
-        for (int i = 0; i < a.alternatives().size(); i++)
-            if (!sameOptions(a.alternatives().get(i), b.alternatives().get(i))) return false;
+        if (a.spec != b.spec && (a.spec == null || !a.spec.compatible(b.spec))) {
+            return false;
+        }
+        if (a.alternatives().size() != b.alternatives().size()) {
+            return false;
+        }
+        for (int i = 0; i < a.alternatives().size(); i++) {
+            if (!sameOptions(a.alternatives().get(i), b.alternatives().get(i))) {
+                return false;
+            }
+        }
         return true;
     }
 
     void save(NBTTagCompound data) {
-        if (recipeData != null) data.setTag("ScriptData", recipeData.copy());
+        if (recipeData != null) {
+            data.setTag("ScriptData", recipeData.copy());
+        }
         if (dynamic != null) {
             NBTTagList saved = new NBTTagList();
-            for (ItemRequirementStack stack : dynamic) saved.appendTag(ItemProducts.write(stack));
+            for (ItemRequirementStack stack : dynamic) {
+                saved.appendTag(ItemProducts.write(stack));
+            }
             data.setTag("DynamicOutputs", saved);
         }
         data.setDouble("LocalTime", localTime);
         data.setDouble("LocalAdd", localAdd);
-        if (localFactors != null) for (int i = 0; i < localFactors.length; i++) data.setDouble("LocalFactor" + i, localFactors[i]);
-        if (localAdjustments != null) data.setTag("LocalAdjustments", localAdjustments.save());
-        if (adjustments != null) data.setTag("Adjustments", adjustments.save());
+        if (localFactors != null) {
+            for (int i = 0; i < localFactors.length; i++) {
+                data.setDouble("LocalFactor" + i, localFactors[i]);
+            }
+        }
+        if (localAdjustments != null) {
+            data.setTag("LocalAdjustments", localAdjustments.save());
+        }
+        if (adjustments != null) {
+            data.setTag("Adjustments", adjustments.save());
+        }
         data.setInteger("ParallelLimit", parallelLimit);
         data.setDouble("DurationMultiplier", durationMultiplier);
         data.setInteger("Group", group);
         data.setBoolean("Overflow", ignoreOverflow);
         data.setLong("TriggeredMask", triggeredMask);
         if (extraMasks != null) {
-            for (int i = 0; i < extraMasks.length; i++) data.setLong("TriggerWord" + i, extraMasks[i]);
+            for (int i = 0; i < extraMasks.length; i++) {
+                data.setLong("TriggerWord" + i, extraMasks[i]);
+            }
         }
         byte[] outcomes = new byte[lines.length];
         for (int i = 0; i < lines.length; i++) {
             Line line = lines[i];
-            if (line.stack != null || line.requirement.perTick && !line.requirement.isTriggered()
-                    || line.requirement.triggerRepeatable) outcomes[i] = 1;
-            if (line.attempted) outcomes[i] |= 2;
-            if (!line.input && line.attempted && line.stack != null && line.requirement.advanced())
+            if (line.stack != null
+                    || line.requirement.perTick && !line.requirement.isTriggered()
+                    || line.requirement.triggerRepeatable) {
+                outcomes[i] = 1;
+            }
+            if (line.attempted) {
+                outcomes[i] |= 2;
+            }
+            if (!line.input && line.attempted && line.stack != null && line.requirement.advanced()) {
                 data.setTag("Product" + i, ItemProducts.write((ItemRequirementStack) line.stack));
+            }
         }
         data.setByteArray("Rolls", outcomes);
         data.setBoolean("OutputsRolled", outputsRolled);
-        for (int i = 0; i < multipliers.length; i++) data.setDouble("Multiplier" + i, multipliers[i]);
+        for (int i = 0; i < multipliers.length; i++) {
+            data.setDouble("Multiplier" + i, multipliers[i]);
+        }
     }
 
     private CompiledRecipe.Bucket bucket(int i) {
         return i < recipe.inputCount() ? recipe.input(i) : recipe.output(i - recipe.inputCount());
     }
 
-    /** Rebind only on a ledger change. Preserve previously decided rolls and the attempt's own modifiers. */
-    long recalculate(com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers modifiers, ResourceTypeRegistry types) {
-        duration = Math.max(1, Math.round((base.durationTicks + localAdd + modifiers.durationAdd)
-                * modifiers.duration * localTime));
+    long recalculate(
+            com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers modifiers, ResourceTypeRegistry types) {
+        duration = Math.max(
+                1,
+                Math.round((base.durationTicks + localAdd + modifiers.durationAdd) * modifiers.duration * localTime));
         durationMultiplier = durationMultiplier(base, duration);
         adjustments = CostAdjustments.combine(localAdjustments, modifiers, types);
         recipe = adjustments == null ? base : adjustments.apply(base);
         for (int i = 0; i < multipliers.length; i++) {
-            double current = i < recipe.inputCount() ? modifiers.input(bucket(i).ordinal) : modifiers.output(bucket(i).ordinal);
+            double current =
+                    i < recipe.inputCount() ? modifiers.input(bucket(i).ordinal) : modifiers.output(bucket(i).ordinal);
             multipliers[i] = current * (localFactors == null ? 1 : localFactors[i]);
         }
         Line[] previous = lines;
@@ -267,25 +347,36 @@ public final class RecipeExecution {
         for (int i = 0; i < lines.length; i++) {
             Line old = previous[i], line = lines[i];
             line.attempted = old.attempted;
-            if (old.attempted && (old.stack == null || !old.input && old.requirement.advanced())) line.stack = old.stack;
+            if (old.attempted && (old.stack == null || !old.input && old.requirement.advanced())) {
+                line.stack = old.stack;
+            }
         }
         return duration;
     }
 
     private Line[] compile() {
         int count = 0;
-        for (int i = 0; i < multipliers.length; i++) count += bucket(i).size();
+        for (int i = 0; i < multipliers.length; i++) {
+            count += bucket(i).size();
+        }
         Line[] result = new Line[count];
         int k = 0, triggers = 0;
         for (int i = 0; i < multipliers.length; i++) {
             CompiledRecipe.Bucket b = bucket(i);
             for (int j = 0; j < b.size(); j++) {
                 RecipeRequirement r = b.get(j);
-                result[k++] = new Line(b.ordinal, r, i < recipe.inputCount(), multipliers[i], durationMultiplier,
+                result[k++] = new Line(
+                        b.ordinal,
+                        r,
+                        i < recipe.inputCount(),
+                        multipliers[i],
+                        durationMultiplier,
                         r.isTriggered() ? triggers++ : -1);
             }
         }
-        if (triggers > 64 && extraMasks == null) extraMasks = new long[(triggers - 1) >>> 6];
+        if (triggers > 64 && extraMasks == null) {
+            extraMasks = new long[(triggers - 1) >>> 6];
+        }
         return result;
     }
 
@@ -299,16 +390,27 @@ public final class RecipeExecution {
         }
     }
 
-    public boolean start() { return start(null); }
+    public boolean start() {
+        return start(null);
+    }
+
     public boolean start(ResultChance source) {
-        if (started || initial == null) return false;
-        if (!ignoreOverflow && transact(initial, false, false, true) != BlockingReason.NONE) return false;
+        if (started || initial == null) {
+            return false;
+        }
+        if (!ignoreOverflow && transact(initial, false, false, true) != BlockingReason.NONE) {
+            return false;
+        }
         if (!inputsRolled) {
-            if (items != null) inputChance = source;
+            if (items != null) {
+                inputChance = source;
+            }
             rollBatch(true, source);
             inputsRolled = true;
         }
-        if (transact(initial, true, false, false) != BlockingReason.NONE) return false;
+        if (transact(initial, true, false, false) != BlockingReason.NONE) {
+            return false;
+        }
         started = true;
         initial = null;
         items = null;
@@ -316,20 +418,28 @@ public final class RecipeExecution {
         return true;
     }
 
-    /** Called once the active slot and all start handlers have published their data. */
     public void prepareDynamicOutputs() {
-        if (!started || finished || dynamic != null || recipe.callbacks.dynamicOutputs.isEmpty()) return;
+        if (!started || finished || dynamic != null || recipe.callbacks.dynamicOutputs.isEmpty()) {
+            return;
+        }
         dynamic = new ArrayList<>();
         for (var provider : recipe.callbacks.dynamicOutputs) {
             try {
                 List<ItemStack> products = provider.produce(machine);
-                if (products == null) continue;
-                for (ItemStack stack : products)
-                    if (stack != null && !stack.isEmpty()) dynamic.add(ItemProducts.concrete(stack));
+                if (products == null) {
+                    continue;
+                }
+                for (ItemStack stack : products) {
+                    if (stack != null && !stack.isEmpty()) {
+                        dynamic.add(ItemProducts.concrete(stack));
+                    }
+                }
             } catch (RuntimeException failure) {
-                // Inputs have committed. A broken bonus provider must not discard the paid batch.
-                java.util.logging.Logger.getLogger(RecipeExecution.class.getName()).log(java.util.logging.Level.WARNING,
-                        "Cannot create dynamic outputs for " + recipe.id, failure);
+                java.util.logging.Logger.getLogger(RecipeExecution.class.getName())
+                        .log(
+                                java.util.logging.Level.WARNING,
+                                "Cannot create dynamic outputs for " + recipe.id,
+                                failure);
             }
         }
     }
@@ -339,12 +449,14 @@ public final class RecipeExecution {
         return result < 0 ? Long.MAX_VALUE : result;
     }
 
-    /** Use the same rounded, duration-adjusted costs as the transaction and direct debit paths. */
     public long energyPerTick(boolean input) {
         long sum = 0;
         for (Line line : lines) {
             RecipeRequirement r = line.requirement;
-            if (line.input == input && r.perTick && !r.isTriggered() && r.chance > 0
+            if (line.input == input
+                    && r.perTick
+                    && !r.isTriggered()
+                    && r.chance > 0
                     && line.scaled instanceof EnergyRequirementStack energy) {
                 sum = ResourceAmounts.add(sum, total(energy.amount(), r));
             }
@@ -352,57 +464,84 @@ public final class RecipeExecution {
         return sum;
     }
 
-    /** Called on demand. Never invoke providers, transforms or random rolls while inspecting a batch. */
     public List<ExecutionPreview> outputPreview() {
         List<ExecutionPreview> result = new ArrayList<>();
         for (Line line : lines) {
             RecipeRequirement r = line.requirement;
-            if (line.input || r.chance == 0 || r.isTriggered() && !due(line, triggerTick(r))) continue;
+            if (line.input || r.chance == 0 || r.isTriggered() && !due(line, triggerTick(r))) {
+                continue;
+            }
             Object product = line.attempted && !r.perTick ? line.stack : line.scaled;
-            if (!(product instanceof RecipeStack<?> stack) || stack instanceof EnergyRequirementStack || stack.amount() == 0) continue;
+            if (!(product instanceof RecipeStack<?> stack)
+                    || stack instanceof EnergyRequirementStack
+                    || stack.amount() == 0) {
+                continue;
+            }
             long min = stack.amount();
             if (!line.attempted && stack instanceof ItemRequirementStack item && item.advanced()) {
                 min = ItemProducts.amount(item.minAmount(), r.amountAdd, line.multiplier);
             }
             result.add(new ExecutionPreview(stack, total(min, r), total(stack.amount(), r), r.perTick));
         }
-        if (dynamic != null) for (ItemRequirementStack stack : dynamic) {
-            result.add(new ExecutionPreview(stack, stack.amount(), stack.amount(), false));
+        if (dynamic != null) {
+            for (ItemRequirementStack stack : dynamic) {
+                result.add(new ExecutionPreview(stack, stack.amount(), stack.amount(), false));
+            }
         }
         return Collections.unmodifiableList(result);
     }
 
     public List<ItemStack> dynamicOutputs() {
-        if (dynamic == null) return Collections.emptyList();
+        if (dynamic == null) {
+            return Collections.emptyList();
+        }
         List<ItemStack> result = new ArrayList<>(dynamic.size());
-        for (ItemRequirementStack stack : dynamic) result.add(stack.output(Math.toIntExact(stack.amount())));
+        for (ItemRequirementStack stack : dynamic) {
+            result.add(stack.output(Math.toIntExact(stack.amount())));
+        }
         return Collections.unmodifiableList(result);
     }
 
     private void deliverDynamic(RecipeInventory.Scope scope) {
         int ordinal = scope.registry.ordinalOf(BuiltinResources.ITEM);
-        if (ordinal < 0) return;
+        if (ordinal < 0) {
+            return;
+        }
         List handlers = scope.handlers(ordinal, false, "");
         for (ItemRequirementStack stack : dynamic) {
             TransactionLog tx = new TransactionLog();
             try {
                 BuiltinResources.ITEM.insertAvailable(stack, handlers, tx);
                 tx.commit();
-            } finally { tx.clear(); }
+            } finally {
+                tx.clear();
+            }
         }
     }
 
-    boolean outputsRolled() { return outputsRolled; }
-    public boolean finish(RecipeInventory inventory) { return finish(inventory, null); }
+    boolean outputsRolled() {
+        return outputsRolled;
+    }
+
+    public boolean finish(RecipeInventory inventory) {
+        return finish(inventory, null);
+    }
+
     public boolean finish(RecipeInventory inventory, ResultChance source) {
-        if (!started || finished) return false;
+        if (!started || finished) {
+            return false;
+        }
         if (!outputsRolled) {
             rollBatch(false, source);
             outputsRolled = true;
         }
         RecipeInventory.Scope scope = inventory.group(group);
-        if (scope == null || transact(scope, false, false, false) != BlockingReason.NONE) return false;
-        if (dynamic != null) deliverDynamic(scope);
+        if (scope == null || transact(scope, false, false, false) != BlockingReason.NONE) {
+            return false;
+        }
+        if (dynamic != null) {
+            deliverDynamic(scope);
+        }
         finished = true;
         return true;
     }
@@ -413,29 +552,40 @@ public final class RecipeExecution {
 
     private boolean due(Line line, long tick) {
         int index = line.triggerIndex;
-        if (index < 0 || tick != triggerTick(line.requirement)) return false;
+        if (index < 0 || tick != triggerTick(line.requirement)) {
+            return false;
+        }
         long word = index < 64 ? triggeredMask : extraMasks[(index >>> 6) - 1];
         return (word & (1L << index)) == 0;
     }
 
     private void mark(int index, boolean value) {
         long bit = 1L << index;
-        if (index < 64) triggeredMask = value ? triggeredMask | bit : triggeredMask & ~bit;
-        else if (value) extraMasks[(index >>> 6) - 1] |= bit;
-        else extraMasks[(index >>> 6) - 1] &= ~bit;
+        if (index < 64) {
+            triggeredMask = value ? triggeredMask | bit : triggeredMask & ~bit;
+        } else if (value) {
+            extraMasks[(index >>> 6) - 1] |= bit;
+        } else {
+            extraMasks[(index >>> 6) - 1] &= ~bit;
+        }
     }
 
     void progressChanged(long elapsed, long total) {
         duration = total;
-        if (!recipe.hasTriggerRequirement) return;
+        if (!recipe.hasTriggerRequirement) {
+            return;
+        }
         for (Line line : lines) {
-            if (line.requirement.triggerRepeatable && elapsed < triggerTick(line.requirement)) mark(line.triggerIndex, false);
+            if (line.requirement.triggerRepeatable && elapsed < triggerTick(line.requirement)) {
+                mark(line.triggerIndex, false);
+            }
         }
     }
 
-    /** Executes triggered requirements scheduled for {@code elapsedTick} (1-based). */
     public BlockingReason executeTriggers(RecipeInventory inventory, long elapsedTick) {
-        if (!recipe.hasTriggerRequirement || elapsedTick <= 0) return BlockingReason.NONE;
+        if (!recipe.hasTriggerRequirement || elapsedTick <= 0) {
+            return BlockingReason.NONE;
+        }
         boolean hasDue = false;
         for (Line line : lines) {
             if (due(line, elapsedTick)) {
@@ -443,40 +593,69 @@ public final class RecipeExecution {
                 break;
             }
         }
-        if (!hasDue) return BlockingReason.NONE;
+        if (!hasDue) {
+            return BlockingReason.NONE;
+        }
         RecipeInventory.Scope scope = inventory.group(group);
-        if (scope == null) return BlockingReason.MISSING_INPUT;
+        if (scope == null) {
+            return BlockingReason.MISSING_INPUT;
+        }
         TransactionLog tx = new TransactionLog();
         try {
             for (Line line : lines) {
                 RecipeRequirement r = line.requirement;
-                if (!due(line, elapsedTick)) continue;
-                if (r.triggerRepeatable || !line.attempted) line.roll(null, machine);
+                if (!due(line, elapsedTick)) {
+                    continue;
+                }
+                if (r.triggerRepeatable || !line.attempted) {
+                    line.roll(null, machine);
+                }
                 line.attempted = true;
-                if (line.stack == null) continue;
+                if (line.stack == null) {
+                    continue;
+                }
                 if (line.input && r.advanced()) {
-                    if (!AdvancedInputs.trigger(recipe, scope, machine, line, parallel, tx)) return failure(line);
+                    if (!AdvancedInputs.trigger(recipe, scope, machine, line, parallel, tx)) {
+                        return failure(line);
+                    }
                     continue;
                 }
                 ResourceType type = r.type;
                 List handlers = scope.handlers(line.ordinal, line.input, r.selectorTag);
                 int count = r.fixedAmount ? 1 : parallel;
                 boolean skipCheck = !line.input && (ignoreOverflow || r.ignoreOutputCheck);
-                if (skipCheck) count = type.computeMaxOutputParallel(line.stack, count, handlers);
-                if (count == 0) continue;
-                boolean accepted = line.input ? type.reserveInput(line.stack, count, handlers, tx)
+                if (skipCheck) {
+                    count = type.computeMaxOutputParallel(line.stack, count, handlers);
+                }
+                if (count == 0) {
+                    continue;
+                }
+                boolean accepted = line.input
+                        ? type.reserveInput(line.stack, count, handlers, tx)
                         : type.reserveOutput(line.stack, count, handlers, tx);
-                if (!accepted && !skipCheck) return failure(line);
+                if (!accepted && !skipCheck) {
+                    return failure(line);
+                }
             }
             tx.commit();
-            for (Line line : lines) if (due(line, elapsedTick)) mark(line.triggerIndex, true);
+            for (Line line : lines) {
+                if (due(line, elapsedTick)) {
+                    mark(line.triggerIndex, true);
+                }
+            }
             return BlockingReason.NONE;
-        } finally { tx.clear(); }
+        } finally {
+            tx.clear();
+        }
     }
 
     private static BlockingReason failure(Line line) {
-        if (!line.input) return BlockingReason.OUTPUT_FULL;
-        return line.stack instanceof EnergyRequirementStack ? BlockingReason.ENERGY_INSUFFICIENT : BlockingReason.MISSING_INPUT;
+        if (!line.input) {
+            return BlockingReason.OUTPUT_FULL;
+        }
+        return line.stack instanceof EnergyRequirementStack
+                ? BlockingReason.ENERGY_INSUFFICIENT
+                : BlockingReason.MISSING_INPUT;
     }
 
     private BlockingReason transact(RecipeInventory.Scope scope, boolean input, boolean tick, boolean probe) {
@@ -484,7 +663,9 @@ public final class RecipeExecution {
         try {
             if (tick) {
                 for (Line line : lines) {
-                    if (line.requirement.perTick && !line.requirement.isTriggered()) line.roll(null, machine);
+                    if (line.requirement.perTick && !line.requirement.isTriggered()) {
+                        line.roll(null, machine);
+                    }
                 }
             }
             int allocated = 0;
@@ -493,12 +674,15 @@ public final class RecipeExecution {
                 for (int i = 0; i < recipe.inputCount(); i++) {
                     CompiledRecipe.Bucket b = recipe.input(i);
                     if (!tick && items != null && items.bucketIndex == i) {
-                        if (!items.fits(b, multipliers[i], parallel, tx, lines, offset, inputChance, true))
+                        if (!items.fits(b, multipliers[i], parallel, tx, lines, offset, inputChance, true)) {
                             return BlockingReason.MISSING_INPUT;
+                        }
                         allocated |= 1 << b.ordinal;
                     } else if (multipliers[i] > 0 && ItemAllocation.required(b)) {
-                        if (!ItemAllocation.current().reserve(b, scope, multipliers[i], parallel, lines, offset, tick, tx))
+                        if (!ItemAllocation.current()
+                                .reserve(b, scope, multipliers[i], parallel, lines, offset, tick, tx)) {
                             return BlockingReason.MISSING_INPUT;
+                        }
                         allocated |= 1 << b.ordinal;
                     }
                     offset += b.size();
@@ -506,64 +690,111 @@ public final class RecipeExecution {
             }
             for (Line line : lines) {
                 RecipeRequirement r = line.requirement;
-                if (r.isTriggered()) continue;
-                if (line.input && (allocated & (1 << line.ordinal)) != 0) continue;
-                if (line.stack == null || (!probe && tick != r.perTick) || (!tick && line.input != input)) continue;
+                if (r.isTriggered()) {
+                    continue;
+                }
+                if (line.input && (allocated & (1 << line.ordinal)) != 0) {
+                    continue;
+                }
+                if (line.stack == null || (!probe && tick != r.perTick) || (!tick && line.input != input)) {
+                    continue;
+                }
                 ResourceType type = r.type;
                 List handlers = scope.handlers(line.ordinal, line.input, r.selectorTag);
                 int count = r.fixedAmount ? 1 : parallel;
                 if ((ignoreOverflow || r.ignoreOutputCheck) && !line.input) {
-                    if (probe) continue;
+                    if (probe) {
+                        continue;
+                    }
                     count = type.computeMaxOutputParallel(line.stack, count, handlers);
                 }
-                if (count == 0) continue;
-                boolean accepted = line.input ? type.reserveInput(line.stack, count, handlers, tx)
+                if (count == 0) {
+                    continue;
+                }
+                boolean accepted = line.input
+                        ? type.reserveInput(line.stack, count, handlers, tx)
                         : type.reserveOutput(line.stack, count, handlers, tx);
-                if (!accepted && (line.input || !(ignoreOverflow || r.ignoreOutputCheck))) return failure(line);
+                if (!accepted && (line.input || !(ignoreOverflow || r.ignoreOutputCheck))) {
+                    return failure(line);
+                }
             }
-            if (!probe) tx.commit();
+            if (!probe) {
+                tx.commit();
+            }
             return BlockingReason.NONE;
-        } finally { tx.clear(); }
+        } finally {
+            tx.clear();
+        }
     }
 
     TickCost bind(RecipeInventory inventory) {
         RecipeInventory.Scope scope = initial != null ? initial : inventory.group(group);
-        if (scope == null) return null;
+        if (scope == null) {
+            return null;
+        }
         LongEnergyStorage energy = null;
         FlatFluidStorage fluid = null;
         long fe = 0;
         int tank = 0;
         FluidStack cost = null;
         for (Line line : lines) {
-            if (!line.requirement.perTick || line.requirement.isTriggered()) continue;
-            if (line.requirement.chance > 0 && line.requirement.chance < 1) return transactionalTick(scope);
-            if (line.stack == null) continue;
-            if (line.stack instanceof EnergyRequirementStack tickEnergy && tickEnergy.amount() == 0) continue;
-            if (!line.input) return transactionalTick(scope);
+            if (!line.requirement.perTick || line.requirement.isTriggered()) {
+                continue;
+            }
+            if (line.requirement.chance > 0 && line.requirement.chance < 1) {
+                return transactionalTick(scope);
+            }
+            if (line.stack == null) {
+                continue;
+            }
+            if (line.stack instanceof EnergyRequirementStack tickEnergy && tickEnergy.amount() == 0) {
+                continue;
+            }
+            if (!line.input) {
+                return transactionalTick(scope);
+            }
             List<Object> handlers = scope.handlers(line.ordinal, true, line.requirement.selectorTag);
-            if (handlers.size() != 1) return transactionalTick(scope);
+            if (handlers.size() != 1) {
+                return transactionalTick(scope);
+            }
             Object handler = handlers.get(0);
-            if (handler instanceof LongEnergyStorage && line.stack instanceof EnergyRequirementStack && energy == null) {
+            if (handler instanceof LongEnergyStorage
+                    && line.stack instanceof EnergyRequirementStack
+                    && energy == null) {
                 energy = (LongEnergyStorage) handler;
-                fe = ResourceAmounts.required(((EnergyRequirementStack) line.stack).amount(), line.requirement.fixedAmount ? 1 : parallel);
-                if (fe < 0) return null;
-            } else if (handler instanceof FlatFluidStorage && line.stack instanceof FluidRequirementStack && fluid == null) {
+                fe = ResourceAmounts.required(
+                        ((EnergyRequirementStack) line.stack).amount(), line.requirement.fixedAmount ? 1 : parallel);
+                if (fe < 0) {
+                    return null;
+                }
+            } else if (handler instanceof FlatFluidStorage
+                    && line.stack instanceof FluidRequirementStack
+                    && fluid == null) {
                 fluid = (FlatFluidStorage) handler;
                 FluidRequirementStack stack = (FluidRequirementStack) line.stack;
                 NBTTagCompound tag = stack.tag();
-                if (tag != null && !tag.isEmpty()) return transactionalTick(scope);
+                if (tag != null && !tag.isEmpty()) {
+                    return transactionalTick(scope);
+                }
                 long volume = ResourceAmounts.required(stack.amount(), line.requirement.fixedAmount ? 1 : parallel);
-                if (volume == 0) continue;
-                if (volume < 0 || volume > Integer.MAX_VALUE || fluid.getTankCount() != 1) return transactionalTick(scope);
+                if (volume == 0) {
+                    continue;
+                }
+                if (volume < 0 || volume > Integer.MAX_VALUE || fluid.getTankCount() != 1) {
+                    return transactionalTick(scope);
+                }
                 cost = new FluidStack(stack.fluid(), (int) volume, tag);
-            } else return transactionalTick(scope);
+            } else {
+                return transactionalTick(scope);
+            }
         }
         return new TickCost(energy, fe, fluid, tank, cost);
     }
 
     private TickCost transactionalTick(RecipeInventory.Scope scope) {
         return new TickCost(null, 0, null, 0, null) {
-            @Override public BlockingReason debit() {
+            @Override
+            public BlockingReason debit() {
                 return transact(scope, true, true, false);
             }
         };

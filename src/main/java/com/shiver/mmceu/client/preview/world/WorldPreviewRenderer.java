@@ -1,11 +1,6 @@
 package com.shiver.mmceu.client.preview.world;
 
-import com.shiver.mmceu.machine.TileController;
-
-import com.shiver.mmceu.core.config.MMCEUConfig;
-
 import com.shiver.mmceu.MMCEUMod;
-
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
@@ -13,9 +8,26 @@ import com.shiver.mmceu.client.preview.render.PreviewFrustum;
 import com.shiver.mmceu.client.preview.render.SectionGpuMesh;
 import com.shiver.mmceu.client.preview.render.SectionMeshCompiler;
 import com.shiver.mmceu.client.preview.render.SectionMeshData;
+import com.shiver.mmceu.core.config.MMCEUConfig;
+import com.shiver.mmceu.machine.TileController;
 import it.unimi.dsi.fastutil.bytes.ByteArrayList;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.DoubleBuffer;
+import java.nio.FloatBuffer;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
@@ -36,104 +48,77 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL20;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.DoubleBuffer;
-import java.nio.FloatBuffer;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashSet;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-
-/**
- * In-world Litematica-grade VBO renderer for {@link WorldPreviewManager}.
- * <p>
- * Features:
- * <ul>
- *     <li>Frustum culling ({@link PreviewFrustum}) + client render-distance culling on both 3D sections and per-section layer tiles.</li>
- *     <li>Time/byte-budgeted VBO uploads ({@code <= 2.0 ms} or {@code <= 6 MiB} per frame) linked to {@link Config#previewVramBudgetMB} with unconditional release for empty/shrinking meshes.</li>
- *     <li>Depth Pre-Pass + {@code GL_CONSTANT_ALPHA} for opaque/cutout ghost blocks; standard {@code SRC_ALPHA} with scaled vertex alpha for translucent blocks (preserving stained-glass transparency).</li>
- *     <li>Zero-latency layer slicing with per-section {@code GL_CLIP_PLANE0/1} scoping, exact camera eye position, and 8-layer LRU per-section tile caches.</li>
- *     <li>Batched exposed-face verification overlays (Red / Orange / Magenta), overall bounding box, and controller anchor box.</li>
- *     <li>Frustum-culled, distance-sorted, budgeted, exception-isolated TESR rendering with explicit GL blend reset.</li>
- *     <li>Strict lightmap, OptiFine shader program, and GL state isolation.</li>
- * </ul>
- */
 public final class WorldPreviewRenderer {
 
     private static final int SINGLE_LAYER_CACHE_CAPACITY = 8;
-    private static final int GL_CONSTANT_ALPHA           = 0x8003;
+    private static final int GL_CONSTANT_ALPHA = 0x8003;
     private static final int GL_ONE_MINUS_CONSTANT_ALPHA = 0x8004;
-    private static final int SOLID_IDX                   = BlockRenderLayer.SOLID.ordinal();
-    private static final int CUTOUT_MIPPED_IDX           = BlockRenderLayer.CUTOUT_MIPPED.ordinal();
-    private static final int CUTOUT_IDX                  = BlockRenderLayer.CUTOUT.ordinal();
-    private static final int TRANSLUCENT_IDX             = BlockRenderLayer.TRANSLUCENT.ordinal();
+    private static final int SOLID_IDX = BlockRenderLayer.SOLID.ordinal();
+    private static final int CUTOUT_MIPPED_IDX = BlockRenderLayer.CUTOUT_MIPPED.ordinal();
+    private static final int CUTOUT_IDX = BlockRenderLayer.CUTOUT.ordinal();
+    private static final int TRANSLUCENT_IDX = BlockRenderLayer.TRANSLUCENT.ordinal();
 
-    // Per-section clip flag bitmasks (applied ONLY to sections actually straddling a cut plane)
-    private static final byte CLIP_NONE            = 0;
-    private static final byte CLIP_TOP_WITH_CAP    = 1 << 0;
-    private static final byte CLIP_TOP_NO_CAP      = 1 << 1;
+    private static final byte CLIP_NONE = 0;
+    private static final byte CLIP_TOP_WITH_CAP = 1 << 0;
+    private static final byte CLIP_TOP_NO_CAP = 1 << 1;
     private static final byte CLIP_BOTTOM_WITH_CAP = 1 << 2;
-    private static final byte CLIP_BOTTOM_NO_CAP   = 1 << 3;
+    private static final byte CLIP_BOTTOM_NO_CAP = 1 << 3;
 
-    private static final FloatBuffer   GL_PROJ_BUF     = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
-    private static final FloatBuffer   GL_MV_BUF       = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
-    private static final DoubleBuffer  CLIP_PLANE_BUF  = ByteBuffer.allocateDirect(4 * 8).order(ByteOrder.nativeOrder()).asDoubleBuffer();
+    private static final FloatBuffer GL_PROJ_BUF =
+            ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+    private static final FloatBuffer GL_MV_BUF =
+            ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+    private static final DoubleBuffer CLIP_PLANE_BUF =
+            ByteBuffer.allocateDirect(4 * 8).order(ByteOrder.nativeOrder()).asDoubleBuffer();
     private static final Set<Class<?>> LOGGED_TESR_ERR = ConcurrentHashMap.newKeySet();
 
-    private final SectionGpuMesh.StagingBuffer staging         = new SectionGpuMesh.StagingBuffer();
-    private final PreviewFrustum               frustum         = new PreviewFrustum();
-    private final float[]                      projMatrix      = new float[16];
-    private final float[]                      modelViewMatrix = new float[16];
+    private final SectionGpuMesh.StagingBuffer staging = new SectionGpuMesh.StagingBuffer();
+    private final PreviewFrustum frustum = new PreviewFrustum();
+    private final float[] projMatrix = new float[16];
+    private final float[] modelViewMatrix = new float[16];
 
     @Nullable
-    private PreviewVoxelGrid   grid;
+    private PreviewVoxelGrid grid;
+
     @Nullable
     private PreviewBlockAccess blockAccess;
 
     @Nullable
-    private SectionGpuMesh[]                  sectionMeshes;
+    private SectionGpuMesh[] sectionMeshes;
+
     @Nullable
     private SectionGpuMesh.HighlightGpuMesh[] sectionOverlays;
 
     private final Int2ObjectOpenHashMap<List<BlockPos>> fallbacksBySection = new Int2ObjectOpenHashMap<>();
     private boolean fallbackMeshDirty = false;
+
     @Nullable
     private SectionGpuMesh fallbackMesh;
 
-    // 8-entry LRU per-section tile caches for single-layer slices, top caps, and bottom caps
     private final LayerCache singleLayerCache = new LayerCache(SINGLE_LAYER_CACHE_CAPACITY);
-    private final LayerCache topCapCache      = new LayerCache(SINGLE_LAYER_CACHE_CAPACITY);
-    private final LayerCache bottomCapCache   = new LayerCache(SINGLE_LAYER_CACHE_CAPACITY);
+    private final LayerCache topCapCache = new LayerCache(SINGLE_LAYER_CACHE_CAPACITY);
+    private final LayerCache bottomCapCache = new LayerCache(SINGLE_LAYER_CACHE_CAPACITY);
 
     private long sceneGpuBytes = 0L;
 
-    // Reusable per-frame scratch lists (zero allocation per frame)
-    private final List<SectionGpuMesh>                  unclippedSectionsScratch = new ArrayList<>(128);
-    private final List<SectionGpuMesh>                  clippedSectionsScratch   = new ArrayList<>(32);
-    private final ByteArrayList                         clippedSectionFlags      = new ByteArrayList(32);
+    private final List<SectionGpuMesh> unclippedSectionsScratch = new ArrayList<>(128);
+    private final List<SectionGpuMesh> clippedSectionsScratch = new ArrayList<>(32);
+    private final ByteArrayList clippedSectionFlags = new ByteArrayList(32);
 
-    private final List<TranslucentDrawItem>             translucentItemsScratch  = new ArrayList<>(64);
+    private final List<TranslucentDrawItem> translucentItemsScratch = new ArrayList<>(64);
 
     private final List<SectionGpuMesh.HighlightGpuMesh> unclippedOverlaysScratch = new ArrayList<>(64);
-    private final List<SectionGpuMesh.HighlightGpuMesh> clippedOverlaysScratch   = new ArrayList<>(32);
-    private final ByteArrayList                         clippedOverlayFlags      = new ByteArrayList(32);
+    private final List<SectionGpuMesh.HighlightGpuMesh> clippedOverlaysScratch = new ArrayList<>(32);
+    private final ByteArrayList clippedOverlayFlags = new ByteArrayList(32);
 
-    private final List<SectionGpuMesh>                  capMeshesScratch         = new ArrayList<>(64);
-    private final List<SectionGpuMesh.HighlightGpuMesh> capOverlaysScratch       = new ArrayList<>(64);
-    private final List<BlockPos>                        visibleTesrScratch       = new ArrayList<>(64);
+    private final List<SectionGpuMesh> capMeshesScratch = new ArrayList<>(64);
+    private final List<SectionGpuMesh.HighlightGpuMesh> capOverlaysScratch = new ArrayList<>(64);
+    private final List<BlockPos> visibleTesrScratch = new ArrayList<>(64);
 
     private static final class TranslucentDrawItem {
         final SectionGpuMesh mesh;
-        final byte           clipFlags;
-        final float          distSq;
+        final byte clipFlags;
+        final float distSq;
 
         TranslucentDrawItem(SectionGpuMesh mesh, byte clipFlags, float distSq) {
             this.mesh = mesh;
@@ -151,12 +136,6 @@ public final class WorldPreviewRenderer {
         this.sectionOverlays = new SectionGpuMesh.HighlightGpuMesh[slots];
     }
 
-    /**
-     * Uploads a single compiled world section (4-layer block VBO + error overlay VBO) on the render thread.
-     * Empty or shrinking meshes are unconditionally released/updated even if global VRAM is at budget.
-     *
-     * @return approximate uploaded bytes (used for per-frame upload budgeting).
-     */
     public long uploadSection(@Nonnull WorldSectionCompiler.WorldSectionMeshData data) {
         if (grid == null || sectionMeshes == null || sectionOverlays == null) {
             return 0L;
@@ -169,7 +148,6 @@ public final class WorldPreviewRenderer {
         long maxVramBytes = getMaxVramBytes();
         long uploadedBytes = 0L;
 
-        // Track main-thread fallbacks per section
         SectionMeshData blockData = data.getBlockMesh();
         if (!blockData.getFallbackPositions().isEmpty()) {
             fallbacksBySection.put(secIdx, blockData.getFallbackPositions());
@@ -178,7 +156,6 @@ public final class WorldPreviewRenderer {
             fallbackMeshDirty = true;
         }
 
-        // Upload or dispose ghost block layers (empty / shrinking updates ALWAYS proceed)
         SectionGpuMesh mesh = sectionMeshes[secIdx];
         long existingBytes = mesh != null ? mesh.getTotalBytes() : 0L;
         if (blockData.isEmpty() && blockData.getTesrPositions().isEmpty()) {
@@ -195,9 +172,12 @@ public final class WorldPreviewRenderer {
                     PreviewSubChunk sec = grid.getSectionByGridIndex(secIdx);
                     if (sec != null) {
                         mesh = new SectionGpuMesh(
-                            sec.originX, sec.originY, sec.originZ,
-                            sec.originX + 16.0f, sec.originY + 16.0f, sec.originZ + 16.0f
-                        );
+                                sec.originX,
+                                sec.originY,
+                                sec.originZ,
+                                sec.originX + 16.0f,
+                                sec.originY + 16.0f,
+                                sec.originZ + 16.0f);
                         sectionMeshes[secIdx] = mesh;
                     }
                 }
@@ -213,7 +193,6 @@ public final class WorldPreviewRenderer {
             }
         }
 
-        // Upload or dispose error overlay VBO (empty / shrinking updates ALWAYS proceed)
         SectionMeshData.HighlightMeshData overlayData = data.getOverlayMesh();
         SectionGpuMesh.HighlightGpuMesh overlay = sectionOverlays[secIdx];
         if (overlayData.isEmpty()) {
@@ -246,15 +225,8 @@ public final class WorldPreviewRenderer {
         BOTTOM_CAP
     }
 
-    /**
-     * Uploads a compiled single-section layer tile into the corresponding 8-layer LRU cache,
-     * respecting VRAM budget while unconditionally allowing empty/shrinking updates.
-     *
-     * @return approximate uploaded bytes (counted against the per-frame upload budget).
-     */
-    public long uploadLayerTile(@Nonnull LayerCacheKind kind,
-                                int gridY,
-                                @Nonnull WorldSectionCompiler.WorldSectionMeshData data) {
+    public long uploadLayerTile(
+            @Nonnull LayerCacheKind kind, int gridY, @Nonnull WorldSectionCompiler.WorldSectionMeshData data) {
         if (grid == null || blockAccess == null) {
             return 0L;
         }
@@ -266,21 +238,23 @@ public final class WorldPreviewRenderer {
 
         SectionMeshData blockData = data.getBlockMesh();
         if (!blockData.getFallbackPositions().isEmpty()) {
-            PreviewBlockAccess fbAccess = switch (kind) {
-                case SINGLE_LAYER -> blockAccess.sliceView(gridY);
-                case TOP_CAP -> blockAccess.clampedView(gridY);
-                case BOTTOM_CAP -> blockAccess.clampedBottomView(gridY);
-            };
+            PreviewBlockAccess fbAccess =
+                    switch (kind) {
+                        case SINGLE_LAYER -> blockAccess.sliceView(gridY);
+                        case TOP_CAP -> blockAccess.clampedView(gridY);
+                        case BOTTOM_CAP -> blockAccess.clampedBottomView(gridY);
+                    };
             SectionMeshData fb = SectionMeshCompiler.compileFallbackBatchMainThread(
-                fbAccess, blockData.getFallbackPositions(), data.getGeneration()
-            );
-            WorldSectionCompiler.scaleTranslucentVertexAlpha(fb, MathHelper.clamp(MMCEUConfig.current.preview.worldPreviewGhostAlpha, 0.15F, 1.0F));
+                    fbAccess, blockData.getFallbackPositions(), data.getGeneration());
+            WorldSectionCompiler.scaleTranslucentVertexAlpha(
+                    fb, MathHelper.clamp(MMCEUConfig.current.preview.worldPreviewGhostAlpha, 0.15F, 1.0F));
             blockData = SectionMeshData.merge(blockData, fb);
         }
 
         LayerCache target = getLayerCache(kind);
         long[] deltaOut = new long[1];
-        long uploaded = target.uploadTile(gridY, sec, secIdx, blockData, data.getOverlayMesh(), getMaxVramBytes(), staging, deltaOut);
+        long uploaded = target.uploadTile(
+                gridY, sec, secIdx, blockData, data.getOverlayMesh(), getMaxVramBytes(), staging, deltaOut);
         sceneGpuBytes += deltaOut[0];
         return uploaded;
     }
@@ -337,14 +311,13 @@ public final class WorldPreviewRenderer {
             unique.addAll(list);
         }
         SectionMeshData fb = SectionMeshCompiler.compileFallbackBatchMainThread(blockAccess, unique, generation);
-        WorldSectionCompiler.scaleTranslucentVertexAlpha(fb, MathHelper.clamp(MMCEUConfig.current.preview.worldPreviewGhostAlpha, 0.15F, 1.0F));
+        WorldSectionCompiler.scaleTranslucentVertexAlpha(
+                fb, MathHelper.clamp(MMCEUConfig.current.preview.worldPreviewGhostAlpha, 0.15F, 1.0F));
         if (fallbackMesh == null) {
             BlockPos wMin = grid.getWorldMin();
             BlockPos wMax = grid.getWorldMax();
             fallbackMesh = new SectionGpuMesh(
-                wMin.getX(), wMin.getY(), wMin.getZ(),
-                wMax.getX() + 1.0f, wMax.getY() + 1.0f, wMax.getZ() + 1.0f
-            );
+                    wMin.getX(), wMin.getY(), wMin.getZ(), wMax.getX() + 1.0f, wMax.getY() + 1.0f, wMax.getZ() + 1.0f);
         }
         sceneGpuBytes += fallbackMesh.upload(fb, staging);
     }
@@ -366,15 +339,11 @@ public final class WorldPreviewRenderer {
         return frustum;
     }
 
-    /**
-     * Renders the active in-world preview during {@code RenderWorldLastEvent}.
-     *
-     * @param visualPreRotateDegrees temporary visual yaw delta while rotation debounce is pending (0 when idle).
-     */
-    public void render(@Nonnull WorldPreviewPlacement placement,
-                       float partialTicks,
-                       float visualPreRotateDegrees,
-                       @Nonnull WorldPreviewManager manager) {
+    public void render(
+            @Nonnull WorldPreviewPlacement placement,
+            float partialTicks,
+            float visualPreRotateDegrees,
+            @Nonnull WorldPreviewManager manager) {
         Minecraft mc = Minecraft.getMinecraft();
         Entity rView = mc.getRenderViewEntity();
         if (rView == null) {
@@ -394,7 +363,6 @@ public final class WorldPreviewRenderer {
         final int renderOriginY = placement.getRenderOriginY(yOffset);
         final int renderOriginZ = placement.getRenderOriginZ();
 
-        // Save OptiFine / shader program and lightmap state
         boolean shadersSupported = OpenGlHelper.areShadersSupported();
         int savedProgram = shadersSupported ? getCurrentProgramSafe() : 0;
         float savedLightX = OpenGlHelper.lastBrightnessX;
@@ -407,25 +375,27 @@ public final class WorldPreviewRenderer {
                 OpenGlHelper.glUseProgram(0);
             }
 
-            // World-space -> structure grid-local coordinate transform (zero VBO recompile on move!)
             GlStateManager.translate(renderOriginX - camX, renderOriginY - camY, renderOriginZ - camZ);
 
-            // Instant visual feedback while rotation debounce is pending
             if (Math.abs(visualPreRotateDegrees) > 0.01f) {
                 GlStateManager.translate(0.5, yOffset + 0.5, 0.5);
                 GlStateManager.rotate(visualPreRotateDegrees, 0.0F, 1.0F, 0.0F);
                 GlStateManager.translate(-0.5, -(yOffset + 0.5), -0.5);
             }
 
-            // Extract grid-local frustum planes and exact camera eye position (-R^T * t)
             extractGlFrustum();
-            float eyeLocalX = -(modelViewMatrix[0] * modelViewMatrix[12] + modelViewMatrix[1] * modelViewMatrix[13] + modelViewMatrix[2] * modelViewMatrix[14]);
-            float eyeLocalY = -(modelViewMatrix[4] * modelViewMatrix[12] + modelViewMatrix[5] * modelViewMatrix[13] + modelViewMatrix[6] * modelViewMatrix[14]);
-            float eyeLocalZ = -(modelViewMatrix[8] * modelViewMatrix[12] + modelViewMatrix[9] * modelViewMatrix[13] + modelViewMatrix[10] * modelViewMatrix[14]);
+            float eyeLocalX = -(modelViewMatrix[0] * modelViewMatrix[12]
+                    + modelViewMatrix[1] * modelViewMatrix[13]
+                    + modelViewMatrix[2] * modelViewMatrix[14]);
+            float eyeLocalY = -(modelViewMatrix[4] * modelViewMatrix[12]
+                    + modelViewMatrix[5] * modelViewMatrix[13]
+                    + modelViewMatrix[6] * modelViewMatrix[14]);
+            float eyeLocalZ = -(modelViewMatrix[8] * modelViewMatrix[12]
+                    + modelViewMatrix[9] * modelViewMatrix[13]
+                    + modelViewMatrix[10] * modelViewMatrix[14]);
 
             float renderDistBlocks = Math.max(64.0f, mc.gameSettings.renderDistanceChunks * 16.0f + 32.0f);
 
-            // Drive per-frame manager work (prioritized snapshots, budgeted uploads, per-section layer tile dispatch)
             manager.processFrameWork(mc.world, mc.player, frustum, eyeLocalX, eyeLocalY, eyeLocalZ, renderDistBlocks);
 
             final PreviewVoxelGrid currentGrid = this.grid;
@@ -435,12 +405,17 @@ public final class WorldPreviewRenderer {
             if (currentGrid.getYOffset() != yOffset) {
                 GlStateManager.translate(0.0, yOffset - currentGrid.getYOffset(), 0.0);
                 extractGlFrustum();
-                eyeLocalX = -(modelViewMatrix[0] * modelViewMatrix[12] + modelViewMatrix[1] * modelViewMatrix[13] + modelViewMatrix[2] * modelViewMatrix[14]);
-                eyeLocalY = -(modelViewMatrix[4] * modelViewMatrix[12] + modelViewMatrix[5] * modelViewMatrix[13] + modelViewMatrix[6] * modelViewMatrix[14]);
-                eyeLocalZ = -(modelViewMatrix[8] * modelViewMatrix[12] + modelViewMatrix[9] * modelViewMatrix[13] + modelViewMatrix[10] * modelViewMatrix[14]);
+                eyeLocalX = -(modelViewMatrix[0] * modelViewMatrix[12]
+                        + modelViewMatrix[1] * modelViewMatrix[13]
+                        + modelViewMatrix[2] * modelViewMatrix[14]);
+                eyeLocalY = -(modelViewMatrix[4] * modelViewMatrix[12]
+                        + modelViewMatrix[5] * modelViewMatrix[13]
+                        + modelViewMatrix[6] * modelViewMatrix[14]);
+                eyeLocalZ = -(modelViewMatrix[8] * modelViewMatrix[12]
+                        + modelViewMatrix[9] * modelViewMatrix[13]
+                        + modelViewMatrix[10] * modelViewMatrix[14]);
             }
 
-            // Configure base render state
             mc.renderEngine.bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
             GlStateManager.enableTexture2D();
             GlStateManager.enableDepth();
@@ -449,7 +424,6 @@ public final class WorldPreviewRenderer {
             GlStateManager.enableAlpha();
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 
-            // Lightmap setup: fake fullbright vs real-world ambient lightmap (restored unconditionally in finally)
             mc.entityRenderer.enableLightmap();
             enabledLightmap = true;
             if (MMCEUConfig.current.preview.worldPreviewFakeLighting) {
@@ -461,7 +435,6 @@ public final class WorldPreviewRenderer {
                 OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, blockL, skyL);
             }
 
-            // Determine active Y-slicing bounds
             WorldPreviewPlacement.LayerMode mode = placement.getLayerMode();
             int minGridY = placement.getEffectiveMinGridY(currentGrid);
             int maxGridY = placement.getEffectiveMaxGridY(currentGrid);
@@ -469,21 +442,21 @@ public final class WorldPreviewRenderer {
             int worldMaxY = currentGrid.getWorldMax().getY();
 
             boolean wantSingleLayer = (mode == WorldPreviewPlacement.LayerMode.SINGLE_LAYER)
-                || (mode == WorldPreviewPlacement.LayerMode.LAYER_RANGE && minGridY == maxGridY);
+                    || (mode == WorldPreviewPlacement.LayerMode.LAYER_RANGE && minGridY == maxGridY);
             boolean wantTopCap = !wantSingleLayer && maxGridY < worldMaxY;
             boolean wantBottomCap = !wantSingleLayer && minGridY > worldMinY;
 
-            // Camera-eye-side epsilon prevents overhanging cut-plane double-blending while keeping
-            // exposed lower/upper terrace faces intact (using exact eyeLocalY, not player feet!).
-            double topClipWithCapBlock    = eyeLocalY >= maxGridY ? (maxGridY + 0.0002) : (maxGridY - 0.0002);
-            double topClipNoCapBlock      = maxGridY + 1.001;
-            double bottomClipWithCapBlock = eyeLocalY <= (minGridY + 1.0) ? (minGridY + 1.0 - 0.0002) : (minGridY + 1.0 + 0.0002);
-            double bottomClipNoCapBlock   = minGridY - 0.001;
+            double topClipWithCapBlock = eyeLocalY >= maxGridY ? (maxGridY + 0.0002) : (maxGridY - 0.0002);
+            double topClipNoCapBlock = maxGridY + 1.001;
+            double bottomClipWithCapBlock =
+                    eyeLocalY <= (minGridY + 1.0) ? (minGridY + 1.0 - 0.0002) : (minGridY + 1.0 + 0.0002);
+            double bottomClipNoCapBlock = minGridY - 0.001;
 
-            double topClipWithCapOv    = eyeLocalY >= maxGridY ? (maxGridY + 0.0025) : (maxGridY - 0.0025);
-            double topClipNoCapOv      = maxGridY + 1.004;
-            double bottomClipWithCapOv = eyeLocalY <= (minGridY + 1.0) ? (minGridY + 1.0 - 0.0025) : (minGridY + 1.0 + 0.0025);
-            double bottomClipNoCapOv   = minGridY - 0.004;
+            double topClipWithCapOv = eyeLocalY >= maxGridY ? (maxGridY + 0.0025) : (maxGridY - 0.0025);
+            double topClipNoCapOv = maxGridY + 1.004;
+            double bottomClipWithCapOv =
+                    eyeLocalY <= (minGridY + 1.0) ? (minGridY + 1.0 - 0.0025) : (minGridY + 1.0 + 0.0025);
+            double bottomClipNoCapOv = minGridY - 0.004;
 
             boolean skipFrustum = Math.abs(visualPreRotateDegrees) > 0.01f;
             float maxDistSq = renderDistBlocks * renderDistBlocks;
@@ -500,7 +473,7 @@ public final class WorldPreviewRenderer {
             visibleTesrScratch.clear();
 
             LayerCache.LayerEntry singleEntry = wantSingleLayer ? singleLayerCache.getEntry(minGridY) : null;
-            LayerCache.LayerEntry topEntry    = wantTopCap ? topCapCache.getEntry(maxGridY) : null;
+            LayerCache.LayerEntry topEntry = wantTopCap ? topCapCache.getEntry(maxGridY) : null;
             LayerCache.LayerEntry bottomEntry = wantBottomCap ? bottomCapCache.getEntry(minGridY) : null;
 
             boolean anyFallbackVisible = false;
@@ -519,12 +492,10 @@ public final class WorldPreviewRenderer {
                     float sMaxY = sMinY + 16.0f;
                     float sMaxZ = sMinZ + 16.0f;
 
-                    // Coarse Y-slice cull
                     if (sMaxY <= minGridY || sMinY > maxGridY) {
                         continue;
                     }
 
-                    // Render-distance sphere cull (replaces old 32-block hard delete)
                     float dx = (sMinX + 8.0f) - eyeLocalX;
                     float dy = (sMinY + 8.0f) - eyeLocalY;
                     float dz = (sMinZ + 8.0f) - eyeLocalZ;
@@ -534,14 +505,14 @@ public final class WorldPreviewRenderer {
                     }
 
                     if (wantSingleLayer) {
-                        // Frustum-cull the exact 16x1x16 slice tile
-                        if (!skipFrustum && !frustum.intersectsAABB(sMinX, minGridY, sMinZ, sMaxX, minGridY + 1.0f, sMaxZ)) {
+                        if (!skipFrustum
+                                && !frustum.intersectsAABB(sMinX, minGridY, sMinZ, sMaxX, minGridY + 1.0f, sMaxZ)) {
                             continue;
                         }
                         if (singleEntry != null && singleEntry.isCompiled(idx)) {
-                            collectLayerTileForRender(singleEntry, idx, sMinX, minGridY, sMinZ, eyeLocalX, eyeLocalY, eyeLocalZ);
+                            collectLayerTileForRender(
+                                    singleEntry, idx, sMinX, minGridY, sMinZ, eyeLocalX, eyeLocalY, eyeLocalZ);
                         } else {
-                            // Zero-flicker fallback while this tile compiles in background
                             byte flags = (byte) (CLIP_TOP_NO_CAP | CLIP_BOTTOM_NO_CAP);
                             collect3DSectionForRender(idx, flags, secDistSq, minGridY, maxGridY);
                             anyFallbackVisible = true;
@@ -549,29 +520,29 @@ public final class WorldPreviewRenderer {
                         continue;
                     }
 
-                    // Frustum cull 3D section
                     if (!skipFrustum && !frustum.intersectsAABB(sMinX, sMinY, sMinZ, sMaxX, sMaxY, sMaxZ)) {
                         continue;
                     }
 
-                    boolean straddlesTop    = wantTopCap && (sec.originY <= maxGridY && (sec.originY + 16) > maxGridY);
-                    boolean straddlesBottom = wantBottomCap && (sec.originY <= minGridY && (sec.originY + 16) > minGridY);
+                    boolean straddlesTop = wantTopCap && (sec.originY <= maxGridY && (sec.originY + 16) > maxGridY);
+                    boolean straddlesBottom =
+                            wantBottomCap && (sec.originY <= minGridY && (sec.originY + 16) > minGridY);
 
-                    boolean hasTopTile    = straddlesTop && topEntry != null && topEntry.isCompiled(idx);
+                    boolean hasTopTile = straddlesTop && topEntry != null && topEntry.isCompiled(idx);
                     boolean hasBottomTile = straddlesBottom && bottomEntry != null && bottomEntry.isCompiled(idx);
 
                     if (hasTopTile) {
-                        collectLayerTileForRender(topEntry, idx, sMinX, maxGridY, sMinZ, eyeLocalX, eyeLocalY, eyeLocalZ);
+                        collectLayerTileForRender(
+                                topEntry, idx, sMinX, maxGridY, sMinZ, eyeLocalX, eyeLocalY, eyeLocalZ);
                     }
                     if (hasBottomTile) {
-                        collectLayerTileForRender(bottomEntry, idx, sMinX, minGridY, sMinZ, eyeLocalX, eyeLocalY, eyeLocalZ);
+                        collectLayerTileForRender(
+                                bottomEntry, idx, sMinX, minGridY, sMinZ, eyeLocalX, eyeLocalY, eyeLocalZ);
                     }
 
-                    // Compute remaining 3D Y-range inside this section after subtracting compiled cap rows
                     int sec3DMinY = Math.max(sec.originY, hasBottomTile ? (minGridY + 1) : minGridY);
                     int sec3DMaxY = Math.min(sec.originY + 15, hasTopTile ? (maxGridY - 1) : maxGridY);
                     if (sec3DMinY > sec3DMaxY) {
-                        // Entire visible portion of this section is already covered by cap tiles!
                         continue;
                     }
 
@@ -587,7 +558,6 @@ public final class WorldPreviewRenderer {
                 }
             }
 
-            // Fallback mesh clip flags (only used if rare modded blocks failed worker compilation)
             boolean drawFallback = anyFallbackVisible && fallbackMesh != null;
             byte fallbackFlags = CLIP_NONE;
             if (drawFallback) {
@@ -605,45 +575,43 @@ public final class WorldPreviewRenderer {
                     float fdx = (fallbackMesh.getMinX() + fallbackMesh.getMaxX()) * 0.5f - eyeLocalX;
                     float fdy = (fallbackMesh.getMinY() + fallbackMesh.getMaxY()) * 0.5f - eyeLocalY;
                     float fdz = (fallbackMesh.getMinZ() + fallbackMesh.getMaxZ()) * 0.5f - eyeLocalZ;
-                    translucentItemsScratch.add(new TranslucentDrawItem(fallbackMesh, fallbackFlags, fdx * fdx + fdy * fdy + fdz * fdz));
+                    translucentItemsScratch.add(
+                            new TranslucentDrawItem(fallbackMesh, fallbackFlags, fdx * fdx + fdy * fdy + fdz * fdz));
                 }
             }
 
-            // ---- PASS 1: Ghost Blocks (SOLID / CUTOUT_MIPPED / CUTOUT) ----
             float ghostAlpha = MathHelper.clamp(MMCEUConfig.current.preview.worldPreviewGhostAlpha, 0.15F, 1.0F);
             renderGhostOpaqueAndCutoutPass(
-                ghostAlpha, drawFallback, fallbackFlags,
-                topClipWithCapBlock, topClipNoCapBlock, bottomClipWithCapBlock, bottomClipNoCapBlock
-            );
+                    ghostAlpha,
+                    drawFallback,
+                    fallbackFlags,
+                    topClipWithCapBlock,
+                    topClipNoCapBlock,
+                    bottomClipWithCapBlock,
+                    bottomClipNoCapBlock);
 
-            // ---- PASS 2: Translucent Ghost Blocks (standard SRC_ALPHA + scaled vertex alpha, sorted farthest-first) ----
             renderGhostTranslucentPass(
-                topClipWithCapBlock, topClipNoCapBlock, bottomClipWithCapBlock, bottomClipNoCapBlock
-            );
+                    topClipWithCapBlock, topClipNoCapBlock, bottomClipWithCapBlock, bottomClipNoCapBlock);
 
-            // Disable lightmap before pure-color overlays, bounding boxes, and TESRs
             mc.entityRenderer.disableLightmap();
             enabledLightmap = false;
 
-            // ---- PASS 3: Verification Error Overlays ----
-            if (MMCEUConfig.current.preview.worldPreviewShowErrorOverlays && placement.isPlaced()
-                && (!unclippedOverlaysScratch.isEmpty() || !clippedOverlaysScratch.isEmpty() || !capOverlaysScratch.isEmpty())) {
-                renderErrorOverlaysPass(
-                    topClipWithCapOv, topClipNoCapOv, bottomClipWithCapOv, bottomClipNoCapOv
-                );
+            if (MMCEUConfig.current.preview.worldPreviewShowErrorOverlays
+                    && placement.isPlaced()
+                    && (!unclippedOverlaysScratch.isEmpty()
+                            || !clippedOverlaysScratch.isEmpty()
+                            || !capOverlaysScratch.isEmpty())) {
+                renderErrorOverlaysPass(topClipWithCapOv, topClipNoCapOv, bottomClipWithCapOv, bottomClipNoCapOv);
             }
 
-            // ---- PASS 3b: Bounding Box & Controller Anchor Box ----
             if (placement.isPlacing() || MMCEUConfig.current.preview.worldPreviewShowBoundingBox) {
                 renderStructureFrames(currentGrid, placement, minGridY, maxGridY);
             }
 
-            // ---- PASS 4: Budgeted TESRs (MISSING blocks only) ----
             if (!visibleTesrScratch.isEmpty() && MMCEUConfig.current.preview.worldPreviewMaxTesrPerFrame > 0) {
                 renderBudgetedTesrs(currentGrid, eyeLocalX, eyeLocalY, eyeLocalZ, skipFrustum, partialTicks);
             }
         } finally {
-            // Guaranteed strict GL & lightmap state restoration for OptiFine & other mods
             GL11.glDisable(GL11.GL_CLIP_PLANE0);
             GL11.glDisable(GL11.GL_CLIP_PLANE1);
             GlStateManager.colorMask(true, true, true, true);
@@ -653,9 +621,8 @@ public final class WorldPreviewRenderer {
             GlStateManager.disablePolygonOffset();
             GlStateManager.disableBlend();
             GlStateManager.tryBlendFuncSeparate(
-                GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO
-            );
+                    GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                    GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
             try {
                 GL14.glBlendColor(1.0F, 1.0F, 1.0F, 1.0F);
             } catch (Throwable ignored) {
@@ -680,10 +647,15 @@ public final class WorldPreviewRenderer {
         }
     }
 
-    private void collectLayerTileForRender(@Nonnull LayerCache.LayerEntry entry,
-                                           int secIdx,
-                                           float sMinX, int tileGridY, float sMinZ,
-                                           float eyeLocalX, float eyeLocalY, float eyeLocalZ) {
+    private void collectLayerTileForRender(
+            @Nonnull LayerCache.LayerEntry entry,
+            int secIdx,
+            float sMinX,
+            int tileGridY,
+            float sMinZ,
+            float eyeLocalX,
+            float eyeLocalY,
+            float eyeLocalZ) {
         SectionGpuMesh tileMesh = entry.getTileMesh(secIdx);
         if (tileMesh != null) {
             capMeshesScratch.add(tileMesh);
@@ -704,11 +676,8 @@ public final class WorldPreviewRenderer {
         }
     }
 
-    private void collect3DSectionForRender(int secIdx,
-                                           byte clipFlags,
-                                           float secDistSq,
-                                           int allowedMinY,
-                                           int allowedMaxY) {
+    private void collect3DSectionForRender(
+            int secIdx, byte clipFlags, float secDistSq, int allowedMinY, int allowedMaxY) {
         SectionGpuMesh mesh = sectionMeshes != null ? sectionMeshes[secIdx] : null;
         if (mesh != null) {
             if (clipFlags == CLIP_NONE) {
@@ -743,13 +712,18 @@ public final class WorldPreviewRenderer {
         }
     }
 
-    private void renderGhostOpaqueAndCutoutPass(float ghostAlpha,
-                                                boolean drawFallback,
-                                                byte fallbackFlags,
-                                                double topClipWithCap, double topClipNoCap,
-                                                double bottomClipWithCap, double bottomClipNoCap) {
-        if (unclippedSectionsScratch.isEmpty() && clippedSectionsScratch.isEmpty()
-            && capMeshesScratch.isEmpty() && !drawFallback) {
+    private void renderGhostOpaqueAndCutoutPass(
+            float ghostAlpha,
+            boolean drawFallback,
+            byte fallbackFlags,
+            double topClipWithCap,
+            double topClipNoCap,
+            double bottomClipWithCap,
+            double bottomClipNoCap) {
+        if (unclippedSectionsScratch.isEmpty()
+                && clippedSectionsScratch.isEmpty()
+                && capMeshesScratch.isEmpty()
+                && !drawFallback) {
             return;
         }
 
@@ -763,23 +737,45 @@ public final class WorldPreviewRenderer {
 
             beginBlockVertexState();
             GlStateManager.disableAlpha();
-            drawLayerSectionsAndCaps(SOLID_IDX, drawFallback, fallbackFlags, false, false,
-                topClipWithCap, topClipNoCap, bottomClipWithCap, bottomClipNoCap);
+            drawLayerSectionsAndCaps(
+                    SOLID_IDX,
+                    drawFallback,
+                    fallbackFlags,
+                    false,
+                    false,
+                    topClipWithCap,
+                    topClipNoCap,
+                    bottomClipWithCap,
+                    bottomClipNoCap);
             GlStateManager.enableAlpha();
             GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1F);
-            drawLayerSectionsAndCaps(CUTOUT_MIPPED_IDX, drawFallback, fallbackFlags, false, false,
-                topClipWithCap, topClipNoCap, bottomClipWithCap, bottomClipNoCap);
-            drawLayerSectionsAndCaps(CUTOUT_IDX, drawFallback, fallbackFlags, false, false,
-                topClipWithCap, topClipNoCap, bottomClipWithCap, bottomClipNoCap);
+            drawLayerSectionsAndCaps(
+                    CUTOUT_MIPPED_IDX,
+                    drawFallback,
+                    fallbackFlags,
+                    false,
+                    false,
+                    topClipWithCap,
+                    topClipNoCap,
+                    bottomClipWithCap,
+                    bottomClipNoCap);
+            drawLayerSectionsAndCaps(
+                    CUTOUT_IDX,
+                    drawFallback,
+                    fallbackFlags,
+                    false,
+                    false,
+                    topClipWithCap,
+                    topClipNoCap,
+                    bottomClipWithCap,
+                    bottomClipNoCap);
             endBlockVertexState();
             return;
         }
 
-        // Litematica Two-Pass Depth Pre-Pass + GL_CONSTANT_ALPHA (ghost-free true translucency for opaque/cutout)
         GlStateManager.doPolygonOffset(-1.0F, -1.0F);
         GlStateManager.enablePolygonOffset();
 
-        // Pass 1a: Depth Pre-Pass
         GlStateManager.colorMask(false, false, false, false);
         GlStateManager.depthMask(true);
         GlStateManager.depthFunc(GL11.GL_LEQUAL);
@@ -787,8 +783,16 @@ public final class WorldPreviewRenderer {
 
         GlStateManager.disableAlpha();
         GlStateManager.glEnableClientState(GL11.GL_VERTEX_ARRAY);
-        drawLayerSectionsAndCaps(SOLID_IDX, drawFallback, fallbackFlags, true, false,
-            topClipWithCap, topClipNoCap, bottomClipWithCap, bottomClipNoCap);
+        drawLayerSectionsAndCaps(
+                SOLID_IDX,
+                drawFallback,
+                fallbackFlags,
+                true,
+                false,
+                topClipWithCap,
+                topClipNoCap,
+                bottomClipWithCap,
+                bottomClipNoCap);
         OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
         GlStateManager.glDisableClientState(GL11.GL_VERTEX_ARRAY);
 
@@ -797,36 +801,72 @@ public final class WorldPreviewRenderer {
         GlStateManager.glEnableClientState(GL11.GL_VERTEX_ARRAY);
         OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
         GlStateManager.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-        drawLayerSectionsAndCaps(CUTOUT_MIPPED_IDX, drawFallback, fallbackFlags, false, true,
-            topClipWithCap, topClipNoCap, bottomClipWithCap, bottomClipNoCap);
-        drawLayerSectionsAndCaps(CUTOUT_IDX, drawFallback, fallbackFlags, false, true,
-            topClipWithCap, topClipNoCap, bottomClipWithCap, bottomClipNoCap);
+        drawLayerSectionsAndCaps(
+                CUTOUT_MIPPED_IDX,
+                drawFallback,
+                fallbackFlags,
+                false,
+                true,
+                topClipWithCap,
+                topClipNoCap,
+                bottomClipWithCap,
+                bottomClipNoCap);
+        drawLayerSectionsAndCaps(
+                CUTOUT_IDX,
+                drawFallback,
+                fallbackFlags,
+                false,
+                true,
+                topClipWithCap,
+                topClipNoCap,
+                bottomClipWithCap,
+                bottomClipNoCap);
         OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
         GlStateManager.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
         GlStateManager.glDisableClientState(GL11.GL_VERTEX_ARRAY);
 
-        // Pass 1b: Color Blend Pass (draw strictly where depth == pre-passed outer surface)
         GlStateManager.colorMask(true, true, true, true);
         GlStateManager.depthMask(false);
         GlStateManager.depthFunc(GL11.GL_EQUAL);
         GlStateManager.enableBlend();
         GL14.glBlendColor(1.0F, 1.0F, 1.0F, ghostAlpha);
-        GlStateManager.tryBlendFuncSeparate(
-            GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA,
-            GL11.GL_ONE, GL11.GL_ZERO
-        );
+        GlStateManager.tryBlendFuncSeparate(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
         GlStateManager.shadeModel(GL11.GL_FLAT);
 
         beginBlockVertexState();
         GlStateManager.disableAlpha();
-        drawLayerSectionsAndCaps(SOLID_IDX, drawFallback, fallbackFlags, false, false,
-            topClipWithCap, topClipNoCap, bottomClipWithCap, bottomClipNoCap);
+        drawLayerSectionsAndCaps(
+                SOLID_IDX,
+                drawFallback,
+                fallbackFlags,
+                false,
+                false,
+                topClipWithCap,
+                topClipNoCap,
+                bottomClipWithCap,
+                bottomClipNoCap);
         GlStateManager.enableAlpha();
         GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1F);
-        drawLayerSectionsAndCaps(CUTOUT_MIPPED_IDX, drawFallback, fallbackFlags, false, false,
-            topClipWithCap, topClipNoCap, bottomClipWithCap, bottomClipNoCap);
-        drawLayerSectionsAndCaps(CUTOUT_IDX, drawFallback, fallbackFlags, false, false,
-            topClipWithCap, topClipNoCap, bottomClipWithCap, bottomClipNoCap);
+        drawLayerSectionsAndCaps(
+                CUTOUT_MIPPED_IDX,
+                drawFallback,
+                fallbackFlags,
+                false,
+                false,
+                topClipWithCap,
+                topClipNoCap,
+                bottomClipWithCap,
+                bottomClipNoCap);
+        drawLayerSectionsAndCaps(
+                CUTOUT_IDX,
+                drawFallback,
+                fallbackFlags,
+                false,
+                false,
+                topClipWithCap,
+                topClipNoCap,
+                bottomClipWithCap,
+                bottomClipNoCap);
         endBlockVertexState();
 
         GlStateManager.doPolygonOffset(0.0F, 0.0F);
@@ -834,14 +874,16 @@ public final class WorldPreviewRenderer {
         GlStateManager.depthFunc(GL11.GL_LEQUAL);
     }
 
-    private void drawLayerSectionsAndCaps(int layerIdx,
-                                          boolean drawFallback,
-                                          byte fallbackFlags,
-                                          boolean depthOnly,
-                                          boolean depthAlphaTest,
-                                          double topClipWithCap, double topClipNoCap,
-                                          double bottomClipWithCap, double bottomClipNoCap) {
-        // 1. Unclipped 3D sections + cap tiles (ZERO clip planes!)
+    private void drawLayerSectionsAndCaps(
+            int layerIdx,
+            boolean drawFallback,
+            byte fallbackFlags,
+            boolean depthOnly,
+            boolean depthAlphaTest,
+            double topClipWithCap,
+            double topClipNoCap,
+            double bottomClipWithCap,
+            double bottomClipNoCap) {
         for (int i = 0, n = unclippedSectionsScratch.size(); i < n; i++) {
             drawMeshLayer(unclippedSectionsScratch.get(i), layerIdx, depthOnly, depthAlphaTest);
         }
@@ -849,7 +891,6 @@ public final class WorldPreviewRenderer {
             drawMeshLayer(capMeshesScratch.get(i), layerIdx, depthOnly, depthAlphaTest);
         }
 
-        // 2. Boundary-straddling 3D sections (per-section exact clip flags)
         byte activeFlags = CLIP_NONE;
         for (int i = 0, n = clippedSectionsScratch.size(); i < n; i++) {
             SectionGpuMesh mesh = clippedSectionsScratch.get(i);
@@ -890,13 +931,12 @@ public final class WorldPreviewRenderer {
         }
     }
 
-    private void renderGhostTranslucentPass(double topClipWithCap, double topClipNoCap,
-                                            double bottomClipWithCap, double bottomClipNoCap) {
+    private void renderGhostTranslucentPass(
+            double topClipWithCap, double topClipNoCap, double bottomClipWithCap, double bottomClipNoCap) {
         if (translucentItemsScratch.isEmpty()) {
             return;
         }
 
-        // Sort farthest-first across both 3D sections and layer tiles
         if (translucentItemsScratch.size() > 1) {
             translucentItemsScratch.sort((a, b) -> Float.compare(b.distSq, a.distSq));
         }
@@ -909,12 +949,9 @@ public final class WorldPreviewRenderer {
         GlStateManager.alphaFunc(GL11.GL_GREATER, 0.05F);
         GlStateManager.shadeModel(GL11.GL_SMOOTH);
 
-        // Always use standard SRC_ALPHA blending so texture transparency (stained glass, fluids, pipes)
-        // is preserved; ghostAlpha intensity is baked into TRANSLUCENT vertex alpha at compile time.
         GlStateManager.tryBlendFuncSeparate(
-            GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-            GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO
-        );
+                GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
 
         beginBlockVertexState();
         byte activeFlags = CLIP_NONE;
@@ -932,15 +969,14 @@ public final class WorldPreviewRenderer {
         endBlockVertexState();
     }
 
-    private void renderErrorOverlaysPass(double topClipWithCap, double topClipNoCap,
-                                         double bottomClipWithCap, double bottomClipNoCap) {
+    private void renderErrorOverlaysPass(
+            double topClipWithCap, double topClipNoCap, double bottomClipWithCap, double bottomClipNoCap) {
         GlStateManager.disableTexture2D();
         GlStateManager.disableLighting();
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(
-            GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-            GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO
-        );
+                GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
         GlStateManager.enableDepth();
         GlStateManager.depthMask(false);
         GlStateManager.depthFunc(GL11.GL_LEQUAL);
@@ -949,14 +985,12 @@ public final class WorldPreviewRenderer {
         GlStateManager.glEnableClientState(GL11.GL_VERTEX_ARRAY);
         GlStateManager.glEnableClientState(GL11.GL_COLOR_ARRAY);
 
-        // Exposed error faces
         GlStateManager.doPolygonOffset(-1.5F, -1.5F);
         GlStateManager.enablePolygonOffset();
         drawOverlayList(true, topClipWithCap, topClipNoCap, bottomClipWithCap, bottomClipNoCap);
         GlStateManager.doPolygonOffset(0.0F, 0.0F);
         GlStateManager.disablePolygonOffset();
 
-        // Crisp outer-silhouette error wireframe edges
         GlStateManager.glLineWidth(2.0F);
         drawOverlayList(false, topClipWithCap, topClipNoCap, bottomClipWithCap, bottomClipNoCap);
 
@@ -967,23 +1001,34 @@ public final class WorldPreviewRenderer {
         GlStateManager.enableTexture2D();
     }
 
-    private void drawOverlayList(boolean quads,
-                                 double topClipWithCap, double topClipNoCap,
-                                 double bottomClipWithCap, double bottomClipNoCap) {
+    private void drawOverlayList(
+            boolean quads,
+            double topClipWithCap,
+            double topClipNoCap,
+            double bottomClipWithCap,
+            double bottomClipNoCap) {
         for (int i = 0, n = unclippedOverlaysScratch.size(); i < n; i++) {
             SectionGpuMesh.HighlightGpuMesh ov = unclippedOverlaysScratch.get(i);
             if (quads) {
-                if (ov.hasQuads()) ov.drawBound();
+                if (ov.hasQuads()) {
+                    ov.drawBound();
+                }
             } else {
-                if (ov.hasLines()) ov.drawLinesBound();
+                if (ov.hasLines()) {
+                    ov.drawLinesBound();
+                }
             }
         }
         for (int i = 0, n = capOverlaysScratch.size(); i < n; i++) {
             SectionGpuMesh.HighlightGpuMesh ov = capOverlaysScratch.get(i);
             if (quads) {
-                if (ov.hasQuads()) ov.drawBound();
+                if (ov.hasQuads()) {
+                    ov.drawBound();
+                }
             } else {
-                if (ov.hasLines()) ov.drawLinesBound();
+                if (ov.hasLines()) {
+                    ov.drawLinesBound();
+                }
             }
         }
 
@@ -1009,9 +1054,8 @@ public final class WorldPreviewRenderer {
         }
     }
 
-    private static void applyClipFlags(byte flags,
-                                       double topClipWithCap, double topClipNoCap,
-                                       double bottomClipWithCap, double bottomClipNoCap) {
+    private static void applyClipFlags(
+            byte flags, double topClipWithCap, double topClipNoCap, double bottomClipWithCap, double bottomClipNoCap) {
         if ((flags & CLIP_TOP_WITH_CAP) != 0) {
             enableTopClipPlane(topClipWithCap);
         } else if ((flags & CLIP_TOP_NO_CAP) != 0) {
@@ -1034,39 +1078,54 @@ public final class WorldPreviewRenderer {
         GL11.glDisable(GL11.GL_CLIP_PLANE1);
     }
 
-    private void renderStructureFrames(@Nonnull PreviewVoxelGrid currentGrid,
-                                       @Nonnull WorldPreviewPlacement placement,
-                                       int minGridY,
-                                       int maxGridY) {
+    private void renderStructureFrames(
+            @Nonnull PreviewVoxelGrid currentGrid,
+            @Nonnull WorldPreviewPlacement placement,
+            int minGridY,
+            int maxGridY) {
         GlStateManager.disableTexture2D();
         GlStateManager.disableLighting();
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(
-            GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-            GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO
-        );
+                GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
         GlStateManager.enableDepth();
         GlStateManager.depthMask(false);
         GlStateManager.depthFunc(GL11.GL_LEQUAL);
 
-        // Overall structure AABB wireframe
         BlockPos wMin = currentGrid.getWorldMin();
         BlockPos wMax = currentGrid.getWorldMax();
         float br, bg, bb, ba;
         if (placement.isPlacing()) {
-            br = 0.25F; bg = 0.85F; bb = 1.00F; ba = 0.80F;
+            br = 0.25F;
+            bg = 0.85F;
+            bb = 1.00F;
+            ba = 0.80F;
         } else if (placement.isLocked()) {
-            br = 1.00F; bg = 0.78F; bb = 0.25F; ba = 0.55F;
+            br = 1.00F;
+            bg = 0.78F;
+            bb = 0.25F;
+            ba = 0.55F;
         } else {
-            br = 0.65F; bg = 0.88F; bb = 1.00F; ba = 0.45F;
+            br = 0.65F;
+            bg = 0.88F;
+            bb = 1.00F;
+            ba = 0.45F;
         }
         drawWireframeBox(
-            wMin.getX(), wMin.getY(), wMin.getZ(),
-            wMax.getX() + 1.0, wMax.getY() + 1.0, wMax.getZ() + 1.0,
-            0.008, br, bg, bb, ba, placement.isPlacing() ? 2.0F : 1.5F
-        );
+                wMin.getX(),
+                wMin.getY(),
+                wMin.getZ(),
+                wMax.getX() + 1.0,
+                wMax.getY() + 1.0,
+                wMax.getZ() + 1.0,
+                0.008,
+                br,
+                bg,
+                bb,
+                ba,
+                placement.isPlacing() ? 2.0F : 1.5F);
 
-        // Controller anchor highlight box (green; bright locked green when snapped)
         BlockPos ctrl = currentGrid.getControllerWorldPos();
         if (ctrl.getY() >= minGridY && ctrl.getY() <= maxGridY) {
             boolean snapped = placement.isSnappedToController();
@@ -1075,27 +1134,35 @@ public final class WorldPreviewRenderer {
             float cb = snapped ? 0.35F : 0.45F;
             drawSolidBox(ctrl.getX(), ctrl.getY(), ctrl.getZ(), 0.006, cr, cg, cb, snapped ? 0.30F : 0.18F);
             drawWireframeBox(
-                ctrl.getX(), ctrl.getY(), ctrl.getZ(),
-                ctrl.getX() + 1.0, ctrl.getY() + 1.0, ctrl.getZ() + 1.0,
-                0.008, cr, cg, cb, 0.95F, snapped ? 2.8F : 2.2F
-            );
+                    ctrl.getX(),
+                    ctrl.getY(),
+                    ctrl.getZ(),
+                    ctrl.getX() + 1.0,
+                    ctrl.getY() + 1.0,
+                    ctrl.getZ() + 1.0,
+                    0.008,
+                    cr,
+                    cg,
+                    cb,
+                    0.95F,
+                    snapped ? 2.8F : 2.2F);
         }
 
         GlStateManager.enableTexture2D();
     }
 
-    private void renderBudgetedTesrs(@Nonnull PreviewVoxelGrid currentGrid,
-                                     float localCamX,
-                                     float localCamY,
-                                     float localCamZ,
-                                     boolean skipFrustum,
-                                     float partialTicks) {
+    private void renderBudgetedTesrs(
+            @Nonnull PreviewVoxelGrid currentGrid,
+            float localCamX,
+            float localCamY,
+            float localCamZ,
+            boolean skipFrustum,
+            float partialTicks) {
         final int maxTesrs = Math.max(0, MMCEUConfig.current.preview.worldPreviewMaxTesrPerFrame);
         if (maxTesrs == 0 || visibleTesrScratch.isEmpty()) {
             return;
         }
 
-        // Frustum-filter & sort nearest first
         List<BlockPos> filtered = new ArrayList<>(Math.min(visibleTesrScratch.size(), maxTesrs * 2));
         for (int i = 0, n = visibleTesrScratch.size(); i < n; i++) {
             BlockPos p = visibleTesrScratch.get(i);
@@ -1116,12 +1183,10 @@ public final class WorldPreviewRenderer {
         }
 
         int limit = Math.min(filtered.size(), maxTesrs);
-        // Explicitly clear leftover blend/color state from overlay/frame passes
         GlStateManager.disableBlend();
         GlStateManager.tryBlendFuncSeparate(
-            GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-            GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO
-        );
+                GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         GlStateManager.depthMask(true);
         GlStateManager.enableDepth();
@@ -1138,9 +1203,8 @@ public final class WorldPreviewRenderer {
                 } else {
                     GlStateManager.enableBlend();
                     GlStateManager.tryBlendFuncSeparate(
-                        GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-                        GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO
-                    );
+                            GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                            GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
                 }
                 for (int i = 0; i < limit; i++) {
                     BlockPos pos = filtered.get(i);
@@ -1152,11 +1216,14 @@ public final class WorldPreviewRenderer {
                         continue;
                     }
                     try {
-                        TileEntityRendererDispatcher.instance.render(te, pos.getX(), pos.getY(), pos.getZ(), partialTicks);
+                        TileEntityRendererDispatcher.instance.render(
+                                te, pos.getX(), pos.getY(), pos.getZ(), partialTicks);
                     } catch (Throwable t) {
                         if (LOGGED_TESR_ERR.add(te.getClass())) {
-                            MMCEUMod.LOG.warn("[MMCE-WorldPreview] Isolated TESR exception for {} (logged once): {}",
-                                te.getClass().getName(), t.getMessage());
+                            MMCEUMod.LOG.warn(
+                                    "[MMCE-WorldPreview] Isolated TESR exception for {} (logged once): {}",
+                                    te.getClass().getName(),
+                                    t.getMessage());
                         }
                     }
                 }
@@ -1170,9 +1237,8 @@ public final class WorldPreviewRenderer {
         }
     }
 
-    private static int sampleWorldAmbientLight(@Nonnull World world,
-                                               @Nonnull BlockPos originPos,
-                                               @Nonnull BlockPos playerPos) {
+    private static int sampleWorldAmbientLight(
+            @Nonnull World world, @Nonnull BlockPos originPos, @Nonnull BlockPos playerPos) {
         int lightA = world.isBlockLoaded(originPos) ? world.getCombinedLight(originPos, 0) : 0;
         int lightB = world.isBlockLoaded(playerPos) ? world.getCombinedLight(playerPos, 0) : 0;
         int blockL = Math.max(lightA & 0xFFFF, lightB & 0xFFFF);
@@ -1216,10 +1282,6 @@ public final class WorldPreviewRenderer {
         GL11.glEnable(GL11.GL_CLIP_PLANE1);
     }
 
-    /**
-     * Enables block VBO vertex attributes while keeping lightmap texcoord array disabled so
-     * {@link OpenGlHelper#setLightmapTextureCoords} controls fake-vs-ambient lighting cleanly.
-     */
     private static void beginBlockVertexState() {
         GlStateManager.glEnableClientState(GL11.GL_VERTEX_ARRAY);
         OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
@@ -1239,8 +1301,8 @@ public final class WorldPreviewRenderer {
         GlStateManager.resetColor();
     }
 
-    private static void drawSolidBox(double bx, double by, double bz, double expand,
-                                     float r, float g, float b, float a) {
+    private static void drawSolidBox(
+            double bx, double by, double bz, double expand, float r, float g, float b, float a) {
         double x0 = bx - expand, y0 = by - expand, z0 = bz - expand;
         double x1 = bx + 1.0 + expand, y1 = by + 1.0 + expand, z1 = bz + 1.0 + expand;
 
@@ -1279,11 +1341,19 @@ public final class WorldPreviewRenderer {
         tess.draw();
     }
 
-    private static void drawWireframeBox(double minX, double minY, double minZ,
-                                         double maxX, double maxY, double maxZ,
-                                         double expand,
-                                         float r, float g, float b, float a,
-                                         float lineWidth) {
+    private static void drawWireframeBox(
+            double minX,
+            double minY,
+            double minZ,
+            double maxX,
+            double maxY,
+            double maxZ,
+            double expand,
+            float r,
+            float g,
+            float b,
+            float a,
+            float lineWidth) {
         double x0 = minX - expand, y0 = minY - expand, z0 = minZ - expand;
         double x1 = maxX + expand, y1 = maxY + expand, z1 = maxZ + expand;
 
@@ -1291,17 +1361,14 @@ public final class WorldPreviewRenderer {
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buf = tess.getBuffer();
         buf.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
-        // Bottom 4
         line(buf, x0, y0, z0, x1, y0, z0, r, g, b, a);
         line(buf, x1, y0, z0, x1, y0, z1, r, g, b, a);
         line(buf, x1, y0, z1, x0, y0, z1, r, g, b, a);
         line(buf, x0, y0, z1, x0, y0, z0, r, g, b, a);
-        // Top 4
         line(buf, x0, y1, z0, x1, y1, z0, r, g, b, a);
         line(buf, x1, y1, z0, x1, y1, z1, r, g, b, a);
         line(buf, x1, y1, z1, x0, y1, z1, r, g, b, a);
         line(buf, x0, y1, z1, x0, y1, z0, r, g, b, a);
-        // Vertical 4
         line(buf, x0, y0, z0, x0, y1, z0, r, g, b, a);
         line(buf, x1, y0, z0, x1, y1, z0, r, g, b, a);
         line(buf, x1, y0, z1, x1, y1, z1, r, g, b, a);
@@ -1310,8 +1377,18 @@ public final class WorldPreviewRenderer {
         GlStateManager.glLineWidth(1.0F);
     }
 
-    private static void line(BufferBuilder buf, double x0, double y0, double z0, double x1, double y1, double z1,
-                             float r, float g, float b, float a) {
+    private static void line(
+            BufferBuilder buf,
+            double x0,
+            double y0,
+            double z0,
+            double x1,
+            double y1,
+            double z1,
+            float r,
+            float g,
+            float b,
+            float a) {
         buf.pos(x0, y0, z0).color(r, g, b, a).endVertex();
         buf.pos(x1, y1, z1).color(r, g, b, a).endVertex();
     }
@@ -1359,10 +1436,6 @@ public final class WorldPreviewRenderer {
         return sceneGpuBytes;
     }
 
-    /**
-     * 8-layer LRU cache storing per-section {@code 16x1x16} tile VBOs and overlays so large
-     * {@code 160x160} Y-layers stay frustum-culled, incrementally dirtyable, and VRAM-budgeted.
-     */
     private static final class LayerCache {
         private final int capacity;
         private final LinkedHashMap<Integer, LayerEntry> entries = new LinkedHashMap<>(16, 0.75f, true);
@@ -1372,10 +1445,10 @@ public final class WorldPreviewRenderer {
         }
 
         static final class LayerEntry {
-            final Int2ObjectOpenHashMap<SectionGpuMesh>                  tileMeshes       = new Int2ObjectOpenHashMap<>(16);
-            final Int2ObjectOpenHashMap<SectionGpuMesh.HighlightGpuMesh> tileOverlays     = new Int2ObjectOpenHashMap<>(8);
-            final IntOpenHashSet                                         compiledSections = new IntOpenHashSet(16);
-            final IntOpenHashSet                                         staleSections    = new IntOpenHashSet(8);
+            final Int2ObjectOpenHashMap<SectionGpuMesh> tileMeshes = new Int2ObjectOpenHashMap<>(16);
+            final Int2ObjectOpenHashMap<SectionGpuMesh.HighlightGpuMesh> tileOverlays = new Int2ObjectOpenHashMap<>(8);
+            final IntOpenHashSet compiledSections = new IntOpenHashSet(16);
+            final IntOpenHashSet staleSections = new IntOpenHashSet(8);
 
             boolean isCompiled(int secIdx) {
                 return compiledSections.contains(secIdx);
@@ -1428,14 +1501,15 @@ public final class WorldPreviewRenderer {
             return entry != null && entry.isFresh(secIdx);
         }
 
-        long uploadTile(int gridY,
-                        @Nonnull PreviewSubChunk sec,
-                        int secIdx,
-                        @Nonnull SectionMeshData blockData,
-                        @Nonnull SectionMeshData.HighlightMeshData overlayData,
-                        long maxVramBytes,
-                        @Nonnull SectionGpuMesh.StagingBuffer staging,
-                        @Nonnull long[] gpuDeltaOut) {
+        long uploadTile(
+                int gridY,
+                @Nonnull PreviewSubChunk sec,
+                int secIdx,
+                @Nonnull SectionMeshData blockData,
+                @Nonnull SectionMeshData.HighlightMeshData overlayData,
+                long maxVramBytes,
+                @Nonnull SectionGpuMesh.StagingBuffer staging,
+                @Nonnull long[] gpuDeltaOut) {
             long deltaBytes = 0L;
             long uploadedBytes = 0L;
 
@@ -1445,7 +1519,6 @@ public final class WorldPreviewRenderer {
                 entries.put(gridY, entry);
             }
 
-            // Block tile mesh (empty / shrinking updates ALWAYS proceed regardless of VRAM cap)
             SectionGpuMesh mesh = entry.tileMeshes.get(secIdx);
             long existingBytes = mesh != null ? mesh.getTotalBytes() : 0L;
             boolean blockUploadedOrCleared = false;
@@ -1462,9 +1535,12 @@ public final class WorldPreviewRenderer {
                 if (netAdded <= 0L || SectionGpuMesh.getTotalAllocatedGpuBytes() + netAdded <= maxVramBytes) {
                     if (mesh == null) {
                         mesh = new SectionGpuMesh(
-                            sec.originX, gridY, sec.originZ,
-                            sec.originX + 16.0f, gridY + 1.0f, sec.originZ + 16.0f
-                        );
+                                sec.originX,
+                                gridY,
+                                sec.originZ,
+                                sec.originX + 16.0f,
+                                gridY + 1.0f,
+                                sec.originZ + 16.0f);
                         entry.tileMeshes.put(secIdx, mesh);
                     }
                     deltaBytes += mesh.upload(blockData, staging);
@@ -1477,7 +1553,6 @@ public final class WorldPreviewRenderer {
                 }
             }
 
-            // Overlay tile mesh (empty / shrinking updates ALWAYS proceed)
             SectionGpuMesh.HighlightGpuMesh overlay = entry.tileOverlays.get(secIdx);
             boolean overlayUploadedOrCleared = false;
             if (overlayData.isEmpty()) {
@@ -1491,7 +1566,8 @@ public final class WorldPreviewRenderer {
                 long prev = overlay != null ? overlay.getByteSize() : 0L;
                 long payload = (long) overlayData.getData().length + overlayData.getLineData().length;
                 long netOverlayAdded = payload - prev;
-                if (netOverlayAdded <= 0L || SectionGpuMesh.getTotalAllocatedGpuBytes() + netOverlayAdded <= maxVramBytes) {
+                if (netOverlayAdded <= 0L
+                        || SectionGpuMesh.getTotalAllocatedGpuBytes() + netOverlayAdded <= maxVramBytes) {
                     if (overlay == null) {
                         overlay = new SectionGpuMesh.HighlightGpuMesh();
                         entry.tileOverlays.put(secIdx, overlay);

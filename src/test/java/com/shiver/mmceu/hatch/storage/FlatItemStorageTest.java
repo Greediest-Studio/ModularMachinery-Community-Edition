@@ -1,17 +1,19 @@
 package com.shiver.mmceu.hatch.storage;
 
+import static org.junit.Assert.*;
+
+import java.util.Random;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.util.Random;
-
-import static org.junit.Assert.*;
-
 public class FlatItemStorageTest {
-    @BeforeClass public static void bootstrap() { Bootstrap.register(); }
+    @BeforeClass
+    public static void bootstrap() {
+        Bootstrap.register();
+    }
 
     @Test
     public void overstackSimulationAndPublicCopiesAreSafe() {
@@ -43,16 +45,25 @@ public class FlatItemStorageTest {
             int slot = random.nextInt(8);
             ItemStack value = new ItemStack(Items.DYE, random.nextInt(128) + 1, random.nextInt(4));
             switch (random.nextInt(4)) {
-                case 0: storage.setStackInSlot(slot, value); break;
-                case 1: storage.insertItem(slot, value, false); break;
-                case 2: storage.setStackInSlot(slot, ItemStack.EMPTY); break;
-                default: storage.extractItem(slot, random.nextInt(80), false);
+                case 0:
+                    storage.setStackInSlot(slot, value);
+                    break;
+                case 1:
+                    storage.insertItem(slot, value, false);
+                    break;
+                case 2:
+                    storage.setStackInSlot(slot, ItemStack.EMPTY);
+                    break;
+                default:
+                    storage.extractItem(slot, random.nextInt(80), false);
             }
             value.setCount(1);
             long[] totals = new long[4];
             for (int i = 0; i < 8; i++) {
                 ItemStack actual = storage.getSlotDirect(i);
-                if (!actual.isEmpty()) totals[actual.getMetadata()] += actual.getCount();
+                if (!actual.isEmpty()) {
+                    totals[actual.getMetadata()] += actual.getCount();
+                }
             }
             for (int meta = 0; meta < 4; meta++) {
                 assertEquals(totals[meta], storage.countItemMeta(Items.DYE, meta));

@@ -2,55 +2,72 @@ package com.shiver.mmceu.compat.magic;
 
 import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.hatch.HatchRegistry;
-import net.minecraft.world.World;
 import de.ellpeck.naturesaura.api.aura.chunk.IAuraChunk;
+import net.minecraft.world.World;
 
 public final class NaturesAuraPlugin extends MagicPlugin {
-    public NaturesAuraPlugin() { super("naturesaura", "aura"); }
-    @Override public void registerHatches(HatchRegistry registry) { pair(registry, "aura", 1000, Ambient::new); }
+    public NaturesAuraPlugin() {
+        super("naturesaura", "aura");
+    }
+
+    @Override
+    public void registerHatches(HatchRegistry registry) {
+        pair(registry, "aura", 1000, Ambient::new);
+    }
 
     static final class Ambient extends Exchange {
         private MagicBuffer.LiveBackend source;
 
         Ambient() {}
-        Ambient(MagicBuffer.LiveBackend source) { this.source = source; }
 
-        @Override public void onAttach(HatchContext ctx) {
+        Ambient(MagicBuffer.LiveBackend source) {
+            this.source = source;
+        }
+
+        @Override
+        public void onAttach(HatchContext ctx) {
             super.onAttach(ctx);
-            if (source == null) source = new ChunkSource(ctx);
+            if (source == null) {
+                source = new ChunkSource(ctx);
+            }
             buffer.attach(source);
         }
 
-        @Override void exchange(HatchContext ctx, boolean input) {
+        @Override
+        void exchange(HatchContext ctx, boolean input) {
             buffer.sample();
         }
     }
 
-    /** Keep unit conversion and compensation independent of the optional chunk API. */
     abstract static class AuraSource implements MagicBuffer.LiveBackend {
         static final int UNIT = 100_000;
         private static final int MAX_UNITS = Integer.MAX_VALUE / UNIT;
         private int raw;
 
         abstract int rawBalance();
+
         abstract int drainAura(int amount);
+
         abstract int storeAura(int amount);
 
-        @Override public final long balance() {
+        @Override
+        public final long balance() {
             raw = rawBalance();
             return Math.floorDiv(raw, UNIT);
         }
 
-        // Both the raw balance and a single transfer have to fit the chunk API's signed int.
-        @Override public long minimumBalance() {
+        @Override
+        public long minimumBalance() {
             return Math.floorDiv(raw, UNIT) - Math.min(MAX_UNITS, ((long) raw - Integer.MIN_VALUE) / UNIT);
         }
 
-        @Override public long maximumBalance() {
+        @Override
+        public long maximumBalance() {
             return Math.floorDiv(raw, UNIT) + Math.min(MAX_UNITS, ((long) Integer.MAX_VALUE - raw) / UNIT);
         }
 
-        @Override public final void change(long delta) {
+        @Override
+        public final void change(long delta) {
             int requested = Math.toIntExact(Math.multiplyExact(Math.abs(delta), UNIT));
             int moved = delta < 0 ? drainAura(requested) : storeAura(requested);
             if (moved == requested) {
@@ -59,7 +76,9 @@ public final class NaturesAuraPlugin extends MagicPlugin {
             }
             if (moved > 0) {
                 int restored = delta < 0 ? storeAura(moved) : drainAura(moved);
-                if (restored != moved) throw new IllegalStateException("Incomplete aura compensation");
+                if (restored != moved) {
+                    throw new IllegalStateException("Incomplete aura compensation");
+                }
             }
             throw new IllegalStateException("Incomplete aura transfer");
         }
@@ -67,35 +86,46 @@ public final class NaturesAuraPlugin extends MagicPlugin {
 
     private static final class ChunkSource extends AuraSource {
         private final HatchContext host;
-        ChunkSource(HatchContext host) { this.host = host; }
+
+        ChunkSource(HatchContext host) {
+            this.host = host;
+        }
 
         private IAuraChunk chunk() {
             World world = host.world();
             return world != null && !world.isRemote && world.isBlockLoaded(host.pos())
-                    ? IAuraChunk.getAuraChunk(world, host.pos()) : null;
+                    ? IAuraChunk.getAuraChunk(world, host.pos())
+                    : null;
         }
 
-        @Override public String variant() {
+        @Override
+        public String variant() {
             IAuraChunk chunk = chunk();
-            return chunk == null || chunk.getType() == null ? null : chunk.getType().getName().toString();
+            return chunk == null || chunk.getType() == null
+                    ? null
+                    : chunk.getType().getName().toString();
         }
 
-        @Override int rawBalance() {
+        @Override
+        int rawBalance() {
             return IAuraChunk.getAuraInArea(host.world(), host.pos(), 1);
         }
 
         private IAuraChunk requireChunk() {
             IAuraChunk chunk = chunk();
-            if (chunk == null) throw new IllegalStateException("Aura chunk unavailable");
+            if (chunk == null) {
+                throw new IllegalStateException("Aura chunk unavailable");
+            }
             return chunk;
         }
 
-        @Override int drainAura(int amount) {
+        @Override
+        int drainAura(int amount) {
             return requireChunk().drainAura(host.pos(), amount);
         }
 
-        @Override int storeAura(int amount) {
-            // The two-argument overload stops at zero. A refund must also restore the positive remainder.
+        @Override
+        int storeAura(int amount) {
             return requireChunk().storeAura(host.pos(), amount, false, false);
         }
     }

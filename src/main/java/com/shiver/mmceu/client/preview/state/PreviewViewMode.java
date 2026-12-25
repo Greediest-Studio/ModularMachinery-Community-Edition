@@ -1,8 +1,5 @@
 package com.shiver.mmceu.client.preview.state;
 
-/**
- * Display modes for the multiblock structure preview.
- */
 public enum PreviewViewMode {
     FULL_3D("gui.preview.mode.full_3d"),
     BUILD_UP("gui.preview.mode.build_up"),

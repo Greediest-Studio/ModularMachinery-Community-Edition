@@ -1,0 +1,294 @@
+package com.shiver.mmceu.structure.validation;
+
+import com.shiver.mmceu.api.structure.StructureControllerHost;
+import com.shiver.mmceu.api.structure.StructureState;
+import com.shiver.mmceu.structure.compiled.CompiledDynamicPattern;
+import com.shiver.mmceu.structure.compiled.CompiledStructure;
+import com.shiver.mmceu.structure.compiled.StructureSection;
+import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntIterator;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.IdentityHashMap;
+import javax.annotation.Nullable;
+
+public final class WorldStructureIndex {
+    private final Long2ObjectOpenHashMap<StructureControllerHost<CompiledStructure>[]> sections =
+            new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<StructureControllerHost<CompiledStructure>[]> columns =
+            new Long2ObjectOpenHashMap<>();
+    private final IdentityHashMap<StructureControllerHost<CompiledStructure>, Registration> registrations =
+            new IdentityHashMap<>();
+    private final IdentityHashMap<CompiledStructure, DynamicLookup> lookups = new IdentityHashMap<>();
+    public final AutoFormQueue autoForm = new AutoFormQueue();
+    private final ArrayDeque<Registration> pending = new ArrayDeque<>();
+
+    public static long packSection(int cx, int cy, int cz) {
+        return ((long) cx & 0x3fffffL) << 42 | ((long) cz & 0x3fffffL) << 20 | (cy & 0xfffffL);
+    }
+
+    public static long packChunk(int cx, int cz) {
+        return ((long) cx << 32) | (cz & 0xffffffffL);
+    }
+
+    @Nullable
+    public StructureControllerHost<CompiledStructure>[] getAtBlock(int x, int y, int z) {
+        return sections.get(packSection(x >> 4, y >> 4, z >> 4));
+    }
+
+    @Nullable
+    public StructureControllerHost<CompiledStructure>[] getAtChunk(int cx, int cz) {
+        return columns.get(packChunk(cx, cz));
+    }
+
+    public int size() {
+        return registrations.size();
+    }
+
+    public int sectionCount() {
+        return sections.size();
+    }
+
+    public int chunkCount() {
+        return columns.size();
+    }
+
+    public int pendingCount() {
+        return pending.size() + autoForm.size();
+    }
+
+    int registeredJobs() {
+        return pending.size();
+    }
+
+    public void register(StructureControllerHost<CompiledStructure> host) {
+        register(host, true);
+    }
+
+    public void registerValidated(StructureControllerHost<CompiledStructure> host, int[] repeats, int[] directions) {
+        register(host, false);
+        registrations.get(host).directions = directions;
+        host.onStructureFormed(repeats, directions);
+    }
+
+    private void register(StructureControllerHost<CompiledStructure> host, boolean validate) {
+        if (registrations.containsKey(host)) {
+            return;
+        }
+        CompiledStructure c = host.compiledStructure();
+        int ox = host.originX(), oy = host.originY(), oz = host.originZ();
+        LongOpenHashSet keys = new LongOpenHashSet(c.relativeSectionCount());
+        LongOpenHashSet chunks = new LongOpenHashSet();
+        for (int i = 0; i < c.sectionCount(); i++) {
+            StructureSection s = c.section(i);
+            int x = ox + s.offsetX, y = oy + s.offsetY, z = oz + s.offsetZ;
+            for (int j = s.nextIndex(0); j >= 0; j = s.nextIndex(j + 1)) {
+                keys.add(packSection((x + (j & 15)) >> 4, (y + (j >>> 8)) >> 4, (z + ((j >>> 4) & 15)) >> 4));
+            }
+        }
+        DynamicLookup lookup = null;
+        if (c.dynamicPatternCount() != 0) {
+            lookup = lookups.computeIfAbsent(c, DynamicLookup::new);
+            lookup.users++;
+            for (IntIterator it = lookup.cells.keySet().iterator(); it.hasNext(); ) {
+                int key = it.nextInt();
+                keys.add(packSection(
+                        (ox + (key >>> 18) - 160) >> 4,
+                        (oy + ((key >>> 9) & 511) - 160) >> 4,
+                        (oz + (key & 511) - 160) >> 4));
+            }
+        }
+        for (it.unimi.dsi.fastutil.longs.LongIterator it = keys.iterator(); it.hasNext(); ) {
+            long key = it.nextLong();
+            chunks.add(packChunk((int) (key >> 42), (int) (key << 22 >> 42)));
+        }
+        long[] required = chunks.toLongArray();
+        for (int i = 0; i < c.modifierCount(); i++) {
+            for (net.minecraft.util.math.BlockPos p : c.modifier(i).cells.keySet()) {
+                int cx = (ox + p.getX()) >> 4, cz = (oz + p.getZ()) >> 4;
+                keys.add(packSection(cx, (oy + p.getY()) >> 4, cz));
+                chunks.add(packChunk(cx, cz));
+            }
+        }
+        Registration r = new Registration(host, keys.toLongArray(), required, lookup);
+        r.watchedChunks = c.modifierCount() == 0 ? required : chunks.toLongArray();
+        for (long key : r.sections) {
+            add(sections, key, host);
+        }
+        for (long key : r.watchedChunks) {
+            add(columns, key, host);
+        }
+        registrations.put(host, r);
+        if (validate && host.structureState() == StructureState.UNFORMED) {
+            enqueue(r);
+        }
+    }
+
+    public void unregister(StructureControllerHost<CompiledStructure> host) {
+        Registration r = registrations.remove(host);
+        if (r == null) {
+            return;
+        }
+        if (r.queued) {
+            pending.remove(r);
+        }
+        for (long key : r.sections) {
+            remove(sections, key, host);
+        }
+        for (long key : r.watchedChunks) {
+            remove(columns, key, host);
+        }
+        if (r.lookup != null && --r.lookup.users == 0) {
+            lookups.remove(r.structure);
+        }
+    }
+
+    public void clear() {
+        autoForm.clear();
+        pending.clear();
+        sections.clear();
+        columns.clear();
+        lookups.clear();
+        registrations.clear();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void add(
+            Long2ObjectOpenHashMap<StructureControllerHost<CompiledStructure>[]> map,
+            long key,
+            StructureControllerHost<CompiledStructure> host) {
+        StructureControllerHost<CompiledStructure>[] old = map.get(key);
+        StructureControllerHost<CompiledStructure>[] next =
+                old == null ? new StructureControllerHost[1] : Arrays.copyOf(old, old.length + 1);
+        next[next.length - 1] = host;
+        map.put(key, next);
+    }
+
+    private static void remove(
+            Long2ObjectOpenHashMap<StructureControllerHost<CompiledStructure>[]> map,
+            long key,
+            StructureControllerHost<CompiledStructure> host) {
+        StructureControllerHost<CompiledStructure>[] old = map.get(key);
+        if (old.length == 1) {
+            map.remove(key);
+            return;
+        }
+        int i = 0;
+        while (old[i] != host) {
+            i++;
+        }
+        StructureControllerHost<CompiledStructure>[] next = Arrays.copyOf(old, old.length - 1);
+        System.arraycopy(old, i + 1, next, i, next.length - i);
+        map.put(key, next);
+    }
+
+    Registration registration(StructureControllerHost<CompiledStructure> host) {
+        return registrations.get(host);
+    }
+
+    void enqueue(Registration r) {
+        if (!r.queued && registrations.get(r.host) == r) {
+            pending.addLast(r);
+            r.queued = true;
+        }
+    }
+
+    Registration poll() {
+        Registration r = pending.pollFirst();
+        if (r != null) {
+            r.queued = false;
+        }
+        return r;
+    }
+
+    static final class Registration {
+        final StructureControllerHost<CompiledStructure> host;
+        final CompiledStructure structure;
+        final long[] sections, chunks;
+        long[] watchedChunks;
+
+        boolean required(long chunk) {
+            if (chunks == watchedChunks) {
+                return true;
+            }
+            for (long key : chunks) {
+                if (key == chunk) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        final DynamicLookup lookup;
+        LongOpenHashSet missing;
+        SlicedScanSession scan;
+        int[] directions;
+        java.util.Map<java.util.UUID, java.util.function.Consumer<com.shiver.mmceu.api.structure.StructureDiagnostic>>
+                requests;
+        boolean queued, diagnostic, dirtyWhileSuspended;
+        int delay = 1, backoff = 20;
+
+        Registration(
+                StructureControllerHost<CompiledStructure> host, long[] sections, long[] chunks, DynamicLookup lookup) {
+            this.host = host;
+            this.structure = host.compiledStructure();
+            this.sections = sections;
+            this.chunks = chunks;
+            this.lookup = lookup;
+        }
+    }
+
+    public static final class DynamicLookup {
+        static final int NO_BODY = 255;
+        final Int2LongOpenHashMap cells;
+        private final Int2LongOpenHashMap[] alternatives = new Int2LongOpenHashMap[6];
+        private it.unimi.dsi.fastutil.ints.IntOpenHashSet nbtCells;
+
+        boolean needsNbt(int x, int y, int z) {
+            return nbtCells != null && nbtCells.contains(key(x, y, z));
+        }
+
+        int users;
+
+        public static int key(int x, int y, int z) {
+            return ((x + 160) << 18) | ((y + 160) << 9) | (z + 160);
+        }
+
+        long body(int key, int direction) {
+            return alternatives[direction].get(key);
+        }
+
+        DynamicLookup(CompiledStructure c) {
+            cells = new Int2LongOpenHashMap(c.maxBlockCount - c.totalBlockCount);
+            cells.defaultReturnValue(-1);
+            alternatives[0] = cells;
+            for (int p = 0; p < c.dynamicPatternCount(); p++) {
+                final int patternId = p << 8;
+                CompiledDynamicPattern pattern = c.dynamicPattern(p);
+                pattern.visitPossible((d, r, x, y, z, slice) -> {
+                    if (alternatives[d] == null) {
+                        alternatives[d] = new Int2LongOpenHashMap();
+                        alternatives[d].defaultReturnValue(-1);
+                    }
+                    for (int j = 0; j < slice.size(); j++) {
+                        int key = key(x + slice.x(j), y + slice.y(j), z + slice.z(j));
+                        if (c.matcher(slice.paletteIndex(j)).requiresTileNbt()) {
+                            if (nbtCells == null) {
+                                nbtCells = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
+                            }
+                            nbtCells.add(key);
+                        }
+                        if ((d != 0 || slice == pattern.end) && !cells.containsKey(key)) {
+                            cells.put(key, patternId | NO_BODY);
+                        }
+                        if (slice == pattern.slice) {
+                            alternatives[d].put(key, ((long) j << 32) | patternId | r);
+                        }
+                    }
+                });
+            }
+        }
+    }
+}

@@ -1,5 +1,11 @@
 package com.shiver.mmceu.hatch;
 
+import static com.shiver.mmceu.hatch.resource.BuiltinResources.ENERGY;
+import static com.shiver.mmceu.hatch.resource.BuiltinResources.FLUID;
+import static com.shiver.mmceu.hatch.resource.BuiltinResources.ITEM;
+import static net.minecraftforge.fluids.FluidRegistry.WATER;
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.hatch.HatchBehavior;
 import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.api.hatch.HatchGuiSchema;
@@ -21,6 +27,9 @@ import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.hatch.storage.HybridMultiStorage;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
+import java.lang.reflect.Constructor;
+import java.util.ArrayList;
+import java.util.List;
 import mekanism.api.gas.Gas;
 import mekanism.api.gas.GasRegistry;
 import mekanism.api.gas.GasStack;
@@ -46,22 +55,17 @@ import net.minecraftforge.items.IItemHandler;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.lang.reflect.Constructor;
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.shiver.mmceu.hatch.resource.BuiltinResources.ENERGY;
-import static com.shiver.mmceu.hatch.resource.BuiltinResources.FLUID;
-import static com.shiver.mmceu.hatch.resource.BuiltinResources.ITEM;
-import static net.minecraftforge.fluids.FluidRegistry.WATER;
-import static org.junit.Assert.*;
-
 public class HatchSpecAndTileSplitTest {
-    @BeforeClass public static void init() { Bootstrap.register(); }
+    @BeforeClass
+    public static void init() {
+        Bootstrap.register();
+    }
 
     private static TileHatch create(HatchSpec spec) {
         BlockHatch block = new BlockHatch(spec);
-        for (int i = 0; i < 4; i++) assertEquals(i, block.getMetaFromState(block.getStateFromMeta(i)));
+        for (int i = 0; i < 4; i++) {
+            assertEquals(i, block.getMetaFromState(block.getStateFromMeta(i)));
+        }
         return block.createTileEntity(null, block.getDefaultState());
     }
 
@@ -69,17 +73,37 @@ public class HatchSpecAndTileSplitTest {
     public void passiveTilesNeverTickAndOnlyActiveBehaviorsAreScheduled() {
         int[] calls = new int[5];
         HatchBehavior passive = new HatchBehavior() {
-            public void onAttach(HatchContext ctx) { calls[0]++; }
-            public void onLoad(HatchContext ctx) { calls[1]++; }
-            public void onTick(HatchContext ctx) { calls[2]++; }
-            public void onUnload(HatchContext ctx) { calls[3]++; }
+            public void onAttach(HatchContext ctx) {
+                calls[0]++;
+            }
+
+            public void onLoad(HatchContext ctx) {
+                calls[1]++;
+            }
+
+            public void onTick(HatchContext ctx) {
+                calls[2]++;
+            }
+
+            public void onUnload(HatchContext ctx) {
+                calls[3]++;
+            }
         };
-        HatchSpec.Builder builder = HatchSpec.builder("test").behavior(StorageBehaviors.items(1, 64)).behavior(passive);
+        HatchSpec.Builder builder = HatchSpec.builder("test")
+                .behavior(StorageBehaviors.items(1, 64))
+                .behavior(passive);
         HatchSpec idle = builder.build();
-        HatchSpec active = builder.behavior(new AutoIOBehavior(2)).behavior(new HatchBehavior() {
-            public boolean requiresTick() { return true; }
-            public void onTick(HatchContext ctx) { calls[4]++; }
-        }).build();
+        HatchSpec active = builder.behavior(new AutoIOBehavior(2))
+                .behavior(new HatchBehavior() {
+                    public boolean requiresTick() {
+                        return true;
+                    }
+
+                    public void onTick(HatchContext ctx) {
+                        calls[4]++;
+                    }
+                })
+                .build();
         TileHatch a = create(idle);
         assertTrue(a instanceof TileHatchStatic);
         assertFalse(a instanceof ITickable);
@@ -90,7 +114,7 @@ public class HatchSpecAndTileSplitTest {
         ((ITickable) b).update();
         b.onChunkUnload();
         b.invalidate();
-        assertArrayEquals(new int[]{2, 1, 0, 1, 1}, calls);
+        assertArrayEquals(new int[] {2, 1, 0, 1, 1}, calls);
         assertThrows(IllegalArgumentException.class, () -> new TileHatchStatic(active));
         assertThrows(IllegalArgumentException.class, () -> new TileHatchTickable(idle));
     }
@@ -112,12 +136,17 @@ public class HatchSpecAndTileSplitTest {
             boolean expectedTick = spec.id().getPath().startsWith("item_output_")
                     || spec.id().getPath().startsWith("energy_output_");
             assertEquals("Unexpected tick policy for " + spec.id(), expectedTick, spec.requiresTick());
-            if (tile instanceof ITickable) ticking++;
+            if (tile instanceof ITickable) {
+                ticking++;
+            }
         }
         System.out.println("Built-in hatches static=" + (registry.size() - ticking) + " ticking=" + ticking);
         assertEquals(18, ticking);
         assertSame(registry.getById("item_input_big"), registry.getById("modularmachinery:item_input_big"));
-        assertThrows(IllegalStateException.class, () -> registry.register(HatchSpec.builder("modularmagic:item_input_big").build()));
+        assertThrows(
+                IllegalStateException.class,
+                () -> registry.register(
+                        HatchSpec.builder("modularmagic:item_input_big").build()));
     }
 
     @Test
@@ -126,15 +155,23 @@ public class HatchSpecAndTileSplitTest {
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         types.register(charge);
         HatchRegistry hatches = new HatchRegistry();
-        HatchSpec spec = hatches.register(HatchSpec.builder("pack:cell").role(HatchRole.INPUT).tier(HatchTier.INSANE)
-                .resource(charge).behavior(StorageBehaviors.custom(charge, () -> new LongEnergyStorage(1000),
-                        new StorageBehavior.NbtCodec<IEnergyStorage>() {
-                            public void write(IEnergyStorage h, NBTTagCompound n) { n.setInteger("Charge", h.getEnergyStored()); }
+        HatchSpec spec = hatches.register(HatchSpec.builder("pack:cell")
+                .role(HatchRole.INPUT)
+                .tier(HatchTier.INSANE)
+                .resource(charge)
+                .behavior(StorageBehaviors.custom(
+                        charge, () -> new LongEnergyStorage(1000), new StorageBehavior.NbtCodec<IEnergyStorage>() {
+                            public void write(IEnergyStorage h, NBTTagCompound n) {
+                                n.setInteger("Charge", h.getEnergyStored());
+                            }
+
                             public void read(IEnergyStorage h, NBTTagCompound n) {
                                 ((LongEnergyStorage) h).setEnergyLong(n.getInteger("Charge"));
                             }
                         }))
-                .behavior(AutoIOBehavior.pullFromNeighbors(20)).guiSchema(HatchGuiSchema.singleBarWithHeader()).build());
+                .behavior(AutoIOBehavior.pullFromNeighbors(20))
+                .guiSchema(HatchGuiSchema.singleBarWithHeader())
+                .build());
         assertSame(charge, types.getById(spec.resource().id()));
         TileHatch a = create(hatches.getById("pack:cell"));
         TileHatch b = create(spec);
@@ -163,7 +200,8 @@ public class HatchSpecAndTileSplitTest {
             CapabilityEnergy.ENERGY = token(IEnergyStorage.class);
             a.setIoRole(HatchRole.OUTPUT);
             TileHatchTickable target = new TileHatchTickable(spec) {
-                @Override public ICapabilityProvider neighbor(EnumFacing side) {
+                @Override
+                public ICapabilityProvider neighbor(EnumFacing side) {
                     return side == EnumFacing.NORTH ? a : null;
                 }
             };
@@ -176,7 +214,6 @@ public class HatchSpecAndTileSplitTest {
         }
     }
 
-    // Forge's injection pass does not run in the test JVM. Supply capability identities for this test only.
     @SuppressWarnings("unchecked")
     private static <T> Capability<T> token(Class<T> type) throws Exception {
         Constructor<?> constructor = Capability.class.getDeclaredConstructors()[0];
@@ -187,14 +224,27 @@ public class HatchSpecAndTileSplitTest {
     private static final class Automated extends TileHatchTickable {
         long tick;
         TileHatch adjacent;
+
         Automated(HatchRole role) {
-            super(HatchSpec.builder("auto").role(role).behavior(StorageBehaviors.hybrid(() ->
-                    new HybridMultiStorage(new FlatItemStorage(1), new FlatFluidStorage(1, 2000),
-                            new LongEnergyStorage(1000, 100, 100)))).behavior(new AutoIOBehavior(5)).build());
+            super(HatchSpec.builder("auto")
+                    .role(role)
+                    .behavior(StorageBehaviors.hybrid(() -> new HybridMultiStorage(
+                            new FlatItemStorage(1),
+                            new FlatFluidStorage(1, 2000),
+                            new LongEnergyStorage(1000, 100, 100))))
+                    .behavior(new AutoIOBehavior(5))
+                    .build());
         }
 
-        @Override public long currentTick() { return tick; }
-        @Override public ICapabilityProvider neighbor(EnumFacing face) { return face == EnumFacing.UP ? adjacent : null; }
+        @Override
+        public long currentTick() {
+            return tick;
+        }
+
+        @Override
+        public ICapabilityProvider neighbor(EnumFacing face) {
+            return face == EnumFacing.UP ? adjacent : null;
+        }
     }
 
     @Test
@@ -206,11 +256,14 @@ public class HatchSpecAndTileSplitTest {
             CapabilityItemHandler.ITEM_HANDLER_CAPABILITY = token(IItemHandler.class);
             CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY = token(IFluidHandler.class);
             CapabilityEnergy.ENERGY = token(IEnergyStorage.class);
-            for (HatchRole role : new HatchRole[]{HatchRole.INPUT, HatchRole.OUTPUT}) {
+            for (HatchRole role : new HatchRole[] {HatchRole.INPUT, HatchRole.OUTPUT}) {
                 Automated host = new Automated(role);
-                host.adjacent = new TileHatchStatic(HatchSpec.builder("neighbor").role(HatchRole.HYBRID)
-                        .behavior(StorageBehaviors.items(2, 64)).behavior(StorageBehaviors.fluids(1, 2000, false))
-                        .behavior(StorageBehaviors.energy(1000, 1000, 1000)).build());
+                host.adjacent = new TileHatchStatic(HatchSpec.builder("neighbor")
+                        .role(HatchRole.HYBRID)
+                        .behavior(StorageBehaviors.items(2, 64))
+                        .behavior(StorageBehaviors.fluids(1, 2000, false))
+                        .behavior(StorageBehaviors.energy(1000, 1000, 1000))
+                        .build());
                 TileHatch from = role == HatchRole.INPUT ? host.adjacent : host;
                 TileHatch to = role == HatchRole.INPUT ? host : host.adjacent;
                 assertTrue(from.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, EnumFacing.DOWN));
@@ -235,9 +288,19 @@ public class HatchSpecAndTileSplitTest {
                 assertTrue(items.getStackInSlot(0).isEmpty());
                 assertEquals(500, fluids.drain(2000, false).amount);
                 assertEquals(400, energy.getEnergyStored());
-                assertEquals(16, to.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null).getStackInSlot(0).getCount());
-                assertEquals(1000, to.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, null).getTankProperties()[0].getContents().amount);
-                assertEquals(100, to.getCapability(CapabilityEnergy.ENERGY, null).getEnergyStored());
+                assertEquals(
+                        16,
+                        to.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)
+                                .getStackInSlot(0)
+                                .getCount());
+                assertEquals(
+                        1000,
+                        to.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, null)
+                                .getTankProperties()[0]
+                                .getContents()
+                                .amount);
+                assertEquals(
+                        100, to.getCapability(CapabilityEnergy.ENERGY, null).getEnergyStored());
             }
         } finally {
             CapabilityItemHandler.ITEM_HANDLER_CAPABILITY = oldItem;
@@ -245,30 +308,40 @@ public class HatchSpecAndTileSplitTest {
             CapabilityEnergy.ENERGY = oldEnergy;
         }
     }
-    @Test public void manualBucketsUseTheSameTankWithoutChangingPipeDirections() throws Exception {
+
+    @Test
+    public void manualBucketsUseTheSameTankWithoutChangingPipeDirections() throws Exception {
         Capability<IFluidHandler> previous = CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY;
         try {
             CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY = token(IFluidHandler.class);
             HatchRegistry registry = new HatchRegistry();
             BuiltinHatches.registerAll(registry);
-            for (String id : new String[]{"fluid_input_normal", "fluid_output_normal"}) {
+            for (String id : new String[] {"fluid_input_normal", "fluid_output_normal"}) {
                 var tile = new TileHatchStatic(registry.getById(id));
                 var tank = tile.manualTank();
                 var pipe = tile.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, EnumFacing.NORTH);
                 FluidStack bucket = new FluidStack(WATER, 1000);
                 assertEquals(1000, tank.fill(bucket, true));
-                if (tile.ioRole() == HatchRole.INPUT) assertNull(pipe.drain(1000, true));
+                if (tile.ioRole() == HatchRole.INPUT) {
+                    assertNull(pipe.drain(1000, true));
+                }
                 assertEquals(1000, tank.drain(1000, true).amount);
-                if (tile.ioRole() == HatchRole.OUTPUT) assertEquals(0, pipe.fill(bucket, true));
+                if (tile.ioRole() == HatchRole.OUTPUT) {
+                    assertEquals(0, pipe.fill(bucket, true));
+                }
                 assertSame(pipe, tile.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, EnumFacing.NORTH));
             }
             var internal = new TileHatchStatic(HatchSpec.builder("private_tank")
-                    .behavior(StorageBehaviors.fluids(1, 1000, true).internalOnly()).build());
+                    .behavior(StorageBehaviors.fluids(1, 1000, true).internalOnly())
+                    .build());
             assertNull(internal.manualTank());
-        } finally { CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY = previous; }
+        } finally {
+            CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY = previous;
+        }
     }
 
-    @Test public void cachedPipeViewsTrackRoleWithoutRestrictingRecipeStorage() throws Exception {
+    @Test
+    public void cachedPipeViewsTrackRoleWithoutRestrictingRecipeStorage() throws Exception {
         Capability<IItemHandler> oldItem = CapabilityItemHandler.ITEM_HANDLER_CAPABILITY;
         Capability<IFluidHandler> oldFluid = CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY;
         Capability<IEnergyStorage> oldEnergy = CapabilityEnergy.ENERGY;
@@ -276,9 +349,12 @@ public class HatchSpecAndTileSplitTest {
             CapabilityItemHandler.ITEM_HANDLER_CAPABILITY = token(IItemHandler.class);
             CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY = token(IFluidHandler.class);
             CapabilityEnergy.ENERGY = token(IEnergyStorage.class);
-            TileHatch tile = new TileHatchStatic(HatchSpec.builder("pipes").role(HatchRole.INPUT)
-                    .behavior(StorageBehaviors.items(1, 64)).behavior(StorageBehaviors.fluids(1, 2000, false))
-                    .behavior(StorageBehaviors.energy(1000, 100, 100)).build());
+            TileHatch tile = new TileHatchStatic(HatchSpec.builder("pipes")
+                    .role(HatchRole.INPUT)
+                    .behavior(StorageBehaviors.items(1, 64))
+                    .behavior(StorageBehaviors.fluids(1, 2000, false))
+                    .behavior(StorageBehaviors.energy(1000, 100, 100))
+                    .build());
             IItemHandler items = tile.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, EnumFacing.NORTH);
             IFluidHandler fluids = tile.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, null);
             IEnergyStorage energy = tile.getCapability(CapabilityEnergy.ENERGY, null);
@@ -333,7 +409,8 @@ public class HatchSpecAndTileSplitTest {
         }
     }
 
-    @Test public void gasPipesAreDirectionalAndSpecialSlotsAndAllMeBuffersArePrivate() throws Exception {
+    @Test
+    public void gasPipesAreDirectionalAndSpecialSlotsAndAllMeBuffersArePrivate() throws Exception {
         Capability<IGasHandler> oldGas = Capabilities.GAS_HANDLER_CAPABILITY;
         Capability<IItemHandler> oldItem = CapabilityItemHandler.ITEM_HANDLER_CAPABILITY;
         Capability<IFluidHandler> oldFluid = CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY;
@@ -364,12 +441,24 @@ public class HatchSpecAndTileSplitTest {
             assertTrue(pipe.canDrawGas(null, gas));
             assertEquals(80, pipe.drawGas(null, 100, true).amount);
 
-            for (String id : new String[]{"upgrade_bus", "life_essence_input", "life_essence_output",
-                    "me_item_input", "me_item_output", "me_fluid_input", "me_fluid_output", "me_gas_input", "me_gas_output"}) {
+            for (String id : new String[] {
+                "upgrade_bus",
+                "life_essence_input",
+                "life_essence_output",
+                "me_item_input",
+                "me_item_output",
+                "me_fluid_input",
+                "me_fluid_output",
+                "me_gas_input",
+                "me_gas_output"
+            }) {
                 HatchSpec spec = registry.getById("mmceu:" + id);
                 TileHatch hatch = spec.requiresTick() ? new TileHatchTickable(spec) : new TileHatchStatic(spec);
-                for (Capability<?> cap : new Capability<?>[]{CapabilityItemHandler.ITEM_HANDLER_CAPABILITY,
-                        CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, Capabilities.GAS_HANDLER_CAPABILITY}) {
+                for (Capability<?> cap : new Capability<?>[] {
+                    CapabilityItemHandler.ITEM_HANDLER_CAPABILITY,
+                    CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY,
+                    Capabilities.GAS_HANDLER_CAPABILITY
+                }) {
                     assertFalse(id, hatch.hasCapability(cap, EnumFacing.EAST));
                     assertNull(id, hatch.getCapability(cap, null));
                 }

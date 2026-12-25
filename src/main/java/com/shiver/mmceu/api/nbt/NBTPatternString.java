@@ -1,14 +1,9 @@
 package com.shiver.mmceu.api.nbt;
 
-import net.minecraft.nbt.NBTTagString;
-
 import java.util.Objects;
 import java.util.regex.Pattern;
+import net.minecraft.nbt.NBTTagString;
 
-/**
- * Regex-capable NBT string tag matching case-insensitively against full string values,
- * preserving compiled {@link Pattern} across {@link #copy()}.
- */
 public final class NBTPatternString extends NBTTagString {
     private final Pattern pattern;
 

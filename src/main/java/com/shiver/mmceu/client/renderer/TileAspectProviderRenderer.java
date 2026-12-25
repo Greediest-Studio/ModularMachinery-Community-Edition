@@ -1,6 +1,6 @@
 package com.shiver.mmceu.client.renderer;
 
-import com.shiver.mmceu.compat.magic.TileAspectHatch;
+import com.shiver.mmceu.compat.magic.tile.TileAspectHatch;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
@@ -13,18 +13,26 @@ import org.lwjgl.opengl.GL11;
 import thaumcraft.api.aspects.Aspect;
 import thaumcraft.api.aspects.AspectList;
 
-/** Renders the primary stored Thaumcraft Aspect icon floating gently above a {@link TileAspectHatch}. */
 @SideOnly(Side.CLIENT)
 public final class TileAspectProviderRenderer extends TileEntitySpecialRenderer<TileAspectHatch> {
     @Override
-    public void render(TileAspectHatch tile, double x, double y, double z, float partialTicks, int destroyStage, float alpha) {
-        if (tile == null) return;
+    public void render(
+            TileAspectHatch tile, double x, double y, double z, float partialTicks, int destroyStage, float alpha) {
+        if (tile == null) {
+            return;
+        }
         AspectList list = tile.aspectList();
-        if (list == null || list.size() == 0) return;
+        if (list == null || list.size() == 0) {
+            return;
+        }
         Aspect[] aspects = list.getAspectsSortedByAmount();
-        if (aspects == null || aspects.length == 0 || aspects[0] == null) return;
+        if (aspects == null || aspects.length == 0 || aspects[0] == null) {
+            return;
+        }
         Aspect primary = aspects[0];
-        if (list.getAmount(primary) <= 0 || primary.getImage() == null) return;
+        if (list.getAmount(primary) <= 0 || primary.getImage() == null) {
+            return;
+        }
 
         int color = primary.getColor();
         float r = ((color >> 16) & 0xFF) / 255.0F;

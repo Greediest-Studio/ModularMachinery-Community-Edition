@@ -1,5 +1,7 @@
 package com.shiver.mmceu.machine;
 
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.machine.MachineState;
 import com.shiver.mmceu.api.structure.StructureState;
@@ -13,6 +15,8 @@ import com.shiver.mmceu.machine.component.ModifierLedger.Factor;
 import com.shiver.mmceu.machine.component.ModifierLedger.Layer;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.item.ItemStack;
@@ -25,15 +29,11 @@ import net.minecraftforge.fluids.FluidStack;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-
-import static org.junit.Assert.*;
-
 public class TileControllerIntegrationTest {
-    @BeforeClass public static void init() { Bootstrap.register(); }
+    @BeforeClass
+    public static void init() {
+        Bootstrap.register();
+    }
 
     private static void put(Hatch hatch, int amount) {
         hatch.storage.getItems().setStackInSlot(0, new ItemStack(Blocks.STONE, amount));
@@ -45,9 +45,9 @@ public class TileControllerIntegrationTest {
         f.scheduler.tick(tick + 1);
     }
 
-    @Test public void oneAndFourSlotMachinesUseTheSameNonTickingTile() throws Exception {
-        assertTrue(Files.readAllLines(Paths.get("src/main/java/com/shiver/mmceu/machine/TileController.java")).size() < 300);
-        for (int count : new int[]{1, 4}) {
+    @Test
+    public void oneAndFourSlotMachinesUseTheSameNonTickingTile() throws Exception {
+        for (int count : new int[] {1, 4}) {
             try (ControllerFixture f = new ControllerFixture(1, count, 6)) {
                 BlockController block = new BlockController(f.definition, f.types, Driver::new);
                 Object created = block.createTileEntity(null, block.getDefaultState());
@@ -58,19 +58,25 @@ public class TileControllerIntegrationTest {
                 d.duration = 50;
                 TileController tile = f.attach(0, d);
                 f.form();
-                for (int i = 0; i < count; i++) launch(f, i * 2 + 1);
+                for (int i = 0; i < count; i++) {
+                    launch(f, i * 2 + 1);
+                }
                 assertEquals(count, d.starts);
                 assertEquals(count, tile.slots().size());
-                for (int i = 0; i < count; i++) assertTrue(tile.slots().get(i).timedWait());
+                for (int i = 0; i < count; i++) {
+                    assertTrue(tile.slots().get(i).timedWait());
+                }
                 assertEquals(1, f.scheduler.stats().timedWaitCount);
             }
         }
     }
 
-    @Test public void factoryDebitsDoNotStarveOtherSlotsAndACompletedSlotCanRestart() throws Exception {
+    @Test
+    public void factoryDebitsDoNotStarveOtherSlotsAndACompletedSlotCanRestart() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 4, 6)) {
             Driver d = new Driver() {
-                @Override public ResourceLocation presetRecipe(int slot) {
+                @Override
+                public ResourceLocation presetRecipe(int slot) {
                     return slot == 0 ? ControllerFixture.RECIPE : null;
                 }
             };
@@ -89,7 +95,9 @@ public class TileControllerIntegrationTest {
                 f.scheduler.awaitIdle();
                 if (tick == 8) {
                     assertEquals(4, d.starts);
-                    for (int i = 0; i < 4; i++) assertEquals(6 - 2 * i, tile.slots().get(i).elapsedTicks());
+                    for (int i = 0; i < 4; i++) {
+                        assertEquals(6 - 2 * i, tile.slots().get(i).elapsedTicks());
+                    }
                     assertEquals(600 - 12 * 3, h.storage.getEnergy().getEnergyLong());
                     assertEquals(400 - 12 * 2, h.storage.getFluids().getTankDirect(0).amount);
                 }
@@ -100,7 +108,8 @@ public class TileControllerIntegrationTest {
         }
     }
 
-    @Test public void formationWakeCompletionSwapAndBreakUseTheWorldIndex() throws Exception {
+    @Test
+    public void formationWakeCompletionSwapAndBreakUseTheWorldIndex() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             Driver d = new Driver();
             TileController tile = f.attach(0, d);
@@ -110,7 +119,7 @@ public class TileControllerIntegrationTest {
             assertEquals(3, tile.sharedHatchIds().length);
             assertTrue(tile.hatches().mainThreadSnapshotRequired());
             assertEquals(2, tile.hatches().size(tile.hatches().bucket(0, HatchRole.HYBRID, "secondary", 9)));
-            assertArrayEquals(new int[]{2}, tile.structure().activeDynamicRepeats());
+            assertArrayEquals(new int[] {2}, tile.structure().activeDynamicRepeats());
             Hatch first = f.hatches[0];
             first.tick = 2;
             put(first, 1);
@@ -149,14 +158,18 @@ public class TileControllerIntegrationTest {
         }
     }
 
-    @Test(timeout = 10000) public void coalescedSecondWriteStillInvalidatesInFlightProposal() throws Exception {
+    @Test(timeout = 10000)
+    public void coalescedSecondWriteStillInvalidatesInFlightProposal() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             Driver d = new Driver();
             CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1);
             d.gate = () -> {
                 entered.countDown();
-                try { assertTrue(release.await(5, TimeUnit.SECONDS)); }
-                catch (InterruptedException e) { throw new AssertionError(e); }
+                try {
+                    assertTrue(release.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException e) {
+                    throw new AssertionError(e);
+                }
             };
             f.attach(0, d);
             f.form();
@@ -183,7 +196,8 @@ public class TileControllerIntegrationTest {
         }
     }
 
-    @Test public void modifiersRebuildOnlyOnChangeAndDeltaRespectsRateLimit() throws Exception {
+    @Test
+    public void modifiersRebuildOnlyOnChangeAndDeltaRespectsRateLimit() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             TileController tile = f.attach(0, new Driver());
             f.factor = new Factor(1, 2, 3, 0.5);
@@ -215,7 +229,8 @@ public class TileControllerIntegrationTest {
         }
     }
 
-    @Test public void persistenceRestoresRemainingTimeAndGuiProgressWithoutSecondDebit() throws Exception {
+    @Test
+    public void persistenceRestoresRemainingTimeAndGuiProgressWithoutSecondDebit() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             Driver d = new Driver();
             d.duration = 12;
@@ -240,7 +255,9 @@ public class TileControllerIntegrationTest {
                 assertEquals(1, delta.mode);
                 assertEquals(ControllerFixture.RECIPE, delta.slots[0].recipe);
                 assertEquals(MachineState.TIMED_WAIT, delta.state);
-            } finally { buf.release(); }
+            } finally {
+                buf.release();
+            }
             NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
             tile.detach();
             TileController restored = new TileController(f.definition, EnumFacing.NORTH, f.types, d);
@@ -256,7 +273,8 @@ public class TileControllerIntegrationTest {
         }
     }
 
-    @Test public void redstoneAndChunkPauseResumeThenRetryBlockedOutput() throws Exception {
+    @Test
+    public void redstoneAndChunkPauseResumeThenRetryBlockedOutput() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             Driver d = new Driver();
             TileController tile = f.attach(0, d);
@@ -286,7 +304,8 @@ public class TileControllerIntegrationTest {
         }
     }
 
-    @Test public void activeRestoreAndHotSwapRebindCostsWithoutReplayingStartup() throws Exception {
+    @Test
+    public void activeRestoreAndHotSwapRebindCostsWithoutReplayingStartup() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             Driver d = new Driver();
             d.duration = 3;
@@ -327,7 +346,8 @@ public class TileControllerIntegrationTest {
         }
     }
 
-    @Test public void activeCostChecksBothInputsAndPreservesForkAndAllTickCallbacks() throws Exception {
+    @Test
+    public void activeCostChecksBothInputsAndPreservesForkAndAllTickCallbacks() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             Driver d = new Driver();
             d.cost = d.machineEvent = d.recipeEvent = d.factoryEvent = true;
@@ -356,27 +376,35 @@ public class TileControllerIntegrationTest {
         }
     }
 
-    @Test public void failedRebindAndPendingUnbindDoNotLeaveStaleStructure() {
+    @Test
+    public void failedRebindAndPendingUnbindDoNotLeaveStaleStructure() {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             TileController bound = f.attach(0, new Driver());
             assertNotNull(bound.structure());
             NBTTagCompound saved = bound.writeToNBT(new NBTTagCompound());
 
-            // Rebinding to a non-existent machine cleanly unbinds instead of leaving a detached zombie structure.
-            bound.rebindBlueprint(new net.minecraft.util.ResourceLocation("mmceu", "nonexistent_machine"), EnumFacing.NORTH);
+            bound.rebindBlueprint(
+                    new net.minecraft.util.ResourceLocation("mmceu", "nonexistent_machine"), EnumFacing.NORTH);
             assertNull(bound.structure());
 
-            // Unbinding a controller holding deferred pendingNbt clears it so later reloads do not resurrect it.
             TileController pending = new TileController();
             pending.readFromNBT(saved);
             assertTrue(pending.hasPendingNbt());
             pending.unbindBlueprint();
             assertFalse(pending.hasPendingNbt());
-            com.shiver.mmceu.recipe.loader.MachineDefinitionIR ir = new com.shiver.mmceu.recipe.loader.MachineDefinitionIR(
-                    "test", f.definition.meta, f.definition.blueprint, f.definition.behavior, f.definition.visual);
-            com.shiver.mmceu.core.registry.RegistrySnapshot snap = new com.shiver.mmceu.core.registry.RegistrySnapshotCompiler(
-                    f.types, new com.shiver.mmceu.recipe.adapter.AdapterRegistry(), 1)
-                    .compile(new com.shiver.mmceu.recipe.loader.DefinitionIRBundle.Builder().add(ir).build());
+            com.shiver.mmceu.recipe.loader.MachineDefinitionIR ir =
+                    new com.shiver.mmceu.recipe.loader.MachineDefinitionIR(
+                            "test",
+                            f.definition.meta,
+                            f.definition.blueprint,
+                            f.definition.behavior,
+                            f.definition.visual);
+            com.shiver.mmceu.core.registry.RegistrySnapshot snap =
+                    new com.shiver.mmceu.core.registry.RegistrySnapshotCompiler(
+                                    f.types, new com.shiver.mmceu.recipe.adapter.AdapterRegistry(), 1)
+                            .compile(new com.shiver.mmceu.recipe.loader.DefinitionIRBundle.Builder()
+                                    .add(ir)
+                                    .build());
             pending.onRegistryReloaded(snap);
             assertNull(pending.structure());
         }

@@ -2,15 +2,19 @@ package com.shiver.mmceu.hatch;
 
 import com.shiver.mmceu.api.hatch.HatchBehavior;
 import com.shiver.mmceu.api.hatch.HatchContext;
-import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.HatchRole;
-import net.minecraft.item.ItemStack;
+import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.api.hatch.RevisionListener;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.hatch.behavior.RevisionBus;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import javax.annotation.Nullable;
 import net.minecraft.inventory.InventoryHelper;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.network.play.server.SPacketUpdateTileEntity;
@@ -22,82 +26,108 @@ import net.minecraft.world.World;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.items.IItemHandler;
 
-import javax.annotation.Nullable;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-
-/** Main-thread composition host. Passive subclasses never enter the world's tick list. */
 public abstract class TileHatch extends TileEntity implements HatchContext {
     private static final java.util.concurrent.atomic.AtomicLong NEXT_ID = new java.util.concurrent.atomic.AtomicLong();
     private final long physicalId = NEXT_ID.incrementAndGet();
-    /** Stable within this tile lifetime. Mirrored buses may supply their underlying provider's identity. */
-    public long physicalHatchId() { return physicalId; }
+
+    public long physicalHatchId() {
+        return physicalId;
+    }
+
     private static final HatchBehavior[] EMPTY = new HatchBehavior[0];
     private final RevisionBus revisions = new RevisionBus();
     private HatchSpec spec;
     private HatchRole ioOverride;
     private NBTTagCompound filters;
 
-    @Override public HatchRole ioRole() { return ioOverride == null ? spec().role() : ioOverride; }
+    @Override
+    public HatchRole ioRole() {
+        return ioOverride == null ? spec().role() : ioOverride;
+    }
 
     public void setIoRole(HatchRole role) {
-        if (role != HatchRole.INPUT && role != HatchRole.OUTPUT) throw new IllegalArgumentException("Invalid IO");
-        if (ioRole() == role) return;
+        if (role != HatchRole.INPUT && role != HatchRole.OUTPUT) {
+            throw new IllegalArgumentException("Invalid IO");
+        }
+        if (ioRole() == role) {
+            return;
+        }
         ioOverride = role;
-        // A second direction change in this tick must invalidate the routing table too.
         revisions.resetCoalescingWindow();
         notifyContentChanged(ResourceMask.CONTROL);
     }
 
-    /** Extra persistent GUI inventory slots (e.g., ME Pattern Provider's 2 single-inventory slots). */
     @Nullable
-    public net.minecraftforge.items.IItemHandlerModifiable extraGuiItemHandler() { return null; }
+    public net.minecraftforge.items.IItemHandlerModifiable extraGuiItemHandler() {
+        return null;
+    }
 
-    public NBTTagCompound filterData() { return filters == null ? new NBTTagCompound() : filters.copy(); }
+    public NBTTagCompound filterData() {
+        return filters == null ? new NBTTagCompound() : filters.copy();
+    }
 
     public int maxFilterTarget() {
         String path = spec().id().getPath();
-        return "me_fluid_input".equals(path) || "me_fluid_output".equals(path)
-                || "me_gas_input".equals(path) || "me_gas_output".equals(path) ? Integer.MAX_VALUE : 65535;
+        return "me_fluid_input".equals(path)
+                        || "me_fluid_output".equals(path)
+                        || "me_gas_input".equals(path)
+                        || "me_gas_output".equals(path)
+                ? Integer.MAX_VALUE
+                : 65535;
     }
 
-    /** Keep a container template in sync when scrolling a typed ME filter copied without an item. */
     public void updateFilterTarget(int slot, int target) {
         String key = Integer.toString(slot);
-        if (filters != null && filters.hasKey(key)) filters.getCompoundTag(key).setInteger("Target", target);
+        if (filters != null && filters.hasKey(key)) {
+            filters.getCompoundTag(key).setInteger("Target", target);
+        }
     }
 
     public void setFilter(int slot, ItemStack template, int target) {
         int slots = spec().guiSchema().filterCount();
-        if (slot < 0 || slot >= slots) throw new IndexOutOfBoundsException();
-        if (filters == null) filters = new NBTTagCompound();
+        if (slot < 0 || slot >= slots) {
+            throw new IndexOutOfBoundsException();
+        }
+        if (filters == null) {
+            filters = new NBTTagCompound();
+        }
         String key = Integer.toString(slot);
         int amount = template.isEmpty() ? 0 : Math.max(0, Math.min(maxFilterTarget(), target));
         ItemStack ghost = amount == 0 ? ItemStack.EMPTY : template.copy();
-        if (amount == 0) filters.removeTag(key);
-        else {
+        if (amount == 0) {
+            filters.removeTag(key);
+        } else {
             ghost.setCount(1);
             NBTTagCompound entry = ghost.writeToNBT(new NBTTagCompound());
             entry.setInteger("Target", amount);
             filters.setTag(key, entry);
         }
         batchChanges(() -> {
-            for (HatchBehavior behavior : behaviors) behavior.onFilterChanged(slot, ghost, amount);
+            for (HatchBehavior behavior : behaviors) {
+                behavior.onFilterChanged(slot, ghost, amount);
+            }
             notifyContentChanged(ResourceMask.CONTROL);
         });
     }
 
-    @Override public int filterLimit(int slot, ItemStack stack) {
-        if (filters == null || !filters.hasKey(Integer.toString(slot))) return Integer.MAX_VALUE;
-        return acceptsFilter(slot, stack) ? filters.getCompoundTag(Integer.toString(slot)).getInteger("Target") : 0;
+    @Override
+    public int filterLimit(int slot, ItemStack stack) {
+        if (filters == null || !filters.hasKey(Integer.toString(slot))) {
+            return Integer.MAX_VALUE;
+        }
+        return acceptsFilter(slot, stack)
+                ? filters.getCompoundTag(Integer.toString(slot)).getInteger("Target")
+                : 0;
     }
 
     public boolean acceptsFilter(int slot, ItemStack stack) {
-        if (filters == null || !filters.hasKey(Integer.toString(slot))) return true;
+        if (filters == null || !filters.hasKey(Integer.toString(slot))) {
+            return true;
+        }
         ItemStack ghost = new ItemStack(filters.getCompoundTag(Integer.toString(slot)));
         return ItemStack.areItemsEqual(ghost, stack) && ItemStack.areItemStackTagsEqual(ghost, stack);
     }
+
     private HatchBehavior[] behaviors = EMPTY;
     private HatchBehavior[] active = EMPTY;
     private boolean loading, loaded;
@@ -106,7 +136,10 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     private int manualColor = UNSET, machineColor = UNSET;
 
     protected TileHatch() {}
-    protected TileHatch(HatchSpec spec) { attach(spec); }
+
+    protected TileHatch(HatchSpec spec) {
+        attach(spec);
+    }
 
     private void attach(HatchSpec definition) {
         if (definition.requiresTick() != (this instanceof ITickable)) {
@@ -118,26 +151,58 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         List<HatchBehavior> ticking = new ArrayList<>();
         for (HatchBehavior behavior : behaviors) {
             behavior.onAttach(this);
-            if (behavior.requiresTick()) ticking.add(behavior);
+            if (behavior.requiresTick()) {
+                ticking.add(behavior);
+            }
         }
         active = ticking.toArray(EMPTY);
     }
 
-    @Override public HatchSpec spec() { return Objects.requireNonNull(spec, "Unbound hatch tile"); }
-    @Override public long getRevision() { return revisions.getRevision(); }
-    @Override public long currentTick() { return world == null ? 0L : world.getTotalWorldTime(); }
-    @Override @Nullable public World world() { return world; }
-    @Override public BlockPos pos() { return pos; }
+    @Override
+    public HatchSpec spec() {
+        return Objects.requireNonNull(spec, "Unbound hatch tile");
+    }
+
+    @Override
+    public long getRevision() {
+        return revisions.getRevision();
+    }
+
+    @Override
+    public long currentTick() {
+        return world == null ? 0L : world.getTotalWorldTime();
+    }
+
+    @Override
+    @Nullable
+    public World world() {
+        return world;
+    }
+
+    @Override
+    public BlockPos pos() {
+        return pos;
+    }
+
     public int color() {
         return manualColor != UNSET ? manualColor : machineColor != UNSET ? machineColor : spec().color();
     }
 
-    public int machineColor() { return machineColor == UNSET ? spec().color() : machineColor; }
-    public boolean isManuallyDyed() { return manualColor != UNSET; }
+    public int machineColor() {
+        return machineColor == UNSET ? spec().color() : machineColor;
+    }
+
+    public boolean isManuallyDyed() {
+        return manualColor != UNSET;
+    }
 
     public boolean setColor(int rgb) {
-        if ((rgb & 0xff000000) != 0) throw new IllegalArgumentException("Expected RGB color");
-        if (!spec().colorable() || rgb == manualColor) return false;
+        if ((rgb & 0xff000000) != 0) {
+            throw new IllegalArgumentException("Expected RGB color");
+        }
+        if (!spec().colorable() || rgb == manualColor) {
+            return false;
+        }
         int previous = color();
         manualColor = rgb;
         notifyContentChanged(ResourceMask.CONTROL);
@@ -146,14 +211,20 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     }
 
     public boolean applyMachineColor(int rgb) {
-        if ((rgb & 0xff000000) != 0) throw new IllegalArgumentException("Expected RGB color");
+        if ((rgb & 0xff000000) != 0) {
+            throw new IllegalArgumentException("Expected RGB color");
+        }
         return changeMachineColor(rgb);
     }
 
-    public boolean clearMachineColor() { return changeMachineColor(UNSET); }
+    public boolean clearMachineColor() {
+        return changeMachineColor(UNSET);
+    }
 
     private boolean changeMachineColor(int rgb) {
-        if (!spec().colorable() || rgb == machineColor) return false;
+        if (!spec().colorable() || rgb == machineColor) {
+            return false;
+        }
         int previous = color();
         machineColor = rgb;
         markDirty();
@@ -168,13 +239,23 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         }
     }
 
-    public void subscribe(RevisionListener listener) { revisions.subscribe(listener); }
-    public void unsubscribe(RevisionListener listener) { revisions.unsubscribe(listener); }
-    public void resetCoalescingWindow() { revisions.resetCoalescingWindow(); }
+    public void subscribe(RevisionListener listener) {
+        revisions.subscribe(listener);
+    }
+
+    public void unsubscribe(RevisionListener listener) {
+        revisions.unsubscribe(listener);
+    }
+
+    public void resetCoalescingWindow() {
+        revisions.resetCoalescingWindow();
+    }
 
     @Override
     public void notifyContentChanged(int mask) {
-        if (loading || mask == 0) return;
+        if (loading || mask == 0) {
+            return;
+        }
         if (batchDepth != 0) {
             pendingMask |= mask;
             return;
@@ -202,11 +283,14 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         return findStorageHandler(net.minecraftforge.items.IItemHandlerModifiable.class);
     }
 
-    @Nullable public com.shiver.mmceu.hatch.storage.FlatFluidStorage manualTank() {
+    @Nullable
+    public com.shiver.mmceu.hatch.storage.FlatFluidStorage manualTank() {
         for (HatchBehavior behavior : behaviors) {
             if (behavior instanceof com.shiver.mmceu.hatch.behavior.StorageBehavior<?> storage) {
                 var tank = storage.manualTank();
-                if (tank != null) return tank;
+                if (tank != null) {
+                    return tank;
+                }
             }
         }
         return null;
@@ -226,35 +310,51 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     @Override
     @Nullable
     public <B extends HatchBehavior> B behavior(Class<B> type) {
-        for (HatchBehavior behavior : behaviors) if (type.isInstance(behavior)) return type.cast(behavior);
+        for (HatchBehavior behavior : behaviors) {
+            if (type.isInstance(behavior)) {
+                return type.cast(behavior);
+            }
+        }
         return null;
     }
 
     @Override
     public <H> void collectResourceHandlers(ResourceType<?, ?, H> type, List<H> out) {
-        for (HatchBehavior behavior : behaviors) behavior.collectResourceHandlers(this, type, out);
+        for (HatchBehavior behavior : behaviors) {
+            behavior.collectResourceHandlers(this, type, out);
+        }
     }
 
     @Override
     public void onLoad() {
         super.onLoad();
-        if (loaded) return;
+        if (loaded) {
+            return;
+        }
         loaded = true;
-        for (HatchBehavior behavior : behaviors) behavior.onLoad(this);
+        for (HatchBehavior behavior : behaviors) {
+            behavior.onLoad(this);
+        }
     }
 
     public void placedBy(net.minecraft.entity.EntityLivingBase placer) {
-        for (HatchBehavior behavior : behaviors) behavior.onPlaced(this, placer);
+        for (HatchBehavior behavior : behaviors) {
+            behavior.onPlaced(this, placer);
+        }
     }
 
     public void dropContents(World world, BlockPos pos) {
-        if (behaviors == null) return;
+        if (behaviors == null) {
+            return;
+        }
         for (HatchBehavior behavior : behaviors) {
             if (behavior instanceof com.shiver.mmceu.hatch.behavior.StorageBehavior<?> storage
                     && storage.handler() instanceof IItemHandler items) {
                 for (int i = 0; i < items.getSlots(); i++) {
                     ItemStack stack = items.getStackInSlot(i);
-                    if (!stack.isEmpty()) InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack.copy());
+                    if (!stack.isEmpty()) {
+                        InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack.copy());
+                    }
                 }
             }
         }
@@ -262,25 +362,46 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
 
     protected final void tickBehaviors() {
         if (!isInvalid() && (world == null || !world.isRemote)) {
-            for (HatchBehavior behavior : active) behavior.onTick(this);
+            for (HatchBehavior behavior : active) {
+                behavior.onTick(this);
+            }
         }
     }
 
     private void unload() {
         revisions.clearSubscribers();
-        if (!loaded) return;
+        if (!loaded) {
+            return;
+        }
         loaded = false;
-        for (HatchBehavior behavior : behaviors) behavior.onUnload(this);
+        for (HatchBehavior behavior : behaviors) {
+            behavior.onUnload(this);
+        }
     }
 
-    @Override public void onChunkUnload() { unload(); super.onChunkUnload(); }
-    @Override public void invalidate() { unload(); super.invalidate(); }
+    @Override
+    public void onChunkUnload() {
+        unload();
+        super.onChunkUnload();
+    }
+
+    @Override
+    public void invalidate() {
+        unload();
+        super.invalidate();
+    }
 
     @Override
     public boolean hasCapability(Capability<?> cap, @Nullable EnumFacing side) {
-        if (cap == null) return false;
+        if (cap == null) {
+            return false;
+        }
         if (behaviors != null) {
-            for (HatchBehavior behavior : behaviors) if (behavior.hasCapability(this, cap, side)) return true;
+            for (HatchBehavior behavior : behaviors) {
+                if (behavior.hasCapability(this, cap, side)) {
+                    return true;
+                }
+            }
         }
         return super.hasCapability(cap, side);
     }
@@ -288,11 +409,15 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     @Override
     @Nullable
     public <T> T getCapability(Capability<T> cap, @Nullable EnumFacing side) {
-        if (cap == null) return null;
+        if (cap == null) {
+            return null;
+        }
         if (behaviors != null) {
             for (HatchBehavior behavior : behaviors) {
                 T value = behavior.getCapability(this, cap, side);
-                if (value != null) return value;
+                if (value != null) {
+                    return value;
+                }
             }
         }
         return super.getCapability(cap, side);
@@ -300,15 +425,19 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
 
     @Override
     public NBTTagCompound writeToNBT(NBTTagCompound tag) {
-        // Headless definitions may exist before Forge has registered the tile classes.
-        if (TileEntity.getKey(getClass()) != null) super.writeToNBT(tag);
-        else {
+        if (TileEntity.getKey(getClass()) != null) {
+            super.writeToNBT(tag);
+        } else {
             tag.setInteger("x", pos.getX());
             tag.setInteger("y", pos.getY());
             tag.setInteger("z", pos.getZ());
         }
-        if (filters != null) tag.setTag("Filters", filterData());
-        if (ioOverride != null) tag.setString("IoRole", ioOverride.name());
+        if (filters != null) {
+            tag.setTag("Filters", filterData());
+        }
+        if (ioOverride != null) {
+            tag.setString("IoRole", ioOverride.name());
+        }
         tag.setString("Hatch", NamespaceAliases.normalize(spec().id()).toString());
         tag.setInteger("Color", color());
         tag.setInteger("ManualColor", manualColor);
@@ -324,13 +453,18 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         return tag;
     }
 
-    @Override public NBTTagCompound getUpdateTag() { return writeToNBT(new NBTTagCompound()); }
+    @Override
+    public NBTTagCompound getUpdateTag() {
+        return writeToNBT(new NBTTagCompound());
+    }
 
-    @Override public SPacketUpdateTileEntity getUpdatePacket() {
+    @Override
+    public SPacketUpdateTileEntity getUpdatePacket() {
         return new SPacketUpdateTileEntity(pos, 0, getUpdateTag());
     }
 
-    @Override public void handleUpdateTag(NBTTagCompound tag) {
+    @Override
+    public void handleUpdateTag(NBTTagCompound tag) {
         int previousColor = color();
         readFromNBT(tag);
         if (world != null && world.isRemote && previousColor != color()) {
@@ -338,7 +472,8 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         }
     }
 
-    @Override public void onDataPacket(NetworkManager net, SPacketUpdateTileEntity pkt) {
+    @Override
+    public void onDataPacket(NetworkManager net, SPacketUpdateTileEntity pkt) {
         handleUpdateTag(pkt.getNbtCompound());
     }
 
@@ -351,7 +486,9 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         String id = tag.getString("Hatch");
         if (spec == null) {
             HatchSpec definition = HatchRegistry.GLOBAL.getById(id);
-            if (definition == null) throw new IllegalArgumentException("Unknown saved hatch " + id);
+            if (definition == null) {
+                throw new IllegalArgumentException("Unknown saved hatch " + id);
+            }
             attach(definition);
         } else if (!NamespaceAliases.normalize(spec.id()).equals(NamespaceAliases.parse(id))) {
             throw new IllegalArgumentException("Mismatched saved hatch " + id);
@@ -361,9 +498,12 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
             manualColor = machineColor = UNSET;
             if (spec.colorable()) {
                 if (tag.hasKey("ManualColor")) {
-                    if (tag.getInteger("ManualColor") != UNSET) manualColor = tag.getInteger("ManualColor") & 0xffffff;
-                    if (tag.hasKey("MachineColor") && tag.getInteger("MachineColor") != UNSET)
+                    if (tag.getInteger("ManualColor") != UNSET) {
+                        manualColor = tag.getInteger("ManualColor") & 0xffffff;
+                    }
+                    if (tag.hasKey("MachineColor") && tag.getInteger("MachineColor") != UNSET) {
                         machineColor = tag.getInteger("MachineColor") & 0xffffff;
+                    }
                 } else if (tag.hasKey("Color") && tag.getInteger("Color") != spec.color()) {
                     manualColor = tag.getInteger("Color") & 0xffffff;
                 }

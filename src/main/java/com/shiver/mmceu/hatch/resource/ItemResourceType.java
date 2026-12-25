@@ -5,6 +5,7 @@ import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.core.network.PacketBufUtil;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import io.netty.buffer.ByteBuf;
+import java.util.function.Consumer;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -14,51 +15,71 @@ import net.minecraftforge.items.IItemHandlerModifiable;
 import net.minecraftforge.items.ItemHandlerHelper;
 import net.minecraftforge.oredict.OreDictionary;
 
-import java.util.function.Consumer;
-
 public final class ItemResourceType extends BaseResourceType<Integer, ItemRequirementStack, IItemHandler> {
-    public ItemResourceType() { super("item", IItemHandler.class); }
+    public ItemResourceType() {
+        super("item", IItemHandler.class);
+    }
 
-    @Override public com.shiver.mmceu.api.resource.ResourceTopFormatter<IItemHandler> topFormatter() {
+    @Override
+    public com.shiver.mmceu.api.resource.ResourceTopFormatter<IItemHandler> topFormatter() {
         return (h, out) -> {
             for (int i = 0; i < h.getSlots(); i++) {
                 net.minecraft.item.ItemStack s = h.getStackInSlot(i);
-                if (!s.isEmpty()) out.accept(s.getItem().getRegistryName() + ":" + s.getMetadata() + " ×" + s.getCount());
+                if (!s.isEmpty()) {
+                    out.accept(s.getItem().getRegistryName() + ":" + s.getMetadata() + " ×" + s.getCount());
+                }
             }
         };
     }
 
-    @Override protected long amount(ItemRequirementStack stack) { return stack.amount(); }
+    @Override
+    protected long amount(ItemRequirementStack stack) {
+        return stack.amount();
+    }
 
     @Override
     public void collectIndexKeys(ItemRequirementStack stack, Consumer<Integer> sink) {
-        if (stack.isFuel()) return;
+        if (stack.isFuel()) {
+            return;
+        }
         if (!stack.alternatives().isEmpty()) {
-            for (ItemRequirementStack option : stack.alternatives()) collectIndexKeys(option, sink);
+            for (ItemRequirementStack option : stack.alternatives()) {
+                collectIndexKeys(option, sink);
+            }
         } else if (stack.oreName() == null) {
             sink.accept(FlatItemStorage.key(stack.item(), stack.meta()));
         } else {
             for (ItemStack ore : OreDictionary.getOres(stack.oreName(), false)) {
-                if (!ore.isEmpty()) sink.accept(FlatItemStorage.key(ore.getItem(), ore.getMetadata()));
+                if (!ore.isEmpty()) {
+                    sink.accept(FlatItemStorage.key(ore.getItem(), ore.getMetadata()));
+                }
             }
         }
     }
 
-    @Override public ItemLedger createLedgerView() { return new ItemLedger(); }
+    @Override
+    public ItemLedger createLedgerView() {
+        return new ItemLedger();
+    }
 
     private static ItemStack peek(IItemHandler handler, int slot) {
-        return handler instanceof FlatItemStorage ? ((FlatItemStorage) handler).getSlotDirect(slot)
-                                                  : handler.getStackInSlot(slot);
+        return handler instanceof FlatItemStorage
+                ? ((FlatItemStorage) handler).getSlotDirect(slot)
+                : handler.getStackInSlot(slot);
     }
 
     @Override
     public void accumulateIntoLedger(IItemHandler handler, ResourceLedgerView<Integer, ItemRequirementStack> view) {
         ItemLedger ledger = (ItemLedger) view;
-        if (!ledger.include(handler)) return;
+        if (!ledger.include(handler)) {
+            return;
+        }
         ledger.beginSource();
         for (int slot = 0; slot < handler.getSlots(); slot++) {
             ItemStack stack = peek(handler, slot);
-            if (stack.isEmpty()) continue;
+            if (stack.isEmpty()) {
+                continue;
+            }
             if (handler instanceof FlatItemStorage) {
                 ledger.add(stack, slot);
             } else if (handler instanceof IItemHandlerModifiable || handler.isItemValid(slot, stack)) {
@@ -68,14 +89,17 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
     }
 
     @Override
-    public int computeMaxInputParallel(ItemRequirementStack cost, int cap,
-                                       ResourceLedgerView<Integer, ItemRequirementStack> ledger) {
+    public int computeMaxInputParallel(
+            ItemRequirementStack cost, int cap, ResourceLedgerView<Integer, ItemRequirementStack> ledger) {
         return ResourceAmounts.parallel(((ItemLedger) ledger).available(cost), cost.amount(), cap);
     }
 
     @Override
-    protected long stage(IItemHandler handler, ItemRequirementStack cost, long requested, boolean output, TransactionLog tx) {
-        if (output && !cost.isExact()) return 0;
+    protected long stage(
+            IItemHandler handler, ItemRequirementStack cost, long requested, boolean output, TransactionLog tx) {
+        if (output && !cost.isExact()) {
+            return 0;
+        }
         ItemAction action = tx.find(handler, ItemAction.class);
         if (action == null) {
             action = new ItemAction(handler);
@@ -87,9 +111,13 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
                 Slot slot = action.slots[i];
                 ItemStack current = slot == null ? peek(handler, i) : slot.kind;
                 int count = slot == null ? current.getCount() : slot.remainingInput;
-                if (count <= 0 || current.isEmpty()) continue;
+                if (count <= 0 || current.isEmpty()) {
+                    continue;
+                }
                 int burn = ItemRequirementStack.burnTime(current);
-                if (burn <= 0) continue;
+                if (burn <= 0) {
+                    continue;
+                }
                 if (slot == null) {
                     slot = new Slot(handler, i, current);
                     action.slots[i] = slot;
@@ -106,17 +134,24 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
         }
         ItemStack product = output ? cost.output(1) : ItemStack.EMPTY;
         long left = requested;
-        // Prefer topping up existing stacks, leaving empty slots free for other products.
         for (int pass = 0; pass < (output ? 2 : 1) && left > 0; pass++) {
             for (int i = 0; i < action.slots.length && left > 0; i++) {
                 Slot slot = action.slots[i];
                 ItemStack current = slot == null ? peek(handler, i) : slot.kind;
                 int count = slot == null ? current.getCount() : slot.count;
                 if (output) {
-                    if ((count == 0) != (pass == 1)) continue;
-                    if (count != 0 && !ItemHandlerHelper.canItemStacksStack(current, product)) continue;
-                } else if (count == 0 || !cost.matches(FlatItemStorage.key(current.getItem(), current.getMetadata()),
-                                                       current.getTagCompound())) continue;
+                    if ((count == 0) != (pass == 1)) {
+                        continue;
+                    }
+                    if (count != 0 && !ItemHandlerHelper.canItemStacksStack(current, product)) {
+                        continue;
+                    }
+                } else if (count == 0
+                        || !cost.matches(
+                                FlatItemStorage.key(current.getItem(), current.getMetadata()),
+                                current.getTagCompound())) {
+                    continue;
+                }
 
                 if (slot == null) {
                     slot = new Slot(handler, i, current);
@@ -129,18 +164,21 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
         return requested - left;
     }
 
-    /** Best effort delivery. A partial insert must not roll back another output. */
-    public void insertAvailable(ItemRequirementStack product, java.util.List<IItemHandler> handlers, TransactionLog tx) {
+    public void insertAvailable(
+            ItemRequirementStack product, java.util.List<IItemHandler> handlers, TransactionLog tx) {
         long left = product.amount();
         for (IItemHandler handler : handlers) {
             left -= stage(handler, product, left, true, tx);
-            if (left == 0) break;
+            if (left == 0) {
+                break;
+            }
         }
     }
 
-    /** Spend uses on the same staged slot as ordinary item debits. Never mutate the live stack during a probe. */
     public long damage(IItemHandler handler, int index, int damage, long uses, TransactionLog tx) {
-        if (!(handler instanceof IItemHandlerModifiable) || damage <= 0 || uses <= 0) return 0;
+        if (!(handler instanceof IItemHandlerModifiable) || damage <= 0 || uses <= 0) {
+            return 0;
+        }
         ItemAction action = tx.find(handler, ItemAction.class);
         if (action == null) {
             action = new ItemAction(handler);
@@ -151,7 +189,9 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
             action.slots[index] = slot = new Slot(handler, index, peek(handler, index));
             tx.record(slot);
         }
-        if (!slot.kind.isItemStackDamageable() || slot.remainingInput == 0) return 0;
+        if (!slot.kind.isItemStackDamageable() || slot.remainingInput == 0) {
+            return 0;
+        }
         if (!slot.damaged) {
             slot.kind = slot.kind.copy();
             slot.damaged = true;
@@ -173,11 +213,14 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
         return uses - left;
     }
 
-    /** Preserve an overlapping ingredient allocation instead of greedily matching it a second time. */
-    public boolean reserveSlot(IItemHandler handler, int index, ItemRequirementStack cost, int count, TransactionLog tx) {
+    public boolean reserveSlot(
+            IItemHandler handler, int index, ItemRequirementStack cost, int count, TransactionLog tx) {
         ItemStack current = peek(handler, index);
-        if (current.isEmpty() || !cost.matches(FlatItemStorage.key(current.getItem(), current.getMetadata()),
-                current.getTagCompound())) return false;
+        if (current.isEmpty()
+                || !cost.matches(
+                        FlatItemStorage.key(current.getItem(), current.getMetadata()), current.getTagCompound())) {
+            return false;
+        }
         ItemAction action = tx.find(handler, ItemAction.class);
         if (action == null) {
             action = new ItemAction(handler);
@@ -200,9 +243,16 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
             slots = new Slot[handler.getSlots()];
         }
 
-        @Override public Object owner() { return handler; }
-        @Override public void commit() {}
-        @Override public void rollback() {}
+        @Override
+        public Object owner() {
+            return handler;
+        }
+
+        @Override
+        public void commit() {}
+
+        @Override
+        public void rollback() {}
     }
 
     private static final class Slot implements TransactionLog.Action {
@@ -226,26 +276,37 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
         int stage(ItemStack product, int requested, boolean output) {
             int limit = handler.getSlotLimit(index);
             int moved = Math.min(requested, output ? Math.max(0, limit - count) : remainingInput);
-            if (moved == 0) return 0;
+            if (moved == 0) {
+                return 0;
+            }
             if (!(handler instanceof FlatItemStorage)) {
-                // Never feed a pending output back into inputs or assume that a pending drain
-                // makes a previously incompatible third-party slot writable.
                 int delta = count - original.getCount();
-                if (output ? delta < 0 : delta > 0) return 0;
+                if (output ? delta < 0 : delta > 0) {
+                    return 0;
+                }
                 int already = Math.abs(delta);
                 int total = already + moved;
                 if (output) {
-                    ItemStack rest = handler.insertItem(index, ItemHandlerHelper.copyStackWithSize(product, total), true);
+                    ItemStack rest =
+                            handler.insertItem(index, ItemHandlerHelper.copyStackWithSize(product, total), true);
                     moved = Math.max(0, moved - rest.getCount());
                 } else {
-                    if (!(handler instanceof IItemHandlerModifiable) && !handler.isItemValid(index, original)) return 0;
+                    if (!(handler instanceof IItemHandlerModifiable) && !handler.isItemValid(index, original)) {
+                        return 0;
+                    }
                     ItemStack extracted = handler.extractItem(index, total, true);
-                    if (!ItemHandlerHelper.canItemStacksStack(original, extracted)) return 0;
+                    if (!ItemHandlerHelper.canItemStacksStack(original, extracted)) {
+                        return 0;
+                    }
                     moved = Math.max(0, Math.min(moved, extracted.getCount() - already));
                 }
             }
-            if (output && count == 0) kind = product;
-            if (!output) remainingInput -= moved;
+            if (output && count == 0) {
+                kind = product;
+            }
+            if (!output) {
+                remainingInput -= moved;
+            }
             count += output ? moved : -moved;
             return moved;
         }
@@ -253,10 +314,17 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
         @Override
         public void validate() {
             check(ItemStack.areItemStacksEqual(original, peek(handler, index)));
-            if (damaged || handler instanceof FlatItemStorage) return;
+            if (damaged || handler instanceof FlatItemStorage) {
+                return;
+            }
             int delta = count - original.getCount();
-            if (delta > 0) check(handler.insertItem(index, ItemHandlerHelper.copyStackWithSize(kind, delta), true).isEmpty());
-            if (delta < 0) check(handler.extractItem(index, -delta, true).getCount() == -delta);
+            if (delta > 0) {
+                check(handler.insertItem(index, ItemHandlerHelper.copyStackWithSize(kind, delta), true)
+                        .isEmpty());
+            }
+            if (delta < 0) {
+                check(handler.extractItem(index, -delta, true).getCount() == -delta);
+            }
         }
 
         @Override
@@ -266,11 +334,16 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
             if (damaged || handler instanceof FlatItemStorage) {
                 ItemStack replacement = ItemHandlerHelper.copyStackWithSize(kind, count);
                 ((IItemHandlerModifiable) handler).setStackInSlot(index, replacement);
-                if (damaged) check(ItemStack.areItemStacksEqual(replacement, peek(handler, index)));
+                if (damaged) {
+                    check(ItemStack.areItemStacksEqual(replacement, peek(handler, index)));
+                }
                 return;
             }
             int delta = count - original.getCount();
-            if (delta > 0) check(handler.insertItem(index, ItemHandlerHelper.copyStackWithSize(kind, delta), false).isEmpty());
+            if (delta > 0) {
+                check(handler.insertItem(index, ItemHandlerHelper.copyStackWithSize(kind, delta), false)
+                        .isEmpty());
+            }
             if (delta < 0) {
                 ItemStack extracted = handler.extractItem(index, -delta, false);
                 check(extracted.getCount() == -delta && ItemHandlerHelper.canItemStacksStack(original, extracted));
@@ -279,15 +352,24 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
 
         @Override
         public void rollback() {
-            if (!started) return;
+            if (!started) {
+                return;
+            }
             ItemStack actual = peek(handler, index);
-            if (ItemStack.areItemStacksEqual(actual, original)) return;
+            if (ItemStack.areItemStacksEqual(actual, original)) {
+                return;
+            }
             if (handler instanceof IItemHandlerModifiable) {
                 ((IItemHandlerModifiable) handler).setStackInSlot(index, original.copy());
             } else {
                 int delta = actual.getCount() - original.getCount();
-                if (delta > 0) check(handler.extractItem(index, delta, false).getCount() == delta);
-                if (delta < 0) check(handler.insertItem(index, ItemHandlerHelper.copyStackWithSize(original, -delta), false).isEmpty());
+                if (delta > 0) {
+                    check(handler.extractItem(index, delta, false).getCount() == delta);
+                }
+                if (delta < 0) {
+                    check(handler.insertItem(index, ItemHandlerHelper.copyStackWithSize(original, -delta), false)
+                            .isEmpty());
+                }
             }
             check(ItemStack.areItemStacksEqual(original, peek(handler, index)));
         }
@@ -295,7 +377,9 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
 
     private static Item item(ResourceLocation id) {
         Item item = Item.REGISTRY.getObject(id);
-        if (item == null || item == Items.AIR) throw new IllegalArgumentException("Unknown item " + id);
+        if (item == null || item == Items.AIR) {
+            throw new IllegalArgumentException("Unknown item " + id);
+        }
         return item;
     }
 
@@ -309,7 +393,9 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
         if (!stack.alternatives().isEmpty()) {
             buf.writeByte(2);
             PacketBufUtil.writeVarLong(buf, stack.alternatives().size());
-            for (ItemRequirementStack option : stack.alternatives()) writeStack(buf, option);
+            for (ItemRequirementStack option : stack.alternatives()) {
+                writeStack(buf, option);
+            }
             return;
         }
         buf.writeBoolean(stack.oreName() != null);
@@ -330,17 +416,27 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
     private ItemRequirementStack readStack(ByteBuf buf, boolean allowChoices) {
         long amount = PacketBufUtil.readVarLong(buf);
         int kind = buf.readUnsignedByte();
-        if (kind == 3) return ItemRequirementStack.fuel(amount);
+        if (kind == 3) {
+            return ItemRequirementStack.fuel(amount);
+        }
         if (kind == 2 && allowChoices) {
             long n = PacketBufUtil.readVarLong(buf);
-            if (n < 1 || n > buf.readableBytes() / 2) throw new IllegalArgumentException("Invalid alternatives");
+            if (n < 1 || n > buf.readableBytes() / 2) {
+                throw new IllegalArgumentException("Invalid alternatives");
+            }
             java.util.List<ItemRequirementStack> choices = new java.util.ArrayList<>();
-            for (int i = 0; i < n; i++) choices.add(readStack(buf, false));
+            for (int i = 0; i < n; i++) {
+                choices.add(readStack(buf, false));
+            }
             return new ItemRequirementStack(choices, amount);
         }
-        if (kind == 1) return new ItemRequirementStack(PacketBufUtil.readUtf8(buf), amount);
-        if (kind != 0) throw new IllegalArgumentException("Invalid item kind");
-        return new ItemRequirementStack(item(PacketBufUtil.readResourceLocation(buf)), buf.readUnsignedShort(),
-                                        StackTags.read(buf), amount);
+        if (kind == 1) {
+            return new ItemRequirementStack(PacketBufUtil.readUtf8(buf), amount);
+        }
+        if (kind != 0) {
+            throw new IllegalArgumentException("Invalid item kind");
+        }
+        return new ItemRequirementStack(
+                item(PacketBufUtil.readResourceLocation(buf)), buf.readUnsignedShort(), StackTags.read(buf), amount);
     }
 }

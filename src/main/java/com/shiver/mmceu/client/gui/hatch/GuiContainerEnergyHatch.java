@@ -1,0 +1,61 @@
+package com.shiver.mmceu.client.gui.hatch;
+
+import com.shiver.mmceu.client.gui.container.HatchContainer;
+import java.util.Collections;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.resources.I18n;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.MathHelper;
+
+public final class GuiContainerEnergyHatch extends GuiContainerBase<HatchContainer> {
+    public static final ResourceLocation TEXTURES_ENERGY_HATCH =
+            new ResourceLocation("mmceu", "textures/gui/guibar.png");
+
+    public GuiContainerEnergyHatch(HatchContainer container) {
+        super(container);
+        this.xSize = 176;
+        this.ySize = 166;
+        container.positionOriginal(null, 0, 8, 84);
+    }
+
+    @Override
+    protected void renderHoveredToolTip(int mouseX, int mouseY) {
+        super.renderHoveredToolTip(mouseX, mouseY);
+        int rx = mouseX - guiLeft;
+        int ry = mouseY - guiTop;
+        if (rx >= 15 && rx <= 35 && ry >= 10 && ry <= 71) {
+            NBTTagCompound data = container.syncedData();
+            long current = data.getLong("Amount");
+            long max = data.getLong("Capacity");
+            String unit = data.getString("Unit");
+            if (unit.isEmpty()) {
+                unit = "FE";
+            }
+            String line = "FE".equals(unit)
+                    ? I18n.format("tooltip.energyhatch.charge", formatNumber(current), formatNumber(max), "FE")
+                    : formatNumber(current) + " / " + formatNumber(max) + " " + unit;
+            drawHoveringText(Collections.singletonList(line), mouseX, mouseY);
+        }
+    }
+
+    @Override
+    protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
+        super.drawGuiContainerForegroundLayer(mouseX, mouseY);
+        NBTTagCompound data = container.syncedData();
+        long current = data.getLong("Amount");
+        long max = Math.max(1L, data.getLong("Capacity"));
+        float pct = MathHelper.clamp((float) current / (float) max, 0.0F, 1.0F);
+        int pxFilled = MathHelper.ceil(pct * 61.0F);
+        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+        this.mc.getTextureManager().bindTexture(TEXTURES_ENERGY_HATCH);
+        this.drawTexturedModalRect(15, 10 + 61 - pxFilled, 196, 61 - pxFilled, 20, pxFilled);
+    }
+
+    @Override
+    protected void drawGuiContainerBackgroundLayer(float partialTicks, int mouseX, int mouseY) {
+        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+        this.mc.getTextureManager().bindTexture(TEXTURES_ENERGY_HATCH);
+        this.drawTexturedModalRect(guiLeft, guiTop, 0, 0, this.xSize, this.ySize);
+    }
+}

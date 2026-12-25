@@ -12,7 +12,6 @@ import net.minecraftforge.fml.common.network.ByteBufUtils;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
-/** 显示流体、气体在方块纹理图集中的图标。 */
 public final class ElementOutputIcon implements IElement {
     public static int ID;
 
@@ -45,7 +44,8 @@ public final class ElementOutputIcon implements IElement {
             TextureAtlasSprite sprite = mc.getTextureMapBlocks().getAtlasSprite(texture.toString());
             mc.getTextureManager().bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
             GlStateManager.enableBlend();
-            GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+            GlStateManager.blendFunc(
+                    GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
             GlStateManager.color((tint >> 16 & 255) / 255F, (tint >> 8 & 255) / 255F, (tint & 255) / 255F, 1F);
             try {
                 RenderHelper.drawTexturedModalRect(x, y, sprite, ICON_SIZE, ICON_SIZE);

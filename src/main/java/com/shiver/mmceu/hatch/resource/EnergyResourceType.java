@@ -5,35 +5,50 @@ import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.core.network.PacketBufUtil;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
 import io.netty.buffer.ByteBuf;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.energy.IEnergyStorage;
 
-import java.util.List;
-import java.util.function.Consumer;
+public final class EnergyResourceType
+        extends BaseResourceType<ResourceLocation, EnergyRequirementStack, IEnergyStorage> {
+    public EnergyResourceType() {
+        super("energy", IEnergyStorage.class);
+    }
 
-public final class EnergyResourceType extends BaseResourceType<ResourceLocation, EnergyRequirementStack, IEnergyStorage> {
-    public EnergyResourceType() { super("energy", IEnergyStorage.class); }
+    public EnergyResourceType(ResourceLocation id) {
+        super(id, IEnergyStorage.class);
+    }
 
-    /** A separate recipe resource using the same long arithmetic and Forge energy transport. */
-    public EnergyResourceType(ResourceLocation id) { super(id, IEnergyStorage.class); }
-
-    @Override public com.shiver.mmceu.api.resource.ResourceTopFormatter<IEnergyStorage> topFormatter() {
+    @Override
+    public com.shiver.mmceu.api.resource.ResourceTopFormatter<IEnergyStorage> topFormatter() {
         return (h, out) -> {
-            if (h instanceof com.shiver.mmceu.hatch.storage.LongEnergyStorage buffer)
+            if (h instanceof com.shiver.mmceu.hatch.storage.LongEnergyStorage buffer) {
                 out.accept(buffer.getEnergyLong() + "/" + buffer.getCapacityLong() + " FE");
-            else out.accept(h.getEnergyStored() + "/" + h.getMaxEnergyStored() + " FE");
+            } else {
+                out.accept(h.getEnergyStored() + "/" + h.getMaxEnergyStored() + " FE");
+            }
         };
     }
 
-    @Override protected long amount(EnergyRequirementStack stack) { return stack.amount(); }
+    @Override
+    protected long amount(EnergyRequirementStack stack) {
+        return stack.amount();
+    }
 
     @Override
-    public void collectIndexKeys(EnergyRequirementStack stack, Consumer<ResourceLocation> sink) { sink.accept(id()); }
-
-    @Override public EnergyLedger createLedgerView() { return new EnergyLedger(id()); }
+    public void collectIndexKeys(EnergyRequirementStack stack, Consumer<ResourceLocation> sink) {
+        sink.accept(id());
+    }
 
     @Override
-    public void accumulateIntoLedger(IEnergyStorage handler, ResourceLedgerView<ResourceLocation, EnergyRequirementStack> view) {
+    public EnergyLedger createLedgerView() {
+        return new EnergyLedger(id());
+    }
+
+    @Override
+    public void accumulateIntoLedger(
+            IEnergyStorage handler, ResourceLedgerView<ResourceLocation, EnergyRequirementStack> view) {
         EnergyLedger ledger = (EnergyLedger) view;
         ledger.requireKey(id());
         if (ledger.include(handler) && reversible(handler)) {
@@ -42,39 +57,48 @@ public final class EnergyResourceType extends BaseResourceType<ResourceLocation,
     }
 
     private static boolean reversible(IEnergyStorage handler) {
-        // Native buffers can restore their exact state even with one-way external limits.
         return handler instanceof LongEnergyStorage || (handler.canReceive() && handler.canExtract());
     }
 
     @Override
-    public int computeMaxInputParallel(EnergyRequirementStack cost, int cap,
-                                       ResourceLedgerView<ResourceLocation, EnergyRequirementStack> ledger) {
+    public int computeMaxInputParallel(
+            EnergyRequirementStack cost, int cap, ResourceLedgerView<ResourceLocation, EnergyRequirementStack> ledger) {
         return ResourceAmounts.parallel(ledger.available(id()), cost.amount(), cap);
     }
 
-    /** Probe scaled energy without allocating a stack for every binary-search step. */
-    public boolean reserveEnergy(EnergyRequirementStack stack, long unit, int parallel, List<IEnergyStorage> handlers,
-                                 boolean output, TransactionLog tx) {
+    public boolean reserveEnergy(
+            EnergyRequirementStack stack,
+            long unit,
+            int parallel,
+            List<IEnergyStorage> handlers,
+            boolean output,
+            TransactionLog tx) {
         return reserveAmount(stack, ResourceAmounts.required(unit, parallel), handlers, output, tx);
     }
 
     private static long stored(IEnergyStorage handler) {
-        return handler instanceof LongEnergyStorage ? ((LongEnergyStorage) handler).getEnergyLong() : handler.getEnergyStored();
+        return handler instanceof LongEnergyStorage
+                ? ((LongEnergyStorage) handler).getEnergyLong()
+                : handler.getEnergyStored();
     }
 
     private static long transfer(IEnergyStorage handler, boolean output, long amount, boolean simulate) {
         if (handler instanceof LongEnergyStorage) {
             LongEnergyStorage nativeStorage = (LongEnergyStorage) handler;
-            return output ? nativeStorage.receiveEnergyLong(amount, simulate)
-                          : nativeStorage.extractEnergyLong(amount, simulate);
+            return output
+                    ? nativeStorage.receiveEnergyLong(amount, simulate)
+                    : nativeStorage.extractEnergyLong(amount, simulate);
         }
         int request = ResourceAmounts.narrow(amount);
         return output ? handler.receiveEnergy(request, simulate) : handler.extractEnergy(request, simulate);
     }
 
     @Override
-    protected long stage(IEnergyStorage handler, EnergyRequirementStack stack, long requested, boolean output, TransactionLog tx) {
-        if (!reversible(handler)) return 0;
+    protected long stage(
+            IEnergyStorage handler, EnergyRequirementStack stack, long requested, boolean output, TransactionLog tx) {
+        if (!reversible(handler)) {
+            return 0;
+        }
         EnergyAction action = tx.find(handler, EnergyAction.class);
         if (action == null) {
             action = new EnergyAction(handler);
@@ -83,8 +107,11 @@ public final class EnergyResourceType extends BaseResourceType<ResourceLocation,
         long reserved = output ? action.incoming : action.outgoing;
         long simulated = transfer(handler, output, ResourceAmounts.add(reserved, requested), true);
         long added = Math.max(0, simulated - reserved);
-        if (output) action.incoming += added;
-        else action.outgoing += added;
+        if (output) {
+            action.incoming += added;
+        } else {
+            action.outgoing += added;
+        }
         return added;
     }
 
@@ -99,13 +126,20 @@ public final class EnergyResourceType extends BaseResourceType<ResourceLocation,
             before = stored(handler);
         }
 
-        @Override public Object owner() { return handler; }
+        @Override
+        public Object owner() {
+            return handler;
+        }
 
         @Override
         public void validate() {
             check(stored(handler) == before);
-            if (outgoing > 0) check(transfer(handler, false, outgoing, true) == outgoing);
-            if (incoming > 0) check(transfer(handler, true, incoming, true) == incoming);
+            if (outgoing > 0) {
+                check(transfer(handler, false, outgoing, true) == outgoing);
+            }
+            if (incoming > 0) {
+                check(transfer(handler, true, incoming, true) == incoming);
+            }
         }
 
         @Override
@@ -122,12 +156,13 @@ public final class EnergyResourceType extends BaseResourceType<ResourceLocation,
 
         @Override
         public void rollback() {
-            if (!started) return;
+            if (!started) {
+                return;
+            }
             if (handler instanceof LongEnergyStorage) {
                 ((LongEnergyStorage) handler).setEnergyLong(before);
                 return;
             }
-            // A third-party call can throw after changing its balance, before returning a count.
             long delta = stored(handler) - before;
             while (delta != 0) {
                 long restored = transfer(handler, delta < 0, Math.abs(delta), false);

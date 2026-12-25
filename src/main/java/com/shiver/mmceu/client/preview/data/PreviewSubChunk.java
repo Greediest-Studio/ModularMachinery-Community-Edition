@@ -1,40 +1,26 @@
 package com.shiver.mmceu.client.preview.data;
 
-import com.shiver.mmceu.structure.MachineDefinition;
-
 import com.shiver.mmceu.api.structure.BlockMatcher;
-
+import com.shiver.mmceu.structure.spec.MachineDefinition;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import java.util.Arrays;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-import java.util.Arrays;
-
-/**
- * Compact 16x16x16 palette-compressed voxel section for multiblock preview rendering.
- * <p>
- * Memory footprint for a fully populated 16x16x16 section:
- * - {@code byte[4096]} (4 KB) when local unique states {@code <= 256}
- * - {@code short[4096]} (8 KB) when local unique states {@code > 256}
- * - {@code long[64]} opaqueMask (512 B) + {@code long[64]} nonEmptyMask (512 B)
- * <p>
- * Local index layout is {@code (ly << 8) | (lz << 4) | lx}, so each Y-layer occupies a contiguous
- * 256-voxel slice (4 words in the bitmasks) for ultra-fast slice and cap iteration.
- */
 public final class PreviewSubChunk {
     public static final int SECTION_SHIFT = 4;
-    public static final int SECTION_SIZE  = 16;
-    public static final int SECTION_MASK  = 15;
-    public static final int VOLUME        = 4096;
-    public static final int LAYER_VOLUME  = 256;
+    public static final int SECTION_SIZE = 16;
+    public static final int SECTION_MASK = 15;
+    public static final int VOLUME = 4096;
+    public static final int LAYER_VOLUME = 256;
 
     private static final IBlockState AIR = Blocks.AIR.getDefaultState();
 
@@ -46,23 +32,25 @@ public final class PreviewSubChunk {
     public final int originZ;
 
     private IBlockState[] palette = new IBlockState[16];
-    private int           paletteSize;
+    private int paletteSize;
     private final Object2IntOpenHashMap<IBlockState> stateToId = new Object2IntOpenHashMap<>(16);
 
     @Nullable
-    private byte[]  byteData;
+    private byte[] byteData;
+
     @Nullable
     private short[] shortData;
 
     private final long[] nonEmptyMask = new long[64];
-    private final long[] opaqueMask   = new long[64];
+    private final long[] opaqueMask = new long[64];
 
     private int nonEmptyCount = 0;
-    private int opaqueCount   = 0;
+    private int opaqueCount = 0;
     private boolean hasNbtOrAdvancedCheck = false;
 
     @Nullable
-    private IntArrayList                                dynamicLocalIndices;
+    private IntArrayList dynamicLocalIndices;
+
     @Nullable
     private ObjectArrayList<BlockMatcher> dynamicInfos;
 
@@ -272,7 +260,6 @@ public final class PreviewSubChunk {
             dynamicInfos = new ObjectArrayList<>(16);
         }
         int idx = localIndex(lx, ly, lz);
-        // Replace existing dynamic entry at same local index if overwritten (e.g., modifier/dynamic pattern)
         for (int i = 0; i < dynamicLocalIndices.size(); i++) {
             if (dynamicLocalIndices.getInt(i) == idx) {
                 dynamicInfos.set(i, info);
@@ -291,26 +278,15 @@ public final class PreviewSubChunk {
         return dynamicLocalIndices == null ? 0 : dynamicLocalIndices.size();
     }
 
-    /**
-     * Updates dynamic slots for the given cycle tick.
-     *
-     * @return {@code true} if at least one voxel changed its block state.
-     */
     public boolean updateCyclingTick(long tickSnap) {
         return (updateCyclingTickDetailed(tickSnap, null, false, null) & 1) != 0;
     }
 
-    /**
-     * Updates dynamic slots for the given cycle tick, synchronizing {@link TileRecord}s when blocks
-     * change TE state and reporting boundary opacity transitions so adjacent sections can recompile.
-     *
-     * @return bitmask: bit 0 = any block changed; bits 1..6 = boundary opacity changed on
-     *         (-X, +X, -Y, +Y, -Z, +Z).
-     */
-    public int updateCyclingTickDetailed(long tickSnap,
-                                         @Nullable PreviewBlockAccess access,
-                                         boolean structureFormed,
-                                         @Nullable MachineDefinition machine) {
+    public int updateCyclingTickDetailed(
+            long tickSnap,
+            @Nullable PreviewBlockAccess access,
+            boolean structureFormed,
+            @Nullable MachineDefinition machine) {
         if (dynamicLocalIndices == null || dynamicInfos == null) {
             return 0;
         }
@@ -338,12 +314,24 @@ public final class PreviewSubChunk {
             int lz = localZ(idx);
 
             if (prevOpaque != nowOpaque) {
-                if (lx == 0)  mask |= (1 << 1);
-                if (lx == 15) mask |= (1 << 2);
-                if (ly == 0)  mask |= (1 << 3);
-                if (ly == 15) mask |= (1 << 4);
-                if (lz == 0)  mask |= (1 << 5);
-                if (lz == 15) mask |= (1 << 6);
+                if (lx == 0) {
+                    mask |= (1 << 1);
+                }
+                if (lx == 15) {
+                    mask |= (1 << 2);
+                }
+                if (ly == 0) {
+                    mask |= (1 << 3);
+                }
+                if (ly == 15) {
+                    mask |= (1 << 4);
+                }
+                if (lz == 0) {
+                    mask |= (1 << 5);
+                }
+                if (lz == 15) {
+                    mask |= (1 << 6);
+                }
             }
 
             if (access != null) {
@@ -353,26 +341,37 @@ public final class PreviewSubChunk {
         return mask;
     }
 
-    private void syncTileRecordOnCycle(int idx, int lx, int ly, int lz,
-                                       IBlockState nextState,
-                                       BlockMatcher info,
-                                       PreviewBlockAccess access,
-                                       boolean structureFormed,
-                                       @Nullable MachineDefinition machine) {
+    private void syncTileRecordOnCycle(
+            int idx,
+            int lx,
+            int ly,
+            int lz,
+            IBlockState nextState,
+            BlockMatcher info,
+            PreviewBlockAccess access,
+            boolean structureFormed,
+            @Nullable MachineDefinition machine) {
         TileRecord prevRec = getTileRecordByIndex(idx);
         boolean isController = prevRec != null && prevRec.isController();
         boolean nextHasTe = false;
         try {
-            nextHasTe = nextState.getBlock() != Blocks.AIR && nextState.getBlock().hasTileEntity(nextState);
+            nextHasTe =
+                    nextState.getBlock() != Blocks.AIR && nextState.getBlock().hasTileEntity(nextState);
         } catch (Throwable ignored) {
         }
 
         NBTTagCompound previewNbt = info.previewNbt();
         if (nextHasTe) {
             TileEntity te = PreviewStructureBuilder.createTileEntityOnMainThread(
-                access, originX + lx, originY + ly, originZ + lz,
-                nextState, previewNbt, structureFormed, machine, isController
-            );
+                    access,
+                    originX + lx,
+                    originY + ly,
+                    originZ + lz,
+                    nextState,
+                    previewNbt,
+                    structureFormed,
+                    machine,
+                    isController);
             if (te != null || previewNbt != null || isController) {
                 putTileRecordByIndex(idx, new TileRecord(te, previewNbt, isController));
             } else {
@@ -430,19 +429,17 @@ public final class PreviewSubChunk {
     public boolean hasAnyBlockInLocalY(int ly) {
         int baseWord = ly << 2;
         return (nonEmptyMask[baseWord]
-            | nonEmptyMask[baseWord + 1]
-            | nonEmptyMask[baseWord + 2]
-            | nonEmptyMask[baseWord + 3]) != 0L;
+                        | nonEmptyMask[baseWord + 1]
+                        | nonEmptyMask[baseWord + 2]
+                        | nonEmptyMask[baseWord + 3])
+                != 0L;
     }
 
-    /**
-     * Estimates heap bytes consumed by this section (excluding shared IBlockState singletons).
-     */
     public long estimateHeapBytes() {
-        long bytes = 128L; // object header + primitive fields
+        long bytes = 128L;
         bytes += (shortData != null ? (long) shortData.length * 2L : (long) byteData.length);
         bytes += (long) palette.length * 4L;
-        bytes += 64L * 8L * 2L; // two long[64] masks
+        bytes += 64L * 8L * 2L;
         bytes += (long) stateToId.size() * 24L;
         if (dynamicLocalIndices != null) {
             bytes += (long) dynamicLocalIndices.size() * 8L;
@@ -455,10 +452,12 @@ public final class PreviewSubChunk {
 
     public static final class TileRecord {
         @Nullable
-        private TileEntity     tileEntity;
+        private TileEntity tileEntity;
+
         @Nullable
         private final NBTTagCompound previewTag;
-        private final boolean        controller;
+
+        private final boolean controller;
 
         public TileRecord(@Nullable TileEntity tileEntity, @Nullable NBTTagCompound previewTag, boolean controller) {
             this.tileEntity = tileEntity;

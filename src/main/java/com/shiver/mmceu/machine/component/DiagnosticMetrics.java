@@ -2,12 +2,19 @@ package com.shiver.mmceu.machine.component;
 
 import com.shiver.mmceu.api.machine.MachineState;
 import com.shiver.mmceu.api.structure.StructureState;
-import com.shiver.mmceu.machine.component.ExecutionSlotPool.SlotState;
 import com.shiver.mmceu.core.diagnostics.RollingMicrosWindow;
+import com.shiver.mmceu.machine.component.ExecutionSlotPool.SlotState;
 
 public final class DiagnosticMetrics {
     public enum BlockingReason {
-        NONE, UNFORMED, CHUNK_UNLOADED, REDSTONE_DISABLED, MISSING_INPUT, OUTPUT_FULL, ENERGY_INSUFFICIENT, PARALLEL_CAPPED
+        NONE,
+        UNFORMED,
+        CHUNK_UNLOADED,
+        REDSTONE_DISABLED,
+        MISSING_INPUT,
+        OUTPUT_FULL,
+        ENERGY_INSUFFICIENT,
+        PARALLEL_CAPPED
     }
 
     private final RollingMicrosWindow window = new RollingMicrosWindow();
@@ -15,14 +22,35 @@ public final class DiagnosticMetrics {
     private BlockingReason reason = BlockingReason.UNFORMED;
     private long calls;
     private String recipeFailure;
-    public String recipeFailure() { return recipeFailure; }
-    public void recipeFailure(String message) { recipeFailure = message; }
 
-    public MachineState state() { return state; }
-    public BlockingReason reason() { return reason; }
-    public long activeCalls() { return calls; }
-    public void recordActive(long nanos) { calls++; window.recordNanos(nanos); }
-    public RollingMicrosWindow.Snapshot timings() { return window.snapshot(); }
+    public String recipeFailure() {
+        return recipeFailure;
+    }
+
+    public void recipeFailure(String message) {
+        recipeFailure = message;
+    }
+
+    public MachineState state() {
+        return state;
+    }
+
+    public BlockingReason reason() {
+        return reason;
+    }
+
+    public long activeCalls() {
+        return calls;
+    }
+
+    public void recordActive(long nanos) {
+        calls++;
+        window.recordNanos(nanos);
+    }
+
+    public RollingMicrosWindow.Snapshot timings() {
+        return window.snapshot();
+    }
 
     public int evaluate(StructureState formation, boolean disabled, ExecutionSlotPool pool, boolean machineTick) {
         MachineState next;
@@ -42,8 +70,9 @@ public final class DiagnosticMetrics {
         } else if (pool.has(SlotState.OUTPUT_BLOCKED)) {
             next = MachineState.OUTPUT_BLOCKED;
             reason = BlockingReason.OUTPUT_FULL;
-        } else if (pool.has(SlotState.TIMED_WAIT)) next = MachineState.TIMED_WAIT;
-        else {
+        } else if (pool.has(SlotState.TIMED_WAIT)) {
+            next = MachineState.TIMED_WAIT;
+        } else {
             next = MachineState.SLEEP;
             reason = BlockingReason.MISSING_INPUT;
         }
@@ -52,7 +81,9 @@ public final class DiagnosticMetrics {
 
     public int update(MachineState next, BlockingReason blocking) {
         int mask = state != next ? DeltaSyncTracker.STATE : 0;
-        if (reason != blocking) mask |= DeltaSyncTracker.DIAGNOSTIC;
+        if (reason != blocking) {
+            mask |= DeltaSyncTracker.DIAGNOSTIC;
+        }
         state = next;
         reason = blocking;
         return mask;

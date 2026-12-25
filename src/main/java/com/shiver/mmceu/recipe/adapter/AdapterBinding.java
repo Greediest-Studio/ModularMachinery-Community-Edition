@@ -1,12 +1,11 @@
 package com.shiver.mmceu.recipe.adapter;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
-import net.minecraft.util.ResourceLocation;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import net.minecraft.util.ResourceLocation;
 
 public final class AdapterBinding {
     public final ResourceLocation machine, source;
@@ -33,12 +32,22 @@ public final class AdapterBinding {
             this.machine = NamespaceAliases.normalize(machine);
             this.source = NamespaceAliases.normalize(source);
         }
+
         public Builder global(AdapterRuleSpec spec) {
-            if (!spec.unconditional()) throw new IllegalArgumentException("Global modifiers cannot have filters");
+            if (!spec.unconditional()) {
+                throw new IllegalArgumentException("Global modifiers cannot have filters");
+            }
             global = spec;
             return this;
         }
-        public Builder rule(AdapterRuleSpec spec) { rules.add(Objects.requireNonNull(spec)); return this; }
-        public AdapterBinding build() { return new AdapterBinding(this); }
+
+        public Builder rule(AdapterRuleSpec spec) {
+            rules.add(Objects.requireNonNull(spec));
+            return this;
+        }
+
+        public AdapterBinding build() {
+            return new AdapterBinding(this);
+        }
     }
 }

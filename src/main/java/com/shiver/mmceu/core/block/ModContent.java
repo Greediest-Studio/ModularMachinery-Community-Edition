@@ -8,13 +8,6 @@ import com.shiver.mmceu.core.item.*;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.hatch.*;
 import com.shiver.mmceu.machine.BlockController;
-import net.minecraft.block.Block;
-import net.minecraft.item.*;
-import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.event.RegistryEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.registry.GameRegistry;
-
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -28,8 +21,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import net.minecraft.block.Block;
+import net.minecraft.item.*;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.event.RegistryEvent;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.registry.GameRegistry;
 
-/** Forge block and item registration after the hatch catalog has been assembled. */
 public final class ModContent {
     public static final MMCEUCreativeTab TAB = new MMCEUCreativeTab();
     public static final BlockCasing CASING = new BlockCasing();
@@ -38,15 +36,20 @@ public final class ModContent {
     private static final List<BlockController> dedicatedControllers = new ArrayList<>();
     private static final Map<ResourceLocation, BlockController> dedicatedById = new LinkedHashMap<>();
     private static boolean controllersLocked;
-    public static final List<BlockController> DEDICATED_CONTROLLERS = Collections.unmodifiableList(dedicatedControllers);
-    public static final Map<ResourceLocation, BlockController> DEDICATED_CONTROLLER_MAP = Collections.unmodifiableMap(dedicatedById);
+    public static final List<BlockController> DEDICATED_CONTROLLERS =
+            Collections.unmodifiableList(dedicatedControllers);
+    public static final Map<ResourceLocation, BlockController> DEDICATED_CONTROLLER_MAP =
+            Collections.unmodifiableMap(dedicatedById);
     private static final List<BlockStatedComponent> statedComponents = new ArrayList<>();
     private static final Map<ResourceLocation, BlockStatedComponent> statedById = new LinkedHashMap<>();
     public static final List<BlockStatedComponent> STATED_COMPONENTS = Collections.unmodifiableList(statedComponents);
-    public static final Map<ResourceLocation, BlockStatedComponent> STATED_COMPONENT_MAP = Collections.unmodifiableMap(statedById);
+    public static final Map<ResourceLocation, BlockStatedComponent> STATED_COMPONENT_MAP =
+            Collections.unmodifiableMap(statedById);
     public static final List<BlockHatch> HATCHES = new ArrayList<>();
     public static final ItemModularium MODULARIUM = new ItemModularium();
-    public static final Item[] TOOLS = {new ItemBlueprint(), MODULARIUM, new ItemConstructTool(), new ItemMachineProjector()};
+    public static final Item[] TOOLS = {
+        new ItemBlueprint(), MODULARIUM, new ItemConstructTool(), new ItemMachineProjector()
+    };
 
     static {
         registerStatedComponent(new ResourceLocation("mmceu", "crushing_wheels"), false);
@@ -55,19 +58,19 @@ public final class ModContent {
     public static BlockStatedComponent registerStatedComponent(ResourceLocation id, boolean colourable) {
         ResourceLocation normalized = NamespaceAliases.normalize(id);
         BlockStatedComponent existing = STATED_COMPONENT_MAP.get(normalized);
-        if (existing != null || controllersLocked) return existing;
+        if (existing != null || controllersLocked) {
+            return existing;
+        }
         BlockStatedComponent block = new BlockStatedComponent(normalized, colourable);
         statedById.put(normalized, block);
         statedComponents.add(block);
         return block;
     }
 
-    public static Item blueprint() { return Item.REGISTRY.getObject(new ResourceLocation("mmceu", "itemblueprint")); }
+    public static Item blueprint() {
+        return Item.REGISTRY.getObject(new ResourceLocation("mmceu", "itemblueprint"));
+    }
 
-    /**
-     * Scans machine JSON definitions prior to Forge's block registry event and creates per-machine
-     * dedicated controller blocks ({@code mmceu:<machine>_controller} and/or {@code mmceu:<machine>_factory_controller}).
-     */
     public static List<BlockController> discoverDedicatedControllers(Path machineryDir) {
         List<BlockController> created = scanDedicatedControllers(machineryDir);
         for (BlockController block : created) {
@@ -76,10 +79,13 @@ public final class ModContent {
         return created;
     }
 
-    public static List<BlockController> registerDedicatedController(ResourceLocation machineId, String displayName,
-                                                                    int color, boolean hasFactory, boolean factoryOnly) {
-        if (controllersLocked) return Collections.emptyList();
-        List<BlockController> created = buildDedicatedControllers(machineId, displayName, color, hasFactory, factoryOnly);
+    public static List<BlockController> registerDedicatedController(
+            ResourceLocation machineId, String displayName, int color, boolean hasFactory, boolean factoryOnly) {
+        if (controllersLocked) {
+            return Collections.emptyList();
+        }
+        List<BlockController> created =
+                buildDedicatedControllers(machineId, displayName, color, hasFactory, factoryOnly);
         for (BlockController block : created) {
             addDedicatedController(block);
         }
@@ -87,23 +93,34 @@ public final class ModContent {
     }
 
     private static void addDedicatedController(BlockController block) {
-        if (controllersLocked) return;
+        if (controllersLocked) {
+            return;
+        }
         ResourceLocation reg = block.getRegistryName();
-        if (reg == null || DEDICATED_CONTROLLER_MAP.containsKey(reg)) return;
+        if (reg == null || DEDICATED_CONTROLLER_MAP.containsKey(reg)) {
+            return;
+        }
         dedicatedById.put(reg, block);
         dedicatedControllers.add(block);
     }
 
-    /** Pure discovery helper (does not mutate global lists) for unit testing and pre-init scanning. */
     public static List<BlockController> scanDedicatedControllers(Path machineryDir) {
         List<BlockController> result = new ArrayList<>();
-        if (machineryDir == null || !Files.isDirectory(machineryDir)) return result;
+        if (machineryDir == null || !Files.isDirectory(machineryDir)) {
+            return result;
+        }
         List<Path> files;
         try (Stream<Path> stream = Files.walk(machineryDir)) {
             files = stream.filter(Files::isRegularFile)
                     .filter(p -> p.toString().endsWith(".json"))
-                    .filter(p -> !p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".var.json"))
-                    .filter(p -> !machineryDir.relativize(p).toString().replace('\\', '/').toLowerCase(Locale.ROOT).startsWith("variables/"))
+                    .filter(p ->
+                            !p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".var.json"))
+                    .filter(p -> !machineryDir
+                            .relativize(p)
+                            .toString()
+                            .replace('\\', '/')
+                            .toLowerCase(Locale.ROOT)
+                            .startsWith("variables/"))
                     .sorted()
                     .collect(Collectors.toList());
         } catch (IOException ignored) {
@@ -114,14 +131,19 @@ public final class ModContent {
         for (Path file : files) {
             try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
                 JsonElement element = parser.parse(reader);
-                if (!element.isJsonObject()) continue;
+                if (!element.isJsonObject()) {
+                    continue;
+                }
                 JsonObject obj = element.getAsJsonObject();
-                if (obj.has("generate-controller") && obj.get("generate-controller").isJsonPrimitive()
+                if (obj.has("generate-controller")
+                        && obj.get("generate-controller").isJsonPrimitive()
                         && !obj.get("generate-controller").getAsBoolean()) {
                     continue;
                 }
                 String rawId = readString(obj, "registryName", readString(obj, "registryname", null));
-                if (rawId == null || rawId.trim().isEmpty()) continue;
+                if (rawId == null || rawId.trim().isEmpty()) {
+                    continue;
+                }
                 ResourceLocation id = NamespaceAliases.parse(rawId.trim());
                 String display = readString(obj, "localizedname", readString(obj, "localizedName", id.getPath()));
                 int color = parseColor(obj);
@@ -131,15 +153,14 @@ public final class ModContent {
                     seen.putIfAbsent(ctrl.getRegistryName(), ctrl);
                 }
             } catch (RuntimeException | IOException ignored) {
-                // Invalid machine JSON is reported cleanly during ReloadCoordinator / /mm-syntax.
             }
         }
         result.addAll(seen.values());
         return result;
     }
 
-    public static List<BlockController> buildDedicatedControllers(ResourceLocation machineId, String displayName,
-                                                                  int color, boolean hasFactory, boolean factoryOnly) {
+    public static List<BlockController> buildDedicatedControllers(
+            ResourceLocation machineId, String displayName, int color, boolean hasFactory, boolean factoryOnly) {
         List<BlockController> list = new ArrayList<>(2);
         if (!factoryOnly) {
             list.add(BlockController.dedicated(machineId, displayName, color, false));
@@ -151,18 +172,27 @@ public final class ModContent {
     }
 
     private static String readString(JsonObject obj, String key, String fallback) {
-        if (!obj.has(key) || !obj.get(key).isJsonPrimitive()) return fallback;
+        if (!obj.has(key) || !obj.get(key).isJsonPrimitive()) {
+            return fallback;
+        }
         return obj.get(key).getAsString();
     }
 
     private static boolean readBool(JsonObject obj, String key, boolean fallback) {
-        if (!obj.has(key) || !obj.get(key).isJsonPrimitive()) return fallback;
-        try { return obj.get(key).getAsBoolean(); }
-        catch (RuntimeException ignored) { return fallback; }
+        if (!obj.has(key) || !obj.get(key).isJsonPrimitive()) {
+            return fallback;
+        }
+        try {
+            return obj.get(key).getAsBoolean();
+        } catch (RuntimeException ignored) {
+            return fallback;
+        }
     }
 
     private static int parseColor(JsonObject obj) {
-        if (!obj.has("color") || !obj.get("color").isJsonPrimitive()) return 0xffffff;
+        if (!obj.has("color") || !obj.get("color").isJsonPrimitive()) {
+            return 0xffffff;
+        }
         try {
             if (obj.get("color").getAsJsonPrimitive().isNumber()) {
                 return obj.get("color").getAsInt() & 0xffffff;
@@ -174,14 +204,16 @@ public final class ModContent {
         }
     }
 
-    @SubscribeEvent public void registerBlocks(RegistryEvent.Register<Block> event) {
+    @SubscribeEvent
+    public void registerBlocks(RegistryEvent.Register<Block> event) {
         if (net.minecraftforge.fml.common.Loader.isModLoaded("crafttweaker")) {
             com.shiver.mmceu.compat.crafttweaker.builder.ScriptBuilders.syncPreInitBlocks();
         }
-        event.getRegistry().registerAll(
-                CASING.setCreativeTab(TAB),
-                CONTROLLER.setCreativeTab(TAB),
-                FACTORY_CONTROLLER.setCreativeTab(TAB));
+        event.getRegistry()
+                .registerAll(
+                        CASING.setCreativeTab(TAB),
+                        CONTROLLER.setCreativeTab(TAB),
+                        FACTORY_CONTROLLER.setCreativeTab(TAB));
         for (BlockController dedicated : DEDICATED_CONTROLLERS) {
             event.getRegistry().register(dedicated.setCreativeTab(TAB));
         }
@@ -189,16 +221,21 @@ public final class ModContent {
         for (BlockStatedComponent component : STATED_COMPONENTS) {
             event.getRegistry().register(component.setCreativeTab(TAB));
         }
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("appliedenergistics2"))
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("appliedenergistics2")) {
             com.shiver.mmceu.compat.ae2.AE2CompatPlugin.registerTile();
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("botania"))
+        }
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("botania")) {
             com.shiver.mmceu.compat.magic.BotaniaPlugin.registerTiles();
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("bloodmagic"))
+        }
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("bloodmagic")) {
             com.shiver.mmceu.compat.magic.BloodMagicPlugin.registerTiles();
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("thaumcraft"))
+        }
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("thaumcraft")) {
             com.shiver.mmceu.compat.magic.ThaumcraftPlugin.registerTiles();
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("redstoneflux"))
+        }
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("redstoneflux")) {
             com.shiver.mmceu.compat.rf.RFCompatPlugin.registerTiles(HatchRegistry.GLOBAL);
+        }
         HatchRegistry.GLOBAL.all().forEach(spec -> {
             BlockHatch block = new BlockHatch(spec);
             HATCHES.add(block);
@@ -209,28 +246,46 @@ public final class ModContent {
         GameRegistry.registerTileEntity(TileHatchTickable.class, new ResourceLocation("mmceu", "hatch_tickable"));
     }
 
-    @SubscribeEvent public void registerItems(RegistryEvent.Register<Item> event) {
-        event.getRegistry().register(new ItemBlock(CASING) {
-            @Override public int getMetadata(int damage) { return damage; }
-            @Override public String getTranslationKey(ItemStack stack) {
-                return super.getTranslationKey() + "." + CASING.getStateFromMeta(stack.getMetadata())
-                        .getValue(BlockCasing.CASING).getName();
-            }
-        }.setHasSubtypes(true).setRegistryName(CASING.getRegistryName()));
+    @SubscribeEvent
+    public void registerItems(RegistryEvent.Register<Item> event) {
+        event.getRegistry()
+                .register(
+                        new ItemBlock(CASING) {
+                            @Override
+                            public int getMetadata(int damage) {
+                                return damage;
+                            }
+
+                            @Override
+                            public String getTranslationKey(ItemStack stack) {
+                                return super.getTranslationKey() + "."
+                                        + CASING.getStateFromMeta(stack.getMetadata())
+                                                .getValue(BlockCasing.CASING)
+                                                .getName();
+                            }
+                        }.setHasSubtypes(true).setRegistryName(CASING.getRegistryName()));
         event.getRegistry().register(new ItemBlock(CONTROLLER).setRegistryName(CONTROLLER.getRegistryName()));
-        event.getRegistry().register(new ItemBlock(FACTORY_CONTROLLER).setRegistryName(FACTORY_CONTROLLER.getRegistryName()));
+        event.getRegistry()
+                .register(new ItemBlock(FACTORY_CONTROLLER).setRegistryName(FACTORY_CONTROLLER.getRegistryName()));
         for (BlockController dedicated : DEDICATED_CONTROLLERS) {
-            event.getRegistry().register(new ItemBlock(dedicated) {
-                @SuppressWarnings("deprecation")
-                @Override public String getItemStackDisplayName(ItemStack stack) {
-                    return dedicated.getLocalizedName();
-                }
-            }.setRegistryName(dedicated.getRegistryName()));
+            event.getRegistry()
+                    .register(
+                            new ItemBlock(dedicated) {
+                                @SuppressWarnings("deprecation")
+                                @Override
+                                public String getItemStackDisplayName(ItemStack stack) {
+                                    return dedicated.getLocalizedName();
+                                }
+                            }.setRegistryName(dedicated.getRegistryName()));
         }
         for (BlockStatedComponent component : STATED_COMPONENTS) {
             event.getRegistry().register(new ItemBlock(component).setRegistryName(component.getRegistryName()));
         }
-        for (BlockHatch block : HATCHES) event.getRegistry().register(new ItemBlock(block).setRegistryName(block.getRegistryName()));
-        for (Item item : TOOLS) event.getRegistry().register(item.setCreativeTab(TAB));
+        for (BlockHatch block : HATCHES) {
+            event.getRegistry().register(new ItemBlock(block).setRegistryName(block.getRegistryName()));
+        }
+        for (Item item : TOOLS) {
+            event.getRegistry().register(item.setCreativeTab(TAB));
+        }
     }
 }

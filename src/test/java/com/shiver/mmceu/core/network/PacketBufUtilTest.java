@@ -1,5 +1,8 @@
 package com.shiver.mmceu.core.network;
 
+import static com.shiver.mmceu.core.network.PacketBufUtil.*;
+import static org.junit.Assert.*;
+
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.DecoderException;
@@ -7,9 +10,6 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import org.junit.After;
 import org.junit.Test;
-
-import static com.shiver.mmceu.core.network.PacketBufUtil.*;
-import static org.junit.Assert.*;
 
 public class PacketBufUtilTest {
     private final ByteBuf buf = Unpooled.buffer();
@@ -38,7 +38,7 @@ public class PacketBufUtilTest {
     public void varLongRejectsTruncationAndOverflow() {
         buf.writeByte(0x80);
         assertThrows(DecoderException.class, () -> readVarLong(buf));
-        for (int last : new int[]{2, 128, 255}) {
+        for (int last : new int[] {2, 128, 255}) {
             buf.clear();
             for (int i = 0; i < 9; i++) {
                 buf.writeByte(0x80);
@@ -60,7 +60,7 @@ public class PacketBufUtilTest {
         writeUtf8(buf, "机器");
         assertThrows(DecoderException.class, () -> readUtf8(buf, 5));
         assertEquals(6, buf.readableBytes());
-        for (long invalid : new long[]{-1, Long.MAX_VALUE, MAX_UTF8_BYTES + 1, 1}) {
+        for (long invalid : new long[] {-1, Long.MAX_VALUE, MAX_UTF8_BYTES + 1, 1}) {
             writeVarLong(buf.clear(), invalid);
             assertThrows(DecoderException.class, () -> readUtf8(buf));
         }

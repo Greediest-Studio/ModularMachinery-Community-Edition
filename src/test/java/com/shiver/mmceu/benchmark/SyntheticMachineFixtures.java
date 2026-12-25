@@ -2,17 +2,24 @@ package com.shiver.mmceu.benchmark;
 
 import java.util.Random;
 
-/** Reproducible, independent datasets. No world, registries or mod bootstrap required. */
 public final class SyntheticMachineFixtures {
     private static final long SEED = 0x4D4D434555L;
 
     private SyntheticMachineFixtures() {}
 
-    public enum State { SLEEP, TIMED_WAIT, ACTIVE_TICK }
+    public enum State {
+        SLEEP,
+        TIMED_WAIT,
+        ACTIVE_TICK
+    }
 
-    public enum Ingredient { EXACT_ITEM, ORE_DICT, FLUID, GAS }
+    public enum Ingredient {
+        EXACT_ITEM,
+        ORE_DICT,
+        FLUID,
+        GAS
+    }
 
-    /** Packed local coordinate = (y * size + z) * size + x. Palette 0 is casing, 1..7 are functional slots. */
     public static final class Layout {
         public final int size;
         public final int[] coordinates;
@@ -32,7 +39,6 @@ public final class SyntheticMachineFixtures {
         Layout layout = new Layout(size, 6 * size * (size - 2) + 8);
         Random random = new Random(SEED);
         int index = 0;
-        // Interior rows contain only the two boundary cells. Never materialize or scan the volume.
         for (int y = 0; y < size; y++) {
             for (int z = 0; z < size; z++) {
                 boolean fullRow = y == 0 || z == 0 || y == size - 1 || z == size - 1;
@@ -60,9 +66,12 @@ public final class SyntheticMachineFixtures {
         }
     }
 
-    /** Shares are fractions of machines. Shared machines use pairs, with one triple for an odd count. */
     public static Machine[] machines(int count, double sleep, double timedWait, double active, double shared) {
-        if (count < 0 || !fraction(sleep) || !fraction(timedWait) || !fraction(active) || !fraction(shared)
+        if (count < 0
+                || !fraction(sleep)
+                || !fraction(timedWait)
+                || !fraction(active)
+                || !fraction(shared)
                 || Math.abs(sleep + timedWait + active - 1) > 1e-9) {
             throw new IllegalArgumentException("Invalid machine count or fractions");
         }

@@ -1,6 +1,6 @@
 package com.shiver.mmceu.client.renderer;
 
-import com.shiver.mmceu.compat.magic.TileLifeEssenceHatch;
+import com.shiver.mmceu.compat.magic.tile.TileLifeEssenceHatch;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
@@ -10,14 +10,24 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
-/** Renders the inserted Blood Orb floating and rotating above a {@link TileLifeEssenceHatch}. */
 @SideOnly(Side.CLIENT)
 public final class TileLifeEssentiaHatchRenderer extends TileEntitySpecialRenderer<TileLifeEssenceHatch> {
     @Override
-    public void render(TileLifeEssenceHatch tile, double x, double y, double z, float partialTicks, int destroyStage, float alpha) {
-        if (tile == null) return;
+    public void render(
+            TileLifeEssenceHatch tile,
+            double x,
+            double y,
+            double z,
+            float partialTicks,
+            int destroyStage,
+            float alpha) {
+        if (tile == null) {
+            return;
+        }
         ItemStack orb = tile.orbStack();
-        if (orb.isEmpty()) return;
+        if (orb.isEmpty()) {
+            return;
+        }
 
         long time = Minecraft.getSystemTime();
         float angle = (time % 7200L) * 0.05F;

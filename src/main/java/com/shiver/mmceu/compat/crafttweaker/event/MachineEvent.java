@@ -12,12 +12,21 @@ public class MachineEvent {
     protected final IMachineController controller;
     private boolean canceled;
 
-    public MachineEvent(IMachineController controller) { this.controller = controller; }
+    public MachineEvent(IMachineController controller) {
+        this.controller = controller;
+    }
 
     @ZenGetter("controller")
-    public IMachineController getIMachineController() { return controller; }
+    public IMachineController getIMachineController() {
+        return controller;
+    }
 
     @ZenSetter("canceled")
-    public void setCanceled(boolean cancel) { canceled = cancel; }
-    public boolean isCanceled() { return canceled; }
+    public void setCanceled(boolean cancel) {
+        canceled = cancel;
+    }
+
+    public boolean isCanceled() {
+        return canceled;
+    }
 }

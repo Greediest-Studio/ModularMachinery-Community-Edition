@@ -1,6 +1,5 @@
 package com.shiver.mmceu.api.hatch;
 
-/** Stable wake-up categories, independent of registration order. */
 public final class ResourceMask {
     public static final int ITEM = 1;
     public static final int FLUID = 1 << 1;

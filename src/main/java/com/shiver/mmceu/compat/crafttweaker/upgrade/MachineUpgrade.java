@@ -18,14 +18,13 @@ import stanhebben.zenscript.annotations.ZenGetter;
 @ZenClass("mods.modularmachinery.MachineUpgrade")
 public abstract class MachineUpgrade {
 
-    protected final UpgradeType                                type;
-    protected final Map<Class<?>, List<UpgradeEventHandlerCT>> eventProcessor  = new HashMap<>();
-    protected final List<StaticUpgradeModifier>                staticModifiers = new ArrayList<>();
+    protected final UpgradeType type;
+    protected final Map<Class<?>, List<UpgradeEventHandlerCT>> eventProcessor = new HashMap<>();
+    protected final List<StaticUpgradeModifier> staticModifiers = new ArrayList<>();
 
-
-    protected int            stackSize          = 1;
+    protected int stackSize = 1;
     protected NBTTagCompound customDataSnapshot = null;
-    protected boolean        customDataReplaced = false;
+    protected boolean customDataReplaced = false;
 
     public MachineUpgrade(final UpgradeType type) {
         this.type = type;
@@ -85,8 +84,8 @@ public abstract class MachineUpgrade {
     }
 
     public static final class StaticUpgradeModifier {
-        private final boolean        stackable;
-        private final String         key;
+        private final boolean stackable;
+        private final String key;
         private final RecipeModifier modifier;
 
         public StaticUpgradeModifier(final boolean stackable, final String key, final RecipeModifier modifier) {
@@ -134,5 +133,4 @@ public abstract class MachineUpgrade {
     public UpgradeType getType() {
         return type;
     }
-
 }

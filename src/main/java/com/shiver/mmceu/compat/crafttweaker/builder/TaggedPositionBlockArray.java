@@ -5,6 +5,4 @@ import stanhebben.zenscript.annotations.ZenClass;
 
 @ZenRegister
 @ZenClass("mods.modularmachinery.TaggedPositionBlockArray")
-public class TaggedPositionBlockArray extends BlockArray {
-
-}
+public class TaggedPositionBlockArray extends BlockArray {}

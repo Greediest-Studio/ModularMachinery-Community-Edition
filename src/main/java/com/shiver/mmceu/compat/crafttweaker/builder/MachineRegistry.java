@@ -10,10 +10,14 @@ import stanhebben.zenscript.annotations.ZenMethod;
 @ZenRegister
 @ZenClass("mods.modularmachinery.MachineRegistry")
 public class MachineRegistry {
-    @ZenMethod public static String[] getAllRegisteredMachinery() {
-        Set<ResourceLocation> ids = new LinkedHashSet<>(ScriptBuilders.current().machines.keySet());
+    @ZenMethod
+    public static String[] getAllRegisteredMachinery() {
+        Set<ResourceLocation> ids =
+                new LinkedHashSet<>(ScriptBuilders.current().machines.keySet());
         RegistrySnapshot live = RegistryHolder.GLOBAL.current();
-        if (live != null) ids.addAll(live.machines.keySet());
+        if (live != null) {
+            ids.addAll(live.machines.keySet());
+        }
         return ids.stream().map(ResourceLocation::toString).toArray(String[]::new);
     }
 }

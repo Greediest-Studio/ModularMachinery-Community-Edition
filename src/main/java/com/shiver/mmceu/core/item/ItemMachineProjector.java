@@ -2,6 +2,8 @@ package com.shiver.mmceu.core.item;
 
 import com.shiver.mmceu.MMCEUMod;
 import com.shiver.mmceu.machine.TileController;
+import java.util.List;
+import javax.annotation.Nullable;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.entity.player.EntityPlayer;
@@ -15,9 +17,6 @@ import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
-
-import javax.annotation.Nullable;
-import java.util.List;
 
 public final class ItemMachineProjector extends Item {
     public ItemMachineProjector() {
@@ -33,11 +32,19 @@ public final class ItemMachineProjector extends Item {
     }
 
     @Override
-    public EnumActionResult onItemUse(EntityPlayer player, World world, BlockPos pos, EnumHand hand,
-                                      EnumFacing side, float x, float y, float z) {
-        if (!world.isBlockLoaded(pos)) return EnumActionResult.PASS;
-        if (!(world.getTileEntity(pos) instanceof TileController tile) || tile.structure() == null || tile.structure().definition == null) return EnumActionResult.PASS;
-        if (world.isRemote) MMCEUMod.proxy.project(tile);
+    public EnumActionResult onItemUse(
+            EntityPlayer player, World world, BlockPos pos, EnumHand hand, EnumFacing side, float x, float y, float z) {
+        if (!world.isBlockLoaded(pos)) {
+            return EnumActionResult.PASS;
+        }
+        if (!(world.getTileEntity(pos) instanceof TileController tile)
+                || tile.structure() == null
+                || tile.structure().definition == null) {
+            return EnumActionResult.PASS;
+        }
+        if (world.isRemote) {
+            MMCEUMod.proxy.project(tile);
+        }
         return EnumActionResult.SUCCESS;
     }
 }

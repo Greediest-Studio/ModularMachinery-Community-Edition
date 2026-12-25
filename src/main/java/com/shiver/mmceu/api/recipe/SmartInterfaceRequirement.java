@@ -9,10 +9,14 @@ public final class SmartInterfaceRequirement {
 
     public SmartInterfaceRequirement(String type, float minValue, float maxValue) {
         this.type = Objects.requireNonNull(type);
-        if (type.isEmpty() || !(minValue <= maxValue)) throw new IllegalArgumentException("Invalid smart interface range");
+        if (type.isEmpty() || !(minValue <= maxValue)) {
+            throw new IllegalArgumentException("Invalid smart interface range");
+        }
         this.minValue = minValue;
         this.maxValue = maxValue;
     }
 
-    public boolean accepts(float value) { return value >= minValue && value <= maxValue; }
+    public boolean accepts(float value) {
+        return value >= minValue && value <= maxValue;
+    }
 }

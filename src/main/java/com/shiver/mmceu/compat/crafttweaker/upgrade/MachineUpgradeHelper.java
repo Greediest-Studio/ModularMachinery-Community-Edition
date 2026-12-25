@@ -39,7 +39,8 @@ public class MachineUpgradeHelper {
     public static IItemStack addUpgradeToIItemStack(IItemStack stackCT, String upgradeName) {
         ItemStack stack = CraftTweakerMC.getItemStack(stackCT);
         if (!RegistryUpgrade.supportsUpgrade(stack)) {
-            CraftTweakerAPI.logWarning("[ModularMachinery] " + stackCT.getDefinition().getId() + " does not support upgrade!");
+            CraftTweakerAPI.logWarning(
+                    "[ModularMachinery] " + stackCT.getDefinition().getId() + " does not support upgrade!");
             return stackCT;
         }
         MachineUpgrade upgrade = RegistryUpgrade.getUpgrade(upgradeName);

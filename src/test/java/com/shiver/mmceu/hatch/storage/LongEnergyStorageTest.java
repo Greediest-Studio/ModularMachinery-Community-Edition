@@ -1,10 +1,10 @@
 package com.shiver.mmceu.hatch.storage;
 
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import net.minecraftforge.energy.IEnergyStorage;
 import org.junit.Test;
-
-import static org.junit.Assert.*;
 
 public class LongEnergyStorageTest {
     @Test

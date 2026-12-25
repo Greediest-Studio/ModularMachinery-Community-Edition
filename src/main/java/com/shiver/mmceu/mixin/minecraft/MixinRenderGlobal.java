@@ -1,8 +1,8 @@
 package com.shiver.mmceu.mixin.minecraft;
 
 import com.shiver.mmceu.client.preview.world.WorldPreviewManager;
-import com.shiver.mmceu.client.renderer.GeckoClientBridge;
-import com.shiver.mmceu.client.renderer.GeckoSupport;
+import com.shiver.mmceu.client.renderer.geo.GeckoClientBridge;
+import com.shiver.mmceu.client.renderer.geo.GeckoSupport;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.culling.ICamera;
@@ -19,23 +19,25 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(RenderGlobal.class)
 public class MixinRenderGlobal {
 
-    @Inject(method = "renderEntities",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/tileentity/TileEntityRendererDispatcher;drawBatch(I)V",
-            shift = At.Shift.AFTER,
-            remap = false
-        )
-    )
-    private void hookTESRComplete(final Entity renderViewEntity, final ICamera camera, final float partialTicks, final CallbackInfo ci) {
-        // Use RenderPass 0, prevent twice render.
+    @Inject(
+            method = "renderEntities",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/client/renderer/tileentity/TileEntityRendererDispatcher;drawBatch(I)V",
+                            shift = At.Shift.AFTER,
+                            remap = false))
+    private void hookTESRComplete(
+            final Entity renderViewEntity, final ICamera camera, final float partialTicks, final CallbackInfo ci) {
         if (GeckoSupport.available() && MinecraftForgeClient.getRenderPass() == 0) {
             GeckoClientBridge.draw(camera);
         }
     }
 
     @Inject(method = "notifyBlockUpdate", at = @At("TAIL"))
-    private void hookNotifyBlockUpdate(World worldIn, BlockPos pos, IBlockState oldState, IBlockState newState, int flags, CallbackInfo ci) {
+    private void hookNotifyBlockUpdate(
+            World worldIn, BlockPos pos, IBlockState oldState, IBlockState newState, int flags, CallbackInfo ci) {
         if (pos != null) {
             WorldPreviewManager.INSTANCE.onWorldBlockChanged(pos.getX(), pos.getY(), pos.getZ());
         }
@@ -45,5 +47,4 @@ public class MixinRenderGlobal {
     private void hookMarkBlockRangeForRenderUpdate(int x1, int y1, int z1, int x2, int y2, int z2, CallbackInfo ci) {
         WorldPreviewManager.INSTANCE.onWorldBlockRangeChanged(x1, y1, z1, x2, y2, z2);
     }
-
 }

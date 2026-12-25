@@ -1,21 +1,33 @@
 package com.shiver.mmceu.api.structure;
 
+import java.util.Objects;
+import javax.annotation.Nullable;
 import net.minecraft.nbt.NBTTagCompound;
 
-import javax.annotation.Nullable;
-import java.util.Objects;
-
-/** Relative to the controller for the fixed core, or to the slice origin for a repeated slot. */
 public final class FunctionalSlot {
     public final int rx, ry, rz, matcherPaletteIndex;
     public final FunctionalSlotKind kind;
-    @Nullable public final String selectorTag;
-    @Nullable public final Integer groupId;
+
+    @Nullable
+    public final String selectorTag;
+
+    @Nullable
+    public final Integer groupId;
+
     private final NBTTagCompound metadata;
 
-    public FunctionalSlot(int rx, int ry, int rz, FunctionalSlotKind kind, int matcherPaletteIndex,
-                          @Nullable String selectorTag, @Nullable Integer groupId, @Nullable NBTTagCompound metadata) {
-        if (matcherPaletteIndex < 0) throw new IllegalArgumentException("Negative palette index");
+    public FunctionalSlot(
+            int rx,
+            int ry,
+            int rz,
+            FunctionalSlotKind kind,
+            int matcherPaletteIndex,
+            @Nullable String selectorTag,
+            @Nullable Integer groupId,
+            @Nullable NBTTagCompound metadata) {
+        if (matcherPaletteIndex < 0) {
+            throw new IllegalArgumentException("Negative palette index");
+        }
         this.rx = rx;
         this.ry = ry;
         this.rz = rz;
@@ -26,5 +38,8 @@ public final class FunctionalSlot {
         this.metadata = metadata == null ? null : metadata.copy();
     }
 
-    @Nullable public NBTTagCompound metadata() { return metadata == null ? null : metadata.copy(); }
+    @Nullable
+    public NBTTagCompound metadata() {
+        return metadata == null ? null : metadata.copy();
+    }
 }

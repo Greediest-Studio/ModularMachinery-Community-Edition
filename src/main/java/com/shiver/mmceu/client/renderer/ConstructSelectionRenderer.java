@@ -12,7 +12,6 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import org.lwjgl.opengl.GL11;
 
-/** Renders the active {@link ItemConstructTool} two-point wireframe selection box in-world. */
 @SideOnly(Side.CLIENT)
 public final class ConstructSelectionRenderer {
     private ConstructSelectionRenderer() {}
@@ -20,13 +19,19 @@ public final class ConstructSelectionRenderer {
     public static void render(float partialTicks) {
         Minecraft mc = Minecraft.getMinecraft();
         EntityPlayerSP player = mc.player;
-        if (player == null || mc.world == null) return;
+        if (player == null || mc.world == null) {
+            return;
+        }
         boolean holdingTool = player.getHeldItemMainhand().getItem() instanceof ItemConstructTool
                 || player.getHeldItemOffhand().getItem() instanceof ItemConstructTool;
-        if (!holdingTool) return;
+        if (!holdingTool) {
+            return;
+        }
 
         ConstructSelection.Selection sel = ConstructSelection.clientSelection();
-        if (sel.isEmpty() || sel.dimension != mc.world.provider.getDimension()) return;
+        if (sel.isEmpty() || sel.dimension != mc.world.provider.getDimension()) {
+            return;
+        }
 
         double camX = player.lastTickPosX + (player.posX - player.lastTickPosX) * partialTicks;
         double camY = player.lastTickPosY + (player.posY - player.lastTickPosY) * partialTicks;

@@ -21,8 +21,13 @@ public class IngredientArrayPrimer {
         return this;
     }
 
-    private RecipeOptions last() { return options.get(options.size() - 1); }
-    ItemRequirementStack input() { return freeze(false); }
+    private RecipeOptions last() {
+        return options.get(options.size() - 1);
+    }
+
+    ItemRequirementStack input() {
+        return freeze(false);
+    }
 
     ItemRequirementStack freeze(boolean output) {
         List<ItemRequirementStack> members = new ArrayList<>();
@@ -37,9 +42,12 @@ public class IngredientArrayPrimer {
             max = Math.max(max, member.maxAmount());
             eligible |= option.chance > 0;
         }
-        if (output && !eligible) throw new IllegalArgumentException("No eligible output");
-        return new ItemRequirementStack(members, max).withSpec(new com.shiver.mmceu.api.recipe.ItemSpec(
-                null, min, max, 0, 1, null, java.util.Collections.emptyList(), null, true, output));
+        if (output && !eligible) {
+            throw new IllegalArgumentException("No eligible output");
+        }
+        return new ItemRequirementStack(members, max)
+                .withSpec(new com.shiver.mmceu.api.recipe.ItemSpec(
+                        null, min, max, 0, 1, null, java.util.Collections.emptyList(), null, true, output));
     }
 
     @ZenMethod
@@ -49,7 +57,9 @@ public class IngredientArrayPrimer {
 
     @ZenMethod
     public IngredientArrayPrimer addIngredients(IIngredient... inputs) {
-        for (IIngredient input : inputs) addIngredient(input);
+        for (IIngredient input : inputs) {
+            addIngredient(input);
+        }
         return this;
     }
 
@@ -66,7 +76,9 @@ public class IngredientArrayPrimer {
 
     @ZenMethod
     public IngredientArrayPrimer setChance(float chance) {
-        if (!(chance >= 0 && chance <= 1)) throw new IllegalArgumentException("Invalid chance");
+        if (!(chance >= 0 && chance <= 1)) {
+            throw new IllegalArgumentException("Invalid chance");
+        }
         last().chance = chance;
         return this;
     }

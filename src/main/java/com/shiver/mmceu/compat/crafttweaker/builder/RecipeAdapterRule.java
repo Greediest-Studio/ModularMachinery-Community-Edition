@@ -24,8 +24,11 @@ public class RecipeAdapterRule extends RecipePrimer {
     @ZenMethod
     public RecipeAdapterRule forInput(IIngredient... inputs) {
         for (IIngredient value : inputs) {
-            if (value instanceof ILiquidStack) rule.forInput(Ingredients.fluid((ILiquidStack) value));
-            else rule.forInput(Ingredients.item(value));
+            if (value instanceof ILiquidStack) {
+                rule.forInput(Ingredients.fluid((ILiquidStack) value));
+            } else {
+                rule.forInput(Ingredients.item(value));
+            }
         }
         filtered = true;
         return this;
@@ -34,8 +37,11 @@ public class RecipeAdapterRule extends RecipePrimer {
     @ZenMethod
     public RecipeAdapterRule forOutput(IIngredient... outputs) {
         for (IIngredient value : outputs) {
-            if (value instanceof ILiquidStack) rule.forOutput(Ingredients.fluid((ILiquidStack) value));
-            else rule.forOutput(Ingredients.item(value));
+            if (value instanceof ILiquidStack) {
+                rule.forOutput(Ingredients.fluid((ILiquidStack) value));
+            } else {
+                rule.forOutput(Ingredients.item(value));
+            }
         }
         filtered = true;
         return this;
@@ -107,7 +113,9 @@ public class RecipeAdapterRule extends RecipePrimer {
 
     @ZenMethod
     public void build() {
-        if (!filtered) throw new IllegalArgumentException("Adapter rule needs a filter");
+        if (!filtered) {
+            throw new IllegalArgumentException("Adapter rule needs a filter");
+        }
         exportRule(rule);
         parent.rule(rule.build());
     }

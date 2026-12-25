@@ -1,7 +1,7 @@
 package com.shiver.mmceu.compat.crafttweaker.controller;
 
-import com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot;
 import com.shiver.mmceu.compat.crafttweaker.ScriptData;
+import com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot;
 import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.data.IData;
 import net.minecraft.nbt.NBTTagCompound;
@@ -41,14 +41,20 @@ public final class ActiveMachineRecipe {
         return slot == null ? java.util.Collections.emptyList() : slot.dynamicOutputs();
     }
 
-    public ResourceLocation id() { return id; }
+    public ResourceLocation id() {
+        return id;
+    }
+
     public void finished() {
         tick = getTick();
         totalTick = getTotalTick();
         slot = null;
         crafting = false;
     }
-    public void restoreData(NBTTagCompound tag) { data = ScriptData.read(tag); }
+
+    public void restoreData(NBTTagCompound tag) {
+        data = ScriptData.read(tag);
+    }
 
     @ZenGetter("maxParallelism")
     public int getMaxParallelism() {
@@ -59,7 +65,6 @@ public final class ActiveMachineRecipe {
     public void setMaxParallelism(int maxParallelism) {
         this.maxParallelism = Math.max(1, maxParallelism);
     }
-
 
     @ZenGetter("parallelism")
     public int getParallelism() {
@@ -79,8 +84,11 @@ public final class ActiveMachineRecipe {
     @ZenSetter("tick")
     public void setTick(int tick) {
         if (tick >= 0) {
-            if (slot == null) this.tick = tick;
-            else slot.progress(tick, slot.durationTicks());
+            if (slot == null) {
+                this.tick = tick;
+            } else {
+                slot.progress(tick, slot.durationTicks());
+            }
         }
     }
 
@@ -91,9 +99,14 @@ public final class ActiveMachineRecipe {
 
     @ZenSetter("totalTick")
     public void setTotalTick(int totalTick) {
-        if (totalTick <= 0) return;
-        if (slot == null) this.totalTick = totalTick;
-        else slot.progress(slot.elapsedTicks(), totalTick);
+        if (totalTick <= 0) {
+            return;
+        }
+        if (slot == null) {
+            this.totalTick = totalTick;
+        } else {
+            slot.progress(slot.elapsedTicks(), totalTick);
+        }
     }
 
     @ZenGetter("registryName")
@@ -124,7 +137,6 @@ public final class ActiveMachineRecipe {
     public void setGroupId(long groupId) {
         this.groupId = groupId;
     }
-
 
     @ZenGetter("isCrafting")
     public boolean isCrafting() {

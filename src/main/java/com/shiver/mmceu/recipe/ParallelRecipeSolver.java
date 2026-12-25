@@ -11,17 +11,16 @@ import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.resource.EnergyLedger;
 import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
 import com.shiver.mmceu.hatch.resource.EnergyResourceType;
-import com.shiver.mmceu.hatch.resource.ResourceAmounts;
 import com.shiver.mmceu.hatch.resource.ItemLedger;
+import com.shiver.mmceu.hatch.resource.ResourceAmounts;
 import com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers;
-
 import java.util.ArrayList;
 import java.util.List;
 
-/** Ordinals are fixed by the book. The unchecked boundary only pairs stacks and handlers of the same bucket. */
 @SuppressWarnings({"rawtypes", "unchecked"})
 public final class ParallelRecipeSolver {
-    private final ThreadLocal<ResourceLedgerView[]> residuals = ThreadLocal.withInitial(() -> new ResourceLedgerView[32]);
+    private final ThreadLocal<ResourceLedgerView[]> residuals =
+            ThreadLocal.withInitial(() -> new ResourceLedgerView[32]);
 
     public static final class Match {
         public final CompiledRecipe recipe;
@@ -32,11 +31,18 @@ public final class ParallelRecipeSolver {
         final RecipeQuery query;
         final RecipeCheck check;
 
-        Match(CompiledRecipe recipe, int parallel, RecipeInventory.Scope scope, RecipeQuery query, RecipeCheck check,
-              long duration, double durationMultiplier) {
+        Match(
+                CompiledRecipe recipe,
+                int parallel,
+                RecipeInventory.Scope scope,
+                RecipeQuery query,
+                RecipeCheck check,
+                long duration,
+                double durationMultiplier) {
             this.recipe = recipe;
             this.parallel = parallel;
-            parallelLimit = Math.min(recipe.calculateEffectiveMaxParallelism(query.cap),
+            parallelLimit = Math.min(
+                    recipe.calculateEffectiveMaxParallelism(query.cap),
                     check == null ? Integer.MAX_VALUE : check.limit);
             this.scope = scope;
             this.group = scope.group;
@@ -46,10 +52,21 @@ public final class ParallelRecipeSolver {
             this.durationMultiplier = durationMultiplier;
         }
 
-        public net.minecraft.nbt.NBTTagCompound recipeData() { return check.data; }
-        public void recipeData(net.minecraft.nbt.NBTTagCompound data) { check.recipeData(data); }
-        public void fail(String reason) { query.reject(recipe, reason, true); }
-        public RecipeExecution execution() { return new RecipeExecution(this); }
+        public net.minecraft.nbt.NBTTagCompound recipeData() {
+            return check.data;
+        }
+
+        public void recipeData(net.minecraft.nbt.NBTTagCompound data) {
+            check.recipeData(data);
+        }
+
+        public void fail(String reason) {
+            query.reject(recipe, reason, true);
+        }
+
+        public RecipeExecution execution() {
+            return new RecipeExecution(this);
+        }
     }
 
     static long duration(CompiledRecipe recipe, ResolvedModifiers modifiers, RecipeCheck check) {
@@ -60,13 +77,18 @@ public final class ParallelRecipeSolver {
 
     static double durationMultiplier(CompiledRecipe recipe, long duration) {
         return recipe.hasPerTickRequirement && MMCEUConfig.current.server.enableDurationMultiplier
-                ? (double) recipe.durationTicks / duration : 1;
+                ? (double) recipe.durationTicks / duration
+                : 1;
     }
 
     static long amount(RecipeRequirement line, double factor, double durationMultiplier) {
         long base = ((RecipeStack) line.stack).amount();
-        if (line.perTick && line.stack instanceof EnergyRequirementStack) factor *= durationMultiplier;
-        if (factor == 1 && line.amountAdd == 0) return base;
+        if (line.perTick && line.stack instanceof EnergyRequirementStack) {
+            factor *= durationMultiplier;
+        }
+        if (factor == 1 && line.amountAdd == 0) {
+            return base;
+        }
         return Math.max(0, Math.round((base + line.amountAdd) * factor));
     }
 
@@ -76,11 +98,17 @@ public final class ParallelRecipeSolver {
     }
 
     static Object scaled(RecipeRequirement line, double factor, double durationMultiplier) {
-        if (factor <= 0) return null;
-        if (!(line.stack instanceof RecipeStack stack)) return line.stack;
-        if (stack instanceof com.shiver.mmceu.hatch.resource.ItemRequirementStack item && item.advanced()
-                && line.io == com.shiver.mmceu.api.hatch.HatchRole.OUTPUT)
+        if (factor <= 0) {
+            return null;
+        }
+        if (!(line.stack instanceof RecipeStack stack)) {
+            return line.stack;
+        }
+        if (stack instanceof com.shiver.mmceu.hatch.resource.ItemRequirementStack item
+                && item.advanced()
+                && line.io == com.shiver.mmceu.api.hatch.HatchRole.OUTPUT) {
             return ItemProducts.output(line, factor, null, false);
+        }
         long count = amount(line, factor, durationMultiplier);
         return count == stack.amount() ? stack : stack.withAmount(count);
     }
@@ -91,42 +119,68 @@ public final class ParallelRecipeSolver {
         return best(recipe, query, null, 0, 0);
     }
 
-    /** Prefer a local group on ties. A shared source may increase the feasible parallel count. */
     Match best(CompiledRecipe recipe, RecipeQuery query, long[][] candidates, int word, long bit) {
         Match best = null;
         RecipeInventory inventory = query.inventory;
-        for (int g = inventory.firstScope(recipe.hasAdvancedInputs || recipe.hasPreCheckMutator || query.hooks != null); g < inventory.scopes.length; g++) {
-            if (candidates != null && (candidates[g][word] & bit) == 0) continue;
+        for (int g = inventory.firstScope(recipe.hasAdvancedInputs || recipe.hasPreCheckMutator || query.hooks != null);
+                g < inventory.scopes.length;
+                g++) {
+            if (candidates != null && (candidates[g][word] & bit) == 0) {
+                continue;
+            }
             Match result = solve(recipe, query, inventory.scopes[g]);
-            if (result == null) continue;
+            if (result == null) {
+                continue;
+            }
             if (result.parallel == result.parallelLimit) {
                 query.failure = null;
                 return result;
             }
-            if (best == null || result.parallel > best.parallel) best = result;
+            if (best == null || result.parallel > best.parallel) {
+                best = result;
+            }
         }
-        if (best != null) query.failure = null;
+        if (best != null) {
+            query.failure = null;
+        }
         return best;
     }
 
     Match solve(CompiledRecipe recipe, RecipeQuery q, RecipeInventory.Scope scope) {
         if (recipe.modeSelections.isEmpty()) {
-            if ((recipe.requiredModeMask & (1 << q.mode)) == 0) return null;
-        } else if (!q.selections.entrySet().containsAll(recipe.modeSelections.entrySet())) return null;
-        if (!recipe.threadName.isEmpty() && !recipe.threadName.equals(q.threadName == null ? "" : q.threadName)) return null;
+            if ((recipe.requiredModeMask & (1 << q.mode)) == 0) {
+                return null;
+            }
+        } else if (!q.selections.entrySet().containsAll(recipe.modeSelections.entrySet())) {
+            return null;
+        }
+        if (!recipe.threadName.isEmpty() && !recipe.threadName.equals(q.threadName == null ? "" : q.threadName)) {
+            return null;
+        }
         if (recipe.maxThreads != Integer.MAX_VALUE && q.machine != null) {
             int busy = 0;
             for (int i = 0; i < q.machine.slots().size(); i++) {
                 var slot = q.machine.slots().get(i);
-                if (slot.active() && recipe.id.equals(slot.recipeId())) busy++;
+                if (slot.active() && recipe.id.equals(slot.recipeId())) {
+                    busy++;
+                }
             }
-            if (busy >= recipe.maxThreads) return null;
+            if (busy >= recipe.maxThreads) {
+                return null;
+            }
         }
         RecipeCheck check = null;
-        if (recipe.hasAdvancedInputs || recipe.hasPreCheckMutator || q.hooks != null || !q.modifiers.adjustments.isEmpty()) {
+        if (recipe.hasAdvancedInputs
+                || recipe.hasPreCheckMutator
+                || q.hooks != null
+                || !q.modifiers.adjustments.isEmpty()) {
             check = new RecipeCheck(q, scope);
-            if (recipe.preCheck != null) recipe.preCheck.check(check);
-            if (q.hooks != null && check.cancellation() == null) q.hooks.check(recipe, check);
+            if (recipe.preCheck != null) {
+                recipe.preCheck.check(check);
+            }
+            if (q.hooks != null && check.cancellation() == null) {
+                q.hooks.check(recipe, check);
+            }
             if (check.cancellation() != null) {
                 q.reject(recipe, check.cancellation(), false);
                 return null;
@@ -136,13 +190,15 @@ public final class ParallelRecipeSolver {
             scope = check.scope;
             recipe = check.adjusted();
         }
-        if (recipe.failure(q.context) != null) return null;
+        if (recipe.failure(q.context) != null) {
+            return null;
+        }
         for (int i = 0; i < recipe.smartInterfaces.size(); i++) {
             var requirement = recipe.smartInterfaces.get(i);
             if (!q.inventory.accepts(scope.group, requirement)) {
                 q.rejected = null;
-                q.failure = q.smartFailures.getOrDefault(requirement.type,
-                        com.shiver.mmceu.api.recipe.SmartInterfaceRequirement.DEFAULT_FAILURE);
+                q.failure = q.smartFailures.getOrDefault(
+                        requirement.type, com.shiver.mmceu.api.recipe.SmartInterfaceRequirement.DEFAULT_FAILURE);
                 return null;
             }
         }
@@ -154,15 +210,25 @@ public final class ParallelRecipeSolver {
                 candidate.apply(row.root.spec.catalystSpec);
                 CompiledRecipe changed = candidate.adjusted();
                 Match proposed = measure(changed, q, scope, candidate);
-                // An optional bonus must never reduce the feasible parallel count of the main recipe.
-                if (proposed == null || selected != null && proposed.parallel < selected.parallel) continue;
+                if (proposed == null || selected != null && proposed.parallel < selected.parallel) {
+                    continue;
+                }
                 row.enabled = true;
                 Bucket items = changed.input(check.items.bucketIndex);
-                if (check.items.fits(items, factor(q.modifiers, candidate, items.ordinal, true), proposed.parallel,
-                        null, null, 0, null, true)) {
+                if (check.items.fits(
+                        items,
+                        factor(q.modifiers, candidate, items.ordinal, true),
+                        proposed.parallel,
+                        null,
+                        null,
+                        0,
+                        null,
+                        true)) {
                     selected = proposed;
                     check = candidate;
-                } else row.enabled = false;
+                } else {
+                    row.enabled = false;
+                }
             }
             return accepted(q, selected);
         }
@@ -177,27 +243,38 @@ public final class ParallelRecipeSolver {
         long duration = duration(recipe, q.modifiers, check);
         double rate = durationMultiplier(recipe, duration);
         int cap = inputs(recipe, q.modifiers, check, scope.balances, q.cap, rate);
-        if (cap == 0) return null;
+        if (cap == 0) {
+            return null;
+        }
         for (int i = 0; i < recipe.inputCount() && cap > 0; i++) {
             Bucket b = recipe.input(i);
             if (check != null && check.items != null && i == check.items.bucketIndex) {
                 cap = check.items.limit(b, factor(q.modifiers, check, b.ordinal, true), cap);
             } else if (ItemAllocation.required(b)) {
                 double multiplier = factor(q.modifiers, check, b.ordinal, true);
-                if (multiplier > 0 && !b.get(0).selectorTag.isEmpty())
-                    cap = ItemAllocation.current().limit(b, (ItemLedger) scope.balances[b.ordinal], scope, multiplier, cap);
-            } else if (!b.get(0).selectorTag.isEmpty())
+                if (multiplier > 0 && !b.get(0).selectorTag.isEmpty()) {
+                    cap = ItemAllocation.current()
+                            .limit(b, (ItemLedger) scope.balances[b.ordinal], scope, multiplier, cap);
+                }
+            } else if (!b.get(0).selectorTag.isEmpty()) {
                 cap = tagged(b, scope, factor(q.modifiers, check, b.ordinal, true), cap, true, rate);
+            }
         }
         if (!q.ignoreOverflow) {
             for (int i = 0; i < recipe.outputCount() && cap > 0; i++) {
                 Bucket b = recipe.output(i);
                 double factor = factor(q.modifiers, check, b.ordinal, false);
-                if (factor <= 0) continue;
-                boolean individual = b.type instanceof EnergyResourceType || !b.get(0).selectorTag.isEmpty();
-                for (int j = 0; !individual && j < b.size(); j++) individual = b.get(j).fixedAmount;
-                if (individual) cap = tagged(b, scope, factor, cap, false, rate);
-                else {
+                if (factor <= 0) {
+                    continue;
+                }
+                boolean individual = b.type instanceof EnergyResourceType
+                        || !b.get(0).selectorTag.isEmpty();
+                for (int j = 0; !individual && j < b.size(); j++) {
+                    individual = b.get(j).fixedAmount;
+                }
+                if (individual) {
+                    cap = tagged(b, scope, factor, cap, false, rate);
+                } else {
                     List<Object> outputs = new ArrayList<>(b.size());
                     for (int j = 0; j < b.size(); j++) {
                         RecipeRequirement line = b.get(j);
@@ -212,96 +289,154 @@ public final class ParallelRecipeSolver {
                 }
             }
         }
-        if (cap == 0) return null;
+        if (cap == 0) {
+            return null;
+        }
         return new Match(recipe, cap, scope, q, check, duration, rate);
     }
 
-    /** Phase A uses merged exact costs. Phase B spends each overlapping balance only once. */
-    int inputs(CompiledRecipe recipe, ResolvedModifiers modifiers, RecipeCheck check,
-               ResourceLedgerView[] balances, int limit) {
-        return inputs(recipe, modifiers, check, balances, limit, durationMultiplier(recipe, duration(recipe, modifiers, check)));
+    int inputs(
+            CompiledRecipe recipe,
+            ResolvedModifiers modifiers,
+            RecipeCheck check,
+            ResourceLedgerView[] balances,
+            int limit) {
+        return inputs(
+                recipe,
+                modifiers,
+                check,
+                balances,
+                limit,
+                durationMultiplier(recipe, duration(recipe, modifiers, check)));
     }
 
-    private int inputs(CompiledRecipe recipe, ResolvedModifiers modifiers, RecipeCheck check,
-                       ResourceLedgerView[] balances, int limit, double rate) {
+    private int inputs(
+            CompiledRecipe recipe,
+            ResolvedModifiers modifiers,
+            RecipeCheck check,
+            ResourceLedgerView[] balances,
+            int limit,
+            double rate) {
         int cap = recipe.calculateEffectiveMaxParallelism(limit);
-        if (check != null) cap = Math.min(cap, check.limit);
-        if (cap <= 0) return 0;
+        if (check != null) {
+            cap = Math.min(cap, check.limit);
+        }
+        if (cap <= 0) {
+            return 0;
+        }
         for (int i = 0; i < recipe.inputCount(); i++) {
             Bucket b = recipe.input(i);
-            if (check != null && check.items != null && i == check.items.bucketIndex) continue;
+            if (check != null && check.items != null && i == check.items.bucketIndex) {
+                continue;
+            }
             double multiplier = factor(modifiers, check, b.ordinal, true);
-            if (multiplier <= 0) continue;
+            if (multiplier <= 0) {
+                continue;
+            }
             ResourceType type = b.type;
             ResourceLedgerView ledger = balances[b.ordinal];
-            // Shortlisting reads the primitive balance directly, even for mixed tick and startup energy.
             if (type instanceof EnergyResourceType && ledger instanceof EnergyLedger energy) {
                 long available = energy.available(type.id());
                 long perParallel = 0;
                 for (int j = 0; j < b.size(); j++) {
                     RecipeRequirement line = b.get(j);
-                    if (line.isTriggered()) continue;
+                    if (line.isTriggered()) {
+                        continue;
+                    }
                     long cost = amount(line, multiplier, rate);
                     if (line.fixedAmount || line.chance == 0) {
-                        if (cost > available) return 0;
+                        if (cost > available) {
+                            return 0;
+                        }
                         available -= cost;
                     } else {
-                        if (cost > Long.MAX_VALUE - perParallel) return 0;
+                        if (cost > Long.MAX_VALUE - perParallel) {
+                            return 0;
+                        }
                         perParallel += cost;
                     }
                 }
                 cap = ResourceAmounts.parallel(available, perParallel, cap);
-                if (cap == 0) return 0;
+                if (cap == 0) {
+                    return 0;
+                }
                 continue;
             }
             for (int j = 0; j < b.size(); j++) {
                 RecipeRequirement line = b.get(j);
-                if (line.isTriggered()) continue;
+                if (line.isTriggered()) {
+                    continue;
+                }
                 Object cost = scaled(line, multiplier, rate);
                 if (line.chance == 0 || line.fixedAmount) {
-                    if (type.computeMaxInputParallel(cost, 1, ledger) < 1) return 0;
-                } else cap = type.computeMaxInputParallel(cost, cap, ledger);
-                if (cap == 0) return 0;
+                    if (type.computeMaxInputParallel(cost, 1, ledger) < 1) {
+                        return 0;
+                    }
+                } else {
+                    cap = type.computeMaxInputParallel(cost, cap, ledger);
+                }
+                if (cap == 0) {
+                    return 0;
+                }
             }
-            if (b.size() == 1) continue;
+            if (b.size() == 1) {
+                continue;
+            }
             if (ItemAllocation.required(b)) {
                 cap = ItemAllocation.current().limit(b, (ItemLedger) ledger, null, multiplier, cap);
-                if (cap == 0) return 0;
+                if (cap == 0) {
+                    return 0;
+                }
                 continue;
             }
             ResourceLedgerView[] scratch = residuals.get();
             ResourceLedgerView remaining = scratch[b.ordinal];
-            if (remaining == null) scratch[b.ordinal] = remaining = type.createLedgerView();
+            if (remaining == null) {
+                scratch[b.ordinal] = remaining = type.createLedgerView();
+            }
             if (!fits(b, ledger, remaining, multiplier, cap, rate)) {
                 int low = 0, high = cap - 1;
                 while (low < high) {
                     int mid = low + ((high - low + 1) >>> 1);
-                    if (fits(b, ledger, remaining, multiplier, mid, rate)) low = mid;
-                    else high = mid - 1;
+                    if (fits(b, ledger, remaining, multiplier, mid, rate)) {
+                        low = mid;
+                    } else {
+                        high = mid - 1;
+                    }
                 }
                 cap = low;
             }
             remaining.clear();
-            if (cap == 0) return 0;
+            if (cap == 0) {
+                return 0;
+            }
         }
         return cap;
     }
 
-    private static boolean fits(Bucket bucket, ResourceLedgerView src, ResourceLedgerView scratch, double factor, int p, double rate) {
+    private static boolean fits(
+            Bucket bucket, ResourceLedgerView src, ResourceLedgerView scratch, double factor, int p, double rate) {
         src.copyResidualsTo(scratch);
         for (int k = 0; k < bucket.size(); k++) {
             RecipeRequirement r = bucket.get(k);
-            if (r.isTriggered()) continue;
-            // The upper-bound pass already checked reusable items against the original ledger.
-            if (r.chance == 0 && r.stack instanceof com.shiver.mmceu.hatch.resource.ItemRequirementStack) continue;
-            if (!scratch.tryDeduct(scaled(r, factor, rate), r.chance == 0 || r.fixedAmount ? 1 : p)) return false;
+            if (r.isTriggered()) {
+                continue;
+            }
+            if (r.chance == 0 && r.stack instanceof com.shiver.mmceu.hatch.resource.ItemRequirementStack) {
+                continue;
+            }
+            if (!scratch.tryDeduct(scaled(r, factor, rate), r.chance == 0 || r.fixedAmount ? 1 : p)) {
+                return false;
+            }
         }
         return true;
     }
 
-    /** Tags may be more restrictive than the aggregated upper bound. Probe the actual shared physical slots. */
-    private static int tagged(Bucket b, RecipeInventory.Scope scope, double factor, int cap, boolean input, double rate) {
-        if (factor <= 0) return cap;
+    private static int tagged(
+            Bucket b, RecipeInventory.Scope scope, double factor, int cap, boolean input, double rate) {
+        if (factor <= 0) {
+            return cap;
+        }
         TransactionLog tx = new TransactionLog();
         int low = 0, high = cap;
         ResourceType type = b.type;
@@ -311,27 +446,51 @@ public final class ParallelRecipeSolver {
             try {
                 for (int i = 0; i < b.size() && fits; i++) {
                     RecipeRequirement line = b.get(i);
-                    if (line.isTriggered()) continue;
-                    if (!input && line.ignoreOutputCheck) continue;
-                    if (!input && line.chance == 0) continue;
+                    if (line.isTriggered()) {
+                        continue;
+                    }
+                    if (!input && line.ignoreOutputCheck) {
+                        continue;
+                    }
+                    if (!input && line.chance == 0) {
+                        continue;
+                    }
                     List handlers = scope.handlers(b.ordinal, input, line.selectorTag);
                     int parallel = line.fixedAmount || line.chance == 0 ? 1 : p;
                     if (type instanceof EnergyResourceType energy) {
-                        fits = energy.reserveEnergy((EnergyRequirementStack) line.stack, amount(line, factor, rate),
-                                parallel, handlers, !input, tx);
+                        fits = energy.reserveEnergy(
+                                (EnergyRequirementStack) line.stack,
+                                amount(line, factor, rate),
+                                parallel,
+                                handlers,
+                                !input,
+                                tx);
                     } else {
                         Object stack = scaled(line, factor, rate);
-                        if (input && line.chance == 0 && stack instanceof com.shiver.mmceu.hatch.resource.ItemRequirementStack) {
+                        if (input
+                                && line.chance == 0
+                                && stack instanceof com.shiver.mmceu.hatch.resource.ItemRequirementStack) {
                             TransactionLog reusable = new TransactionLog();
-                            try { fits = type.reserveInput(stack, 1, handlers, reusable); }
-                            finally { reusable.clear(); }
-                        } else fits = input ? type.reserveInput(stack, parallel, handlers, tx)
-                                : type.reserveOutput(stack, parallel, handlers, tx);
+                            try {
+                                fits = type.reserveInput(stack, 1, handlers, reusable);
+                            } finally {
+                                reusable.clear();
+                            }
+                        } else {
+                            fits = input
+                                    ? type.reserveInput(stack, parallel, handlers, tx)
+                                    : type.reserveOutput(stack, parallel, handlers, tx);
+                        }
                     }
                 }
-            } finally { tx.clear(); }
-            if (fits) low = p;
-            else high = p - 1;
+            } finally {
+                tx.clear();
+            }
+            if (fits) {
+                low = p;
+            } else {
+                high = p - 1;
+            }
         }
         return low;
     }

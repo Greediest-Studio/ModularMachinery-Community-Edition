@@ -1,5 +1,7 @@
 package com.shiver.mmceu.benchmark;
 
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.machine.MachineState;
 import com.shiver.mmceu.core.diagnostics.RollingMicrosWindow;
 import com.shiver.mmceu.hatch.storage.HybridMultiStorage;
@@ -7,27 +9,28 @@ import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.ControllerFixture.Driver;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.runtime.MachineRuntimeScheduler.Stats;
-import com.shiver.mmceu.structure.CompiledStructure;
+import com.shiver.mmceu.structure.compiled.CompiledStructure;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.init.Bootstrap;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.util.Locale;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-
-import static org.junit.Assert.*;
-
 public class LargeScaleRuntimeBenchmarkTest {
     private static final int SLEEP = 200, ACTIVE_FROM = 350, COUNT = 500, TICKS = 10000;
 
-    @BeforeClass public static void init() { Bootstrap.register(); }
+    @BeforeClass
+    public static void init() {
+        Bootstrap.register();
+    }
 
-    @Test public void isolatedActiveTickWithTwoRealDebits() throws Exception {
+    @Test
+    public void isolatedActiveTickWithTwoRealDebits() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             Driver d = new Driver();
             d.duration = 100000;
@@ -47,7 +50,8 @@ public class LargeScaleRuntimeBenchmarkTest {
         }
     }
 
-    @Test public void fiveHundredControllersOnTheServerThread() throws Exception {
+    @Test
+    public void fiveHundredControllersOnTheServerThread() throws Exception {
         try (ControllerFixture f = new ControllerFixture(COUNT, 1, 64)) {
             TileController[] tiles = new TileController[COUNT];
             Driver[] drivers = new Driver[COUNT];
@@ -75,15 +79,17 @@ public class LargeScaleRuntimeBenchmarkTest {
                 assertEquals(1, tile.sharedHatchIds().length);
             }
             long tick = 0;
-            // Drain the initial burst, then exercise all three paths before measuring consecutive ticks.
             do {
                 advance(f, ++tick);
                 f.scheduler.awaitIdle();
                 assertTrue("startup did not converge", tick < 150);
             } while (f.scheduler.stats().committedCount < COUNT - SLEEP);
-            for (Driver d : drivers) d.gate = () -> {};
-            for (int n = 0; n < 3000; n++) advance(f, ++tick);
-            // Avoid starting the sample during a timed machine's short asynchronous restart gap.
+            for (Driver d : drivers) {
+                d.gate = () -> {};
+            }
+            for (int n = 0; n < 3000; n++) {
+                advance(f, ++tick);
+            }
             for (int n = 0; n < 512 && f.scheduler.stats().timedWaitCount != 150; n++) {
                 f.scheduler.awaitIdle();
                 advance(f, ++tick);
@@ -96,8 +102,11 @@ public class LargeScaleRuntimeBenchmarkTest {
             int[] fluid = new int[COUNT], completed = new int[COUNT], started = new int[COUNT];
             for (int i = 0; i < COUNT; i++) {
                 TileController tile = tiles[i];
-                assertEquals(i < SLEEP ? MachineState.SLEEP : i < ACTIVE_FROM
-                        ? MachineState.TIMED_WAIT : MachineState.ACTIVE_TICK, tile.state());
+                assertEquals(
+                        i < SLEEP
+                                ? MachineState.SLEEP
+                                : i < ACTIVE_FROM ? MachineState.TIMED_WAIT : MachineState.ACTIVE_TICK,
+                        tile.state());
                 tile.sync().poll(tile, tick, 1, false);
                 marks[i] = tile.sync().marks();
                 calls[i] = tile.metrics().activeCalls();
@@ -116,8 +125,11 @@ public class LargeScaleRuntimeBenchmarkTest {
                 advance(f, ++tick);
                 for (int i = 0; i < COUNT; i++) {
                     if (tiles[i].sync().poll(tiles[i], tick, 1, false) != null) {
-                        if (i < SLEEP || i >= ACTIVE_FROM) steadyPackets++;
-                        else transitions++;
+                        if (i < SLEEP || i >= ACTIVE_FROM) {
+                            steadyPackets++;
+                        } else {
+                            transitions++;
+                        }
                     }
                 }
                 samples.recordNanos(System.nanoTime() - begin);
@@ -155,19 +167,34 @@ public class LargeScaleRuntimeBenchmarkTest {
             assertFalse(workers.isEmpty());
             CountDownLatch delay = new CountDownLatch(1);
             for (Thread worker : workers) {
-                for (int n = 0; n < 100 && worker.getState() != Thread.State.WAITING; n++)
+                for (int n = 0; n < 100 && worker.getState() != Thread.State.WAITING; n++) {
                     delay.await(2, TimeUnit.MILLISECONDS);
+                }
                 assertEquals(Thread.State.WAITING, worker.getState());
             }
-            System.out.printf(Locale.ROOT, "500 x 64^3 tick=%d us P50=%.3f P95=%.3f P99=%.3f Avg=%.3f Max=%.3f%n",
-                    s.count, s.p50Micros, s.p95Micros, s.p99Micros, s.avgMicros, s.maxMicros);
-            System.out.printf("sleepCalls=%d steadyPackets=%d transitionPackets=%d finishes=%d restarts=%d "
-                    + "debits=%d FE=%d mB=%d parked=%d%n",
+            System.out.printf(
+                    Locale.ROOT,
+                    "500 x 64^3 tick=%d us P50=%.3f P95=%.3f P99=%.3f Avg=%.3f Max=%.3f%n",
+                    s.count,
+                    s.p50Micros,
+                    s.p95Micros,
+                    s.p99Micros,
+                    s.avgMicros,
+                    s.maxMicros);
+            System.out.printf(
+                    "sleepCalls=%d steadyPackets=%d transitionPackets=%d finishes=%d restarts=%d "
+                            + "debits=%d FE=%d mB=%d parked=%d%n",
                     sleepCalls, steadyPackets, transitions, finishes, restarts, debits, fe, mb, workers.size());
-            System.out.printf("end sleep/wait/active=%d/%d/%d sample submitted=%d committed=%d CAS=%d deferred=%d errors=%d%n",
-                    end.sleepingCount, end.timedWaitCount, end.activeTickCount, end.asyncSubmitted - initial.asyncSubmitted,
-                    end.committedCount - initial.committedCount, end.casConflicts - initial.casConflicts,
-                    end.deferredCommits - initial.deferredCommits, f.scheduler.searchErrors());
+            System.out.printf(
+                    "end sleep/wait/active=%d/%d/%d sample submitted=%d committed=%d CAS=%d deferred=%d errors=%d%n",
+                    end.sleepingCount,
+                    end.timedWaitCount,
+                    end.activeTickCount,
+                    end.asyncSubmitted - initial.asyncSubmitted,
+                    end.committedCount - initial.committedCount,
+                    end.casConflicts - initial.casConflicts,
+                    end.deferredCommits - initial.deferredCommits,
+                    f.scheduler.searchErrors());
             assertEquals(0, f.scheduler.searchErrors());
             assertEquals(0, sleepCalls);
             assertEquals(0, steadyPackets);
@@ -180,7 +207,9 @@ public class LargeScaleRuntimeBenchmarkTest {
     }
 
     private static void advance(ControllerFixture fixture, long tick) {
-        for (ControllerFixture.Hatch hatch : fixture.hatches) hatch.tick = tick;
+        for (ControllerFixture.Hatch hatch : fixture.hatches) {
+            hatch.tick = tick;
+        }
         fixture.scheduler.tick(tick);
     }
 }

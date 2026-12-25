@@ -89,21 +89,27 @@ public final class MMEvents {
     @ZenMethod
     public static void onMachinePreTick(String name, IEventHandler<MachineTickEvent> function) {
         CraftTweakerIRBridge.GLOBAL.onMachine(name, MachineTickEvent.class, event -> {
-            if (event.phase == Phase.START) function.handle(event);
+            if (event.phase == Phase.START) {
+                function.handle(event);
+            }
         });
     }
 
     @ZenMethod
     public static void onMachinePostTick(String name, IEventHandler<MachineTickEvent> function) {
         CraftTweakerIRBridge.GLOBAL.onMachine(name, MachineTickEvent.class, event -> {
-            if (event.phase == Phase.END) function.handle(event);
+            if (event.phase == Phase.END) {
+                function.handle(event);
+            }
         });
     }
 
     @ZenMethod
     public static void onMachineTick(String name, IEventHandler<MachineTickEvent> function) {
         CraftTweakerIRBridge.GLOBAL.onMachine(name, MachineTickEvent.class, event -> {
-            if (event.phase == Phase.END) function.handle(event);
+            if (event.phase == Phase.END) {
+                function.handle(event);
+            }
         });
     }
 
@@ -127,10 +133,11 @@ public final class MMEvents {
         CraftTweakerIRBridge.GLOBAL.onMachine(name, SmartInterfaceUpdateEvent.class, function);
     }
 
-    // Java entry point for builders. The frozen Zen surface has no MMEvents.onRecipeCheck.
     public static void onRecipeCheck(String machine, IEventHandler<RecipeCheckEvent> handler) {
         CraftTweakerIRBridge.GLOBAL.onMachine(machine, RecipeCheckEvent.class, event -> {
-            if (event.phase == Phase.START) handler.handle(event);
+            if (event.phase == Phase.START) {
+                handler.handle(event);
+            }
         });
     }
 }

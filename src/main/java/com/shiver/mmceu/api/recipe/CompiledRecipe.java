@@ -2,13 +2,12 @@ package com.shiver.mmceu.api.recipe;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.resource.ResourceType;
-import net.minecraft.util.ResourceLocation;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.ToIntFunction;
+import net.minecraft.util.ResourceLocation;
 
 public final class CompiledRecipe {
     public final java.util.Map<String, Integer> modeSelections;
@@ -21,7 +20,11 @@ public final class CompiledRecipe {
     public final int durationTicks, priority, maxParallel, requiredModeMask, requiredInputResourceMask;
     public final boolean parallelized;
     public final int multipleParallelism, maxParallelismModifier, recipeMaxParallelism, maxThreads;
-    public final boolean hasPerTickRequirement, hasTriggerRequirement, hasRecipeOrFactoryTickEvent, recipeTick, factoryTick;
+    public final boolean hasPerTickRequirement,
+            hasTriggerRequirement,
+            hasRecipeOrFactoryTickEvent,
+            recipeTick,
+            factoryTick;
     public final boolean hasAdvancedInputs;
     public final boolean hasPreCheckMutator, hasZeroableInput, hasOverlappingInputs;
     public final RecipeCallbacks callbacks;
@@ -36,13 +39,12 @@ public final class CompiledRecipe {
         private Bucket(int ordinal, RecipeRequirement<?, ?, ?> line) {
             this.ordinal = ordinal;
             type = line.type;
-            entries = new RecipeRequirement<?, ?, ?>[]{line};
+            entries = new RecipeRequirement<?, ?, ?>[] {line};
         }
 
         private Bucket(int ordinal, List<RecipeRequirement<?, ?, ?>> list) {
             this.ordinal = ordinal;
             type = list.get(0).type;
-            // Restricted selectors and exact matches spend first. Preserve order within each class.
             list.sort(Comparator.<RecipeRequirement<?, ?, ?>>comparingInt(r -> r.selectorTag.isEmpty() ? 1 : 0)
                     .thenComparingInt(r -> -r.specificity()));
             entries = list.toArray(new RecipeRequirement<?, ?, ?>[0]);
@@ -54,39 +56,73 @@ public final class CompiledRecipe {
             entries = source.entries.clone();
             for (int i = 0; i < entries.length; i++) {
                 RecipeRequirement<?, ?, ?> changed = transform.apply(entries[i]);
-                if (changed.type != type || changed.io != entries[i].io || changed.perTick != entries[i].perTick)
+                if (changed.type != type || changed.io != entries[i].io || changed.perTick != entries[i].perTick) {
                     throw new IllegalArgumentException("Changed bucket identity");
+                }
                 entries[i] = changed;
             }
         }
 
-        public int size() { return entries.length; }
-        public RecipeRequirement<?, ?, ?> get(int index) { return entries[index]; }
+        public int size() {
+            return entries.length;
+        }
+
+        public RecipeRequirement<?, ?, ?> get(int index) {
+            return entries[index];
+        }
     }
 
     private final Bucket[] inputs, outputs;
+
     public int calculateEffectiveMaxParallelism(int machineParallel) {
-        if (!parallelized) return 1;
+        if (!parallelized) {
+            return 1;
+        }
         long limit = (long) machineParallel * multipleParallelism + maxParallelismModifier;
         return (int) Math.max(1L, Math.min(recipeMaxParallelism, limit));
     }
 
-    public int inputCount() { return inputs.length; }
-    public int outputCount() { return outputs.length; }
-    public Bucket input(int index) { return inputs[index]; }
-    public Bucket output(int index) { return outputs[index]; }
+    public int inputCount() {
+        return inputs.length;
+    }
+
+    public int outputCount() {
+        return outputs.length;
+    }
+
+    public Bucket input(int index) {
+        return inputs[index];
+    }
+
+    public Bucket output(int index) {
+        return outputs[index];
+    }
+
     public List<RecipeCondition> conditions() {
         return java.util.Collections.unmodifiableList(java.util.Arrays.asList(conditions));
     }
-    public boolean conditional() { return conditions.length != 0; }
-    public int conditionCount() { return conditions.length; }
-    public RecipeCondition condition(int index) { return conditions[index]; }
+
+    public boolean conditional() {
+        return conditions.length != 0;
+    }
+
+    public int conditionCount() {
+        return conditions.length;
+    }
+
+    public RecipeCondition condition(int index) {
+        return conditions[index];
+    }
+
     public String failure(ConditionContext context) {
-        for (RecipeCondition condition : conditions) if (!condition.test(context)) return condition.failureKey();
+        for (RecipeCondition condition : conditions) {
+            if (!condition.test(context)) {
+                return condition.failureKey();
+            }
+        }
         return null;
     }
 
-    /** An attempt-local cost view. Keep bucket order and identity stable for execution and save/restore. */
     public CompiledRecipe(CompiledRecipe base, java.util.function.UnaryOperator<RecipeRequirement<?, ?, ?>> transform) {
         id = base.id;
         machineId = base.machineId;
@@ -121,8 +157,12 @@ public final class CompiledRecipe {
         requiredInputResourceMask = base.requiredInputResourceMask;
         inputs = new Bucket[base.inputCount()];
         outputs = new Bucket[base.outputCount()];
-        for (int i = 0; i < inputs.length; i++) inputs[i] = new Bucket(base.input(i), transform);
-        for (int i = 0; i < outputs.length; i++) outputs[i] = new Bucket(base.output(i), transform);
+        for (int i = 0; i < inputs.length; i++) {
+            inputs[i] = new Bucket(base.input(i), transform);
+        }
+        for (int i = 0; i < outputs.length; i++) {
+            outputs[i] = new Bucket(base.output(i), transform);
+        }
     }
 
     private CompiledRecipe(Builder b, ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
@@ -131,7 +171,8 @@ public final class CompiledRecipe {
         jeiCategory = b.jeiCategory;
         threadName = b.threadName;
         visibleInJei = b.visibleInJei;
-        tooltips = b.tooltips.isEmpty() ? java.util.Collections.emptyList()
+        tooltips = b.tooltips.isEmpty()
+                ? java.util.Collections.emptyList()
                 : java.util.Collections.unmodifiableList(new ArrayList<>(b.tooltips));
         commands = b.commands;
         durationTicks = b.duration;
@@ -143,9 +184,11 @@ public final class CompiledRecipe {
         maxParallel = parallelized ? recipeMaxParallelism : 1;
         maxThreads = b.maxThreads;
         requiredModeMask = b.modes;
-        modeSelections = b.modeSelections.isEmpty() ? java.util.Collections.emptyMap()
+        modeSelections = b.modeSelections.isEmpty()
+                ? java.util.Collections.emptyMap()
                 : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(b.modeSelections));
-        smartInterfaces = b.smartInterfaces.isEmpty() ? java.util.Collections.emptyList()
+        smartInterfaces = b.smartInterfaces.isEmpty()
+                ? java.util.Collections.emptyList()
                 : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(b.smartInterfaces));
         callbacks = b.callbacks;
         preCheck = b.hook;
@@ -163,10 +206,16 @@ public final class CompiledRecipe {
             overlap |= bucket.size() > 1;
             for (RecipeRequirement<?, ?, ?> line : bucket.entries) {
                 advanced |= line.advanced();
-                if (line.optional()) continue;
-                if (line.isTriggered()) continue;
+                if (line.optional()) {
+                    continue;
+                }
+                if (line.isTriggered()) {
+                    continue;
+                }
                 zero |= line.zeroable || !line.indexable;
-                if (!line.zeroable) mask |= 1 << bucket.ordinal;
+                if (!line.zeroable) {
+                    mask |= 1 << bucket.ordinal;
+                }
             }
         }
         for (RecipeRequirement<?, ?, ?> line : b.lines) {
@@ -181,35 +230,47 @@ public final class CompiledRecipe {
         requiredInputResourceMask = mask;
     }
 
-    private static Bucket[] group(List<RecipeRequirement<?, ?, ?>> all, HatchRole role,
-                                  ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
-        // The common table row has one line per resource. Bypass maps, lists and sorting in this case.
+    private static Bucket[] group(
+            List<RecipeRequirement<?, ?, ?>> all, HatchRole role, ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
         int mask = 0;
         for (int i = 0; i < all.size(); i++) {
             RecipeRequirement<?, ?, ?> line = all.get(i);
-            if (line.io != role) continue;
+            if (line.io != role) {
+                continue;
+            }
             int index = ordinal.applyAsInt(line.type);
-            if (index < 0 || index >= 32) throw new IllegalArgumentException("Unregistered resource " + line.type.id());
-            if ((mask & (1 << index)) != 0) return mergeGroups(all, role, ordinal);
+            if (index < 0 || index >= 32) {
+                throw new IllegalArgumentException("Unregistered resource " + line.type.id());
+            }
+            if ((mask & (1 << index)) != 0) {
+                return mergeGroups(all, role, ordinal);
+            }
             mask |= 1 << index;
         }
         Bucket[] result = new Bucket[Integer.bitCount(mask)];
         for (int i = 0; i < all.size(); i++) {
             RecipeRequirement<?, ?, ?> line = all.get(i);
-            if (line.io != role) continue;
+            if (line.io != role) {
+                continue;
+            }
             int index = ordinal.applyAsInt(line.type);
             result[Integer.bitCount(mask & ((1 << index) - 1))] = new Bucket(index, line);
         }
         return result;
     }
 
-    private static Bucket[] mergeGroups(List<RecipeRequirement<?, ?, ?>> all, HatchRole role,
-                                        ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
+    private static Bucket[] mergeGroups(
+            List<RecipeRequirement<?, ?, ?>> all, HatchRole role, ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
         java.util.SortedMap<Integer, List<RecipeRequirement<?, ?, ?>>> groups = new java.util.TreeMap<>();
-        next: for (RecipeRequirement<?, ?, ?> line : all) {
-            if (line.io != role) continue;
+        next:
+        for (RecipeRequirement<?, ?, ?> line : all) {
+            if (line.io != role) {
+                continue;
+            }
             int index = ordinal.applyAsInt(line.type);
-            if (index < 0 || index >= 32) throw new IllegalArgumentException("Unregistered resource " + line.type.id());
+            if (index < 0 || index >= 32) {
+                throw new IllegalArgumentException("Unregistered resource " + line.type.id());
+            }
             List<RecipeRequirement<?, ?, ?>> bucket = groups.computeIfAbsent(index, ignored -> new ArrayList<>());
             for (int i = 0; i < bucket.size(); i++) {
                 RecipeRequirement<?, ?, ?> merged = bucket.get(i).merge(line);
@@ -225,17 +286,36 @@ public final class CompiledRecipe {
         return result.toArray(new Bucket[0]);
     }
 
-    /** Rebuild only a winning candidate with script-supplied lines. The index retains the original definition. */
-    public CompiledRecipe withAdditional(List<RecipeRequirement<?, ?, ?>> extra,
-                                         ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
-        Builder builder = new Builder(machineId, id).priority(priority).duration(durationTicks)
-                .parallelism(parallelized, multipleParallelism, maxParallelismModifier, recipeMaxParallelism).maxThreads(maxThreads)
-                .events(recipeTick, factoryTick).modes(requiredModeMask).controls(modeSelections, smartInterfaces).jeiCategory(jeiCategory)
-                .visibleInJei(visibleInJei).threadName(threadName).tooltips(tooltips).commands(commands)
-                .preCheck(preCheck).callbacks(callbacks);
-        for (RecipeCondition condition : conditions) builder.when(condition);
-        for (Bucket bucket : inputs) for (RecipeRequirement<?, ?, ?> line : bucket.entries) builder.add(line);
-        for (Bucket bucket : outputs) for (RecipeRequirement<?, ?, ?> line : bucket.entries) builder.add(line);
+    public CompiledRecipe withAdditional(
+            List<RecipeRequirement<?, ?, ?>> extra, ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
+        Builder builder = new Builder(machineId, id)
+                .priority(priority)
+                .duration(durationTicks)
+                .parallelism(parallelized, multipleParallelism, maxParallelismModifier, recipeMaxParallelism)
+                .maxThreads(maxThreads)
+                .events(recipeTick, factoryTick)
+                .modes(requiredModeMask)
+                .controls(modeSelections, smartInterfaces)
+                .jeiCategory(jeiCategory)
+                .visibleInJei(visibleInJei)
+                .threadName(threadName)
+                .tooltips(tooltips)
+                .commands(commands)
+                .preCheck(preCheck)
+                .callbacks(callbacks);
+        for (RecipeCondition condition : conditions) {
+            builder.when(condition);
+        }
+        for (Bucket bucket : inputs) {
+            for (RecipeRequirement<?, ?, ?> line : bucket.entries) {
+                builder.add(line);
+            }
+        }
+        for (Bucket bucket : outputs) {
+            for (RecipeRequirement<?, ?, ?> line : bucket.entries) {
+                builder.add(line);
+            }
+        }
         extra.forEach(builder::add);
         return builder.build(ordinal);
     }
@@ -261,41 +341,107 @@ public final class CompiledRecipe {
             this.machine = Objects.requireNonNull(machine);
             this.id = Objects.requireNonNull(id);
         }
-        public Builder duration(int ticks) { duration = ticks; return this; }
-        public Builder priority(int value) { priority = value; return this; }
-        public Builder jeiCategory(String value) { jeiCategory = Objects.requireNonNull(value); return this; }
-        public Builder visibleInJei(boolean value) { visibleInJei = value; return this; }
-        public Builder threadName(String value) { threadName = value == null ? "" : value.trim(); return this; }
-        public Builder tooltips(List<String> values) {
-            tooltips.clear();
-            if (values != null) for (String s : values) if (s != null) tooltips.add(s);
+
+        public Builder duration(int ticks) {
+            duration = ticks;
             return this;
         }
+
+        public Builder priority(int value) {
+            priority = value;
+            return this;
+        }
+
+        public Builder jeiCategory(String value) {
+            jeiCategory = Objects.requireNonNull(value);
+            return this;
+        }
+
+        public Builder visibleInJei(boolean value) {
+            visibleInJei = value;
+            return this;
+        }
+
+        public Builder threadName(String value) {
+            threadName = value == null ? "" : value.trim();
+            return this;
+        }
+
+        public Builder tooltips(List<String> values) {
+            tooltips.clear();
+            if (values != null) {
+                for (String s : values) {
+                    if (s != null) {
+                        tooltips.add(s);
+                    }
+                }
+            }
+            return this;
+        }
+
         public Builder commands(RecipeCommandContainer value) {
             commands = value == null ? RecipeCommandContainer.EMPTY : value;
             return this;
         }
+
         public Builder parallelism(boolean enabled, int multiple, int bonus, int limit) {
             parallelized = enabled;
             multipleParallelism = Math.max(1, multiple);
             maxParallelismModifier = bonus;
             return parallel(limit);
         }
-        public Builder maxThreads(int value) { maxThreads = value; return this; }
-        public Builder parallel(int value) { cap = value; return this; }
+
+        public Builder maxThreads(int value) {
+            maxThreads = value;
+            return this;
+        }
+
+        public Builder parallel(int value) {
+            cap = value;
+            return this;
+        }
+
         public Builder controls(java.util.Map<String, Integer> modes, List<SmartInterfaceRequirement> interfaces) {
             modeSelections = modes;
             smartInterfaces = interfaces;
             return this;
         }
-        public Builder modes(int mask) { modes = mask; return this; }
-        public Builder events(boolean recipe, boolean factory) { recipeTick = recipe; factoryTick = factory; return this; }
-        public Builder add(RecipeRequirement<?, ?, ?> line) { lines.add(Objects.requireNonNull(line)); return this; }
-        public Builder when(RecipeCondition c) { conditions.add(Objects.requireNonNull(c)); return this; }
-        public Builder callbacks(RecipeCallbacks value) { callbacks = Objects.requireNonNull(value); return this; }
-        public Builder preCheck(PreCheckHook value) { hook = value; return this; }
+
+        public Builder modes(int mask) {
+            modes = mask;
+            return this;
+        }
+
+        public Builder events(boolean recipe, boolean factory) {
+            recipeTick = recipe;
+            factoryTick = factory;
+            return this;
+        }
+
+        public Builder add(RecipeRequirement<?, ?, ?> line) {
+            lines.add(Objects.requireNonNull(line));
+            return this;
+        }
+
+        public Builder when(RecipeCondition c) {
+            conditions.add(Objects.requireNonNull(c));
+            return this;
+        }
+
+        public Builder callbacks(RecipeCallbacks value) {
+            callbacks = Objects.requireNonNull(value);
+            return this;
+        }
+
+        public Builder preCheck(PreCheckHook value) {
+            hook = value;
+            return this;
+        }
+
         public CompiledRecipe build(ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
-            if (duration < 1 || cap < 1) throw new IllegalArgumentException("Invalid duration or parallelism");
+            if (duration < 1 || cap < 1) {
+                throw new IllegalArgumentException("Invalid duration or parallelism");
+            }
             return new CompiledRecipe(this, ordinal);
         }
     }

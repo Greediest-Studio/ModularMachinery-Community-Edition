@@ -5,7 +5,13 @@ import net.minecraft.util.ITickable;
 
 public class TileHatchTickable extends TileHatch implements ITickable {
     public TileHatchTickable() {}
-    public TileHatchTickable(HatchSpec spec) { super(spec); }
 
-    @Override public void update() { tickBehaviors(); }
+    public TileHatchTickable(HatchSpec spec) {
+        super(spec);
+    }
+
+    @Override
+    public void update() {
+        tickBehaviors();
+    }
 }

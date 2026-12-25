@@ -2,7 +2,6 @@ package com.shiver.mmceu.runtime;
 
 import java.util.function.Consumer;
 
-/** Single-threaded, intrusive FIFO buckets. Only the current bucket and its due entries are visited. */
 public final class HashedTimingWheel {
     private static final int MASK = 511;
     private final TimerEntry[] buckets = new TimerEntry[MASK + 1];
@@ -10,10 +9,15 @@ public final class HashedTimingWheel {
     private long tick;
     private int size;
 
-    public HashedTimingWheel() { this(0); }
+    public HashedTimingWheel() {
+        this(0);
+    }
+
     public HashedTimingWheel(long initialTick) {
         tick = initialTick;
-        for (int i = 0; i < buckets.length; i++) buckets[i] = new TimerEntry();
+        for (int i = 0; i < buckets.length; i++) {
+            buckets[i] = new TimerEntry();
+        }
     }
 
     public static class TimerEntry {
@@ -22,8 +26,13 @@ public final class HashedTimingWheel {
         private int remainingRounds;
         private long targetTick;
 
-        public boolean scheduled() { return owner != null; }
-        public long targetTick() { return targetTick; }
+        public boolean scheduled() {
+            return owner != null;
+        }
+
+        public long targetTick() {
+            return targetTick;
+        }
 
         private void unlink() {
             prev.next = next;
@@ -39,12 +48,21 @@ public final class HashedTimingWheel {
         }
     }
 
-    public long currentTick() { return tick; }
-    public int size() { return size; }
+    public long currentTick() {
+        return tick;
+    }
+
+    public int size() {
+        return size;
+    }
 
     public void schedule(long targetTick, TimerEntry entry) {
-        if (targetTick <= tick) throw new IllegalArgumentException("Timer must be in the future");
-        if (entry.scheduled()) throw new IllegalStateException("Timer already scheduled");
+        if (targetTick <= tick) {
+            throw new IllegalArgumentException("Timer must be in the future");
+        }
+        if (entry.scheduled()) {
+            throw new IllegalStateException("Timer already scheduled");
+        }
         long distance = Math.subtractExact(targetTick, tick);
         entry.remainingRounds = rounds(distance);
         entry.targetTick = targetTick;
@@ -58,7 +76,9 @@ public final class HashedTimingWheel {
     }
 
     public boolean cancel(TimerEntry entry) {
-        if (entry.owner != this) return false;
+        if (entry.owner != this) {
+            return false;
+        }
         entry.unlink();
         entry.owner = null;
         size--;
@@ -66,18 +86,20 @@ public final class HashedTimingWheel {
     }
 
     public void advanceTo(long currentTick, Consumer<TimerEntry> consumer) {
-        if (currentTick < tick) throw new IllegalArgumentException("Time moved backwards");
+        if (currentTick < tick) {
+            throw new IllegalArgumentException("Time moved backwards");
+        }
         while (tick < currentTick) {
             if (size == 0) {
                 tick = currentTick;
                 return;
             }
             TimerEntry bucket = buckets[(int) ++tick & MASK];
-            // Separate due entries before invoking user code: callbacks can cancel peers or rearm themselves.
             for (TimerEntry entry = bucket.next, next; entry != bucket; entry = next) {
                 next = entry.next;
-                if (entry.remainingRounds > 0) entry.remainingRounds--;
-                else {
+                if (entry.remainingRounds > 0) {
+                    entry.remainingRounds--;
+                } else {
                     entry.unlink();
                     due.append(entry);
                 }

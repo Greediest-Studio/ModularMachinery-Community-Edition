@@ -3,10 +3,9 @@ package com.shiver.mmceu.compat.ae2;
 import com.shiver.mmceu.api.hatch.HatchBehavior;
 import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.api.hatch.ResourceMask;
-
+import com.shiver.mmceu.compat.ae2.pattern.MEPatternProviderBehavior;
 import javax.annotation.Nullable;
 
-/** One grid connection per tile, shared by the pattern and transfer behaviors. */
 public final class MEGridNodeBehavior implements HatchBehavior {
     private HatchContext host;
     private MEGridBridge bridge;
@@ -14,14 +13,37 @@ public final class MEGridNodeBehavior implements HatchBehavior {
     private boolean power, channels, patternsDirty;
     private long version;
 
-    @Override public MEGridNodeBehavior newInstance() { return new MEGridNodeBehavior(); }
-    @Override public void onAttach(HatchContext ctx) { host = ctx; }
-    @Override public void onUnload(HatchContext ctx) { detach(); }
+    @Override
+    public MEGridNodeBehavior newInstance() {
+        return new MEGridNodeBehavior();
+    }
 
-    public boolean powered() { return bridge != null && power; }
-    public boolean online() { return power && channels && bridge != null; }
-    public long version() { return version; }
-    @Nullable public MENetworkTransferEndpoint endpoint() { return online() ? endpoint : null; }
+    @Override
+    public void onAttach(HatchContext ctx) {
+        host = ctx;
+    }
+
+    @Override
+    public void onUnload(HatchContext ctx) {
+        detach();
+    }
+
+    public boolean powered() {
+        return bridge != null && power;
+    }
+
+    public boolean online() {
+        return power && channels && bridge != null;
+    }
+
+    public long version() {
+        return version;
+    }
+
+    @Nullable
+    public MENetworkTransferEndpoint endpoint() {
+        return online() ? endpoint : null;
+    }
 
     public void connect(MEGridBridge bridge, MENetworkTransferEndpoint endpoint) {
         detach();
@@ -35,42 +57,58 @@ public final class MEGridNodeBehavior implements HatchBehavior {
     }
 
     public void disconnect() {
-        if (bridge == null) return;
+        if (bridge == null) {
+            return;
+        }
         detach();
         host.notifyContentChanged(ResourceMask.CONTROL);
     }
 
     private void detach() {
-        if (endpoint != null) endpoint.setChangeListener(null);
-        if (bridge != null) version++;
+        if (endpoint != null) {
+            endpoint.setChangeListener(null);
+        }
+        if (bridge != null) {
+            version++;
+        }
         bridge = null;
         endpoint = null;
         power = channels = false;
     }
 
     public void onPowerChanged(boolean value) {
-        if (power == value) return;
+        if (power == value) {
+            return;
+        }
         power = value;
         topologyChanged();
     }
 
     public void onChannelsChanged(boolean value) {
-        if (channels == value) return;
+        if (channels == value) {
+            return;
+        }
         channels = value;
         topologyChanged();
     }
 
-    public void onStorageChanged() { version++; }
+    public void onStorageChanged() {
+        version++;
+    }
 
     private void topologyChanged() {
         version++;
-        if (online() && patternsDirty) publish();
+        if (online() && patternsDirty) {
+            publish();
+        }
         host.notifyContentChanged(ResourceMask.CONTROL);
     }
 
     public void notifyPatternsChanged() {
         patternsDirty = true;
-        if (online()) publish();
+        if (online()) {
+            publish();
+        }
         host.notifyContentChanged(ResourceMask.CONTROL);
     }
 

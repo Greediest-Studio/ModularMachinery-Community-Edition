@@ -2,18 +2,16 @@ package com.shiver.mmceu.core.network;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.handler.codec.DecoderException;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
 
 public final class PacketBufUtil {
     public static final int MAX_UTF8_BYTES = 32767;
 
     private PacketBufUtil() {}
 
-    /** Minecraft VarLong, using the two's complement bit pattern for negative values. */
     public static void writeVarLong(ByteBuf buf, long value) {
         while ((value & ~0x7FL) != 0) {
             buf.writeByte((int) (value & 0x7F) | 0x80);
@@ -69,7 +67,10 @@ public final class PacketBufUtil {
         }
         int size = (int) length;
         try {
-            String result = StandardCharsets.UTF_8.newDecoder().decode(buf.nioBuffer(buf.readerIndex(), size)).toString();
+            String result = StandardCharsets.UTF_8
+                    .newDecoder()
+                    .decode(buf.nioBuffer(buf.readerIndex(), size))
+                    .toString();
             buf.skipBytes(size);
             return result;
         } catch (CharacterCodingException ex) {

@@ -5,10 +5,16 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-/** Count every failure without retaining an entry for every block of a broken structure. */
 public final class StructureDiagnostic {
     public static final int LIMIT = 16;
-    public enum FaultKind { MISSING, WRONG_BLOCK, WRONG_STATE, WRONG_NBT, CHUNK_UNLOADED }
+
+    public enum FaultKind {
+        MISSING,
+        WRONG_BLOCK,
+        WRONG_STATE,
+        WRONG_NBT,
+        CHUNK_UNLOADED
+    }
 
     public static final class Fault {
         public final int x, y, z;
@@ -23,14 +29,23 @@ public final class StructureDiagnostic {
             this.expectedSummary = Objects.requireNonNull(expectedSummary);
         }
 
-        @Override public boolean equals(Object other) {
-            if (!(other instanceof Fault)) return false;
+        @Override
+        public boolean equals(Object other) {
+            if (!(other instanceof Fault)) {
+                return false;
+            }
             Fault that = (Fault) other;
-            return x == that.x && y == that.y && z == that.z && kind == that.kind
+            return x == that.x
+                    && y == that.y
+                    && z == that.z
+                    && kind == that.kind
                     && expectedSummary.equals(that.expectedSummary);
         }
 
-        @Override public int hashCode() { return Objects.hash(x, y, z, kind, expectedSummary); }
+        @Override
+        public int hashCode() {
+            return Objects.hash(x, y, z, kind, expectedSummary);
+        }
     }
 
     public final int totalFaults;
@@ -42,7 +57,8 @@ public final class StructureDiagnostic {
     }
 
     public static StructureDiagnostic single(int x, int y, int z, MatchFailure failure, BlockMatcher expected) {
-        return new StructureDiagnostic(new Fault(x, y, z, FaultKind.valueOf(failure.name()), expected.describeExpected()));
+        return new StructureDiagnostic(
+                new Fault(x, y, z, FaultKind.valueOf(failure.name()), expected.describeExpected()));
     }
 
     public StructureDiagnostic(int totalFaults, List<Fault> firstFaults) {
@@ -53,29 +69,40 @@ public final class StructureDiagnostic {
         this.faults = Collections.unmodifiableList(new ArrayList<>(firstFaults));
     }
 
-    @Override public boolean equals(Object other) {
-        if (!(other instanceof StructureDiagnostic)) return false;
+    @Override
+    public boolean equals(Object other) {
+        if (!(other instanceof StructureDiagnostic)) {
+            return false;
+        }
         StructureDiagnostic that = (StructureDiagnostic) other;
         return totalFaults == that.totalFaults && faults.equals(that.faults);
     }
 
-    @Override public int hashCode() { return 31 * totalFaults + faults.hashCode(); }
+    @Override
+    public int hashCode() {
+        return 31 * totalFaults + faults.hashCode();
+    }
 
     public static final class Builder {
         private final List<Fault> first = new ArrayList<>();
         private int count;
 
         public void add(int x, int y, int z, FaultKind kind, String summary) {
-            if (count < LIMIT) first.add(new Fault(x, y, z, kind, summary));
+            if (count < LIMIT) {
+                first.add(new Fault(x, y, z, kind, summary));
+            }
             count++;
         }
 
-        /** Avoid formatting expensive state and NBT descriptions once the report is full. */
         public void add(int x, int y, int z, FaultKind kind, BlockMatcher expected) {
-            if (count < LIMIT) first.add(new Fault(x, y, z, kind, expected.describeExpected()));
+            if (count < LIMIT) {
+                first.add(new Fault(x, y, z, kind, expected.describeExpected()));
+            }
             count++;
         }
 
-        public StructureDiagnostic build() { return new StructureDiagnostic(count, first); }
+        public StructureDiagnostic build() {
+            return new StructureDiagnostic(count, first);
+        }
     }
 }

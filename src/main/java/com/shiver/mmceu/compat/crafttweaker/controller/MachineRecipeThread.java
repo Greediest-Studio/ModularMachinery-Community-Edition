@@ -7,5 +7,7 @@ import stanhebben.zenscript.annotations.ZenClass;
 @ZenRegister
 @ZenClass("mods.modularmachinery.MachineRecipeThread")
 public final class MachineRecipeThread extends RecipeThread {
-    public MachineRecipeThread(Slot slot) { super(slot); }
+    public MachineRecipeThread(Slot slot) {
+        super(slot);
+    }
 }

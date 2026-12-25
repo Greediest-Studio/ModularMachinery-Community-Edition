@@ -1,11 +1,13 @@
 package com.shiver.mmceu.compat.crafttweaker.builder;
 
+import static com.shiver.mmceu.api.hatch.HatchRole.*;
+import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
+
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.recipe.*;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
 import com.shiver.mmceu.compat.crafttweaker.ScriptData;
-import com.shiver.mmceu.compat.magic.MagicResourceType;
 import com.shiver.mmceu.compat.crafttweaker.callback.AdvancedItemCheckerCT;
 import com.shiver.mmceu.compat.crafttweaker.callback.AdvancedItemModifierCT;
 import com.shiver.mmceu.compat.crafttweaker.callback.DynamicOutputAdder;
@@ -20,6 +22,7 @@ import com.shiver.mmceu.compat.crafttweaker.event.RecipeFinishEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.RecipeStartEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.RecipeTickEvent;
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
+import com.shiver.mmceu.compat.magic.MagicResourceType;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.hatch.resource.*;
 import com.shiver.mmceu.recipe.adapter.AdapterRuleSpec;
@@ -33,16 +36,11 @@ import crafttweaker.api.oredict.IOreDictEntry;
 import crafttweaker.util.IEventHandler;
 import java.util.*;
 import mekanism.common.integration.crafttweaker.gas.IGasStack;
-import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.tileentity.TileEntityFurnace;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.common.Optional;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenMethod;
-
-import static com.shiver.mmceu.api.hatch.HatchRole.*;
-import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
 
 @ZenRegister
 @ZenClass("mods.modularmachinery.RecipePrimer")
@@ -79,27 +77,46 @@ public class RecipePrimer {
         callbacks.add(type, handler::handle);
     }
 
-    private RecipeOptions last() { return options.get(options.size() - 1); }
+    private RecipeOptions last() {
+        return options.get(options.size() - 1);
+    }
 
-    private <K,S,H> RecipePrimer line(ResourceType<K,S,H> type, HatchRole io, S stack, boolean tick) {
+    private <K, S, H> RecipePrimer line(ResourceType<K, S, H> type, HatchRole io, S stack, boolean tick) {
         requirements.add(new RecipeRequirement<>(type, io, stack, tick, 1, "", true, false));
         options.add(new RecipeOptions());
         return this;
     }
 
-    private static <K,S,H> RecipeRequirement<K,S,H> edit(RecipeRequirement<K,S,H> line, Float chance, String tag) {
-        return new RecipeRequirement<>(line.type, line.io, line.stack, line.perTick, chance == null ? line.chance : chance,
-                tag == null ? line.selectorTag : tag, line.indexable, line.zeroable);
+    private static <K, S, H> RecipeRequirement<K, S, H> edit(
+            RecipeRequirement<K, S, H> line, Float chance, String tag) {
+        return new RecipeRequirement<>(
+                line.type,
+                line.io,
+                line.stack,
+                line.perTick,
+                chance == null ? line.chance : chance,
+                tag == null ? line.selectorTag : tag,
+                line.indexable,
+                line.zeroable);
     }
 
     public RecipePrimer item(ItemRequirementStack stack, HatchRole io) {
         return line(ITEM, io, io == OUTPUT ? Ingredients.concrete(stack) : stack, false);
     }
+
     public RecipePrimer fluid(FluidRequirementStack stack, HatchRole io, boolean tick) {
         return line(FLUID, io, stack, tick);
     }
-    public RecipePrimer when(RecipeCondition condition) { conditions.add(condition); return this; }
-    public RecipePrimer preCheck(PreCheckHook hook) { hooks.add(hook); return this; }
+
+    public RecipePrimer when(RecipeCondition condition) {
+        conditions.add(condition);
+        return this;
+    }
+
+    public RecipePrimer preCheck(PreCheckHook hook) {
+        hooks.add(hook);
+        return this;
+    }
 
     RecipePrimer magic(String kind, String variant, double value, int min, int max, HatchRole io, boolean tick) {
         MagicResourceType type = MagicResourceType.of(kind);
@@ -110,48 +127,93 @@ public class RecipePrimer {
         item(item, INPUT);
         last().catalyst = true;
         last().unaffected = !consume;
-        if (tips != null) Collections.addAll(last().tooltips, tips);
-        if (factors != null) Collections.addAll(last().catalysts, factors);
+        if (tips != null) {
+            Collections.addAll(last().tooltips, tips);
+        }
+        if (factors != null) {
+            Collections.addAll(last().catalysts, factors);
+        }
         return this;
     }
 
-    // The final mode order depends on JSON and any modifiers registered later in this generation.
-    protected int modeMask() { return ~0; }
+    protected int modeMask() {
+        return ~0;
+    }
 
     protected void category(String key, String name, IItemStack icon) {
         category = key;
-        if (name != null || icon != null) MachineModifier.addJEICategory(machine.toString(), key, name, icon);
+        if (name != null || icon != null) {
+            MachineModifier.addJEICategory(machine.toString(), key, name, icon);
+        }
     }
 
     private static <K, S, H> RecipeRequirement<K, S, H> fixedAmount(RecipeRequirement<K, S, H> line) {
-        return new RecipeRequirement<>(line.type, line.io, line.stack, line.perTick, line.chance, line.selectorTag,
-                line.indexable, line.zeroable, true);
+        return new RecipeRequirement<>(
+                line.type,
+                line.io,
+                line.stack,
+                line.perTick,
+                line.chance,
+                line.selectorTag,
+                line.indexable,
+                line.zeroable,
+                true);
     }
 
-    public RecipePrimer addStartCommand(String command) { commands.addStart(command); return this; }
-    public RecipePrimer addProcessingCommand(String command) { commands.addProcessing(command); return this; }
+    public RecipePrimer addStartCommand(String command) {
+        commands.addStart(command);
+        return this;
+    }
+
+    public RecipePrimer addProcessingCommand(String command) {
+        commands.addProcessing(command);
+        return this;
+    }
+
     public RecipePrimer addProcessingCommand(String command, int triggerTick, boolean repeatable) {
         commands.addProcessing(command, triggerTick, repeatable);
         return this;
     }
-    public RecipePrimer addFinishCommand(String command) { commands.addFinish(command); return this; }
 
-    /** An adapter only overrides explicitly configured properties of its source. */
+    public RecipePrimer addFinishCommand(String command) {
+        commands.addFinish(command);
+        return this;
+    }
+
     final void exportRule(AdapterRuleSpec.Builder rule) {
         RecipeDefinitionIR ir = definition();
         ir.requirements.forEach(rule::add);
         rule.behavior(ir.callbacks, ir.preChecks, ir.conditions, ir.recipeTick, ir.factoryTick)
-                .tooltips(ir.tooltips).commands(ir.commands);
+                .tooltips(ir.tooltips)
+                .commands(ir.commands);
         rule.controls(ir.modeSelections, ir.smartInterfaces);
-        if (ir.requiredModeMask != ~0) rule.modeMask(ir.requiredModeMask);
-        if (!ir.jeiCategory.isEmpty()) rule.jeiCategory(ir.jeiCategory);
-        if (visibilitySet) rule.visibleInJei(ir.visibleInJei);
-        if (parallelSet) rule.parallelized(ir.parallelized);
-        if (multipleSet) rule.multipleParallelism(ir.multipleParallelism);
-        if (bonusSet) rule.maxParallelismModifier(ir.maxParallelismModifier);
-        if (capSet) rule.recipeMaxParallelism(ir.recipeMaxParallelism);
-        if (!ir.threadName.isEmpty()) rule.threadName(ir.threadName);
-        if (maxThreadsSet) rule.maxThreads(ir.maxThreads);
+        if (ir.requiredModeMask != ~0) {
+            rule.modeMask(ir.requiredModeMask);
+        }
+        if (!ir.jeiCategory.isEmpty()) {
+            rule.jeiCategory(ir.jeiCategory);
+        }
+        if (visibilitySet) {
+            rule.visibleInJei(ir.visibleInJei);
+        }
+        if (parallelSet) {
+            rule.parallelized(ir.parallelized);
+        }
+        if (multipleSet) {
+            rule.multipleParallelism(ir.multipleParallelism);
+        }
+        if (bonusSet) {
+            rule.maxParallelismModifier(ir.maxParallelismModifier);
+        }
+        if (capSet) {
+            rule.recipeMaxParallelism(ir.recipeMaxParallelism);
+        }
+        if (!ir.threadName.isEmpty()) {
+            rule.threadName(ir.threadName);
+        }
+        if (maxThreadsSet) {
+            rule.maxThreads(ir.maxThreads);
+        }
     }
 
     public RecipeDefinitionIR definition() {
@@ -162,17 +224,42 @@ public class RecipePrimer {
             RecipeOptions option = options.get(i);
             if (line.stack instanceof ItemRequirementStack stack) {
                 ItemRequirementStack cost = option.freeze(stack, line.io == INPUT, false);
-                if (cost != stack) line = new RecipeRequirement<>(ITEM, line.io, cost, line.perTick, line.chance,
-                        line.selectorTag, line.indexable, false);
+                if (cost != stack) {
+                    line = new RecipeRequirement<>(
+                            ITEM, line.io, cost, line.perTick, line.chance, line.selectorTag, line.indexable, false);
+                }
             }
-            fixed.add(option.unaffected || option.trigger > 0 || option.ignoreOutput
-                    ? line.withExecutionOptions(option.unaffected, option.trigger, option.repeatable, option.ignoreOutput)
-                    : line);
+            fixed.add(
+                    option.unaffected || option.trigger > 0 || option.ignoreOutput
+                            ? line.withExecutionOptions(
+                                    option.unaffected, option.trigger, option.repeatable, option.ignoreOutput)
+                            : line);
         }
-        return new RecipeDefinitionIR("CT " + id, id.toString(), machine.toString(), duration, priority,
-                parallelized, multipleParallelism, maxParallelismModifier, recipeMaxParallelism, maxThreads,
-                modeMask(), fixed, conditions, checks, recipeTick, factoryTick, category, callbacks.build(),
-                loadJei, thread, tooltips, commands.build(), modes, smart);
+        return new RecipeDefinitionIR(
+                "CT " + id,
+                id.toString(),
+                machine.toString(),
+                duration,
+                priority,
+                parallelized,
+                multipleParallelism,
+                maxParallelismModifier,
+                recipeMaxParallelism,
+                maxThreads,
+                modeMask(),
+                fixed,
+                conditions,
+                checks,
+                recipeTick,
+                factoryTick,
+                category,
+                callbacks.build(),
+                loadJei,
+                thread,
+                tooltips,
+                commands.build(),
+                modes,
+                smart);
     }
 
     @ZenMethod
@@ -216,10 +303,16 @@ public class RecipePrimer {
         callbacks.dynamicOutput(machine -> {
             IItemStack[] outputs = outputAdder.getAdditionalOutputs(RecipeOptions.controller(machine));
             List<ItemStack> result = new ArrayList<>();
-            if (outputs != null) for (IItemStack output : outputs) {
-                if (output == null) continue;
-                ItemStack stack = (ItemStack) output.getInternal();
-                if (!stack.isEmpty()) result.add(stack.copy());
+            if (outputs != null) {
+                for (IItemStack output : outputs) {
+                    if (output == null) {
+                        continue;
+                    }
+                    ItemStack stack = (ItemStack) output.getInternal();
+                    if (!stack.isEmpty()) {
+                        result.add(stack.copy());
+                    }
+                }
             }
             return result;
         });
@@ -282,7 +375,9 @@ public class RecipePrimer {
     @ZenMethod
     public RecipePrimer addPreCheckHandler(IEventHandler<RecipeCheckEvent> handler) {
         on(RecipeCheckEvent.class, event -> {
-            if (event.phase == Phase.START) handler.handle(event);
+            if (event.phase == Phase.START) {
+                handler.handle(event);
+            }
         });
         return this;
     }
@@ -290,7 +385,9 @@ public class RecipePrimer {
     @ZenMethod
     public RecipePrimer addPostCheckHandler(IEventHandler<RecipeCheckEvent> handler) {
         on(RecipeCheckEvent.class, event -> {
-            if (event.phase == Phase.END) handler.handle(event);
+            if (event.phase == Phase.END) {
+                handler.handle(event);
+            }
         });
         return this;
     }
@@ -312,7 +409,9 @@ public class RecipePrimer {
     public RecipePrimer addPreTickHandler(IEventHandler<RecipeTickEvent> handler) {
         recipeTick = true;
         on(RecipeTickEvent.class, event -> {
-            if (event.phase == Phase.START) handler.handle(event);
+            if (event.phase == Phase.START) {
+                handler.handle(event);
+            }
         });
         return this;
     }
@@ -321,7 +420,9 @@ public class RecipePrimer {
     public RecipePrimer addPostTickHandler(IEventHandler<RecipeTickEvent> handler) {
         recipeTick = true;
         on(RecipeTickEvent.class, event -> {
-            if (event.phase == Phase.END) handler.handle(event);
+            if (event.phase == Phase.END) {
+                handler.handle(event);
+            }
         });
         return this;
     }
@@ -348,7 +449,9 @@ public class RecipePrimer {
     public RecipePrimer addFactoryPreTickHandler(IEventHandler<FactoryRecipeTickEvent> handler) {
         factoryTick = true;
         on(FactoryRecipeTickEvent.class, event -> {
-            if (event.phase == Phase.START) handler.handle(event);
+            if (event.phase == Phase.START) {
+                handler.handle(event);
+            }
         });
         return this;
     }
@@ -357,7 +460,9 @@ public class RecipePrimer {
     public RecipePrimer addFactoryPostTickHandler(IEventHandler<FactoryRecipeTickEvent> handler) {
         factoryTick = true;
         on(FactoryRecipeTickEvent.class, event -> {
-            if (event.phase == Phase.END) handler.handle(event);
+            if (event.phase == Phase.END) {
+                handler.handle(event);
+            }
         });
         return this;
     }
@@ -381,7 +486,9 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer addInputs(IIngredient... inputs) {
-        for (IIngredient value : inputs) addInput(value);
+        for (IIngredient value : inputs) {
+            addInput(value);
+        }
         return this;
     }
 
@@ -392,7 +499,9 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer addOutputs(IIngredient... outputs) {
-        for (IIngredient value : outputs) addOutput(value);
+        for (IIngredient value : outputs) {
+            addOutput(value);
+        }
         return this;
     }
 
@@ -413,7 +522,9 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer addFluidInputs(ILiquidStack... fluids) {
-        for (ILiquidStack value : fluids) addFluidInput(value);
+        for (ILiquidStack value : fluids) {
+            addFluidInput(value);
+        }
         return this;
     }
 
@@ -424,7 +535,9 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer addFluidPerTickInputs(ILiquidStack... fluids) {
-        for (ILiquidStack value : fluids) addFluidPerTickInput(value);
+        for (ILiquidStack value : fluids) {
+            addFluidPerTickInput(value);
+        }
         return this;
     }
 
@@ -435,7 +548,9 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer addFluidOutputs(ILiquidStack... fluids) {
-        for (ILiquidStack value : fluids) addFluidOutput(value);
+        for (ILiquidStack value : fluids) {
+            addFluidOutput(value);
+        }
         return this;
     }
 
@@ -446,7 +561,9 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer addFluidPerTickOutputs(ILiquidStack... fluids) {
-        for (ILiquidStack value : fluids) addFluidPerTickOutput(value);
+        for (ILiquidStack value : fluids) {
+            addFluidPerTickOutput(value);
+        }
         return this;
     }
 
@@ -487,14 +604,18 @@ public class RecipePrimer {
     @ZenMethod
     @Optional.Method(modid = "mekanism")
     public RecipePrimer addGasInputs(IGasStack... gasStacks) {
-        for (IGasStack value : gasStacks) addGasInput(value);
+        for (IGasStack value : gasStacks) {
+            addGasInput(value);
+        }
         return this;
     }
 
     @ZenMethod
     @Optional.Method(modid = "mekanism")
     public RecipePrimer addGasOutputs(IGasStack... gasStacks) {
-        for (IGasStack value : gasStacks) addGasOutput(value);
+        for (IGasStack value : gasStacks) {
+            addGasOutput(value);
+        }
         return this;
     }
 
@@ -517,14 +638,18 @@ public class RecipePrimer {
     @ZenMethod
     @Optional.Method(modid = "mekanism")
     public RecipePrimer addGasPerTickInputs(IGasStack... gasStacks) {
-        for (IGasStack value : gasStacks) addGasPerTickInput(value);
+        for (IGasStack value : gasStacks) {
+            addGasPerTickInput(value);
+        }
         return this;
     }
 
     @ZenMethod
     @Optional.Method(modid = "mekanism")
     public RecipePrimer addGasPerTickOutputs(IGasStack... gasStacks) {
-        for (IGasStack value : gasStacks) addGasPerTickOutput(value);
+        for (IGasStack value : gasStacks) {
+            addGasPerTickOutput(value);
+        }
         return this;
     }
 
@@ -540,15 +665,26 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer addItemInputs(IIngredient... inputs) {
-        for (IIngredient value : inputs) addItemInput(value);
+        for (IIngredient value : inputs) {
+            addItemInput(value);
+        }
         return this;
     }
 
     @ZenMethod
     public RecipePrimer addFuelItemInput(int requiredTotalBurnTime) {
-        if (requiredTotalBurnTime < 0) throw new IllegalArgumentException("Negative fuel burn time");
-        requirements.add(new RecipeRequirement<>(ITEM, INPUT, ItemRequirementStack.fuel(requiredTotalBurnTime),
-                false, 1, "", false, requiredTotalBurnTime == 0));
+        if (requiredTotalBurnTime < 0) {
+            throw new IllegalArgumentException("Negative fuel burn time");
+        }
+        requirements.add(new RecipeRequirement<>(
+                ITEM,
+                INPUT,
+                ItemRequirementStack.fuel(requiredTotalBurnTime),
+                false,
+                1,
+                "",
+                false,
+                requiredTotalBurnTime == 0));
         options.add(new RecipeOptions());
         return this;
     }
@@ -575,7 +711,9 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer addItemOutputs(IIngredient... inputs) {
-        for (IIngredient value : inputs) addItemOutput(value);
+        for (IIngredient value : inputs) {
+            addItemOutput(value);
+        }
         return this;
     }
 
@@ -585,7 +723,8 @@ public class RecipePrimer {
     }
 
     @ZenMethod
-    public RecipePrimer addCatalystInput(IIngredient input, String[] tooltips, RecipeModifier[] modifiers, boolean consumePerParallel) {
+    public RecipePrimer addCatalystInput(
+            IIngredient input, String[] tooltips, RecipeModifier[] modifiers, boolean consumePerParallel) {
         return catalyst(Ingredients.item(input), tooltips, modifiers, consumePerParallel);
     }
 
@@ -595,13 +734,16 @@ public class RecipePrimer {
     }
 
     @ZenMethod
-    public RecipePrimer addCatalystInput(IngredientArrayPrimer input, String[] tooltips, RecipeModifier[] modifiers, boolean consumePerParallel) {
+    public RecipePrimer addCatalystInput(
+            IngredientArrayPrimer input, String[] tooltips, RecipeModifier[] modifiers, boolean consumePerParallel) {
         return catalyst(input.input(), tooltips, modifiers, consumePerParallel);
     }
 
     @ZenMethod
     public void build() {
-        if (cancelOnFailure) addFailureHandler(event -> event.setDestructRecipe(true));
+        if (cancelOnFailure) {
+            addFailureHandler(event -> event.setDestructRecipe(true));
+        }
         CraftTweakerIRBridge.GLOBAL.stage(definition());
     }
 

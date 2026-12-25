@@ -1,5 +1,8 @@
 package com.shiver.mmceu.hatch;
 
+import static net.minecraftforge.fluids.FluidRegistry.WATER;
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
@@ -14,6 +17,9 @@ import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.hatch.storage.HybridMultiStorage;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
@@ -24,25 +30,26 @@ import net.minecraftforge.items.IItemHandler;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-
-import static net.minecraftforge.fluids.FluidRegistry.WATER;
-import static org.junit.Assert.*;
-
 public class HatchBehaviorsNbtTest {
-    @BeforeClass public static void init() { Bootstrap.register(); }
+    @BeforeClass
+    public static void init() {
+        Bootstrap.register();
+    }
 
     @Test
     public void exactTankGapsOverstackedItemsTagsAndLongEnergySurviveLoad() {
-        HatchSpec spec = HatchSpec.builder("combined").behavior(StorageBehaviors.hybrid(() ->
-                new HybridMultiStorage(new FlatItemStorage(3, 1024), new FlatFluidStorage(3, 100),
-                                       new LongEnergyStorage(Long.MAX_VALUE)))).build();
+        HatchSpec spec = HatchSpec.builder("combined")
+                .behavior(StorageBehaviors.hybrid(() -> new HybridMultiStorage(
+                        new FlatItemStorage(3, 1024),
+                        new FlatFluidStorage(3, 100),
+                        new LongEnergyStorage(Long.MAX_VALUE))))
+                .build();
         TileHatch a = new TileHatchStatic(spec);
         TileHatch b = new TileHatchStatic(spec);
-        HybridMultiStorage original = (HybridMultiStorage) a.behavior(StorageBehavior.class).handler();
-        HybridMultiStorage restored = (HybridMultiStorage) b.behavior(StorageBehavior.class).handler();
+        HybridMultiStorage original =
+                (HybridMultiStorage) a.behavior(StorageBehavior.class).handler();
+        HybridMultiStorage restored =
+                (HybridMultiStorage) b.behavior(StorageBehavior.class).handler();
         assertNotSame(original, restored);
         NBTTagCompound tag = new NBTTagCompound();
         tag.setString("quality", "perfect");
@@ -75,7 +82,9 @@ public class HatchBehaviorsNbtTest {
     @Test
     public void noArgTileRecoversSpecAndSeparateBehaviorSlotsFromRegistry() {
         HatchSpec spec = HatchRegistry.GLOBAL.register(HatchSpec.builder("test:nbt_slots")
-                .behavior(StorageBehaviors.items(2, 128)).behavior(StorageBehaviors.items(4, 512)).build());
+                .behavior(StorageBehaviors.items(2, 128))
+                .behavior(StorageBehaviors.items(4, 512))
+                .build());
         TileHatch tile = new TileHatchStatic(spec);
         List<IItemHandler> handlers = new ArrayList<>();
         tile.collectResourceHandlers(BuiltinResources.ITEM, handlers);
@@ -92,10 +101,15 @@ public class HatchBehaviorsNbtTest {
 
     @Test
     public void controlsUpgradesAndPendingPulsePersistOncePerChange() {
-        HatchSpec spec = HatchSpec.builder("control").defaultGroupId(5).colorable(false)
-                .behavior(new ParallelBehavior(100)).behavior(SmartInterfaceBehavior::new)
-                .behavior(GroupInputBehavior::new).behavior(new RedstoneBehavior())
-                .behavior(new UpgradeBehavior(3)).build();
+        HatchSpec spec = HatchSpec.builder("control")
+                .defaultGroupId(5)
+                .colorable(false)
+                .behavior(new ParallelBehavior(100))
+                .behavior(SmartInterfaceBehavior::new)
+                .behavior(GroupInputBehavior::new)
+                .behavior(new RedstoneBehavior())
+                .behavior(new UpgradeBehavior(3))
+                .build();
         TileHatch a = new TileHatchStatic(spec);
         List<Integer> events = new ArrayList<>();
         a.subscribe((rev, mask) -> events.add(mask));
@@ -143,16 +157,20 @@ public class HatchBehaviorsNbtTest {
         pulse.setMode(RedstoneBehavior.Mode.HIGH);
         assertTrue(pulse.enabled());
     }
-    @Test public void corruptEntriesDoNotDiscardValidNeighborsOrExceedReducedCapacities() {
+
+    @Test
+    public void corruptEntriesDoNotDiscardValidNeighborsOrExceedReducedCapacities() {
         FlatItemStorage items = new FlatItemStorage(4, 16);
         NBTTagCompound tag = new NBTTagCompound();
         NBTTagList savedItems = new NBTTagList();
         tag.setTag("Items", savedItems);
-        for (int slot : new int[]{-1, 9, 0, 0, 1, 2, 3}) {
+        for (int slot : new int[] {-1, 9, 0, 0, 1, 2, 3}) {
             NBTTagCompound entry = new ItemStack(Items.COAL).writeToNBT(new NBTTagCompound());
             entry.setInteger("Slot", slot);
             entry.setInteger("Size", slot == 2 ? 0 : savedItems.tagCount() == 2 ? 100 : 7);
-            if (slot == 1) entry.setString("id", "removed:missing");
+            if (slot == 1) {
+                entry.setString("id", "removed:missing");
+            }
             savedItems.appendTag(entry);
         }
         StorageBehaviors.ITEMS.read(items, tag);
@@ -161,14 +179,18 @@ public class HatchBehaviorsNbtTest {
         assertTrue(items.getSlotDirect(2).isEmpty());
         assertEquals(7, items.getSlotDirect(3).getCount());
 
-        FlatFluidStorage tanks = new FlatFluidStorage(new int[]{100, 200, 300, 400}, true);
+        FlatFluidStorage tanks = new FlatFluidStorage(new int[] {100, 200, 300, 400}, true);
         NBTTagList fluids = new NBTTagList();
         tag.setTag("Fluids", fluids);
-        for (int slot : new int[]{8, 0, 0, 1, 2, 3}) {
+        for (int slot : new int[] {8, 0, 0, 1, 2, 3}) {
             NBTTagCompound entry = new FluidStack(WATER, 250).writeToNBT(new NBTTagCompound());
             entry.setInteger("Tank", slot);
-            if (slot == 1) entry.setString("FluidName", "removed_fluid");
-            if (slot == 3) entry.setString("FluidName", "lava");
+            if (slot == 1) {
+                entry.setString("FluidName", "removed_fluid");
+            }
+            if (slot == 3) {
+                entry.setString("FluidName", "lava");
+            }
             fluids.appendTag(entry);
         }
         StorageBehaviors.FLUIDS.read(tanks, tag);
@@ -178,7 +200,8 @@ public class HatchBehaviorsNbtTest {
         assertEquals(250, tanks.getTankDirect(3).amount);
 
         TileHatch tile = new TileHatchStatic(HatchSpec.builder("reduced")
-                .behavior(StorageBehaviors.energy(500L, 500L, 500L)).build());
+                .behavior(StorageBehaviors.energy(500L, 500L, 500L))
+                .build());
         NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
         NBTTagCompound energy = saved.getCompoundTag("Behaviors").getCompoundTag("0");
         energy.setLong("Energy", Long.MAX_VALUE);

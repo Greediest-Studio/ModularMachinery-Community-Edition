@@ -3,31 +3,35 @@ package com.shiver.mmceu.compat.crafttweaker.upgrade;
 import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
 import com.shiver.mmceu.hatch.behavior.UpgradeBehavior;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.ResourceLocation;
 
-/** Resolve slots in bus order. Dynamic upgrades own one physical slot, static upgrades share a count. */
 public final class BusUpgrades {
     private final List<MachineUpgrade> entries = new ArrayList<>();
     private final Map<String, MachineUpgrade> merged = new HashMap<>();
     private final Map<String, Integer> dynamicCounts = new HashMap<>();
 
-    public static List<MachineUpgrade> collect(CraftTweakerIRBridge bridge, ResourceLocation machine,
-                                               List<UpgradeBehavior> buses) {
+    public static List<MachineUpgrade> collect(
+            CraftTweakerIRBridge bridge, ResourceLocation machine, List<UpgradeBehavior> buses) {
         BusUpgrades result = new BusUpgrades();
         for (UpgradeBehavior bus : buses) {
             FlatItemStorage inventory = bus.handler();
             for (int i = 0; i < inventory.getSlots(); i++) {
                 ItemStack stack = inventory.getStackInSlot(i);
-                if (stack.isEmpty()) continue;
+                if (stack.isEmpty()) {
+                    continue;
+                }
                 for (MachineUpgrade upgrade : bridge.itemUpgrades(stack)) {
-                    if (!upgrade.getType().accepts(machine)) continue;
-                    if (upgrade instanceof SimpleDynamicMachineUpgrade dynamic) dynamic.bind(bus, i);
+                    if (!upgrade.getType().accepts(machine)) {
+                        continue;
+                    }
+                    if (upgrade instanceof SimpleDynamicMachineUpgrade dynamic) {
+                        dynamic.bind(bus, i);
+                    }
                     result.add(upgrade, stack.getCount());
                 }
             }
@@ -40,7 +44,9 @@ public final class BusUpgrades {
         String name = type.getName();
         if (upgrade instanceof SimpleDynamicMachineUpgrade) {
             int used = dynamicCounts.getOrDefault(name, 0);
-            if (used >= type.maxStack) return;
+            if (used >= type.maxStack) {
+                return;
+            }
             dynamicCounts.put(name, used + 1);
             entries.add(upgrade);
         } else {
@@ -54,5 +60,7 @@ public final class BusUpgrades {
         }
     }
 
-    public List<MachineUpgrade> entries() { return entries; }
+    public List<MachineUpgrade> entries() {
+        return entries;
+    }
 }

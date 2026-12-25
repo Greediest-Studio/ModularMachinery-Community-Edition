@@ -6,11 +6,15 @@ import com.shiver.mmceu.core.registry.RegistrySnapshot;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.recipe.CompiledRecipeBook;
 import com.shiver.mmceu.recipe.CompiledRecipeDriver;
-import com.shiver.mmceu.structure.MachineDefinition;
-import com.shiver.mmceu.structure.MachineMeta;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
+import com.shiver.mmceu.structure.spec.MachineMeta;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import javax.annotation.Nullable;
 import net.minecraft.block.Block;
-import net.minecraft.block.SoundType;
 import net.minecraft.block.BlockHorizontal;
+import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.properties.PropertyBool;
 import net.minecraft.block.state.BlockStateContainer;
@@ -22,18 +26,13 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.NonNullList;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.translation.I18n;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
-
-import javax.annotation.Nullable;
-import java.util.UUID;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 public final class BlockController extends BlockHorizontal {
     public static final PropertyBool FORMED = PropertyBool.create("formed");
@@ -55,8 +54,12 @@ public final class BlockController extends BlockHorizontal {
         return driverFactory.apply(book);
     }
 
-    public BlockController(MachineDefinition definition, ResourceTypeRegistry types, Supplier<? extends RecipeDriver> drivers) {
-        this(definition, types, drivers,
+    public BlockController(
+            MachineDefinition definition, ResourceTypeRegistry types, Supplier<? extends RecipeDriver> drivers) {
+        this(
+                definition,
+                types,
+                drivers,
                 definition != null && definition.meta.maxExecutionSlots > 1,
                 definition == null ? new ResourceLocation("mmceu", "blockcontroller") : definition.meta.id,
                 definition == null ? null : definition.meta.id,
@@ -65,28 +68,48 @@ public final class BlockController extends BlockHorizontal {
                 "mmceu.blockcontroller");
     }
 
-    /** Generic controller ({@code factory == false}) or generic factory controller ({@code factory == true}). */
     public BlockController(boolean factory) {
-        this(null, ResourceTypeRegistry.GLOBAL, null, factory,
+        this(
+                null,
+                ResourceTypeRegistry.GLOBAL,
+                null,
+                factory,
                 new ResourceLocation("mmceu", factory ? "blockfactorycontroller" : "blockcontroller"),
-                null, null, 0xffffff,
+                null,
+                null,
+                0xffffff,
                 factory ? "mmceu.blockfactorycontroller" : "mmceu.blockcontroller");
     }
 
-    /** Per-machine dedicated controller ({@code mmceu:<machine>_controller} or {@code mmceu:<machine>_factory_controller}). */
-    public static BlockController dedicated(ResourceLocation machineId, String displayName, int color, boolean factory) {
+    public static BlockController dedicated(
+            ResourceLocation machineId, String displayName, int color, boolean factory) {
         ResourceLocation normalized = NamespaceAliases.normalize(machineId);
         String suffix = factory ? "_factory_controller" : "_controller";
         ResourceLocation registryName = new ResourceLocation("mmceu", normalized.getPath() + suffix);
         String label = displayName == null || displayName.isEmpty() ? normalized.getPath() : displayName;
         String translationKey = factory ? "mmceu.machinefactorycontroller" : "mmceu.machinecontroller";
-        return new BlockController(null, ResourceTypeRegistry.GLOBAL, null, factory,
-                registryName, normalized, label, color & 0xffffff, translationKey);
+        return new BlockController(
+                null,
+                ResourceTypeRegistry.GLOBAL,
+                null,
+                factory,
+                registryName,
+                normalized,
+                label,
+                color & 0xffffff,
+                translationKey);
     }
 
-    private BlockController(MachineDefinition definition, ResourceTypeRegistry types, Supplier<? extends RecipeDriver> drivers,
-                            boolean factory, ResourceLocation registryName, ResourceLocation boundMachineId,
-                            String displayName, int defaultColor, String translationKey) {
+    private BlockController(
+            MachineDefinition definition,
+            ResourceTypeRegistry types,
+            Supplier<? extends RecipeDriver> drivers,
+            boolean factory,
+            ResourceLocation registryName,
+            ResourceLocation boundMachineId,
+            String displayName,
+            int defaultColor,
+            String translationKey) {
         super(Material.IRON);
         this.definition = definition;
         this.types = types;
@@ -99,28 +122,50 @@ public final class BlockController extends BlockHorizontal {
         setTranslationKey(translationKey);
         setHardness(3);
         setSoundType(SoundType.METAL);
-        setResistance(10.0F * 5 / 3); // 1.12 stores three times the argument and reports one fifth.
+        setResistance(10.0F * 5 / 3);
         setHarvestLevel("pickaxe", 1);
-        setDefaultState(blockState.getBaseState().withProperty(FACING, EnumFacing.NORTH).withProperty(FORMED, false));
+        setDefaultState(
+                blockState.getBaseState().withProperty(FACING, EnumFacing.NORTH).withProperty(FORMED, false));
     }
 
-    public MachineDefinition definition() { return definition; }
-    public boolean isFactory() { return factory; }
-    public ResourceLocation boundMachineId() { return definition != null ? definition.meta.id : boundMachineId; }
-    public String displayName() { return definition == null ? displayName : definition.meta.localizedName(); }
-    public int defaultColor() { return defaultColor; }
+    public MachineDefinition definition() {
+        return definition;
+    }
 
-    /** The shared controller accepts a blueprint or an automatic match. */
-    public BlockController() { this(false); }
+    public boolean isFactory() {
+        return factory;
+    }
+
+    public ResourceLocation boundMachineId() {
+        return definition != null ? definition.meta.id : boundMachineId;
+    }
+
+    public String displayName() {
+        return definition == null ? displayName : definition.meta.localizedName();
+    }
+
+    public int defaultColor() {
+        return defaultColor;
+    }
+
+    public BlockController() {
+        this(false);
+    }
 
     @SuppressWarnings("deprecation")
-    @Override public String getLocalizedName() {
-        if (boundMachineId == null) return super.getLocalizedName();
+    @Override
+    public String getLocalizedName() {
+        if (boundMachineId == null) {
+            return super.getLocalizedName();
+        }
         RegistrySnapshot snapshot = RegistryHolder.GLOBAL.current();
         MachineDefinition machine = snapshot == null ? null : snapshot.machines.get(boundMachineId);
-        if (machine == null) machine = definition;
-        String name = machine != null ? machine.meta.localizedName() : MachineMeta.localizedName(
-                boundMachineId, "machine.mmceu." + boundMachineId.getPath(), displayName);
+        if (machine == null) {
+            machine = definition;
+        }
+        String name = machine != null
+                ? machine.meta.localizedName()
+                : MachineMeta.localizedName(boundMachineId, "machine.mmceu." + boundMachineId.getPath(), displayName);
         return I18n.translateToLocalFormatted(getTranslationKey() + ".name", name);
     }
 
@@ -139,7 +184,10 @@ public final class BlockController extends BlockHorizontal {
     static boolean bind(TileController tile, RegistrySnapshot snapshot, ResourceLocation id, EnumFacing facing) {
         ResourceLocation normalized = NamespaceAliases.normalize(id);
         if (snapshot != null && snapshot.machines.containsKey(normalized)) {
-            tile.bind(snapshot.machines.get(normalized), facing, snapshot.books.get(normalized).resources(),
+            tile.bind(
+                    snapshot.machines.get(normalized),
+                    facing,
+                    snapshot.books.get(normalized).resources(),
                     createDriver(snapshot.books.get(normalized)));
             return true;
         }
@@ -151,7 +199,8 @@ public final class BlockController extends BlockHorizontal {
         return false;
     }
 
-    @Override public IBlockState getActualState(IBlockState state, IBlockAccess worldIn, BlockPos pos) {
+    @Override
+    public IBlockState getActualState(IBlockState state, IBlockAccess worldIn, BlockPos pos) {
         TileEntity tile = worldIn.getTileEntity(pos);
         if (tile instanceof TileController controller) {
             boolean formed = controller.structure() != null
@@ -170,14 +219,18 @@ public final class BlockController extends BlockHorizontal {
             RegistrySnapshot snap = RegistryHolder.GLOBAL.current();
             if (snap != null) {
                 MachineDefinition def = snap.machines.get(boundMachineId);
-                if (def != null && def.visual.controllerBounds != null) return def.visual.controllerBounds;
+                if (def != null && def.visual.controllerBounds != null) {
+                    return def.visual.controllerBounds;
+                }
             }
         }
         return null;
     }
 
     public static AxisAlignedBB resolveBoundingBox(@Nullable TileController tile, @Nullable AxisAlignedBB fallback) {
-        if (tile != null && tile.structure() != null && tile.structure().definition != null
+        if (tile != null
+                && tile.structure() != null
+                && tile.structure().definition != null
                 && tile.structure().definition.visual.controllerBounds != null) {
             return tile.structure().definition.visual.controllerBounds;
         }
@@ -185,77 +238,111 @@ public final class BlockController extends BlockHorizontal {
     }
 
     @SuppressWarnings("deprecation")
-    @Override public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess source, BlockPos pos) {
+    @Override
+    public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess source, BlockPos pos) {
         TileEntity tile = source == null || pos == null ? null : source.getTileEntity(pos);
         return resolveBoundingBox(tile instanceof TileController ? (TileController) tile : null, defaultBounds());
     }
 
     @SuppressWarnings("deprecation")
-    @Override public boolean isOpaqueCube(IBlockState state) { return isFullCube(state); }
+    @Override
+    public boolean isOpaqueCube(IBlockState state) {
+        return isFullCube(state);
+    }
 
     @SuppressWarnings("deprecation")
-    @Override public boolean isFullCube(IBlockState state) {
+    @Override
+    public boolean isFullCube(IBlockState state) {
         AxisAlignedBB custom = defaultBounds();
         return custom == null || FULL_BLOCK_AABB.equals(custom);
     }
 
-    @Override public boolean canConnectRedstone(IBlockState state, IBlockAccess world, BlockPos pos, @Nullable EnumFacing side) {
+    @Override
+    public boolean canConnectRedstone(IBlockState state, IBlockAccess world, BlockPos pos, @Nullable EnumFacing side) {
         return true;
     }
 
     @SuppressWarnings("deprecation")
-    @Override public boolean hasComparatorInputOverride(IBlockState state) {
+    @Override
+    public boolean hasComparatorInputOverride(IBlockState state) {
         return com.shiver.mmceu.core.config.MMCEUConfig.current.server.controllerComparatorOutput;
     }
 
     @SuppressWarnings("deprecation")
-    @Override public int getComparatorInputOverride(IBlockState blockState, World worldIn, BlockPos pos) {
-        if (worldIn == null || pos == null) return 0;
+    @Override
+    public int getComparatorInputOverride(IBlockState blockState, World worldIn, BlockPos pos) {
+        if (worldIn == null || pos == null) {
+            return 0;
+        }
         TileEntity tile = worldIn.getTileEntity(pos);
         return tile instanceof TileController ctrl ? computeComparatorSignal(ctrl) : 0;
     }
 
-    /**
-     * Computes comparator redstone output (0..15): 0 when disabled or unformed, 1 when formed and idle,
-     * and 1..15 scaled by highest active slot progress when running.
-     */
     public static int computeComparatorSignal(@Nullable TileController ctrl) {
-        if (!com.shiver.mmceu.core.config.MMCEUConfig.current.server.controllerComparatorOutput) return 0;
-        if (ctrl == null || ctrl.structure() == null
+        if (!com.shiver.mmceu.core.config.MMCEUConfig.current.server.controllerComparatorOutput) {
+            return 0;
+        }
+        if (ctrl == null
+                || ctrl.structure() == null
                 || ctrl.structure().structureState() != com.shiver.mmceu.api.structure.StructureState.FORMED) {
             return 0;
         }
         boolean anyActive = false;
         double maxProgress = 0.0;
         for (com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot slot : ctrl.slots()) {
-            if (!slot.active()) continue;
+            if (!slot.active()) {
+                continue;
+            }
             anyActive = true;
             long dur = Math.max(1L, slot.durationTicks());
             double ratio = Math.max(0.0, Math.min(1.0, (double) slot.elapsedTicks() / (double) dur));
-            if (ratio > maxProgress) maxProgress = ratio;
+            if (ratio > maxProgress) {
+                maxProgress = ratio;
+            }
         }
-        if (!anyActive) return 1;
+        if (!anyActive) {
+            return 1;
+        }
         return Math.max(1, Math.min(15, 1 + (int) Math.floor(maxProgress * 14.0)));
     }
 
-    @Override public boolean canRenderInLayer(IBlockState state, BlockRenderLayer layer) {
+    @Override
+    public boolean canRenderInLayer(IBlockState state, BlockRenderLayer layer) {
         return layer == BlockRenderLayer.CUTOUT;
     }
 
-    @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this, FACING, FORMED); }
-    @Override public IBlockState withRotation(IBlockState state, net.minecraft.util.Rotation rotation) {
-        return state.withProperty(FACING, rotation.rotate(state.getValue(FACING)));
-    }
-    @Override public int getMetaFromState(IBlockState state) { return state.getValue(FACING).getHorizontalIndex() | (state.getValue(FORMED) ? 4 : 0); }
-    @Override public IBlockState getStateFromMeta(int meta) {
-        return getDefaultState().withProperty(FACING, EnumFacing.byHorizontalIndex(meta & 3)).withProperty(FORMED, (meta & 4) != 0);
-    }
-    @Override public IBlockState getStateForPlacement(World world, BlockPos pos, EnumFacing side, float x, float y,
-                                                     float z, int meta, EntityLivingBase placer) {
-        return getDefaultState().withProperty(FACING, placer.getHorizontalFacing().getOpposite());
+    @Override
+    protected BlockStateContainer createBlockState() {
+        return new BlockStateContainer(this, FACING, FORMED);
     }
 
-    @Override public void onBlockPlacedBy(World world, BlockPos pos, IBlockState state, EntityLivingBase placer, ItemStack stack) {
+    @Override
+    public IBlockState withRotation(IBlockState state, net.minecraft.util.Rotation rotation) {
+        return state.withProperty(FACING, rotation.rotate(state.getValue(FACING)));
+    }
+
+    @Override
+    public int getMetaFromState(IBlockState state) {
+        return state.getValue(FACING).getHorizontalIndex() | (state.getValue(FORMED) ? 4 : 0);
+    }
+
+    @Override
+    public IBlockState getStateFromMeta(int meta) {
+        return getDefaultState()
+                .withProperty(FACING, EnumFacing.byHorizontalIndex(meta & 3))
+                .withProperty(FORMED, (meta & 4) != 0);
+    }
+
+    @Override
+    public IBlockState getStateForPlacement(
+            World world, BlockPos pos, EnumFacing side, float x, float y, float z, int meta, EntityLivingBase placer) {
+        return getDefaultState()
+                .withProperty(FACING, placer.getHorizontalFacing().getOpposite());
+    }
+
+    @Override
+    public void onBlockPlacedBy(
+            World world, BlockPos pos, IBlockState state, EntityLivingBase placer, ItemStack stack) {
         super.onBlockPlacedBy(world, pos, state, placer, stack);
         if (!world.isRemote && world.getTileEntity(pos) instanceof TileController tile) {
             UUID owner = stackOwner(stack);
@@ -273,10 +360,15 @@ public final class BlockController extends BlockHorizontal {
         }
     }
 
-    @Nullable public static UUID stackOwner(ItemStack stack) {
-        if (!stack.hasTagCompound()) return null;
+    @Nullable
+    public static UUID stackOwner(ItemStack stack) {
+        if (!stack.hasTagCompound()) {
+            return null;
+        }
         String owner = stack.getTagCompound().getString("owner");
-        if (owner.length() != 36) return null;
+        if (owner.length() != 36) {
+            return null;
+        }
         try {
             return UUID.fromString(owner);
         } catch (IllegalArgumentException invalid) {
@@ -284,30 +376,42 @@ public final class BlockController extends BlockHorizontal {
         }
     }
 
-    @Override public void getDrops(NonNullList<ItemStack> drops, IBlockAccess world, BlockPos pos,
-                                   IBlockState state, int fortune) {
+    @Override
+    public void getDrops(
+            NonNullList<ItemStack> drops, IBlockAccess world, BlockPos pos, IBlockState state, int fortune) {
         int start = drops.size();
         super.getDrops(drops, world, pos, state, fortune);
         if (world.getTileEntity(pos) instanceof TileController tile && tile.ownerUuid() != null) {
             for (int i = start; i < drops.size(); i++) {
-                drops.get(i).setTagInfo("owner", new net.minecraft.nbt.NBTTagString(tile.ownerUuid().toString()));
+                drops.get(i)
+                        .setTagInfo(
+                                "owner",
+                                new net.minecraft.nbt.NBTTagString(
+                                        tile.ownerUuid().toString()));
             }
         }
     }
 
-    // Keep the tile available to Forge's harvest and drop hooks until the drops are collected.
-    @Override public boolean removedByPlayer(IBlockState state, World world, BlockPos pos,
-                                             EntityPlayer player, boolean willHarvest) {
+    @Override
+    public boolean removedByPlayer(
+            IBlockState state, World world, BlockPos pos, EntityPlayer player, boolean willHarvest) {
         return willHarvest || super.removedByPlayer(state, world, pos, player, false);
     }
 
-    @Override public void harvestBlock(World world, EntityPlayer player, BlockPos pos, IBlockState state,
-                                      @Nullable TileEntity tile, ItemStack tool) {
+    @Override
+    public void harvestBlock(
+            World world,
+            EntityPlayer player,
+            BlockPos pos,
+            IBlockState state,
+            @Nullable TileEntity tile,
+            ItemStack tool) {
         super.harvestBlock(world, player, pos, state, tile, tool);
         world.setBlockToAir(pos);
     }
 
-    @Override public void breakBlock(World world, BlockPos pos, IBlockState state) {
+    @Override
+    public void breakBlock(World world, BlockPos pos, IBlockState state) {
         if (!world.isRemote && world.getTileEntity(pos) instanceof TileController tile) {
             if (tile.structure() != null) {
                 tile.structure().resetCasingColorsIfFormed();
@@ -320,17 +424,22 @@ public final class BlockController extends BlockHorizontal {
         super.breakBlock(world, pos, state);
     }
 
-    @Override public boolean hasTileEntity(IBlockState state) { return true; }
+    @Override
+    public boolean hasTileEntity(IBlockState state) {
+        return true;
+    }
 
-    @Override public TileController createTileEntity(World world, IBlockState state) {
+    @Override
+    public TileController createTileEntity(World world, IBlockState state) {
         if (definition != null) {
             TileController tile = new TileController(definition, state.getValue(FACING), types, drivers.get());
             tile.markDedicated();
             return tile;
         }
         TileController tile = new TileController();
-        if (boundMachineId == null) tile.configureGeneric(state.getValue(FACING), factory);
-        else {
+        if (boundMachineId == null) {
+            tile.configureGeneric(state.getValue(FACING), factory);
+        } else {
             tile.markDedicated();
             EnumFacing facing = state.getValue(FACING);
             if (!bind(tile, boundMachineId, facing)) {
@@ -340,8 +449,11 @@ public final class BlockController extends BlockHorizontal {
         return tile;
     }
 
-    @Override public void neighborChanged(IBlockState state, World world, BlockPos pos, Block block, BlockPos from) {
-        if (world.isRemote) return;
+    @Override
+    public void neighborChanged(IBlockState state, World world, BlockPos pos, Block block, BlockPos from) {
+        if (world.isRemote) {
+            return;
+        }
         TileEntity tile = world.getTileEntity(pos);
         if (tile instanceof TileController && ((TileController) tile).structure() != null) {
             ((TileController) tile).setDisabled(world.isBlockPowered(pos));

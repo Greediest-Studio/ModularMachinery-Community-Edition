@@ -1,19 +1,21 @@
 package com.shiver.mmceu;
 
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
-import com.shiver.mmceu.client.gui.HatchContainer;
+import com.shiver.mmceu.client.gui.container.HatchContainer;
 import com.shiver.mmceu.client.jei.FlowRecipeWrapper;
-import com.shiver.mmceu.client.renderer.GeckoSupport;
+import com.shiver.mmceu.client.renderer.geo.GeckoSupport;
 import com.shiver.mmceu.compat.ae2.AE2CompatPlugin;
-import com.shiver.mmceu.compat.ae2.MEPatternProviderBehavior;
-import com.shiver.mmceu.compat.ae2.PatternProviderTile;
-import com.shiver.mmceu.compat.ae2.PatternSlotTable;
+import com.shiver.mmceu.compat.ae2.pattern.MEPatternProviderBehavior;
+import com.shiver.mmceu.compat.ae2.pattern.PatternProviderTile;
+import com.shiver.mmceu.compat.ae2.pattern.PatternSlotTable;
 import com.shiver.mmceu.compat.crafttweaker.value.GeoMachineModel;
 import com.shiver.mmceu.compat.magic.MagicResourceType;
-import com.shiver.mmceu.compat.magic.PktStarlight;
+import com.shiver.mmceu.compat.magic.tile.PktStarlight;
 import com.shiver.mmceu.core.command.CommandDiagnose;
 import com.shiver.mmceu.core.network.PktAssemblyReport;
 import com.shiver.mmceu.core.network.PktPerformanceReport;
@@ -27,6 +29,18 @@ import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
 import com.shiver.mmceu.mixin.minecraft.MixinRenderGlobal;
+import java.io.InputStream;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import mezz.jei.api.gui.IGuiFluidStackGroup;
 import mezz.jei.api.gui.IGuiItemStackGroup;
 import mezz.jei.api.gui.IRecipeLayout;
@@ -54,27 +68,6 @@ import net.minecraftforge.fluids.FluidStack;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.io.InputStream;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
-
-import static org.junit.Assert.*;
-
-/**
- * Pre-release hardening regression suite covering dedicated-server packet safety,
- * GeckoLib optional class-loading isolation, AE2 PatternProviderTile drop completeness,
- * smart interface GroupInputBehavior integration, JEI tooltip noise / negative magic bounds,
- * and /mm-diagnose percent-sign escaping.
- */
 public class PreReleaseHardeningTest {
     @BeforeClass
     public static void bootstrap() {
@@ -91,42 +84,43 @@ public class PreReleaseHardeningTest {
 
     private static void assertNoTypeReference(Class<?> type, String forbiddenDotPrefix) throws Exception {
         for (Field f : type.getDeclaredFields()) {
-            assertFalse(type.getName() + " field " + f.getName() + " leaks " + forbiddenDotPrefix,
+            assertFalse(
+                    type.getName() + " field " + f.getName() + " leaks " + forbiddenDotPrefix,
                     f.getType().getName().startsWith(forbiddenDotPrefix));
         }
         for (Constructor<?> c : type.getDeclaredConstructors()) {
             for (Class<?> p : c.getParameterTypes()) {
-                assertFalse(type.getName() + " ctor leaks " + forbiddenDotPrefix,
+                assertFalse(
+                        type.getName() + " ctor leaks " + forbiddenDotPrefix,
                         p.getName().startsWith(forbiddenDotPrefix));
             }
         }
         for (Method m : type.getDeclaredMethods()) {
-            assertFalse(type.getName() + " method " + m.getName() + " return leaks " + forbiddenDotPrefix,
+            assertFalse(
+                    type.getName() + " method " + m.getName() + " return leaks " + forbiddenDotPrefix,
                     m.getReturnType().getName().startsWith(forbiddenDotPrefix));
             for (Class<?> p : m.getParameterTypes()) {
-                assertFalse(type.getName() + " method " + m.getName() + " param leaks " + forbiddenDotPrefix,
+                assertFalse(
+                        type.getName() + " method " + m.getName() + " param leaks " + forbiddenDotPrefix,
                         p.getName().startsWith(forbiddenDotPrefix));
             }
         }
         String internalPrefix = forbiddenDotPrefix.replace('.', '/');
         String raw = new String(readClassBytes(type), StandardCharsets.ISO_8859_1);
-        assertFalse(type.getName() + " bytecode directly references " + internalPrefix,
-                raw.contains(internalPrefix));
+        assertFalse(type.getName() + " bytecode directly references " + internalPrefix, raw.contains(internalPrefix));
     }
 
     @Test
     public void s2cPacketsDoNotLeakClientClassesInOuterClass() throws Exception {
-        for (Class<?> packet : Arrays.asList(
-                PktAssemblyReport.class,
-                PktPerformanceReport.class,
-                PktStarlight.class)) {
+        for (Class<?> packet : Arrays.asList(PktAssemblyReport.class, PktPerformanceReport.class, PktStarlight.class)) {
             assertNoTypeReference(packet, "net.minecraft.client.");
         }
     }
 
     @Test
     public void geckoOptionalEntrypointsDoNotLinkGeckoLibDirectly() throws Exception {
-        assertFalse("Headless test environment without loaded FML mod list should report GeckoLib unavailable",
+        assertFalse(
+                "Headless test environment without loaded FML mod list should report GeckoLib unavailable",
                 GeckoSupport.available());
         assertNoTypeReference(GeckoSupport.class, "software.bernie.geckolib3.");
         assertNoTypeReference(GeckoSupport.class, "net.minecraft.client.");
@@ -138,8 +132,8 @@ public class PreReleaseHardeningTest {
                 com.shiver.mmceu.client.renderer.StructureVisibility.class,
                 com.shiver.mmceu.client.preview.render.PreviewRenderEngine.class)) {
             assertNoTypeReference(entry, "software.bernie.geckolib3.");
-            assertNoTypeReference(entry, "com.shiver.mmceu.client.renderer.GeoModelRegistry");
-            assertNoTypeReference(entry, "com.shiver.mmceu.client.renderer.GeckoControllerPipeline");
+            assertNoTypeReference(entry, "com.shiver.mmceu.client.renderer.geo.GeoModelRegistry");
+            assertNoTypeReference(entry, "com.shiver.mmceu.client.renderer.geo.GeckoControllerPipeline");
             assertNoTypeReference(entry, "com.shiver.mmceu.compat.crafttweaker.GeckoModelEventBridge");
         }
     }
@@ -148,7 +142,8 @@ public class PreReleaseHardeningTest {
         final List<ItemStack> dropped = new ArrayList<>();
         net.minecraft.tileentity.TileEntity tile;
 
-        @Override public net.minecraft.tileentity.TileEntity getTileEntity(BlockPos pos) {
+        @Override
+        public net.minecraft.tileentity.TileEntity getTileEntity(BlockPos pos) {
             return tile;
         }
 
@@ -175,12 +170,15 @@ public class PreReleaseHardeningTest {
         }
     }
 
-    @Test public void controllerDropsRestoreOriginalOwnerAndPreserveOtherDrops() {
+    @Test
+    public void controllerDropsRestoreOriginalOwnerAndPreserveOtherDrops() {
         var world = new CapturingWorld();
         var owner = java.util.UUID.randomUUID();
         var blockItems = net.minecraftforge.registries.GameData.getBlockItemMap();
-        for (var block : Arrays.asList(new com.shiver.mmceu.machine.BlockController(),
-                com.shiver.mmceu.machine.BlockController.dedicated(new ResourceLocation("mmceu:owner_test"), "Test", 0, true))) {
+        for (var block : Arrays.asList(
+                new com.shiver.mmceu.machine.BlockController(),
+                com.shiver.mmceu.machine.BlockController.dedicated(
+                        new ResourceLocation("mmceu:owner_test"), "Test", 0, true))) {
             var item = new net.minecraft.item.ItemBlock(block);
             blockItems.put(block, item);
             try {
@@ -222,32 +220,32 @@ public class PreReleaseHardeningTest {
         assertNotNull(prov);
         PatternSlotTable table = prov.table();
 
-        // 1. Pattern inventory slot (valid ICraftingPatternItem)
         Item fakePattern = new FakePatternItem();
         com.shiver.mmceu.hatch.storage.FlatItemStorage patterns =
                 new com.shiver.mmceu.hatch.storage.FlatItemStorage(PatternSlotTable.DEFAULT_SLOTS, 1);
         patterns.setStackInSlot(0, new ItemStack(fakePattern, 1));
         assertFalse(patterns.getStackInSlot(0).isEmpty());
 
-        // 2. Persistent singleItems slot
         table.singleItems().setStackInSlot(0, new ItemStack(Items.REDSTONE, 12));
 
-        // 3. Shared buffer existingItems (including stack > 64 to verify safe chunking)
         table.sharedItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 100));
 
-        // 4. Isolated slot buffers
         table.pushItem(1, new ItemStack(Items.GOLD_INGOT, 17));
         table.pushItem(4, new ItemStack(Items.DIAMOND, 9));
 
         CapturingWorld world = new CapturingWorld();
         BlockPos pos = new BlockPos(10, 64, -5);
-        PatternProviderTile.dropAll(patterns, prov, stack ->
-                net.minecraft.inventory.InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack));
+        PatternProviderTile.dropAll(
+                patterns,
+                prov,
+                stack -> net.minecraft.inventory.InventoryHelper.spawnItemStack(
+                        world, pos.getX(), pos.getY(), pos.getZ(), stack));
 
         Map<Item, Integer> totals = new HashMap<>();
         for (ItemStack drop : world.dropped) {
             assertFalse(drop.isEmpty());
-            assertTrue("Dropped stack must respect maxStackSize: " + drop,
+            assertTrue(
+                    "Dropped stack must respect maxStackSize: " + drop,
                     drop.getCount() <= Math.max(1, drop.getMaxStackSize()));
             totals.merge(drop.getItem(), drop.getCount(), Integer::sum);
         }
@@ -258,7 +256,6 @@ public class PreReleaseHardeningTest {
         assertEquals(Integer.valueOf(17), totals.get(Items.GOLD_INGOT));
         assertEquals(Integer.valueOf(9), totals.get(Items.DIAMOND));
 
-        // Verify all source slots were cleared
         assertTrue(patterns.getStackInSlot(0).isEmpty());
         assertTrue(table.singleItems().getSlotDirect(0).isEmpty());
         assertTrue(table.existingItems().getSlotDirect(0).isEmpty());
@@ -290,17 +287,16 @@ public class PreReleaseHardeningTest {
 
             HatchContainer container = new HatchContainer(tile, new InventoryPlayer(null));
             @SuppressWarnings({"rawtypes", "unchecked"})
-            Class<? extends Enum> kindClass = (Class<? extends Enum>) Class.forName(
-                    "com.shiver.mmceu.client.gui.HatchAction$Kind");
+            Class<? extends Enum> kindClass =
+                    (Class<? extends Enum>) Class.forName("com.shiver.mmceu.client.gui.container.HatchAction$Kind");
             @SuppressWarnings("unchecked")
             Object controlKind = Enum.valueOf(kindClass, "CONTROL");
-            Method change = HatchContainer.class.getDeclaredMethod(
-                    "change", kindClass, int.class, int.class, ItemStack.class);
+            Method change =
+                    HatchContainer.class.getDeclaredMethod("change", kindClass, int.class, int.class, ItemStack.class);
             change.setAccessible(true);
             Method changeText = HatchContainer.class.getDeclaredMethod("changeText", int.class, String.class);
             changeText.setAccessible(true);
 
-            // Configure smart interface value first
             changeText.invoke(container, 0, "heat");
             if (smart.isStringMode()) {
                 changeText.invoke(container, 1, "overclock");
@@ -310,13 +306,11 @@ public class PreReleaseHardeningTest {
             assertEquals("Setting smart value must not change groupId", 0, group.groupId());
             assertFalse("Setting smart value must not change isolated flag", group.isolated());
 
-            // Configure group ID and isolated flag via GroupInputConfig actions
             change.invoke(container, controlKind, 1, 7, ItemStack.EMPTY);
             change.invoke(container, controlKind, 3, 1, ItemStack.EMPTY);
             assertEquals(7, group.groupId());
             assertTrue(group.isolated());
 
-            // Smart interface value must remain untouched
             assertEquals("heat", smart.typeKey());
             if (smart.isStringMode()) {
                 assertEquals("overclock", smart.stringValue());
@@ -324,7 +318,6 @@ public class PreReleaseHardeningTest {
                 assertEquals(42.5f, smart.value(), 1e-5f);
             }
 
-            // Status sync and NBT persistence carry both behaviors cleanly
             Method statusMethod = HatchContainer.class.getDeclaredMethod("status");
             statusMethod.setAccessible(true);
             NBTTagCompound status = (NBTTagCompound) statusMethod.invoke(container);
@@ -349,19 +342,20 @@ public class PreReleaseHardeningTest {
         java.util.function.BiFunction<String, Object[], String> tr = (k, a) -> k + Arrays.toString(a);
 
         MagicResourceType aura = MagicResourceType.of("aura");
-        RecipeRequirement<?, ?, ?> negBound = new RecipeRequirement<>(
-                aura, HatchRole.INPUT, aura.cost("overworld", 100, -500, Integer.MAX_VALUE));
+        RecipeRequirement<?, ?, ?> negBound =
+                new RecipeRequirement<>(aura, HatchRole.INPUT, aura.cost("overworld", 100, -500, Integer.MAX_VALUE));
         List<String> negTips = (List<String>) optionsMethod.invoke(null, negBound, tr);
-        assertTrue("Negative lower bound must be shown: " + negTips,
+        assertTrue(
+                "Negative lower bound must be shown: " + negTips,
                 negTips.stream().anyMatch(s -> s.contains("jei.mmceu.bounds[-500, 2147483647]")));
 
         RecipeRequirement<?, ?, ?> unbounded = new RecipeRequirement<>(
                 aura, HatchRole.INPUT, aura.cost("overworld", 100, Integer.MIN_VALUE, Integer.MAX_VALUE));
         List<String> unboundedTips = (List<String>) optionsMethod.invoke(null, unbounded, tr);
-        assertFalse("Unbounded magic cost should not show bounds: " + unboundedTips,
+        assertFalse(
+                "Unbounded magic cost should not show bounds: " + unboundedTips,
                 unboundedTips.stream().anyMatch(s -> s.contains("jei.mmceu.bounds")));
 
-        // Verify bindJeiSlots tooltip callbacks skip raw NBT when advancedItemTooltips is false (headless safe)
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         BuiltinResources.registerAll(types);
         NBTTagCompound tag = new NBTTagCompound();
@@ -371,9 +365,13 @@ public class PreReleaseHardeningTest {
         FluidStack nbtFluid = new FluidStack(FluidRegistry.WATER, 1000, tag.copy());
         ResourceLocation id = new ResourceLocation("mmceu", "nbt_test");
         CompiledRecipe recipe = new CompiledRecipe.Builder(id, id)
-                .add(new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.INPUT,
+                .add(new RecipeRequirement<>(
+                        BuiltinResources.ITEM,
+                        HatchRole.INPUT,
                         new ItemRequirementStack(Items.IRON_INGOT, 0, tag.copy(), 1)))
-                .add(new RecipeRequirement<>(BuiltinResources.FLUID, HatchRole.INPUT,
+                .add(new RecipeRequirement<>(
+                        BuiltinResources.FLUID,
+                        HatchRole.INPUT,
                         new FluidRequirementStack(FluidRegistry.WATER, tag.copy(), 1000)))
                 .build(types::ordinalOf);
         FlowRecipeWrapper wrapper = new FlowRecipeWrapper(recipe);
@@ -381,19 +379,27 @@ public class PreReleaseHardeningTest {
         AtomicReference<ITooltipCallback<ItemStack>> itemCb = new AtomicReference<>();
         AtomicReference<ITooltipCallback<FluidStack>> fluidCb = new AtomicReference<>();
         IGuiItemStackGroup itemGroup = (IGuiItemStackGroup) Proxy.newProxyInstance(
-                getClass().getClassLoader(), new Class<?>[]{IGuiItemStackGroup.class}, (p, m, args) -> {
-                    if ("addTooltipCallback".equals(m.getName())) itemCb.set((ITooltipCallback<ItemStack>) args[0]);
+                getClass().getClassLoader(), new Class<?>[] {IGuiItemStackGroup.class}, (p, m, args) -> {
+                    if ("addTooltipCallback".equals(m.getName())) {
+                        itemCb.set((ITooltipCallback<ItemStack>) args[0]);
+                    }
                     return null;
                 });
         IGuiFluidStackGroup fluidGroup = (IGuiFluidStackGroup) Proxy.newProxyInstance(
-                getClass().getClassLoader(), new Class<?>[]{IGuiFluidStackGroup.class}, (p, m, args) -> {
-                    if ("addTooltipCallback".equals(m.getName())) fluidCb.set((ITooltipCallback<FluidStack>) args[0]);
+                getClass().getClassLoader(), new Class<?>[] {IGuiFluidStackGroup.class}, (p, m, args) -> {
+                    if ("addTooltipCallback".equals(m.getName())) {
+                        fluidCb.set((ITooltipCallback<FluidStack>) args[0]);
+                    }
                     return null;
                 });
         IRecipeLayout layout = (IRecipeLayout) Proxy.newProxyInstance(
-                getClass().getClassLoader(), new Class<?>[]{IRecipeLayout.class}, (p, m, args) -> {
-                    if ("getItemStacks".equals(m.getName())) return itemGroup;
-                    if ("getFluidStacks".equals(m.getName())) return fluidGroup;
+                getClass().getClassLoader(), new Class<?>[] {IRecipeLayout.class}, (p, m, args) -> {
+                    if ("getItemStacks".equals(m.getName())) {
+                        return itemGroup;
+                    }
+                    if ("getFluidStacks".equals(m.getName())) {
+                        return fluidGroup;
+                    }
                     return null;
                 });
 
@@ -406,12 +412,14 @@ public class PreReleaseHardeningTest {
 
         List<String> itemTips = new ArrayList<>();
         itemCb.get().onTooltip(0, true, nbtItem, itemTips);
-        assertFalse("Item callback should not append raw NBT when F3+H is off: " + itemTips,
+        assertFalse(
+                "Item callback should not append raw NBT when F3+H is off: " + itemTips,
                 itemTips.stream().anyMatch(s -> s.contains("secret_nbt")));
 
         List<String> fluidTips = new ArrayList<>();
         fluidCb.get().onTooltip(0, true, nbtFluid, fluidTips);
-        assertFalse("Fluid callback should not append raw NBT when F3+H is off: " + fluidTips,
+        assertFalse(
+                "Fluid callback should not append raw NBT when F3+H is off: " + fluidTips,
                 fluidTips.stream().anyMatch(s -> s.contains("secret_nbt")));
     }
 
@@ -421,13 +429,22 @@ public class PreReleaseHardeningTest {
         String text = custom.getUnformattedText();
         assertTrue(text, text.contains("能量不足 50% (需要 100% 稳定度)"));
         List<ITextComponent> siblings = custom.getSiblings();
-        assertTrue("Custom detail must use TextComponentString",
+        assertTrue(
+                "Custom detail must use TextComponentString",
                 siblings.get(siblings.size() - 1) instanceof TextComponentString);
 
-        for (String key : Arrays.asList("mmceu.failure.heat", "craftcheck.failure.item", "script.cancelled", "item.coal.name", "fluid.water", "gas.hydrogen", "jei.mmceu.mana")) {
+        for (String key : Arrays.asList(
+                "mmceu.failure.heat",
+                "craftcheck.failure.item",
+                "script.cancelled",
+                "item.coal.name",
+                "fluid.water",
+                "gas.hydrogen",
+                "jei.mmceu.mana")) {
             ITextComponent translated = CommandDiagnose.formatCause("craftcheck.failure.generic", key);
             List<ITextComponent> translatedSiblings = translated.getSiblings();
-            assertTrue("Translation key " + key + " must use TextComponentTranslation",
+            assertTrue(
+                    "Translation key " + key + " must use TextComponentTranslation",
                     translatedSiblings.get(translatedSiblings.size() - 1) instanceof TextComponentTranslation);
         }
     }

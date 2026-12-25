@@ -23,20 +23,25 @@ import com.shiver.mmceu.machine.component.ExecutionSlotPool.TickCost;
 import com.shiver.mmceu.machine.component.HatchBusIndex;
 import com.shiver.mmceu.machine.component.ModifierLedger;
 import com.shiver.mmceu.runtime.MachineRuntimeScheduler;
-import com.shiver.mmceu.structure.*;
+import com.shiver.mmceu.structure.spec.DynamicPatternSpec;
+import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
+import com.shiver.mmceu.structure.spec.MachineMeta;
+import com.shiver.mmceu.structure.spec.MachineVisualSpec;
+import com.shiver.mmceu.structure.spec.StructureBlueprint;
+import com.shiver.mmceu.structure.validation.IncrementalStructureValidator;
+import com.shiver.mmceu.structure.validation.WorldStructureIndex;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.concurrent.Callable;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
-import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
-
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.concurrent.Callable;
 
 public final class ControllerFixture implements StructureAccess, AutoCloseable {
     public static final ResourceLocation RECIPE = new ResourceLocation("mmceu", "runtime_test");
@@ -54,37 +59,69 @@ public final class ControllerFixture implements StructureAccess, AutoCloseable {
     public static final class Hatch extends TileHatchStatic {
         public long tick;
         public final HybridMultiStorage storage;
+
         public Hatch() {
-            super(HatchSpec.builder("runtime_test").role(HatchRole.HYBRID)
-                    .resource(BuiltinResources.ITEM).resource(BuiltinResources.FLUID).resource(BuiltinResources.ENERGY)
-                    .behavior(StorageBehaviors.hybrid(() -> new HybridMultiStorage(new FlatItemStorage(2),
-                            new FlatFluidStorage(1, 100000), new LongEnergyStorage(200000)))).build());
+            super(HatchSpec.builder("runtime_test")
+                    .role(HatchRole.HYBRID)
+                    .resource(BuiltinResources.ITEM)
+                    .resource(BuiltinResources.FLUID)
+                    .resource(BuiltinResources.ENERGY)
+                    .behavior(StorageBehaviors.hybrid(() -> new HybridMultiStorage(
+                            new FlatItemStorage(2), new FlatFluidStorage(1, 100000), new LongEnergyStorage(200000))))
+                    .build());
             storage = (HybridMultiStorage) behavior(StorageBehavior.class).handler();
         }
-        @Override public long currentTick() { return tick; }
+
+        @Override
+        public long currentTick() {
+            return tick;
+        }
     }
 
     public ControllerFixture(int count, int slots, int size) {
         BuiltinResources.registerAll(types);
         hatches = new Hatch[count];
-        for (int i = 0; i < count; i++) hatches[i] = new Hatch();
+        for (int i = 0; i < count; i++) {
+            hatches[i] = new Hatch();
+        }
         BlockMatcher stone = BlockMatcher.wildcard(Blocks.STONE);
-        StructureBlueprint.Builder builder = StructureBlueprint.builder()
-                .slot(1, 0, 0, stone, FunctionalSlotKind.HATCH, "primary", 7, null);
+        StructureBlueprint.Builder builder =
+                StructureBlueprint.builder().slot(1, 0, 0, stone, FunctionalSlotKind.HATCH, "primary", 7, null);
         if (size == 64) {
-            for (int x = 0; x < size; x++) for (int y = 0; y < size; y++) for (int z = 0; z < size; z++) {
-                if (x < 2 && y == 0 && z == 0) continue;
-                if (x == 0 || x == 63 || y == 0 || y == 63 || z == 0 || z == 63) builder.place(x, y, z, stone);
+            for (int x = 0; x < size; x++) {
+                for (int y = 0; y < size; y++) {
+                    for (int z = 0; z < size; z++) {
+                        if (x < 2 && y == 0 && z == 0) {
+                            continue;
+                        }
+                        if (x == 0 || x == 63 || y == 0 || y == 63 || z == 0 || z == 63) {
+                            builder.place(x, y, z, stone);
+                        }
+                    }
+                }
             }
         } else {
             dynamic[0] = new Hatch();
             dynamic[1] = new Hatch();
-            builder.place(2, 0, 0, stone).slot(3, 0, 0, stone, FunctionalSlotKind.MODIFIER)
-                    .dynamic(DynamicPatternSpec.builder("extensions").start(4, 0, 0).step(1, 0, 0).repeats(1, 2)
-                            .slot(0, 0, 0, stone, FunctionalSlotKind.HATCH, "secondary", 9, null).build());
+            builder.place(2, 0, 0, stone)
+                    .slot(3, 0, 0, stone, FunctionalSlotKind.MODIFIER)
+                    .dynamic(DynamicPatternSpec.builder("extensions")
+                            .start(4, 0, 0)
+                            .step(1, 0, 0)
+                            .repeats(1, 2)
+                            .slot(0, 0, 0, stone, FunctionalSlotKind.HATCH, "secondary", 9, null)
+                            .build());
         }
-        definition = new MachineDefinition(new MachineMeta(new ResourceLocation("mmceu", "test_controller"),
-                "machine.test", "Test controller", 0x445566, Arrays.asList("first", "second"), slots, false), builder.build(),
+        definition = new MachineDefinition(
+                new MachineMeta(
+                        new ResourceLocation("mmceu", "test_controller"),
+                        "machine.test",
+                        "Test controller",
+                        0x445566,
+                        Arrays.asList("first", "second"),
+                        slots,
+                        false),
+                builder.build(),
                 new MachineBehaviorSpec(16, MachineBehaviorSpec.FailurePolicy.STILL, Collections.emptyList(), false),
                 new MachineVisualSpec(null, false, null, 0x445566));
     }
@@ -98,33 +135,73 @@ public final class ControllerFixture implements StructureAccess, AutoCloseable {
 
     public void form() {
         while (index.pendingCount() > 0) {
-            if (validator.tick(this) == 0) throw new AssertionError("No scan progress");
+            if (validator.tick(this) == 0) {
+                throw new AssertionError("No scan progress");
+            }
         }
     }
 
-    @Override public boolean isChunkLoaded(int cx, int cz) { return true; }
-    @Override public IBlockState getBlockState(int x, int y, int z) {
+    @Override
+    public boolean isChunkLoaded(int cx, int cz) {
+        return true;
+    }
+
+    @Override
+    public IBlockState getBlockState(int x, int y, int z) {
         return broken && x == 2 ? Blocks.AIR.getDefaultState() : Blocks.STONE.getDefaultState();
     }
-    @Override public NBTTagCompound getTileNbt(int x, int y, int z) { return null; }
-    @Override public Object getTileEntity(int x, int y, int z) {
+
+    @Override
+    public NBTTagCompound getTileNbt(int x, int y, int z) {
+        return null;
+    }
+
+    @Override
+    public Object getTileEntity(int x, int y, int z) {
         reads++;
-        if (x == 3) return factor;
-        if (x == 4 || x == 5) return dynamic[x - 4];
+        if (x == 3) {
+            return factor;
+        }
+        if (x == 4 || x == 5) {
+            return dynamic[x - 4];
+        }
         return hatches[x / 64];
     }
-    @Override public void close() { scheduler.close(); }
+
+    @Override
+    public void close() {
+        scheduler.close();
+    }
 
     public static class Driver implements RecipeDriver {
         public boolean automatic, cost, machineEvent, recipeEvent, factoryEvent, full;
         public int duration = 5, starts, finishes, machineTicks, recipeTicks, factoryTicks, prepares;
         public Runnable gate = () -> {};
 
-        @Override public boolean machineTickEvent() { return machineEvent; }
-        @Override public void machineTick(TileController tile, long tick) { machineTicks++; }
-        @Override public void recipeTick(TileController tile, ExecutionSlotView slot, long tick) { recipeTicks++; }
-        @Override public void factoryTick(TileController tile, ExecutionSlotView slot, long tick) { factoryTicks++; }
-        @Override public ModifierLedger.Factor modifier(FunctionalSlot slot, Object tile) { return (ModifierLedger.Factor) tile; }
+        @Override
+        public boolean machineTickEvent() {
+            return machineEvent;
+        }
+
+        @Override
+        public void machineTick(TileController tile, long tick) {
+            machineTicks++;
+        }
+
+        @Override
+        public void recipeTick(TileController tile, ExecutionSlotView slot, long tick) {
+            recipeTicks++;
+        }
+
+        @Override
+        public void factoryTick(TileController tile, ExecutionSlotView slot, long tick) {
+            factoryTicks++;
+        }
+
+        @Override
+        public ModifierLedger.Factor modifier(FunctionalSlot slot, Object tile) {
+            return (ModifierLedger.Factor) tile;
+        }
 
         private Object handler(TileController tile, int ordinal) {
             HatchBusIndex bus = tile.hatches();
@@ -134,6 +211,7 @@ public final class ControllerFixture implements StructureAccess, AutoCloseable {
         private static final class Input extends SearchProposal {
             final int slot, duration;
             final boolean cost, recipeEvent, factoryEvent;
+
             Input(SearchVersionSnapshot versions, int slot, Driver d) {
                 super(versions);
                 this.slot = slot;
@@ -144,31 +222,61 @@ public final class ControllerFixture implements StructureAccess, AutoCloseable {
             }
         }
 
-        @Override public SearchProposal prepare(TileController tile, int slot, SearchVersionSnapshot versions, long tick) {
+        @Override
+        public SearchProposal prepare(TileController tile, int slot, SearchVersionSnapshot versions, long tick) {
             prepares++;
-            if (!automatic && ((FlatItemStorage) handler(tile, 0)).getSlotDirect(0).isEmpty()) return null;
+            if (!automatic
+                    && ((FlatItemStorage) handler(tile, 0)).getSlotDirect(0).isEmpty()) {
+                return null;
+            }
             return new Input(versions, slot, this);
         }
-        @Override public Callable<CommitProposal> search(SearchProposal proposal) {
+
+        @Override
+        public Callable<CommitProposal> search(SearchProposal proposal) {
             Input input = (Input) proposal;
             Runnable detached = gate;
             return () -> {
                 detached.run();
-                return new Start(input.versions, input.slot, input.duration, RECIPE, 1,
-                        input.cost, input.recipeEvent, input.factoryEvent);
+                return new Start(
+                        input.versions,
+                        input.slot,
+                        input.duration,
+                        RECIPE,
+                        1,
+                        input.cost,
+                        input.recipeEvent,
+                        input.factoryEvent);
             };
         }
-        @Override public boolean commit(TileController tile, Start proposal) {
-            if (!automatic && ((FlatItemStorage) handler(tile, 0)).extractItem(0, 1, false).isEmpty()) return false;
+
+        @Override
+        public boolean commit(TileController tile, Start proposal) {
+            if (!automatic
+                    && ((FlatItemStorage) handler(tile, 0))
+                            .extractItem(0, 1, false)
+                            .isEmpty()) {
+                return false;
+            }
             starts++;
             return true;
         }
-        @Override public TickCost bind(TileController tile, ResourceLocation recipe, int slot, int parallelism) {
-            return new TickCost((LongEnergyStorage) handler(tile, 2), 3, (FlatFluidStorage) handler(tile, 1),
-                    0, new FluidStack(FluidRegistry.WATER, 2));
+
+        @Override
+        public TickCost bind(TileController tile, ResourceLocation recipe, int slot, int parallelism) {
+            return new TickCost(
+                    (LongEnergyStorage) handler(tile, 2),
+                    3,
+                    (FlatFluidStorage) handler(tile, 1),
+                    0,
+                    new FluidStack(FluidRegistry.WATER, 2));
         }
-        @Override public boolean finish(TileController tile, ExecutionSlotView slot) {
-            if (full) return false;
+
+        @Override
+        public boolean finish(TileController tile, ExecutionSlotView slot) {
+            if (full) {
+                return false;
+            }
             finishes++;
             return true;
         }

@@ -10,7 +10,6 @@ import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
-/** Synchronizes a player's construct-tool box selection from server to client for wireframe rendering. */
 public final class PktSyncSelection implements IMessage, IMessageHandler<PktSyncSelection, IMessage> {
     private BlockPos pos1;
     private BlockPos pos2;
@@ -26,17 +25,29 @@ public final class PktSyncSelection implements IMessage, IMessageHandler<PktSync
         }
     }
 
-    public BlockPos pos1() { return pos1; }
-    public BlockPos pos2() { return pos2; }
-    public int dimension() { return dimension; }
+    public BlockPos pos1() {
+        return pos1;
+    }
+
+    public BlockPos pos2() {
+        return pos2;
+    }
+
+    public int dimension() {
+        return dimension;
+    }
 
     @Override
     public void toBytes(ByteBuf buf) {
         buf.writeInt(dimension);
         buf.writeBoolean(pos1 != null);
-        if (pos1 != null) PacketBufUtil.writeBlockPos(buf, pos1);
+        if (pos1 != null) {
+            PacketBufUtil.writeBlockPos(buf, pos1);
+        }
         buf.writeBoolean(pos2 != null);
-        if (pos2 != null) PacketBufUtil.writeBlockPos(buf, pos2);
+        if (pos2 != null) {
+            PacketBufUtil.writeBlockPos(buf, pos2);
+        }
     }
 
     @Override
@@ -48,15 +59,17 @@ public final class PktSyncSelection implements IMessage, IMessageHandler<PktSync
 
     @Override
     public IMessage onMessage(PktSyncSelection message, MessageContext ctx) {
-        if (ctx.side == Side.CLIENT) Client.apply(message);
+        if (ctx.side == Side.CLIENT) {
+            Client.apply(message);
+        }
         return null;
     }
 
     @SideOnly(Side.CLIENT)
     private static final class Client {
         static void apply(PktSyncSelection msg) {
-            Minecraft.getMinecraft().addScheduledTask(() ->
-                    ConstructSelection.setClientSelection(
+            Minecraft.getMinecraft()
+                    .addScheduledTask(() -> ConstructSelection.setClientSelection(
                             new ConstructSelection.Selection(msg.pos1, msg.pos2, msg.dimension)));
         }
     }

@@ -1,5 +1,7 @@
 package com.shiver.mmceu.core.config;
 
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.core.command.*;
 import com.shiver.mmceu.core.network.PktStructureDiagnostic;
 import com.shiver.mmceu.core.registry.*;
@@ -8,7 +10,12 @@ import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
 import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
 import com.shiver.mmceu.recipe.loader.MachineDefinitionIR;
-import com.shiver.mmceu.structure.MachineDefinition;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.item.ItemStack;
@@ -16,19 +23,17 @@ import net.minecraft.nbt.NBTTagCompound;
 import org.junit.*;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.util.*;
-import java.util.concurrent.atomic.AtomicReference;
-
-import static org.junit.Assert.*;
-
 public class ConfigAndCommandsTest {
-    @Rule public final TemporaryFolder folder = new TemporaryFolder();
-    @BeforeClass public static void init() { Bootstrap.register(); }
+    @Rule
+    public final TemporaryFolder folder = new TemporaryFolder();
 
-    @Test public void independentFileRoundTripAndBounds() throws Exception {
+    @BeforeClass
+    public static void init() {
+        Bootstrap.register();
+    }
+
+    @Test
+    public void independentFileRoundTripAndBounds() throws Exception {
         File path = new File(folder.newFolder("mmceu"), "mmceu.cfg");
         MMCEUConfig original = MMCEUConfig.current;
         MMCEUConfig config = new MMCEUConfig(path);
@@ -67,16 +72,20 @@ public class ConfigAndCommandsTest {
         assertEquals(20, copy.preview.uploadMiB);
     }
 
-    @Test public void invalidFileValuesClampToSafeDefaults() throws Exception {
+    @Test
+    public void invalidFileValuesClampToSafeDefaults() throws Exception {
         File path = folder.newFile("mmceu.cfg");
-        Files.write(path.toPath(), Arrays.asList("runtime {", " I:workers=-5", " S:reloadPolicy=unknown", "}"),
+        Files.write(
+                path.toPath(),
+                Arrays.asList("runtime {", " I:workers=-5", " S:reloadPolicy=unknown", "}"),
                 StandardCharsets.UTF_8);
         MMCEUConfig loaded = new MMCEUConfig(path);
         assertEquals(1, loaded.runtime.workers);
         assertEquals(ReloadPolicy.MIGRATE_IF_COMPATIBLE, loaded.runtime.reloadPolicy);
     }
 
-    @Test public void perfOrdersByMeanAndTruncatesAtTopN() {
+    @Test
+    public void perfOrdersByMeanAndTruncatesAtTopN() {
         try (ControllerFixture f = new ControllerFixture(3, 1, 6)) {
             TileController a = f.attach(0, new ControllerFixture.Driver());
             TileController b = f.attach(1, new ControllerFixture.Driver());
@@ -98,7 +107,8 @@ public class ConfigAndCommandsTest {
         }
     }
 
-    @Test public void diagnosisCoalescesRequestsAndRepliesAfterFullScan() {
+    @Test
+    public void diagnosisCoalescesRequestsAndRepliesAfterFullScan() {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             TileController tile = f.attach(0, new ControllerFixture.Driver());
             f.form();
@@ -108,7 +118,6 @@ public class ConfigAndCommandsTest {
             assertTrue(CommandDiagnose.request(tile, f.validator, player, p -> fail("superseded")));
             assertTrue(CommandDiagnose.request(tile, f.validator, player, result::set));
             assertNull(result.get());
-            // A failed structure stays queued for a delayed retry after the diagnostic reply.
             assertTrue(f.validator.tick(f) > 0);
             PktStructureDiagnostic packet = result.get();
             assertNotNull(packet);
@@ -119,7 +128,8 @@ public class ConfigAndCommandsTest {
         }
     }
 
-    @Test public void blueprintResolvesLegacyAliasAgainstPublishedSnapshot() {
+    @Test
+    public void blueprintResolvesLegacyAliasAgainstPublishedSnapshot() {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             MachineDefinition d = f.definition;
             MachineDefinitionIR ir = new MachineDefinitionIR("test", d.meta, d.blueprint, d.behavior, d.visual);
@@ -136,7 +146,8 @@ public class ConfigAndCommandsTest {
         }
     }
 
-    @Test public void handPrintsBlockMetaAndTagAndTreeIncludesShortCommands() {
+    @Test
+    public void handPrintsBlockMetaAndTagAndTreeIncludesShortCommands() {
         ItemStack stack = new ItemStack(Blocks.STONE, 2, 1);
         NBTTagCompound data = new NBTTagCompound();
         data.setInteger("tier", 9);
@@ -148,9 +159,12 @@ public class ConfigAndCommandsTest {
         assertEquals(2, blockMsg.getFormatArgs()[2]);
         assertTrue(blockMsg.getFormatArgs()[3].toString().contains("tier:9"));
         assertTrue(blockMsg.getFormatArgs()[4].toString().contains("minecraft:stone"));
-        assertEquals("command.mmceu.hand.empty", CommandHand.formatMessage(ItemStack.EMPTY).getKey());
+        assertEquals(
+                "command.mmceu.hand.empty",
+                CommandHand.formatMessage(ItemStack.EMPTY).getKey());
         MMCEUCommands tree = new MMCEUCommands(new CommandReload(s -> null));
-        for (String name : new String[]{"hand", "perf", "diagnose", "blueprint", "reload"})
+        for (String name : new String[] {"hand", "perf", "diagnose", "blueprint", "reload"}) {
             assertTrue(tree.getUsage(null).contains(name));
+        }
     }
 }

@@ -9,7 +9,7 @@ import stanhebben.zenscript.annotations.ZenGetter;
 @ZenClass("mods.modularmachinery.IDynamicPatternInfo")
 public interface IDynamicPatternInfo {
 
-    com.shiver.mmceu.structure.CompiledDynamicPattern getPattern();
+    com.shiver.mmceu.structure.compiled.CompiledDynamicPattern getPattern();
 
     EnumFacing getMatchFacing();
 
@@ -27,5 +27,4 @@ public interface IDynamicPatternInfo {
 
     @ZenGetter("maxSize")
     int getMaxSize();
-
 }

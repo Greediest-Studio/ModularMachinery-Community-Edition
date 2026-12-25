@@ -15,7 +15,9 @@ import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import com.shiver.mmceu.compat.crafttweaker.value.SmartInterfaceType;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.recipe.loader.MachineDefinitionIR;
-import com.shiver.mmceu.structure.*;
+import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
+import com.shiver.mmceu.structure.spec.MachineMeta;
+import com.shiver.mmceu.structure.spec.MachineVisualSpec;
 import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.block.IBlockState;
 import crafttweaker.api.data.IData;
@@ -42,6 +44,7 @@ public class MachineBuilder {
     private int color = 0xffffff;
     private RecipeFailureActions failure = RecipeFailureActions.STILL;
     private AxisAlignedBB bounds;
+
     private MachineBuilder(ResourceLocation id, String name, MachineEdits edits) {
         this.id = id;
         this.name = name;
@@ -49,28 +52,83 @@ public class MachineBuilder {
     }
 
     public MachineDefinitionIR definition() {
-        MachineMeta meta = new MachineMeta(id, id.getPath(), name, color, Collections.emptyList(), 1, requires,
-                Collections.emptyList(), Collections.emptyList(), Collections.emptyMap(), factory, onlyFactory);
-        MachineBehaviorSpec behavior = new MachineBehaviorSpec(parallel, 1, MachineBehaviorSpec.DEFAULT_MAX_PARALLELISM,
-                MachineBehaviorSpec.FailurePolicy.valueOf(failure.name()), Collections.emptyList(), false, even);
-        MachineDefinitionIR base = new MachineDefinitionIR("CT " + id, meta, getBlockArray().blueprint(modifiers),
-                behavior, new MachineVisualSpec(null, false, bounds, color));
+        MachineMeta meta = new MachineMeta(
+                id,
+                id.getPath(),
+                name,
+                color,
+                Collections.emptyList(),
+                1,
+                requires,
+                Collections.emptyList(),
+                Collections.emptyList(),
+                Collections.emptyMap(),
+                factory,
+                onlyFactory);
+        MachineBehaviorSpec behavior = new MachineBehaviorSpec(
+                parallel,
+                1,
+                MachineBehaviorSpec.DEFAULT_MAX_PARALLELISM,
+                MachineBehaviorSpec.FailurePolicy.valueOf(failure.name()),
+                Collections.emptyList(),
+                false,
+                even);
+        MachineDefinitionIR base = new MachineDefinitionIR(
+                "CT " + id,
+                meta,
+                getBlockArray().blueprint(modifiers),
+                behavior,
+                new MachineVisualSpec(null, false, bounds, color));
         return edits.freeze(id).apply(base, factory || onlyFactory ? 2 : 1);
     }
 
-    public Collection<SmartInterfaceType> interfaces() { return Collections.unmodifiableCollection(edits.interfaces.values()); }
-    public List<MultiBlockModifierReplacement> modifiers() { return Collections.unmodifiableList(modifiers); }
-    public List<FactoryRecipeThread> threads() { return Collections.unmodifiableList(edits.threads); }
-    public boolean evenDistribution() { return even; }
-    public Collection<MachineJEICategory> categories() { return Collections.unmodifiableCollection(edits.categories.values()); }
-    public String localizedName() { return name; }
-    public int machineColor() { return color; }
-    public boolean hasFactory() { return factory; }
-    public boolean factoryOnly() { return onlyFactory; }
+    public Collection<SmartInterfaceType> interfaces() {
+        return Collections.unmodifiableCollection(edits.interfaces.values());
+    }
+
+    public List<MultiBlockModifierReplacement> modifiers() {
+        return Collections.unmodifiableList(modifiers);
+    }
+
+    public List<FactoryRecipeThread> threads() {
+        return Collections.unmodifiableList(edits.threads);
+    }
+
+    public boolean evenDistribution() {
+        return even;
+    }
+
+    public Collection<MachineJEICategory> categories() {
+        return Collections.unmodifiableCollection(edits.categories.values());
+    }
+
+    public String localizedName() {
+        return name;
+    }
+
+    public int machineColor() {
+        return color;
+    }
+
+    public boolean hasFactory() {
+        return factory;
+    }
+
+    public boolean factoryOnly() {
+        return onlyFactory;
+    }
 
     @ZenMethod
-    public static void registerMachine(String registryName, String localizedName, boolean hasFactory, boolean factoryOnly) {
-        registerMachine(registryName, localizedName, false, RecipeFailureActions.getDefaultAction(), 0xffffff, hasFactory, factoryOnly);
+    public static void registerMachine(
+            String registryName, String localizedName, boolean hasFactory, boolean factoryOnly) {
+        registerMachine(
+                registryName,
+                localizedName,
+                false,
+                RecipeFailureActions.getDefaultAction(),
+                0xffffff,
+                hasFactory,
+                factoryOnly);
     }
 
     @ZenMethod
@@ -79,17 +137,34 @@ public class MachineBuilder {
     }
 
     @ZenMethod
-    public static void registerMachine( String registryName, String localizedName, boolean requiresBlueprint, RecipeFailureActions failureAction, int color, boolean hasFactory, boolean factoryOnly) {
+    public static void registerMachine(
+            String registryName,
+            String localizedName,
+            boolean requiresBlueprint,
+            RecipeFailureActions failureAction,
+            int color,
+            boolean hasFactory,
+            boolean factoryOnly) {
         ResourceLocation id = NamespaceAliases.parse(registryName);
-        MachineBuilder builder = new MachineBuilder(id, localizedName, ScriptBuilders.current().takeEdits(id));
-        builder.setRequiresBlueprint(requiresBlueprint).setFailureAction(failureAction).setColor(color)
-                .setHasFactory(hasFactory).setFactoryOnly(factoryOnly);
-        if (ScriptBuilders.current().machines.putIfAbsent(id, builder) != null)
+        MachineBuilder builder =
+                new MachineBuilder(id, localizedName, ScriptBuilders.current().takeEdits(id));
+        builder.setRequiresBlueprint(requiresBlueprint)
+                .setFailureAction(failureAction)
+                .setColor(color)
+                .setHasFactory(hasFactory)
+                .setFactoryOnly(factoryOnly);
+        if (ScriptBuilders.current().machines.putIfAbsent(id, builder) != null) {
             throw new IllegalArgumentException("Duplicate machine " + id);
+        }
     }
 
     @ZenMethod
-    public static void registerMachine(String registryName, String localizedName, boolean requiresBlueprint, RecipeFailureActions failureAction, int color) {
+    public static void registerMachine(
+            String registryName,
+            String localizedName,
+            boolean requiresBlueprint,
+            RecipeFailureActions failureAction,
+            int color) {
         registerMachine(registryName, localizedName, requiresBlueprint, failureAction, color, false, false);
     }
 
@@ -133,26 +208,38 @@ public class MachineBuilder {
     }
 
     @ZenMethod
-    public MachineBuilder addSingleBlockModifier(int x, int y, int z, IBlockState ctBlockState, String description, RecipeModifier... modifiers) {
+    public MachineBuilder addSingleBlockModifier(
+            int x, int y, int z, IBlockState ctBlockState, String description, RecipeModifier... modifiers) {
         this.modifiers.add(MultiBlockModifierBuilder.newBuilder(description)
-                .setBlockArray(BlockArrayBuilder.newBuilder().addBlock(x, y, z, ctBlockState).getBlockArray())
-                .addModifier(modifiers).build());
+                .setBlockArray(BlockArrayBuilder.newBuilder()
+                        .addBlock(x, y, z, ctBlockState)
+                        .getBlockArray())
+                .addModifier(modifiers)
+                .build());
         return this;
     }
 
     @ZenMethod
-    public MachineBuilder addSingleBlockModifier(int x, int y, int z, IItemStack ctItemStack, String description, RecipeModifier... modifiers) {
+    public MachineBuilder addSingleBlockModifier(
+            int x, int y, int z, IItemStack ctItemStack, String description, RecipeModifier... modifiers) {
         this.modifiers.add(MultiBlockModifierBuilder.newBuilder(description)
-                .setBlockArray(BlockArrayBuilder.newBuilder().addBlock(x, y, z, ctItemStack).getBlockArray())
-                .addModifier(modifiers).build());
+                .setBlockArray(BlockArrayBuilder.newBuilder()
+                        .addBlock(x, y, z, ctItemStack)
+                        .getBlockArray())
+                .addModifier(modifiers)
+                .build());
         return this;
     }
 
     @ZenMethod
-    public MachineBuilder addSingleBlockModifier(int x, int y, int z, String blockName, String description, RecipeModifier... modifiers) {
+    public MachineBuilder addSingleBlockModifier(
+            int x, int y, int z, String blockName, String description, RecipeModifier... modifiers) {
         this.modifiers.add(MultiBlockModifierBuilder.newBuilder(description)
-                .setBlockArray(BlockArrayBuilder.newBuilder().addBlock(x, y, z, blockName).getBlockArray())
-                .addModifier(modifiers).build());
+                .setBlockArray(BlockArrayBuilder.newBuilder()
+                        .addBlock(x, y, z, blockName)
+                        .getBlockArray())
+                .addModifier(modifiers)
+                .build());
         return this;
     }
 

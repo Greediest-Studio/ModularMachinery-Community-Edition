@@ -1,15 +1,25 @@
 package com.shiver.mmceu.client.jei;
 
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.api.recipe.ItemSpec;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
-import com.shiver.mmceu.client.gui.PreviewMachineBridge;
-import com.shiver.mmceu.client.gui.UiRect;
+import com.shiver.mmceu.client.gui.container.UiRect;
+import com.shiver.mmceu.client.gui.hatch.PreviewMachineBridge;
 import com.shiver.mmceu.client.preview.world.WorldPreviewManager;
+import com.shiver.mmceu.compat.magic.MagicResourceType;
 import com.shiver.mmceu.core.block.ModContent;
 import com.shiver.mmceu.core.item.ItemBlueprint;
 import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
-import com.shiver.mmceu.structure.MachineDefinition;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BiFunction;
 import mezz.jei.api.gui.IDrawable;
 import mezz.jei.api.gui.IGuiFluidStackGroup;
 import mezz.jei.api.gui.IGuiItemStackGroup;
@@ -24,27 +34,16 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.resources.I18n;
+import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.oredict.OreDictionary;
 
-import java.util.ArrayList;
-import java.math.BigDecimal;
-import java.util.Set;
-import java.util.function.BiFunction;
-import net.minecraft.init.Blocks;
-import net.minecraft.init.Items;
-import com.shiver.mmceu.api.recipe.ItemSpec;
-import com.shiver.mmceu.compat.magic.MagicResourceType;
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-
-/** Restored original MMCE JEI recipe visuals using textures/gui/jeirecipeicons_ce.png. */
 public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiBridge.Icons {
-    private static final ResourceLocation JEI_ICONS = new ResourceLocation("mmceu", "textures/gui/jeirecipeicons_ce.png");
+    private static final ResourceLocation JEI_ICONS =
+            new ResourceLocation("mmceu", "textures/gui/jeirecipeicons_ce.png");
     private static final ResourceTypeJeiBridge BRIDGE = new ResourceTypeJeiBridge();
     private static final Gui SPRITES = new Gui();
     private final CompiledRecipe recipe;
@@ -53,15 +52,28 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
     private final Set<Object> bound = Collections.newSetFromMap(new IdentityHashMap<>());
     private final MachineDefinition definition;
 
-    public FlowRecipeWrapper(CompiledRecipe recipe) { this(recipe, null); }
+    public FlowRecipeWrapper(CompiledRecipe recipe) {
+        this(recipe, null);
+    }
+
     FlowRecipeWrapper(CompiledRecipe recipe, MachineDefinition definition) {
         this.recipe = recipe;
         this.definition = definition;
     }
-    public CompiledRecipe recipe() { return recipe; }
-    void reset() { model = new FlowRecipeModel(recipe, definition == null ? null : definition.meta); bound.clear(); }
+
+    public CompiledRecipe recipe() {
+        return recipe;
+    }
+
+    void reset() {
+        model = new FlowRecipeModel(recipe, definition == null ? null : definition.meta);
+        bound.clear();
+    }
+
     private FlowRecipeModel view() {
-        if (model == null) reset();
+        if (model == null) {
+            reset();
+        }
         return model;
     }
 
@@ -73,11 +85,15 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
             List<RecipeRequirement<?, ?, ?>> items = new ArrayList<>(), fluids = new ArrayList<>();
             itemGroup.addTooltipCallback((index, input, stack, tips) -> {
                 tips.addAll(options(items.get(index), FlowRecipeWrapper::translate));
-                if (stack.hasTagCompound() && advancedTooltipsEnabled()) tips.add(stack.getTagCompound().toString());
+                if (stack.hasTagCompound() && advancedTooltipsEnabled()) {
+                    tips.add(stack.getTagCompound().toString());
+                }
             });
             fluidGroup.addTooltipCallback((index, input, stack, tips) -> {
                 tips.addAll(options(fluids.get(index), FlowRecipeWrapper::translate));
-                if (stack.tag != null && advancedTooltipsEnabled()) tips.add(stack.tag.toString());
+                if (stack.tag != null && advancedTooltipsEnabled()) {
+                    tips.add(stack.tag.toString());
+                }
             });
             int itemIdx = 0;
             int fluidIdx = 0;
@@ -98,8 +114,16 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
                     FluidStack fs = fluidStack(stack);
                     fluids.add(line);
                     bound.add(line);
-                    fluidGroup.init(fluidIdx, cell.input, slotX + 1, slotY + 1, 16, 16,
-                            Math.max(1, fs.amount), false, tankOverlay);
+                    fluidGroup.init(
+                            fluidIdx,
+                            cell.input,
+                            slotX + 1,
+                            slotY + 1,
+                            16,
+                            16,
+                            Math.max(1, fs.amount),
+                            false,
+                            tankOverlay);
                     fluidGroup.set(fluidIdx, fs);
                     fluidIdx++;
                 }
@@ -107,7 +131,6 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
             NativeJeiResources.bind(layout, view, bound);
             return;
         }
-        // Multi-page recipes still expose input item ingredients off-screen for MEInputRecipeTransferHandler.
         int idx = 0;
         for (RecipeRequirement<?, ?, ?> line : view.inputs) {
             if (line.stack instanceof ItemRequirementStack stack) {
@@ -123,35 +146,56 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
 
     private static final class Fuels {
         static final List<ItemStack> COMMON = new ArrayList<>();
+
         static {
-            for (ItemStack item : new ItemStack[]{new ItemStack(Items.COAL), new ItemStack(Items.COAL, 1, 1),
-                    new ItemStack(Blocks.COAL_BLOCK), new ItemStack(Items.BLAZE_ROD), new ItemStack(Blocks.PLANKS)})
-                if (ItemRequirementStack.burnTime(item) > 0) COMMON.add(item);
+            for (ItemStack item : new ItemStack[] {
+                new ItemStack(Items.COAL),
+                new ItemStack(Items.COAL, 1, 1),
+                new ItemStack(Blocks.COAL_BLOCK),
+                new ItemStack(Items.BLAZE_ROD),
+                new ItemStack(Blocks.PLANKS)
+            }) {
+                if (ItemRequirementStack.burnTime(item) > 0) {
+                    COMMON.add(item);
+                }
+            }
         }
     }
 
     List<ItemStack> choices(ItemRequirementStack stack) {
         List<ItemStack> cached = alternatives.get(stack);
-        if (cached != null) return cached;
+        if (cached != null) {
+            return cached;
+        }
         List<ItemStack> result = new ArrayList<>();
         if (stack.isFuel()) {
-            for (ItemStack fuel : Fuels.COMMON) result.add(fuel.copy());
+            for (ItemStack fuel : Fuels.COMMON) {
+                result.add(fuel.copy());
+            }
         } else if (stack.item() != null) {
-            ItemStack item = new ItemStack(stack.item(), 1, stack.meta() == OreDictionary.WILDCARD_VALUE ? 0 : stack.meta());
+            ItemStack item =
+                    new ItemStack(stack.item(), 1, stack.meta() == OreDictionary.WILDCARD_VALUE ? 0 : stack.meta());
             item.setTagCompound(stack.tag());
             result.add(item);
         } else if (stack.oreName() != null) {
-            for (ItemStack item : OreDictionary.getOres(stack.oreName(), false)) result.add(item.copy());
+            for (ItemStack item : OreDictionary.getOres(stack.oreName(), false)) {
+                result.add(item.copy());
+            }
         } else {
             for (ItemRequirementStack choice : stack.alternatives()) {
-                for (ItemStack item : choices(choice)) result.add(item.copy());
+                for (ItemStack item : choices(choice)) {
+                    result.add(item.copy());
+                }
             }
         }
         var preview = stack.spec == null ? null : stack.spec.previewTag();
         for (ItemStack item : result) {
-            if (preview != null) item.setTagCompound(preview.copy());
-            if (!stack.isFuel() && (stack.spec == null || !stack.spec.ingredientArray))
+            if (preview != null) {
+                item.setTagCompound(preview.copy());
+            }
+            if (!stack.isFuel() && (stack.spec == null || !stack.spec.ingredientArray)) {
                 item.setCount((int) Math.max(1, Math.min(Integer.MAX_VALUE, stack.maxAmount())));
+            }
         }
         alternatives.put(stack, result);
         return result;
@@ -161,7 +205,8 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
         return new FluidStack(f.fluid(), (int) Math.max(1, Math.min(Integer.MAX_VALUE, f.amount())), f.tag());
     }
 
-    @Override public void getIngredients(IIngredients ingredients) {
+    @Override
+    public void getIngredients(IIngredients ingredients) {
         index(ingredients, view().inputs, true);
         index(ingredients, view().outputs, false);
     }
@@ -172,9 +217,13 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
         for (RecipeRequirement<?, ?, ?> r : lines) {
             if (r.stack instanceof ItemRequirementStack) {
                 List<ItemStack> list = choices((ItemRequirementStack) r.stack);
-                if (!list.isEmpty()) items.add(list);
+                if (!list.isEmpty()) {
+                    items.add(list);
+                }
             }
-            if (r.stack instanceof FluidRequirementStack) fluids.add(fluidStack((FluidRequirementStack) r.stack));
+            if (r.stack instanceof FluidRequirementStack) {
+                fluids.add(fluidStack((FluidRequirementStack) r.stack));
+            }
         }
         NativeJeiResources.index(ingredients, lines, input);
         if (input) {
@@ -186,39 +235,47 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
         }
     }
 
-    @Override public void drawInfo(Minecraft mc, int width, int height, int mouseX, int mouseY) {
+    @Override
+    public void drawInfo(Minecraft mc, int width, int height, int mouseX, int mouseY) {
         FlowRecipeModel view = view();
         FlowRecipeLayout layout = view.layout;
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 
-        String title = definition == null ? recipe.machineId.getPath()
-                : definition.meta.localizedName();
+        String title = definition == null ? recipe.machineId.getPath() : definition.meta.localizedName();
         String header = view.formatHeader(FlowRecipeWrapper::translate);
-        mc.fontRenderer.drawString(mc.fontRenderer.trimStringToWidth(header + " · " + title, layout.header.width),
-                layout.header.x, layout.header.y + 1, 0x404040);
+        mc.fontRenderer.drawString(
+                mc.fontRenderer.trimStringToWidth(header + " · " + title, layout.header.width),
+                layout.header.x,
+                layout.header.y + 1,
+                0x404040);
         List<String> summary = view.details(FlowRecipeWrapper::translate);
         summary.addAll(view.conditions);
         int first = layout.pages == 1 ? 1 : 0;
         if (summary.size() > first) {
             int offset = first + (int) ((System.currentTimeMillis() / 3200) % (summary.size() - first));
             String hint = String.join(" · ", summary.subList(offset, summary.size()));
-            mc.fontRenderer.drawString(mc.fontRenderer.trimStringToWidth(hint, layout.conditions.width),
-                    layout.conditions.x, layout.conditions.y + 1, 0x605080);
+            mc.fontRenderer.drawString(
+                    mc.fontRenderer.trimStringToWidth(hint, layout.conditions.width),
+                    layout.conditions.x,
+                    layout.conditions.y + 1,
+                    0x605080);
         }
-        if (layout.pages == 1) tiny(mc, summary.get(0), layout.details.x, layout.details.y + 5, layout.details.width, 0xff404040);
+        if (layout.pages == 1) {
+            tiny(mc, summary.get(0), layout.details.x, layout.details.y + 5, layout.details.width, 0xff404040);
+        }
         mc.getTextureManager().bindTexture(JEI_ICONS);
         energy(layout.energyIn);
         energy(layout.energyOut);
 
-        // Original MMCE process arrow from jeirecipeicons_ce.png (72,0 idle; 72,15 active; 22x15)
         mc.getTextureManager().bindTexture(JEI_ICONS);
         int arrowX = layout.arrow.x + (layout.arrow.width - 22) / 2;
         int arrowY = layout.arrow.y + (layout.arrow.height - 15) / 2;
         SPRITES.drawTexturedModalRect(arrowX, arrowY, 72, 0, 22, 15);
-        int progress = (int) ((Minecraft.getSystemTime() / 50 % Math.max(1, recipe.durationTicks) + 1) * 22 / Math.max(1, recipe.durationTicks));
+        int progress = (int) ((Minecraft.getSystemTime() / 50 % Math.max(1, recipe.durationTicks) + 1)
+                * 22
+                / Math.max(1, recipe.durationTicks));
         SPRITES.drawTexturedModalRect(arrowX, arrowY, 72, 15, progress, 15);
 
-        // Original MMCE slot frames from jeirecipeicons_ce.png (54,0 item slot; 0,0 fluid tank shell)
         for (FlowRecipeLayout.Cell cell : view.cells()) {
             UiRect r = cell.bounds;
             RecipeRequirement<?, ?, ?> line = view.line(cell);
@@ -233,9 +290,14 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
                 if (!magic.isEmpty()) {
                     Gui.drawRect(slotX + 1, slotY + 1, slotX + 17, slotY + 17, 0xff292536);
                     String glyph = translate(magic + ".icon");
-                    mc.fontRenderer.drawString(glyph, slotX + 9 - mc.fontRenderer.getStringWidth(glyph) / 2,
-                            slotY + 5, ResourceTypeJeiBridge.color(line));
-                } else BRIDGE.render(line, slotX + 1, slotY + 1, this);
+                    mc.fontRenderer.drawString(
+                            glyph,
+                            slotX + 9 - mc.fontRenderer.getStringWidth(glyph) / 2,
+                            slotY + 5,
+                            ResourceTypeJeiBridge.color(line));
+                } else {
+                    BRIDGE.render(line, slotX + 1, slotY + 1, this);
+                }
                 if (line.stack instanceof FluidRequirementStack) {
                     mc.getTextureManager().bindTexture(JEI_ICONS);
                     GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
@@ -251,15 +313,20 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
             drawVanillaBtn(mc, layout.previous, "<", view.page() > 0, mouseX, mouseY);
             drawVanillaBtn(mc, layout.next, ">", view.page() + 1 < layout.pages, mouseX, mouseY);
             String pg = (view.page() + 1) + "/" + layout.pages;
-            mc.fontRenderer.drawString(pg, layout.number.x + (layout.number.width - mc.fontRenderer.getStringWidth(pg)) / 2,
-                    layout.number.y + 3, 0x404040);
+            mc.fontRenderer.drawString(
+                    pg,
+                    layout.number.x + (layout.number.width - mc.fontRenderer.getStringWidth(pg)) / 2,
+                    layout.number.y + 3,
+                    0x404040);
         }
         drawVanillaBtn(mc, layout.preview, I18n.format("gui.preview.tab.materials"), true, mouseX, mouseY);
         drawVanillaBtn(mc, layout.project, I18n.format("gui.preview.button.project"), true, mouseX, mouseY);
     }
 
     private static void energy(UiRect bar) {
-        if (bar == null) return;
+        if (bar == null) {
+            return;
+        }
         SPRITES.drawTexturedModalRect(bar.x, bar.y, 36, 0, 18, 54);
         SPRITES.drawTexturedModalRect(bar.x, bar.y, 18, 0, 18, 54);
     }
@@ -284,35 +351,56 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
             GlStateManager.translate(x + (width - length * scale) / 2, y, 0);
             GlStateManager.scale(scale, scale, 1);
             mc.fontRenderer.drawString(text, 0, 0, color);
-        } finally { GlStateManager.popMatrix(); }
+        } finally {
+            GlStateManager.popMatrix();
+        }
     }
 
-    @Override public void drawText(String text, int x, int y, int color) {
+    @Override
+    public void drawText(String text, int x, int y, int color) {
         tiny(Minecraft.getMinecraft(), text, x, y + 5, 16, color);
     }
 
     private ItemStack current(ItemRequirementStack stack) {
         List<ItemStack> choices = choices(stack);
-        return choices.isEmpty() ? ItemStack.EMPTY : choices.get((int) (System.currentTimeMillis() / 1000 % choices.size()));
+        return choices.isEmpty()
+                ? ItemStack.EMPTY
+                : choices.get((int) (System.currentTimeMillis() / 1000 % choices.size()));
     }
 
-    @Override public void item(ItemRequirementStack stack, int x, int y) {
+    @Override
+    public void item(ItemRequirementStack stack, int x, int y) {
         ItemStack item = current(stack);
-        if (item.isEmpty()) { drawText("?", x, y, 0xFF404040); return; }
+        if (item.isEmpty()) {
+            drawText("?", x, y, 0xFF404040);
+            return;
+        }
         RenderHelper.enableGUIStandardItemLighting();
-        try { Minecraft.getMinecraft().getRenderItem().renderItemAndEffectIntoGUI(item, x, y); }
-        finally { RenderHelper.disableStandardItemLighting(); }
+        try {
+            Minecraft.getMinecraft().getRenderItem().renderItemAndEffectIntoGUI(item, x, y);
+        } finally {
+            RenderHelper.disableStandardItemLighting();
+        }
     }
 
-    @Override public void fluid(FluidRequirementStack stack, int x, int y) {
+    @Override
+    public void fluid(FluidRequirementStack stack, int x, int y) {
         Minecraft mc = Minecraft.getMinecraft();
         mc.getTextureManager().bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
         FluidStack f = fluidStack(stack);
         int rgb = stack.fluid().getColor(f);
         GlStateManager.color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, 1);
         try {
-            SPRITES.drawTexturedModalRect(x, y, mc.getTextureMapBlocks().getAtlasSprite(stack.fluid().getStill(f).toString()), 16, 16);
-        } finally { GlStateManager.color(1, 1, 1, 1); }
+            SPRITES.drawTexturedModalRect(
+                    x,
+                    y,
+                    mc.getTextureMapBlocks()
+                            .getAtlasSprite(stack.fluid().getStill(f).toString()),
+                    16,
+                    16);
+        } finally {
+            GlStateManager.color(1, 1, 1, 1);
+        }
     }
 
     static boolean advancedTooltipsEnabled() {
@@ -337,40 +425,72 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
     }
 
     private static String percent(float value) {
-        return new BigDecimal(Float.toString(value)).movePointRight(2).stripTrailingZeros().toPlainString() + "%";
+        return new BigDecimal(Float.toString(value))
+                        .movePointRight(2)
+                        .stripTrailingZeros()
+                        .toPlainString() + "%";
     }
 
     static List<String> options(RecipeRequirement<?, ?, ?> line, BiFunction<String, Object[], String> tr) {
         List<String> tips = new ArrayList<>();
-        final String io = tr.apply("craftcheck.item." + (line.io == com.shiver.mmceu.api.hatch.HatchRole.INPUT ? "input" : "output"), new Object[0]);
-        String unit = "gas".equals(line.type.id().getPath()) || line.stack instanceof FluidRequirementStack ? " mB" : "";
+        final String io = tr.apply(
+                "craftcheck.item." + (line.io == com.shiver.mmceu.api.hatch.HatchRole.INPUT ? "input" : "output"),
+                new Object[0]);
+        String unit =
+                "gas".equals(line.type.id().getPath()) || line.stack instanceof FluidRequirementStack ? " mB" : "";
         tips.add(io + " " + ResourceTypeJeiBridge.displayAmount(line) + unit + (line.perTick ? "/t" : ""));
-        if (!line.selectorTag.isEmpty()) tips.add("#" + line.selectorTag);
-        if (line.chance < 1) tips.add(tr.apply("jei.mmceu.chance", new Object[]{percent(line.chance)}));
-        if (line.stack instanceof MagicResourceType.Cost c) {
-            if (!c.variant.isEmpty()) tips.add(tr.apply(c.variant, new Object[0]));
-            if (c.min > Integer.MIN_VALUE || c.max < Integer.MAX_VALUE)
-                tips.add(tr.apply("jei.mmceu.bounds", new Object[]{c.min, c.max}));
+        if (!line.selectorTag.isEmpty()) {
+            tips.add("#" + line.selectorTag);
         }
-        if (!(line.stack instanceof ItemRequirementStack s)) return tips;
-        if (s.isFuel()) tips.add(tr.apply("jei.mmceu.burn", new Object[]{s.amount()}));
+        if (line.chance < 1) {
+            tips.add(tr.apply("jei.mmceu.chance", new Object[] {percent(line.chance)}));
+        }
+        if (line.stack instanceof MagicResourceType.Cost c) {
+            if (!c.variant.isEmpty()) {
+                tips.add(tr.apply(c.variant, new Object[0]));
+            }
+            if (c.min > Integer.MIN_VALUE || c.max < Integer.MAX_VALUE) {
+                tips.add(tr.apply("jei.mmceu.bounds", new Object[] {c.min, c.max}));
+            }
+        }
+        if (!(line.stack instanceof ItemRequirementStack s)) {
+            return tips;
+        }
+        if (s.isFuel()) {
+            tips.add(tr.apply("jei.mmceu.burn", new Object[] {s.amount()}));
+        }
         ItemSpec spec = s.spec;
-        if (spec == null) return tips;
-        if (spec.previewTag() != null && s.tag() != null && !spec.previewTag().equals(s.tag())) tips.add("NBT " + s.tag());
-        if (spec.consumeDurability > 0) tips.add(tr.apply("jei.mmceu.wear", new Object[]{spec.consumeDurability}));
+        if (spec == null) {
+            return tips;
+        }
+        if (spec.previewTag() != null && s.tag() != null && !spec.previewTag().equals(s.tag())) {
+            tips.add("NBT " + s.tag());
+        }
+        if (spec.consumeDurability > 0) {
+            tips.add(tr.apply("jei.mmceu.wear", new Object[] {spec.consumeDurability}));
+        }
         if (spec.catalystSpec != null) {
             var cat = spec.catalystSpec;
             tips.add(tr.apply("jei.mmceu.catalyst", new Object[0]));
-            tips.add(tr.apply("jei.mmceu." + (line.chance == 0 ? "reuse" : cat.consumePerParallel ? "each" : "once"), new Object[0]));
-            for (String tip : cat.tooltips) tips.add(tr.apply(tip, new Object[0]));
+            tips.add(tr.apply(
+                    "jei.mmceu." + (line.chance == 0 ? "reuse" : cat.consumePerParallel ? "each" : "once"),
+                    new Object[0]));
+            for (String tip : cat.tooltips) {
+                tips.add(tr.apply(tip, new Object[0]));
+            }
             for (var mod : cat.modifiers) {
                 String key = mod.target().getPath();
                 String target = tr.apply("jei.mmceu." + key, new Object[0]);
-                if (target.equals("jei.mmceu." + key)) target = key;
+                if (target.equals("jei.mmceu." + key)) {
+                    target = key;
+                }
                 String effect = (mod.multiply() ? "×" : mod.value() >= 0 ? "+" : "") + (float) mod.value();
                 String detail = target + " " + effect;
-                if (mod.chance()) detail = tr.apply("jei.mmceu.chance", new Object[]{detail});
-                tips.add(tr.apply("craftcheck.item." + (mod.input() ? "input" : "output"), new Object[0]) + " " + detail);
+                if (mod.chance()) {
+                    detail = tr.apply("jei.mmceu.chance", new Object[] {detail});
+                }
+                tips.add(tr.apply("craftcheck.item." + (mod.input() ? "input" : "output"), new Object[0]) + " "
+                        + detail);
             }
         }
         if (spec.ingredientArray) {
@@ -378,11 +498,13 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
             for (ItemRequirementStack member : s.alternatives()) {
                 String name = member.oreName();
                 if (name == null) {
-                    ItemStack item = new ItemStack(member.item(), 1, member.meta() == OreDictionary.WILDCARD_VALUE ? 0 : member.meta());
+                    ItemStack item = new ItemStack(
+                            member.item(), 1, member.meta() == OreDictionary.WILDCARD_VALUE ? 0 : member.meta());
                     item.setTagCompound(member.spec.previewTag() == null ? member.tag() : member.spec.previewTag());
                     name = item.getDisplayName();
                 }
-                String weight = spec.randomItemOutput ? tr.apply("jei.mmceu.weight", new Object[]{member.spec.chance})
+                String weight = spec.randomItemOutput
+                        ? tr.apply("jei.mmceu.weight", new Object[] {member.spec.chance})
                         : percent(member.spec.chance);
                 tips.add("  " + name + " ×" + range(member) + "  " + weight);
             }
@@ -390,16 +512,21 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
         return tips;
     }
 
-    @Override public List<String> getTooltipStrings(int x, int y) {
+    @Override
+    public List<String> getTooltipStrings(int x, int y) {
         FlowRecipeModel view = view();
         FlowRecipeLayout layout = view.layout;
         boolean input = layout.energyIn != null && layout.energyIn.contains(x, y);
         if (input || layout.energyOut != null && layout.energyOut.contains(x, y)) {
             FlowRecipeModel.Energy cost = input ? view.inputEnergy : view.outputEnergy;
-            return java.util.Arrays.asList(translate(input ? "craftcheck.item.input" : "craftcheck.item.output")
-                    + " " + cost.perTick() + " FE/t", translate("jei.mmceu.total", cost.total(recipe.durationTicks)));
+            return java.util.Arrays.asList(
+                    translate(input ? "craftcheck.item.input" : "craftcheck.item.output") + " " + cost.perTick()
+                            + " FE/t",
+                    translate("jei.mmceu.total", cost.total(recipe.durationTicks)));
         }
-        if (layout.header.contains(x, y) || layout.conditions.contains(x, y) || layout.arrow.contains(x, y)
+        if (layout.header.contains(x, y)
+                || layout.conditions.contains(x, y)
+                || layout.arrow.contains(x, y)
                 || layout.pages == 1 && layout.details.contains(x, y)) {
             List<String> tips = view.details(FlowRecipeWrapper::translate);
             tips.add(view.formatHeader(FlowRecipeWrapper::translate));
@@ -408,9 +535,13 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
             return tips;
         }
         for (FlowRecipeLayout.Cell cell : view.cells()) {
-            if (!cell.bounds.contains(x, y)) continue;
+            if (!cell.bounds.contains(x, y)) {
+                continue;
+            }
             var line = view.line(cell);
-            if (bound.contains(line) && y < cell.bounds.y + 18) return Collections.emptyList();
+            if (bound.contains(line) && y < cell.bounds.y + 18) {
+                return Collections.emptyList();
+            }
             return tooltip(line, FlowRecipeWrapper::translate);
         }
         return Collections.emptyList();
@@ -420,37 +551,58 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
         List<String> tips = new ArrayList<>();
         if (line.stack instanceof ItemRequirementStack s) {
             ItemStack item = current(s);
-            tips.add(item.isEmpty() ? (s.oreName() == null ? line.type.id().getPath() : s.oreName())
-                    : item.getDisplayName() + " ×" + item.getCount());
-            if (item.hasTagCompound()) tips.add(item.getTagCompound().toString());
+            tips.add(
+                    item.isEmpty()
+                            ? (s.oreName() == null ? line.type.id().getPath() : s.oreName())
+                            : item.getDisplayName() + " ×" + item.getCount());
+            if (item.hasTagCompound()) {
+                tips.add(item.getTagCompound().toString());
+            }
         } else if (line.stack instanceof FluidRequirementStack s) {
             FluidStack fluid = fluidStack(s);
             tips.add(fluid.getLocalizedName() + " " + s.amount() + " mB");
-            if (fluid.tag != null) tips.add(fluid.tag.toString());
+            if (fluid.tag != null) {
+                tips.add(fluid.tag.toString());
+            }
         } else {
             String key = ResourceTypeJeiBridge.magicKey(line);
             String detail = ResourceTypeJeiBridge.description(line);
             if (!key.isEmpty()) {
                 tips.add(tr.apply(key, new Object[0]));
-                if (!(line.stack instanceof MagicResourceType.Cost)) tips.add(detail);
-            } else tips.add(detail.isEmpty() ? line.type.id().toString() : detail);
+                if (!(line.stack instanceof MagicResourceType.Cost)) {
+                    tips.add(detail);
+                }
+            } else {
+                tips.add(detail.isEmpty() ? line.type.id().toString() : detail);
+            }
         }
         tips.addAll(options(line, tr));
         return tips;
     }
 
-    @Override public boolean handleClick(Minecraft mc, int x, int y, int button) {
-        if (button != 0) return false;
-        return view().click(x, y, () -> {
-            ItemStack blueprint = new ItemStack(ModContent.blueprint());
-            ItemBlueprint.setAssociatedMachine(blueprint, recipe.machineId);
-            FlowJeiPlugin.jeiRuntime.getRecipesGui().show(FlowJeiPlugin.recipeRegistry.createFocus(IFocus.Mode.OUTPUT, blueprint));
-        }, () -> {
-            MachineDefinition machine = PreviewMachineBridge.resolve(recipe.machineId);
-            if (machine != null && mc.world != null
-                    && WorldPreviewManager.INSTANCE.startPreview(machine, 1, mc.world.getTotalWorldTime())) {
-                mc.player.closeScreen();
-            }
-        });
+    @Override
+    public boolean handleClick(Minecraft mc, int x, int y, int button) {
+        if (button != 0) {
+            return false;
+        }
+        return view().click(
+                        x,
+                        y,
+                        () -> {
+                            ItemStack blueprint = new ItemStack(ModContent.blueprint());
+                            ItemBlueprint.setAssociatedMachine(blueprint, recipe.machineId);
+                            FlowJeiPlugin.jeiRuntime
+                                    .getRecipesGui()
+                                    .show(FlowJeiPlugin.recipeRegistry.createFocus(IFocus.Mode.OUTPUT, blueprint));
+                        },
+                        () -> {
+                            MachineDefinition machine = PreviewMachineBridge.resolve(recipe.machineId);
+                            if (machine != null
+                                    && mc.world != null
+                                    && WorldPreviewManager.INSTANCE.startPreview(
+                                            machine, 1, mc.world.getTotalWorldTime())) {
+                                mc.player.closeScreen();
+                            }
+                        });
     }
 }

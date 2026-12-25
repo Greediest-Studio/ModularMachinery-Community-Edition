@@ -3,10 +3,6 @@ package com.shiver.mmceu.api.resource;
 import java.util.ArrayList;
 import java.util.Objects;
 
-/**
- * Reusable, single-threaded transaction. All reservations validate before the first write.
- * Rollback must also release actions whose commit has not run or has only partly completed.
- */
 public final class TransactionLog {
     public interface Action {
         default void validate() {}
@@ -15,11 +11,16 @@ public final class TransactionLog {
 
         void rollback();
 
-        /** Identity used to share a pending reservation for the same physical handler. */
-        default Object owner() { return this; }
+        default Object owner() {
+            return this;
+        }
     }
 
-    private enum State { OPEN, FINISHING, CLOSED }
+    private enum State {
+        OPEN,
+        FINISHING,
+        CLOSED
+    }
 
     private final ArrayList<Action> actions = new ArrayList<>();
     private State state = State.OPEN;
@@ -33,23 +34,33 @@ public final class TransactionLog {
         requireOpen();
         for (int i = 0; i < actions.size(); i++) {
             Action action = actions.get(i);
-            if (action.owner() == owner && type.isInstance(action)) return type.cast(action);
+            if (action.owner() == owner && type.isInstance(action)) {
+                return type.cast(action);
+            }
         }
         return null;
     }
 
-    public boolean isEmpty() { return actions.isEmpty(); }
+    public boolean isEmpty() {
+        return actions.isEmpty();
+    }
 
     public void requireOpen() {
-        if (state != State.OPEN) throw new IllegalStateException("Transaction is " + state);
+        if (state != State.OPEN) {
+            throw new IllegalStateException("Transaction is " + state);
+        }
     }
 
     public void commit() {
         requireOpen();
         state = State.FINISHING;
         try {
-            for (Action action : actions) action.validate();
-            for (Action action : actions) action.commit();
+            for (Action action : actions) {
+                action.validate();
+            }
+            for (Action action : actions) {
+                action.commit();
+            }
         } catch (RuntimeException | Error failure) {
             undo(failure);
             throw failure;
@@ -74,12 +85,17 @@ public final class TransactionLog {
             try {
                 actions.get(i).rollback();
             } catch (RuntimeException | Error ex) {
-                if (failure == null) failure = ex;
-                else if (failure != ex) failure.addSuppressed(ex);
+                if (failure == null) {
+                    failure = ex;
+                } else if (failure != ex) {
+                    failure.addSuppressed(ex);
+                }
             }
         }
         if (original == null && failure != null) {
-            if (failure instanceof Error) throw (Error) failure;
+            if (failure instanceof Error) {
+                throw (Error) failure;
+            }
             throw (RuntimeException) failure;
         }
     }
@@ -89,10 +105,13 @@ public final class TransactionLog {
         state = State.CLOSED;
     }
 
-    /** Never discard an outstanding reservation silently. */
     public void clear() {
-        if (state == State.FINISHING) throw new IllegalStateException("Transaction is finishing");
-        if (state == State.OPEN && !actions.isEmpty()) rollback();
+        if (state == State.FINISHING) {
+            throw new IllegalStateException("Transaction is finishing");
+        }
+        if (state == State.OPEN && !actions.isEmpty()) {
+            rollback();
+        }
         state = State.OPEN;
     }
 }

@@ -7,7 +7,6 @@ import com.shiver.mmceu.api.machine.SearchVersionSnapshot.HatchVersions;
 import com.shiver.mmceu.api.resource.ResourceHandler;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.structure.FunctionalSlot;
-import com.shiver.mmceu.structure.MachineBehaviorSpec;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.TileHatch;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
@@ -15,14 +14,13 @@ import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelEqualizerBehavior;
 import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
 import com.shiver.mmceu.hatch.behavior.UpgradeBehavior;
-
+import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Bind on the server thread. Cache bucket indices when compiling a selector or binding an execution. */
 public final class HatchBusIndex {
     private static final int ROLES = HatchRole.values().length;
     private final ResourceTypeRegistry registry;
@@ -56,6 +54,7 @@ public final class HatchBusIndex {
     }
 
     private final Runnable controlsChanged;
+
     public HatchBusIndex(ResourceTypeRegistry registry, Runnable wakeup) {
         this(registry, wakeup, null);
     }
@@ -86,18 +85,24 @@ public final class HatchBusIndex {
             role = tile.ioRole();
             selector = slot.selectorTag == null ? tile.spec().selectorTag() : slot.selectorTag;
             selectedGroup = slot.groupId == null ? tile.behavior(GroupInputBehavior.class) : null;
-            group = selectedGroup != null ? selectedGroup.groupId()
+            group = selectedGroup != null
+                    ? selectedGroup.groupId()
                     : slot.groupId == null ? tile.spec().defaultGroupId() : slot.groupId;
             isolatedProvider = tile.behavior(IsolatedSlotProvider.class);
             isolatedSig = isolatedProvider == null ? 0L : isolatedProvider.isolatedOccupancySignature();
         }
 
-        @Override public void onHatchChanged(long revision, int mask) {
-            if (index >= live.length || live[index] != this) return;
+        @Override
+        public void onHatchChanged(long revision, int mask) {
+            if (index >= live.length || live[index] != this) {
+                return;
+            }
             int nextGroup = selectedGroup == null ? group : selectedGroup.groupId();
             long nextPhysicalId = tile.physicalHatchId();
             long nextIsolatedSig = isolatedProvider == null ? 0L : isolatedProvider.isolatedOccupancySignature();
-            if (role != tile.ioRole() || group != nextGroup || ids[index] != nextPhysicalId
+            if (role != tile.ioRole()
+                    || group != nextGroup
+                    || ids[index] != nextPhysicalId
                     || isolatedSig != nextIsolatedSig) {
                 group = nextGroup;
                 role = tile.ioRole();
@@ -106,8 +111,9 @@ public final class HatchBusIndex {
                 rebuildBuckets();
             }
             versions.set(index, revision);
-            if (controlsChanged != null && (mask & com.shiver.mmceu.api.hatch.ResourceMask.UPGRADE) != 0)
+            if (controlsChanged != null && (mask & com.shiver.mmceu.api.hatch.ResourceMask.UPGRADE) != 0) {
                 controlsChanged.run();
+            }
             wakeup.run();
         }
     }
@@ -116,6 +122,7 @@ public final class HatchBusIndex {
         final String selector;
         final int group;
         final Object[] handlers;
+
         Bucket(String selector, int group, List<Object> values) {
             this.selector = selector;
             this.group = group;
@@ -134,13 +141,19 @@ public final class HatchBusIndex {
 
     void bind(long position, FunctionalSlot slot, Object value, String suffix) {
         Binding old = bindings.remove(position);
-        if (old != null) old.tile.unsubscribe(old);
-        if (value instanceof TileHatch) bindings.put(position, new Binding((TileHatch) value, slot, suffix));
+        if (old != null) {
+            old.tile.unsubscribe(old);
+        }
+        if (value instanceof TileHatch) {
+            bindings.put(position, new Binding((TileHatch) value, slot, suffix));
+        }
     }
 
     public void clear() {
         routingVersion++;
-        for (Binding binding : live) binding.tile.unsubscribe(binding);
+        for (Binding binding : live) {
+            binding.tile.unsubscribe(binding);
+        }
         bindings.clear();
         live = new Binding[0];
         ids = new long[0];
@@ -177,7 +190,10 @@ public final class HatchBusIndex {
     }
 
     private long routingVersion;
-    public long routingVersion() { return routingVersion; }
+
+    public long routingVersion() {
+        return routingVersion;
+    }
 
     private void rebuildBuckets() {
         routingVersion++;
@@ -189,23 +205,30 @@ public final class HatchBusIndex {
             for (HatchRole role : HatchRole.values()) {
                 Map<String, Map<Integer, List<Object>>> selectors = new LinkedHashMap<>();
                 for (Binding binding : live) {
-                    if (binding.role != role) continue;
-                    List<Object> values = selectors.computeIfAbsent(binding.selector, k -> new LinkedHashMap<>())
+                    if (binding.role != role) {
+                        continue;
+                    }
+                    List<Object> values = selectors
+                            .computeIfAbsent(binding.selector, k -> new LinkedHashMap<>())
                             .computeIfAbsent(binding.group, k -> new ArrayList<>());
                     int start = values.size();
                     collect(binding.tile, type, values);
-                    // Both routes share handler identity. A general recipe must see the hatch only once.
                     if (binding.alias != null && values.size() > start) {
-                        selectors.computeIfAbsent(binding.alias, k -> new LinkedHashMap<>())
+                        selectors
+                                .computeIfAbsent(binding.alias, k -> new LinkedHashMap<>())
                                 .computeIfAbsent(binding.group, k -> new ArrayList<>())
                                 .addAll(values.subList(start, values.size()));
                     }
                 }
                 for (Map.Entry<String, Map<Integer, List<Object>>> selector : selectors.entrySet()) {
-                    for (Map.Entry<Integer, List<Object>> group : selector.getValue().entrySet()) {
-                        if (group.getValue().isEmpty()) continue;
+                    for (Map.Entry<Integer, List<Object>> group :
+                            selector.getValue().entrySet()) {
+                        if (group.getValue().isEmpty()) {
+                            continue;
+                        }
                         for (Object value : group.getValue()) {
-                            if (!(value instanceof ResourceHandler) || !((ResourceHandler) value).isNativeThreadSafe()) {
+                            if (!(value instanceof ResourceHandler)
+                                    || !((ResourceHandler) value).isNativeThreadSafe()) {
                                 mainThread = true;
                             }
                         }
@@ -225,11 +248,17 @@ public final class HatchBusIndex {
         List<IsolatedProviderEntry> isolated = new ArrayList<>();
         for (Binding binding : live) {
             ParallelBehavior p = binding.tile.behavior(ParallelBehavior.class);
-            if (p != null) parallels.add(p);
+            if (p != null) {
+                parallels.add(p);
+            }
             ParallelEqualizerBehavior eq = binding.tile.behavior(ParallelEqualizerBehavior.class);
-            if (eq != null) equalizers.add(eq);
+            if (eq != null) {
+                equalizers.add(eq);
+            }
             UpgradeBehavior u = binding.tile.behavior(UpgradeBehavior.class);
-            if (u != null && binding.tile.spec().role() == HatchRole.CONTROL) upgrades.add(u);
+            if (u != null && binding.tile.spec().role() == HatchRole.CONTROL) {
+                upgrades.add(u);
+            }
             SmartInterfaceBehavior s = binding.tile.behavior(SmartInterfaceBehavior.class);
             if (s != null) {
                 smartGroups[smarts.size()] = binding.group;
@@ -238,7 +267,8 @@ public final class HatchBusIndex {
             }
             if (binding.isolatedProvider != null) {
                 binding.isolatedSig = binding.isolatedProvider.isolatedOccupancySignature();
-                isolated.add(new IsolatedProviderEntry(binding.isolatedProvider, binding.role, binding.selector, binding.alias));
+                isolated.add(new IsolatedProviderEntry(
+                        binding.isolatedProvider, binding.role, binding.selector, binding.alias));
             }
         }
         parallelHatches = parallels.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(parallels);
@@ -250,7 +280,9 @@ public final class HatchBusIndex {
     }
 
     public int effectiveParallelLimit(MachineBehaviorSpec spec) {
-        if (!spec.parallelizable) return 1;
+        if (!spec.parallelizable) {
+            return 1;
+        }
         long total = spec.internalParallelism;
         for (int i = 0; i < parallelHatches.size() && total < spec.maxParallelism; i++) {
             total += parallelHatches.get(i).parallel();
@@ -258,37 +290,91 @@ public final class HatchBusIndex {
         return (int) Math.min(spec.maxParallelism, total);
     }
 
-    public List<ParallelBehavior> parallelHatches() { return parallelHatches; }
+    public List<ParallelBehavior> parallelHatches() {
+        return parallelHatches;
+    }
+
     public boolean hasParallelEqualizer() {
-        for (int i = 0; i < equalizerHatches.size(); i++) if (equalizerHatches.get(i).enabled()) return true;
+        for (int i = 0; i < equalizerHatches.size(); i++) {
+            if (equalizerHatches.get(i).enabled()) {
+                return true;
+            }
+        }
         return false;
     }
-    public List<UpgradeBehavior> upgradeBuses() { return upgradeBuses; }
-    public int smartGroup(int index) { return smartGroups[index]; }
-    public List<SmartInterfaceBehavior> smartInterfaces() { return smartInterfaces; }
-    public List<TileHatch> smartInterfaceTiles() { return smartInterfaceTiles; }
-    public List<IsolatedProviderEntry> isolatedProviders() { return isolatedProviders; }
 
-    public int first(int ordinal, HatchRole role) { return offsets[ordinal * ROLES + role.ordinal()]; }
-    public int end(int ordinal, HatchRole role) { return offsets[ordinal * ROLES + role.ordinal() + 1]; }
+    public List<UpgradeBehavior> upgradeBuses() {
+        return upgradeBuses;
+    }
+
+    public int smartGroup(int index) {
+        return smartGroups[index];
+    }
+
+    public List<SmartInterfaceBehavior> smartInterfaces() {
+        return smartInterfaces;
+    }
+
+    public List<TileHatch> smartInterfaceTiles() {
+        return smartInterfaceTiles;
+    }
+
+    public List<IsolatedProviderEntry> isolatedProviders() {
+        return isolatedProviders;
+    }
+
+    public int first(int ordinal, HatchRole role) {
+        return offsets[ordinal * ROLES + role.ordinal()];
+    }
+
+    public int end(int ordinal, HatchRole role) {
+        return offsets[ordinal * ROLES + role.ordinal() + 1];
+    }
+
     public int bucket(int ordinal, HatchRole role, String selector, int group) {
         for (int i = first(ordinal, role); i < end(ordinal, role); i++) {
-            if (buckets[i].group == group && buckets[i].selector.equals(selector)) return i;
+            if (buckets[i].group == group && buckets[i].selector.equals(selector)) {
+                return i;
+            }
         }
         return -1;
     }
 
-    public int size(int bucket) { return buckets[bucket].handlers.length; }
-    public String selector(int bucket) { return buckets[bucket].selector; }
-    public int group(int bucket) { return buckets[bucket].group; }
-    public Object handler(int bucket, int index) { return buckets[bucket].handlers[index]; }
-    public int ordinal(ResourceType<?, ?, ?> type) { return registry.ordinalOf(type); }
-    public boolean mainThreadSnapshotRequired() { return mainThread; }
-    public long[] sharedHatchIds() { return ids; }
-    public HatchVersions versions() { return versions; }
+    public int size(int bucket) {
+        return buckets[bucket].handlers.length;
+    }
 
-    /** The bus coalesces masks within a tick. The physical revisions still change on every write. */
+    public String selector(int bucket) {
+        return buckets[bucket].selector;
+    }
+
+    public int group(int bucket) {
+        return buckets[bucket].group;
+    }
+
+    public Object handler(int bucket, int index) {
+        return buckets[bucket].handlers[index];
+    }
+
+    public int ordinal(ResourceType<?, ?, ?> type) {
+        return registry.ordinalOf(type);
+    }
+
+    public boolean mainThreadSnapshotRequired() {
+        return mainThread;
+    }
+
+    public long[] sharedHatchIds() {
+        return ids;
+    }
+
+    public HatchVersions versions() {
+        return versions;
+    }
+
     public void syncLiveRevisions() {
-        for (int i = 0; i < live.length; i++) versions.set(i, live[i].tile.getRevision());
+        for (int i = 0; i < live.length; i++) {
+            versions.set(i, live[i].tile.getRevision());
+        }
     }
 }

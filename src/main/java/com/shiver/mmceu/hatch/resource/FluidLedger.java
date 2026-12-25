@@ -1,11 +1,10 @@
 package com.shiver.mmceu.hatch.resource;
 
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
+import java.util.Arrays;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidStack;
-
-import java.util.Arrays;
 
 public final class FluidLedger extends BaseLedger<Fluid, FluidRequirementStack> {
     private Fluid[] fluids = new Fluid[8];
@@ -14,7 +13,9 @@ public final class FluidLedger extends BaseLedger<Fluid, FluidRequirementStack> 
     private int size;
 
     private void ensure(int length) {
-        if (length <= amounts.length) return;
+        if (length <= amounts.length) {
+            return;
+        }
         int capacity = Math.max(length, amounts.length * 2);
         fluids = Arrays.copyOf(fluids, capacity);
         tags = Arrays.copyOf(tags, capacity);
@@ -22,7 +23,9 @@ public final class FluidLedger extends BaseLedger<Fluid, FluidRequirementStack> 
     }
 
     void add(FluidStack stack) {
-        if (stack == null || stack.amount <= 0) return;
+        if (stack == null || stack.amount <= 0) {
+            return;
+        }
         ensure(size + 1);
         fluids[size] = stack.getFluid();
         tags[size] = StackTags.copy(stack.tag);
@@ -39,31 +42,48 @@ public final class FluidLedger extends BaseLedger<Fluid, FluidRequirementStack> 
 
     @Override
     public boolean isEmpty() {
-        for (int i = 0; i < size; i++) if (amounts[i] != 0) return false;
+        for (int i = 0; i < size; i++) {
+            if (amounts[i] != 0) {
+                return false;
+            }
+        }
         return true;
     }
 
-    public int entryCount() { return size; }
-    public Fluid keyAt(int index) { return fluids[index]; }
+    public int entryCount() {
+        return size;
+    }
+
+    public Fluid keyAt(int index) {
+        return fluids[index];
+    }
 
     @Override
     public long available(Fluid key) {
         long total = 0;
-        for (int i = 0; i < size; i++) if (fluids[i] == key) total += amounts[i];
+        for (int i = 0; i < size; i++) {
+            if (fluids[i] == key) {
+                total += amounts[i];
+            }
+        }
         return total;
     }
 
     public long available(FluidRequirementStack cost) {
         long total = 0;
         for (int i = 0; i < size; i++) {
-            if (fluids[i] == cost.fluid() && cost.matches(tags[i])) total += amounts[i];
+            if (fluids[i] == cost.fluid() && cost.matches(tags[i])) {
+                total += amounts[i];
+            }
         }
         return total;
     }
 
     @Override
     public void copyResidualsTo(ResourceLedgerView<Fluid, FluidRequirementStack> scratch) {
-        if (scratch == this) return;
+        if (scratch == this) {
+            return;
+        }
         FluidLedger other = (FluidLedger) scratch;
         copySourcesTo(other);
         other.ensure(size);
@@ -76,9 +96,13 @@ public final class FluidLedger extends BaseLedger<Fluid, FluidRequirementStack> 
     @Override
     public boolean tryDeduct(FluidRequirementStack cost, int parallel) {
         long needed = ResourceAmounts.required(cost.amount(), parallel);
-        if (needed < 0 || needed > available(cost)) return false;
+        if (needed < 0 || needed > available(cost)) {
+            return false;
+        }
         for (int i = 0; i < size && needed > 0; i++) {
-            if (fluids[i] != cost.fluid() || !cost.matches(tags[i])) continue;
+            if (fluids[i] != cost.fluid() || !cost.matches(tags[i])) {
+                continue;
+            }
             long used = Math.min(needed, amounts[i]);
             needed -= used;
             amounts[i] -= used;

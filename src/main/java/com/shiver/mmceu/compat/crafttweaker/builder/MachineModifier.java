@@ -33,8 +33,11 @@ public class MachineModifier {
     }
 
     @ZenMethod
-    public static void addJEICategory(String machineName, String key, String displayName, IItemStack icon, int priority) {
-        ScriptBuilders.current().edits(machineName).category(MachineJEICategory.create(key, displayName, icon, priority));
+    public static void addJEICategory(
+            String machineName, String key, String displayName, IItemStack icon, int priority) {
+        ScriptBuilders.current()
+                .edits(machineName)
+                .category(MachineJEICategory.create(key, displayName, icon, priority));
     }
 
     @ZenMethod

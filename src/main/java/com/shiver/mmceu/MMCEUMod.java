@@ -1,11 +1,5 @@
 package com.shiver.mmceu;
 
-import com.shiver.mmceu.core.network.PktAssemblyRequest;
-import com.shiver.mmceu.machine.ControllerWorld;
-import com.shiver.mmceu.structure.StructureEventHook;
-import net.minecraftforge.fluids.FluidRegistry;
-import net.minecraftforge.fml.common.SidedProxy;
-
 import com.shiver.mmceu.compat.CompatPluginManager;
 import com.shiver.mmceu.compat.adapter.BuiltinAdapterPlugin;
 import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
@@ -16,40 +10,49 @@ import com.shiver.mmceu.core.command.CommandReload;
 import com.shiver.mmceu.core.command.MMCEUCommands;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.network.MMCEUNetwork;
+import com.shiver.mmceu.core.network.PktAssemblyRequest;
 import com.shiver.mmceu.core.registry.*;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.builtin.BuiltinHatches;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import com.shiver.mmceu.machine.ControllerWorld;
 import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
 import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
+import com.shiver.mmceu.structure.validation.StructureEventHook;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.SidedProxy;
 import net.minecraftforge.fml.common.event.*;
 import net.minecraftforge.fml.common.network.NetworkRegistry;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 
-@Mod(modid = MMCEUConstants.MODID, name = MMCEUConstants.NAME, version = Tags.VERSION,
-        dependencies = "required-after:forge@[14.21.0.2371,);" +
-                "after:crafttweaker@[4.0.4,);" +
-                "after:zenutils@[1.12.8,);" +
-                "after:jei@[4.13.1.222,);" +
-                "after:appliedenergistics2@[rv6-stable-7,);" +
-                "after:fluxnetworks@[4.1.0,);" +
-                "after:tconstruct@[1.12.2-2.12.0.157,);" +
-                "after:enderio;" +
-                "after:endertweaker;" +
-                "after:thermalexpansion@[5.5.0,);",
+@Mod(
+        modid = MMCEUConstants.MODID,
+        name = MMCEUConstants.NAME,
+        version = Tags.VERSION,
+        dependencies = "required-after:forge@[14.21.0.2371,);" + "after:crafttweaker@[4.0.4,);"
+                + "after:zenutils@[1.12.8,);"
+                + "after:jei@[4.13.1.222,);"
+                + "after:appliedenergistics2@[rv6-stable-7,);"
+                + "after:fluxnetworks@[4.1.0,);"
+                + "after:tconstruct@[1.12.2-2.12.0.157,);"
+                + "after:enderio;"
+                + "after:endertweaker;"
+                + "after:thermalexpansion@[5.5.0,);",
         acceptedMinecraftVersions = "[1.12, 1.13)",
-        acceptableRemoteVersions = "[2.1.0, 2.4.0)"
-)
+        acceptableRemoteVersions = "[2.1.0, 2.4.0)")
 public final class MMCEUMod {
     public static final Logger LOG = LogManager.getLogger(MMCEUConstants.MODID);
-    static { FluidRegistry.enableUniversalBucket(); }
+
+    static {
+        FluidRegistry.enableUniversalBucket();
+    }
 
     @Mod.Instance(MMCEUConstants.MODID)
     public static MMCEUMod instance;
@@ -61,7 +64,8 @@ public final class MMCEUMod {
     private CommandReload command;
     private com.shiver.mmceu.core.command.CommandSyntax syntaxCommand;
 
-    @Mod.EventHandler public void preInit(FMLPreInitializationEvent event) throws IOException {
+    @Mod.EventHandler
+    public void preInit(FMLPreInitializationEvent event) throws IOException {
         event.getModMetadata().version = Tags.VERSION;
         Path config = event.getModConfigurationDirectory().toPath();
         Path root = config.resolve(MMCEUConstants.MODID);
@@ -77,8 +81,8 @@ public final class MMCEUMod {
         plugins.load(types, hatches);
         plugins.failures().forEach((id, error) -> LOG.error("Cannot initialize " + id, error));
         boolean ct = Loader.isModLoaded("crafttweaker");
-        java.util.function.Supplier<DefinitionIRBundle> ctSupplier = ct
-                ? Scripts.supplier() : () -> new DefinitionIRBundle.Builder().build();
+        java.util.function.Supplier<DefinitionIRBundle> ctSupplier =
+                ct ? Scripts.supplier() : () -> new DefinitionIRBundle.Builder().build();
         syntaxCommand = new com.shiver.mmceu.core.command.CommandSyntax(machines, ctSupplier);
         ModContent.discoverDedicatedControllers(machines);
         MinecraftForge.EVENT_BUS.register(new ModContent());
@@ -105,11 +109,13 @@ public final class MMCEUMod {
         }
     }
 
-    @Mod.EventHandler public void init(FMLInitializationEvent event) {
+    @Mod.EventHandler
+    public void init(FMLInitializationEvent event) {
         NetworkRegistry.INSTANCE.registerGuiHandler(this, new MMCEUGuiHandler());
     }
 
-    @Mod.EventHandler public void postInit(FMLPostInitializationEvent event) {
+    @Mod.EventHandler
+    public void postInit(FMLPostInitializationEvent event) {
         proxy.postInit();
     }
 
@@ -119,17 +125,22 @@ public final class MMCEUMod {
         }
     }
 
-    @Mod.EventHandler public void loadComplete(FMLLoadCompleteEvent event) {
+    @Mod.EventHandler
+    public void loadComplete(FMLLoadCompleteEvent event) {
         ensureInitialLoad();
     }
 
-    @Mod.EventHandler public void serverStarting(FMLServerStartingEvent event) {
-        MMCEUCommands.register(event, command, syntaxCommand != null ? syntaxCommand : new com.shiver.mmceu.core.command.CommandSyntax());
+    @Mod.EventHandler
+    public void serverStarting(FMLServerStartingEvent event) {
+        MMCEUCommands.register(
+                event,
+                command,
+                syntaxCommand != null ? syntaxCommand : new com.shiver.mmceu.core.command.CommandSyntax());
         ensureInitialLoad();
     }
 
-    @Mod.EventHandler public void serverStopping(FMLServerStoppingEvent event) {
-        // The three event subscribers own their tick hooks and normally release each world on unload.
+    @Mod.EventHandler
+    public void serverStopping(FMLServerStoppingEvent event) {
         PktAssemblyRequest.stopAll();
         ControllerWorld.stopAll();
         StructureEventHook.stopAll();

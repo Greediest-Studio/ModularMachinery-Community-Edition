@@ -1,18 +1,18 @@
 package com.shiver.mmceu.compat.crafttweaker.upgrade;
 
-import net.minecraft.item.ItemStack;
-
 import java.util.List;
 import java.util.function.Function;
+import net.minecraft.item.ItemStack;
 
-/** Only called on clients that have loaded CraftTweaker. */
 public final class UpgradeDescriptions {
     private UpgradeDescriptions() {}
 
     public static void appendBus(Iterable<ItemStack> stacks, Function<String, String> title, List<String> lines) {
         BusUpgrades upgrades = new BusUpgrades();
         for (ItemStack stack : stacks) {
-            if (stack.isEmpty()) continue;
+            if (stack.isEmpty()) {
+                continue;
+            }
             for (MachineUpgrade upgrade : RegistryUpgrade.getItemUpgradeList(stack.copy())) {
                 upgrades.add(upgrade, stack.getCount());
             }
@@ -20,7 +20,9 @@ public final class UpgradeDescriptions {
         for (MachineUpgrade upgrade : upgrades.entries()) {
             UpgradeType type = upgrade.getType();
             String name = type.localizedName;
-            if (name == null || name.isEmpty()) name = type.getName();
+            if (name == null || name.isEmpty()) {
+                name = type.getName();
+            }
             lines.add(title.apply(name + " ×" + upgrade.getStackSize()));
             List<String> description = upgrade.getBusGUIDescriptions();
             lines.addAll(description.isEmpty() ? upgrade.getDescriptions() : description);
@@ -28,7 +30,9 @@ public final class UpgradeDescriptions {
     }
 
     public static void appendTooltip(ItemStack stack, List<String> lines) {
-        if (stack.isEmpty() || !RegistryUpgrade.supportsUpgrade(stack)) return;
+        if (stack.isEmpty() || !RegistryUpgrade.supportsUpgrade(stack)) {
+            return;
+        }
         for (MachineUpgrade upgrade : RegistryUpgrade.getItemUpgradeList(stack.copy())) {
             lines.addAll(upgrade.getDescriptions());
         }

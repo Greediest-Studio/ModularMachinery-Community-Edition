@@ -43,12 +43,14 @@ public class MachineJEICategory {
 
     @ZenMethod
     public static MachineJEICategory create(String key, String displayName, IItemStack icon) {
-        return new MachineJEICategory(key, displayName, icon != null ? ((ItemStack) icon.getInternal()).copy() : ItemStack.EMPTY);
+        return new MachineJEICategory(
+                key, displayName, icon != null ? ((ItemStack) icon.getInternal()).copy() : ItemStack.EMPTY);
     }
 
     @ZenMethod
     public static MachineJEICategory create(String key, String displayName, IItemStack icon, int priority) {
-        return new MachineJEICategory(key, displayName, icon != null ? ((ItemStack) icon.getInternal()).copy() : ItemStack.EMPTY, priority);
+        return new MachineJEICategory(
+                key, displayName, icon != null ? ((ItemStack) icon.getInternal()).copy() : ItemStack.EMPTY, priority);
     }
 
     @ZenGetter("key")

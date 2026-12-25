@@ -1,5 +1,13 @@
 package com.shiver.mmceu.client.preview.render;
 
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
@@ -7,33 +15,20 @@ import net.minecraft.client.renderer.vertex.VertexBuffer;
 import net.minecraft.util.math.BlockPos;
 import org.lwjgl.opengl.GL11;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.util.Collections;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
-
-/**
- * GPU-side VBO container for a single 16x16x16 section (or single Y-slice/cap).
- * Allocates {@link VertexBuffer} handles lazily ONLY for non-empty render layers and tracks exact VRAM bytes.
- */
 public final class SectionGpuMesh {
     public static final int LAYER_COUNT = SectionMeshData.LAYER_COUNT;
 
-    private static final AtomicInteger ACTIVE_VBO_HANDLES  = new AtomicInteger(0);
-    private static final AtomicLong    TOTAL_GPU_BYTES     = new AtomicLong(0);
+    private static final AtomicInteger ACTIVE_VBO_HANDLES = new AtomicInteger(0);
+    private static final AtomicLong TOTAL_GPU_BYTES = new AtomicLong(0);
 
     private final float minX, minY, minZ;
     private final float maxX, maxY, maxZ;
 
-    private final VertexBuffer[] buffers    = new VertexBuffer[LAYER_COUNT];
-    private final int[]          layerBytes = new int[LAYER_COUNT];
-    private       long           totalBytes = 0L;
-    private       List<BlockPos> tesrPositions = Collections.emptyList();
-    private       boolean        disposed   = false;
+    private final VertexBuffer[] buffers = new VertexBuffer[LAYER_COUNT];
+    private final int[] layerBytes = new int[LAYER_COUNT];
+    private long totalBytes = 0L;
+    private List<BlockPos> tesrPositions = Collections.emptyList();
+    private boolean disposed = false;
 
     public SectionGpuMesh(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
         this.minX = minX;
@@ -52,11 +47,6 @@ public final class SectionGpuMesh {
         return TOTAL_GPU_BYTES.get();
     }
 
-    /**
-     * Uploads compiled CPU mesh data into per-layer OpenGL VBOs on the render thread.
-     *
-     * @return delta in allocated GPU bytes (positive if grew, negative if shrank).
-     */
     public long upload(@Nonnull SectionMeshData data, @Nonnull StagingBuffer staging) {
         if (disposed) {
             return 0L;
@@ -96,10 +86,6 @@ public final class SectionGpuMesh {
         return !disposed && buffers[layerIdx] != null && layerBytes[layerIdx] > 0;
     }
 
-    /**
-     * Draws a single render layer. Caller is responsible for enabling/disabling vertex client states
-     * once per layer pass so thousands of sections draw with minimal state churn.
-     */
     public void drawLayerBound(int layerIdx) {
         VertexBuffer vbo = buffers[layerIdx];
         if (vbo == null) {
@@ -115,10 +101,6 @@ public final class SectionGpuMesh {
         vbo.drawArrays(GL11.GL_QUADS);
     }
 
-    /**
-     * Draws a solid layer's vertex positions only (used for Depth Pre-Pass without alpha testing).
-     * Caller must have enabled {@code GL_VERTEX_ARRAY}.
-     */
     public void drawLayerDepthOnly(int layerIdx) {
         VertexBuffer vbo = buffers[layerIdx];
         if (vbo == null) {
@@ -129,10 +111,6 @@ public final class SectionGpuMesh {
         vbo.drawArrays(GL11.GL_QUADS);
     }
 
-    /**
-     * Draws a cutout layer's vertex positions and primary texture UVs (used for alpha-tested Depth Pre-Pass).
-     * Caller must have enabled {@code GL_VERTEX_ARRAY} and {@code GL_TEXTURE_COORD_ARRAY} on {@code defaultTexUnit}.
-     */
     public void drawLayerDepthAlphaTest(int layerIdx) {
         VertexBuffer vbo = buffers[layerIdx];
         if (vbo == null) {
@@ -211,19 +189,19 @@ public final class SectionGpuMesh {
         }
     }
 
-    /**
-     * Batched GPU container for POSITION_COLOR highlight overlays (solid quad faces + crisp wireframe lines).
-     */
     public static final class HighlightGpuMesh {
         @Nullable
         private VertexBuffer vbo;
-        private int          byteSize;
+
+        private int byteSize;
+
         @Nullable
         private VertexBuffer lineVbo;
-        private int          lineByteSize;
-        private int          blockCount;
-        private boolean      truncated;
-        private boolean      disposed;
+
+        private int lineByteSize;
+        private int blockCount;
+        private boolean truncated;
+        private boolean disposed;
 
         public void upload(@Nonnull SectionMeshData.HighlightMeshData data, @Nonnull StagingBuffer staging) {
             if (disposed) {
@@ -288,9 +266,6 @@ public final class SectionGpuMesh {
             GlStateManager.glDisableClientState(GL11.GL_VERTEX_ARRAY);
         }
 
-        /**
-         * Draws quads assuming {@code GL_VERTEX_ARRAY} and {@code GL_COLOR_ARRAY} are already enabled by caller.
-         */
         public void drawBound() {
             if (disposed || vbo == null || byteSize <= 0) {
                 return;
@@ -317,9 +292,6 @@ public final class SectionGpuMesh {
             GlStateManager.glLineWidth(1.0F);
         }
 
-        /**
-         * Draws lines assuming {@code GL_VERTEX_ARRAY}, {@code GL_COLOR_ARRAY}, and line width are already set by caller.
-         */
         public void drawLinesBound() {
             if (disposed || lineVbo == null || lineByteSize <= 0) {
                 return;
@@ -338,10 +310,6 @@ public final class SectionGpuMesh {
             return !disposed && lineVbo != null && lineByteSize > 0;
         }
 
-        /**
-         * Draws quad faces using a uniform constant RGBA color (ignoring per-vertex colors),
-         * used for rendering a dimmer X-ray silhouette strictly behind occluding geometry ({@code GL_GREATER}).
-         */
         public void drawUniformColor(float r, float g, float b, float a) {
             if (disposed || vbo == null || byteSize <= 0) {
                 return;
@@ -358,9 +326,6 @@ public final class SectionGpuMesh {
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         }
 
-        /**
-         * Draws wireframe lines using a uniform constant RGBA color (for dimmer X-ray edges behind blocks).
-         */
         public void drawLinesUniformColor(float r, float g, float b, float a, float lineWidth) {
             if (disposed || lineVbo == null || lineByteSize <= 0) {
                 return;
@@ -395,9 +360,6 @@ public final class SectionGpuMesh {
             return truncated;
         }
 
-        /**
-         * Clears the currently uploaded highlight VBOs while keeping this holder reusable for future uploads.
-         */
         public void clear() {
             int freed = byteSize + lineByteSize;
             if (vbo != null) {
@@ -426,9 +388,6 @@ public final class SectionGpuMesh {
         }
     }
 
-    /**
-     * Reusable direct staging buffer on the render thread for zero-leak VBO uploads.
-     */
     public static final class StagingBuffer {
         private static final int MAX_RETAINED_CAPACITY = 8 * 1024 * 1024;
         private ByteBuffer buffer = ByteBuffer.allocateDirect(64 * 1024).order(ByteOrder.nativeOrder());

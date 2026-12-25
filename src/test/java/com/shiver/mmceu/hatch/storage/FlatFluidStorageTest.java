@@ -1,16 +1,19 @@
 package com.shiver.mmceu.hatch.storage;
 
+import static net.minecraftforge.fluids.FluidRegistry.*;
+import static org.junit.Assert.*;
+
 import net.minecraft.init.Bootstrap;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.fluids.FluidStack;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import static net.minecraftforge.fluids.FluidRegistry.*;
-import static org.junit.Assert.*;
-
 public class FlatFluidStorageTest {
-    @BeforeClass public static void bootstrap() { Bootstrap.register(); }
+    @BeforeClass
+    public static void bootstrap() {
+        Bootstrap.register();
+    }
 
     @Test
     public void uniqueFluidCannotSpillOrBypassWithDifferentTag() {
@@ -30,7 +33,7 @@ public class FlatFluidStorageTest {
 
     @Test
     public void multiTankSimulationAndReturnedStacksAreIndependent() {
-        FlatFluidStorage tanks = new FlatFluidStorage(new int[]{100, 200, 300}, false);
+        FlatFluidStorage tanks = new FlatFluidStorage(new int[] {100, 200, 300}, false);
         FluidStack water = new FluidStack(WATER, 280);
         assertEquals(280, tanks.fill(water, false));
         assertEquals(0, tanks.getRevision());
@@ -48,7 +51,8 @@ public class FlatFluidStorageTest {
         assertEquals(2, tanks.getRevision());
     }
 
-    @Test public void transactionForksIsolateDebitsAndRetainOneFluidPerSlot() {
+    @Test
+    public void transactionForksIsolateDebitsAndRetainOneFluidPerSlot() {
         FlatFluidStorage live = new FlatFluidStorage(2, 1000, true);
         live.fill(new FluidStack(WATER, 1000), true);
         FlatFluidStorage working = live.fork();

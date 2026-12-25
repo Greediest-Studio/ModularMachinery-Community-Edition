@@ -3,6 +3,8 @@ package com.shiver.mmceu.compat.mekanism;
 import com.shiver.mmceu.MMCEUMod;
 import com.shiver.mmceu.api.hatch.ChangeSource;
 import com.shiver.mmceu.api.resource.ResourceHandler;
+import java.util.Objects;
+import javax.annotation.Nullable;
 import mekanism.api.gas.Gas;
 import mekanism.api.gas.GasStack;
 import mekanism.api.gas.GasTankInfo;
@@ -11,10 +13,6 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.EnumFacing;
 
-import javax.annotation.Nullable;
-import java.util.Objects;
-
-/** Main-thread storage. Published stacks are never mutated or exposed to callers. */
 public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Gauge, ChangeSource, IGasHandler {
     private GasStack[] tanks;
     private final int capacity;
@@ -22,47 +20,86 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
     private long revision;
     private Runnable listener;
 
-    public FlatGasStorage(int count, int capacity) { this(count, capacity, false); }
+    public FlatGasStorage(int count, int capacity) {
+        this(count, capacity, false);
+    }
 
     public FlatGasStorage(int count, int capacity, boolean oneGasOneSlot) {
-        if (count <= 0 || capacity <= 0) throw new IllegalArgumentException("Invalid gas dimensions");
+        if (count <= 0 || capacity <= 0) {
+            throw new IllegalArgumentException("Invalid gas dimensions");
+        }
         tanks = new GasStack[count];
         this.capacity = capacity;
         this.oneGasOneSlot = oneGasOneSlot;
     }
 
-    @Override public long getRevision() { return revision; }
-    @Override public void setChangeListener(@Nullable Runnable callback) { listener = callback; }
+    @Override
+    public long getRevision() {
+        return revision;
+    }
+
+    @Override
+    public void setChangeListener(@Nullable Runnable callback) {
+        listener = callback;
+    }
 
     private void changed() {
         revision++;
-        if (listener != null) listener.run();
+        if (listener != null) {
+            listener.run();
+        }
     }
 
-    @Override public long amount() {
+    @Override
+    public long amount() {
         long total = 0;
-        for (GasStack stack : tanks) if (stack != null) total += stack.amount;
+        for (GasStack stack : tanks) {
+            if (stack != null) {
+                total += stack.amount;
+            }
+        }
         return total;
     }
-    @Override public long capacity() { return (long) tanks.length * capacity; }
-    @Override public String unit() {
+
+    @Override
+    public long capacity() {
+        return (long) tanks.length * capacity;
+    }
+
+    @Override
+    public String unit() {
         return tanks.length == 1 && tanks[0] != null ? tanks[0].getGas().getName() : "gas";
     }
 
-    public int getTankCount() { return tanks.length; }
-    public int getCapacity() { return capacity; }
+    public int getTankCount() {
+        return tanks.length;
+    }
+
+    public int getCapacity() {
+        return capacity;
+    }
 
     @Nullable
-    public GasStack getTank(int slot) { return tanks[slot] == null ? null : tanks[slot].copy(); }
+    public GasStack getTank(int slot) {
+        return tanks[slot] == null ? null : tanks[slot].copy();
+    }
 
     public long stored(Gas gas) {
         long amount = 0;
-        for (GasStack stack : tanks) if (stack != null && stack.getGas() == gas) amount += stack.amount;
+        for (GasStack stack : tanks) {
+            if (stack != null && stack.getGas() == gas) {
+                amount += stack.amount;
+            }
+        }
         return amount;
     }
 
     void accumulate(GasLedger ledger) {
-        for (GasStack stack : tanks) if (stack != null) ledger.add(stack.getGas(), stack.amount);
+        for (GasStack stack : tanks) {
+            if (stack != null) {
+                ledger.add(stack.getGas(), stack.amount);
+            }
+        }
     }
 
     public long fill(Gas gas, long amount, boolean execute) {
@@ -73,16 +110,19 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
         return transfer(gas, amount, false, execute);
     }
 
-    // Prefer matching tanks, even when an earlier tank is empty.
     private long transfer(Gas gas, long amount, boolean fill, boolean execute) {
         Objects.requireNonNull(gas);
-        if (amount <= 0) return 0;
+        if (amount <= 0) {
+            return 0;
+        }
         long left = amount;
         search:
         for (int pass = 0; pass < (fill ? 2 : 1); pass++) {
             for (int i = 0; i < tanks.length; i++) {
                 GasStack stack = tanks[i];
-                if (pass == 0 ? stack == null || stack.getGas() != gas : stack != null) continue;
+                if (pass == 0 ? stack == null || stack.getGas() != gas : stack != null) {
+                    continue;
+                }
                 int old = stack == null ? 0 : stack.amount;
                 int moved = (int) Math.min(left, fill ? capacity - old : old);
                 if (execute && moved > 0) {
@@ -90,10 +130,14 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
                     tanks[i] = next == 0 ? null : new GasStack(gas, next);
                 }
                 left -= moved;
-                if (left == 0 || oneGasOneSlot) break search;
+                if (left == 0 || oneGasOneSlot) {
+                    break search;
+                }
             }
         }
-        if (execute && left != amount) changed();
+        if (execute && left != amount) {
+            changed();
+        }
         return amount - left;
     }
 
@@ -106,7 +150,9 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
     public void swapContents(FlatGasStorage other) {
         for (int i = 0; i < tanks.length; i++) {
             GasStack a = tanks[i], b = other.tanks[i];
-            if (a == b || (a != null && b != null && a.getGas() == b.getGas() && a.amount == b.amount)) continue;
+            if (a == b || (a != null && b != null && a.getGas() == b.getGas() && a.amount == b.amount)) {
+                continue;
+            }
             GasStack[] old = tanks;
             tanks = other.tanks;
             other.tanks = old;
@@ -118,7 +164,9 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
     public void writeToNbt(NBTTagCompound tag) {
         NBTTagList list = new NBTTagList();
         for (int i = 0; i < tanks.length; i++) {
-            if (tanks[i] == null) continue;
+            if (tanks[i] == null) {
+                continue;
+            }
             NBTTagCompound entry = new NBTTagCompound();
             tanks[i].write(entry);
             entry.setInteger("Tank", i);
@@ -138,7 +186,9 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
                 continue;
             }
             GasStack stack = GasStack.readFromNBT(entry);
-            if (stack == null || stack.getGas() == null || stack.amount <= 0
+            if (stack == null
+                    || stack.getGas() == null
+                    || stack.amount <= 0
                     || (oneGasOneSlot && restored.stored(stack.getGas()) > 0)) {
                 MMCEUMod.LOG.warn("Skipping invalid or duplicate gas in tank {}", slot);
                 continue;
@@ -160,9 +210,13 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
     @Override
     @Nullable
     public GasStack drawGas(EnumFacing side, int amount, boolean execute) {
-        if (amount <= 0) return null;
+        if (amount <= 0) {
+            return null;
+        }
         for (GasStack stack : tanks) {
-            if (stack == null) continue;
+            if (stack == null) {
+                continue;
+            }
             Gas gas = stack.getGas();
             return new GasStack(gas, (int) drain(gas, amount, execute));
         }
@@ -171,14 +225,24 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
 
     @Override
     public boolean canReceiveGas(EnumFacing side, Gas gas) {
-        if (gas != null) return fill(gas, 1, false) > 0;
-        for (GasStack stack : tanks) if (stack == null || stack.amount < capacity) return true;
+        if (gas != null) {
+            return fill(gas, 1, false) > 0;
+        }
+        for (GasStack stack : tanks) {
+            if (stack == null || stack.amount < capacity) {
+                return true;
+            }
+        }
         return false;
     }
 
     @Override
     public boolean canDrawGas(EnumFacing side, Gas gas) {
-        for (GasStack stack : tanks) if (stack != null && (gas == null || stack.getGas() == gas)) return true;
+        for (GasStack stack : tanks) {
+            if (stack != null && (gas == null || stack.getGas() == gas)) {
+                return true;
+            }
+        }
         return false;
     }
 
@@ -188,9 +252,20 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
         for (int i = 0; i < info.length; i++) {
             GasStack stack = tanks[i];
             info[i] = new GasTankInfo() {
-                @Override public GasStack getGas() { return stack == null ? null : stack.copy(); }
-                @Override public int getStored() { return stack == null ? 0 : stack.amount; }
-                @Override public int getMaxGas() { return capacity; }
+                @Override
+                public GasStack getGas() {
+                    return stack == null ? null : stack.copy();
+                }
+
+                @Override
+                public int getStored() {
+                    return stack == null ? 0 : stack.amount;
+                }
+
+                @Override
+                public int getMaxGas() {
+                    return capacity;
+                }
             };
         }
         return info;

@@ -1,7 +1,6 @@
 package com.shiver.mmceu.mixin.minecraft;
 
 import com.shiver.mmceu.machine.TileController;
-
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
 import net.minecraft.tileentity.TileEntity;
@@ -18,18 +17,15 @@ public class MixinTileEntityRendererDispatcher {
     @Shadow
     public static TileEntityRendererDispatcher instance;
 
-    /**
-     * Prevents MBD from hiding the controller's TESR.
-     */
     @Inject(
-        method = "getRenderer(Lnet/minecraft/tileentity/TileEntity;)Lnet/minecraft/client/renderer/tileentity/TileEntitySpecialRenderer;",
-        at = @At("HEAD"),
-        cancellable = true
-    )
-    private <T extends TileEntity> void injectGetRenderer(TileEntity te, CallbackInfoReturnable<TileEntitySpecialRenderer<T>> cir) {
+            method =
+                    "getRenderer(Lnet/minecraft/tileentity/TileEntity;)Lnet/minecraft/client/renderer/tileentity/TileEntitySpecialRenderer;",
+            at = @At("HEAD"),
+            cancellable = true)
+    private <T extends TileEntity> void injectGetRenderer(
+            TileEntity te, CallbackInfoReturnable<TileEntitySpecialRenderer<T>> cir) {
         if (te instanceof TileController) {
             cir.setReturnValue(instance.getRenderer(te.getClass()));
         }
     }
-
 }

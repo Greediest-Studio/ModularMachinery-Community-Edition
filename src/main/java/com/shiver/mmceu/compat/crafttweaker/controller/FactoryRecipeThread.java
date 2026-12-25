@@ -22,16 +22,38 @@ public final class FactoryRecipeThread extends RecipeThread {
         this.name = name;
     }
 
-    @ZenMethod public static FactoryRecipeThread createCoreThread(String threadName) {
+    @ZenMethod
+    public static FactoryRecipeThread createCoreThread(String threadName) {
         return new FactoryRecipeThread(null, threadName);
     }
-    @ZenGetter("isWorking") public boolean isWorking() { return getActiveRecipe() != null; }
-    @ZenGetter("isIdle") public boolean isIdle() { return !isWorking(); }
-    @ZenGetter("isCoreThread") public boolean isCoreThread() { return name != null; }
-    @ZenGetter("threadName") public String getThreadName() { return name; }
-    @ZenMethod public FactoryRecipeThread addRecipe(String recipeName) {
+
+    @ZenGetter("isWorking")
+    public boolean isWorking() {
+        return getActiveRecipe() != null;
+    }
+
+    @ZenGetter("isIdle")
+    public boolean isIdle() {
+        return !isWorking();
+    }
+
+    @ZenGetter("isCoreThread")
+    public boolean isCoreThread() {
+        return name != null;
+    }
+
+    @ZenGetter("threadName")
+    public String getThreadName() {
+        return name;
+    }
+
+    @ZenMethod
+    public FactoryRecipeThread addRecipe(String recipeName) {
         recipes.add(NamespaceAliases.parse(recipeName));
         return this;
     }
-    public Set<ResourceLocation> recipes() { return Collections.unmodifiableSet(recipes); }
+
+    public Set<ResourceLocation> recipes() {
+        return Collections.unmodifiableSet(recipes);
+    }
 }

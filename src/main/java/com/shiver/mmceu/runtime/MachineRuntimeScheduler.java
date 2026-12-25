@@ -6,14 +6,12 @@ import com.shiver.mmceu.api.machine.SearchProposal;
 import com.shiver.mmceu.api.machine.SearchVersionSnapshot;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
-/** One owner thread per scheduler. Only detached searches and publication to the FIFO run on workers. */
 public final class MachineRuntimeScheduler implements AutoCloseable {
     private final Thread owner = Thread.currentThread();
     private final Long2ObjectOpenHashMap<Entry> registered = new Long2ObjectOpenHashMap<>();
@@ -43,7 +41,8 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
         this(workerCount, capacity, budgetNanos, clock, 0);
     }
 
-    public MachineRuntimeScheduler(int workerCount, int capacity, long budgetNanos, LongSupplier clock, long initialTick) {
+    public MachineRuntimeScheduler(
+            int workerCount, int capacity, long budgetNanos, LongSupplier clock, long initialTick) {
         tick = initialTick;
         wheel = new HashedTimingWheel(tick);
         this.capacity = capacity;
@@ -59,7 +58,9 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
         int index = -1;
         boolean queued, removed, activeSlots, waiting, paused;
 
-        Entry(ScheduledMachine machine) { this.machine = machine; }
+        Entry(ScheduledMachine machine) {
+            this.machine = machine;
+        }
     }
 
     private final class Timer extends HashedTimingWheel.TimerEntry implements MainThreadCommitBudget.CommitTask {
@@ -73,23 +74,32 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
             this.slot = slot;
         }
 
-        @Override public void commit() {
+        @Override
+        public void commit() {
             outstanding--;
             queued = false;
-            if (entry.removed || entry.timers.get(slot) != this || entry.paused) return;
+            if (entry.removed || entry.timers.get(slot) != this || entry.paused) {
+                return;
+            }
             if (!entry.machine.canRun()) {
                 wake(entry);
                 return;
             }
             entry.timers.remove(slot);
             entry.machine.onTimedSlotComplete(slot, tick);
-            if (!entry.removed) wake(entry);
+            if (!entry.removed) {
+                wake(entry);
+            }
         }
     }
 
     private void checkOwner() {
-        if (Thread.currentThread() != owner) throw new IllegalStateException("Controller thread required");
-        if (closed) throw new IllegalStateException("Scheduler closed");
+        if (Thread.currentThread() != owner) {
+            throw new IllegalStateException("Controller thread required");
+        }
+        if (closed) {
+            throw new IllegalStateException("Scheduler closed");
+        }
     }
 
     public void register(ScheduledMachine machine) {
@@ -101,16 +111,24 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
     }
 
     public void unregister(ScheduledMachine machine) {
-        if (closed) return;
+        if (closed) {
+            return;
+        }
         checkOwner();
         Entry entry = registered.get(machine.schedulerId());
-        if (entry == null || entry.machine != machine) return;
+        if (entry == null || entry.machine != machine) {
+            return;
+        }
         registered.remove(machine.schedulerId());
         groups.unregister(machine);
         entry.removed = true;
         entry.token.next();
-        if (entry.queued) wakeups.remove(entry);
-        for (Timer timer : entry.timers.values()) wheel.cancel(timer);
+        if (entry.queued) {
+            wakeups.remove(entry);
+        }
+        for (Timer timer : entry.timers.values()) {
+            wheel.cancel(timer);
+        }
         entry.timers.clear();
         refresh(entry);
     }
@@ -118,7 +136,9 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
     public void notifyWakeup(ScheduledMachine machine) {
         checkOwner();
         Entry entry = registered.get(machine.schedulerId());
-        if (entry != null && entry.machine == machine) wake(entry);
+        if (entry != null && entry.machine == machine) {
+            wake(entry);
+        }
     }
 
     public void notifyTopologyChanged(ScheduledMachine machine) {
@@ -127,30 +147,38 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
         notifyWakeup(machine);
     }
 
-    public long currentTick() { return tick; }
+    public long currentTick() {
+        return tick;
+    }
 
-    /** Reattach persisted slots after validating the structure. No search or second input debit. */
     public void restoreSlots(ScheduledMachine machine, boolean activeSlots, int slot, long remaining) {
         checkOwner();
         Entry entry = registered.get(machine.schedulerId());
-        if (entry == null || entry.machine != machine) throw new IllegalArgumentException("Unknown controller");
+        if (entry == null || entry.machine != machine) {
+            throw new IllegalArgumentException("Unknown controller");
+        }
         entry.activeSlots = activeSlots;
         if (slot >= 0 && !entry.timers.containsKey(slot)) {
             Timer timer = new Timer(entry, slot);
             timer.remaining = Math.max(1, remaining);
-            if (!entry.paused) wheel.schedule(Math.addExact(tick, timer.remaining), timer);
+            if (!entry.paused) {
+                wheel.schedule(Math.addExact(tick, timer.remaining), timer);
+            }
             entry.timers.put(slot, timer);
         }
         refresh(entry);
     }
 
-    /** Abandon a running timed slot, for example when a structure breaks. */
     public void cancelTimedSlot(ScheduledMachine machine, int slot) {
         checkOwner();
         Entry entry = registered.get(machine.schedulerId());
-        if (entry == null || entry.machine != machine) return;
+        if (entry == null || entry.machine != machine) {
+            return;
+        }
         Timer timer = entry.timers.remove(slot);
-        if (timer != null) wheel.cancel(timer);
+        if (timer != null) {
+            wheel.cancel(timer);
+        }
         refresh(entry);
     }
 
@@ -175,7 +203,6 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
         }
     }
 
-    /** Swap removal keeps the tick loop compact. A machine with both event and timed slots counts as active. */
     private void refresh(Entry entry) {
         boolean run = !entry.removed && (entry.machine.hasMachineTickEvent() || (entry.activeSlots && !entry.paused));
         if (run && entry.index < 0) {
@@ -201,28 +228,33 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
 
     public void tick(long currentTick) {
         checkOwner();
-        if (started && currentTick <= tick) throw new IllegalArgumentException("Expected a new tick");
+        if (started && currentTick <= tick) {
+            throw new IllegalArgumentException("Expected a new tick");
+        }
         started = true;
         tick = currentTick;
-        // Freeze the eligible prefix. New searches cannot commit in their launch tick, even on a fast worker.
         wheel.advanceTo(currentTick, onExpiry);
         int ready = commits.pendingCount();
-        // Event callbacks can unregister any peer. Freeze only the active references in reusable storage.
         int count = activeCount;
-        if (count > 0) System.arraycopy(active, 0, frame, 0, count);
-        // Check pending snapshots before this tick's own FE/fluid writes can invalidate them.
-        // Freeze both prefixes first: new active machines and search retries start next tick.
+        if (count > 0) {
+            System.arraycopy(active, 0, frame, 0, count);
+        }
         int limit = wakeups.size();
         deferred += ready - commits.drainWithinBudget(budgetNanos, ready);
         for (int i = 0; i < count; i++) {
             Entry entry = frame[i];
             frame[i] = null;
-            if (entry.index < 0) continue;
+            if (entry.index < 0) {
+                continue;
+            }
             boolean hadActive = entry.activeSlots;
             entry.activeSlots = entry.machine.tickActive(tick);
             if (!entry.removed) {
-                if (hadActive && !entry.activeSlots) wake(entry);
-                else refresh(entry);
+                if (hadActive && !entry.activeSlots) {
+                    wake(entry);
+                } else {
+                    refresh(entry);
+                }
             }
         }
         while (limit-- > 0 && outstanding < capacity && !wakeups.isEmpty()) {
@@ -235,28 +267,32 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
     private void expire(HashedTimingWheel.TimerEntry node) {
         Timer timer = (Timer) node;
         if (outstanding == capacity) {
-            // Keep the original intrusive node. In-flight searches already own all remaining slots.
             wheel.schedule(Math.addExact(tick, 1), timer);
             deferred++;
             return;
         }
-        if (!commits.submit(timer)) throw new IllegalStateException("Missing timer reservation");
+        if (!commits.submit(timer)) {
+            throw new IllegalStateException("Missing timer reservation");
+        }
         timer.queued = true;
         outstanding++;
     }
 
     private void dispatch(Entry entry) {
         ScheduledMachine machine = entry.machine;
-        if (!machine.canRun() || !machine.needsRecipeSearch()) return;
+        if (!machine.canRun() || !machine.needsRecipeSearch()) {
+            return;
+        }
         if (!groups.ready(machine)) {
             entry.queued = true;
             wakeups.addLast(entry);
             return;
         }
         SearchProposal input = machine.prepareSearch(tick);
-        if (input == null) return;
+        if (input == null) {
+            return;
+        }
         SearchJob job = new SearchJob(entry, input.versions, machine.buildAsyncSearch(input));
-        // Every job owns one FIFO slot through commit, including failures and superseded generations.
         outstanding++;
         groups.submitted(machine);
         workers.submit(entry.token, job.generation, groups.serialQueue(machine.schedulerId()), job, job::publish);
@@ -277,7 +313,8 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
             this.search = search;
         }
 
-        @Override public void run() {
+        @Override
+        public void run() {
             try {
                 result = search.call();
             } catch (Exception failure) {
@@ -286,30 +323,44 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
         }
 
         void publish() {
-            if (!commits.submit(this)) throw new IllegalStateException("Missing commit reservation");
+            if (!commits.submit(this)) {
+                throw new IllegalStateException("Missing commit reservation");
+            }
         }
 
-        @Override public void commit() {
+        @Override
+        public void commit() {
             outstanding--;
             groups.finished(entry.machine);
             if (!entry.removed && versions.registrySnapshotVersion != entry.machine.registrySnapshotVersion()) {
                 conflicts++;
-                if (entry.token.valid(generation)) wake(entry);
+                if (entry.token.valid(generation)) {
+                    wake(entry);
+                }
                 return;
             }
-            if (!entry.token.valid(generation) || result == null) return;
+            if (!entry.token.valid(generation) || result == null) {
+                return;
+            }
             ScheduledMachine machine = entry.machine;
             if (result.versions != versions || !machine.matches(versions)) {
                 conflicts++;
                 wake(entry);
                 return;
             }
-            if (!machine.canRun() || entry.timers.containsKey(result.slotIndex)) return;
+            if (!machine.canRun() || entry.timers.containsKey(result.slotIndex)) {
+                return;
+            }
             int requestedSlot = result.slotIndex;
             result = machine.resolveProposal(result);
-            if (result == null || entry.removed) return;
-            if (result.versions != versions || result.slotIndex != requestedSlot || !entry.token.valid(generation)
-                    || !machine.canRun() || !machine.matches(versions)) {
+            if (result == null || entry.removed) {
+                return;
+            }
+            if (result.versions != versions
+                    || result.slotIndex != requestedSlot
+                    || !entry.token.valid(generation)
+                    || !machine.canRun()
+                    || !machine.matches(versions)) {
                 conflicts++;
                 wake(entry);
                 return;
@@ -320,11 +371,15 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
                 finish = Math.addExact(tick, result.durationTicks);
             }
             if (!machine.commitProposal(result, tick)) {
-                if (!entry.removed && machine.needsRecipeSearch()) wake(entry);
+                if (!entry.removed && machine.needsRecipeSearch()) {
+                    wake(entry);
+                }
                 return;
             }
             committed++;
-            if (entry.removed) return;
+            if (entry.removed) {
+                return;
+            }
             if (result.timedWait() && !entry.timers.containsKey(result.slotIndex)) {
                 Timer timer = new Timer(entry, result.slotIndex);
                 entry.timers.put(timer.slot, timer);
@@ -333,16 +388,30 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
                 entry.activeSlots = true;
             }
             refresh(entry);
-            if (machine.needsRecipeSearch()) wake(entry);
+            if (machine.needsRecipeSearch()) {
+                wake(entry);
+            }
         }
     }
 
-    public void awaitIdle() throws InterruptedException { workers.awaitIdle(); }
-    public long searchErrors() { return workers.errorCount(); }
+    public void awaitIdle() throws InterruptedException {
+        workers.awaitIdle();
+    }
+
+    public long searchErrors() {
+        return workers.errorCount();
+    }
+
     public Stats stats() {
         checkOwner();
-        return new Stats(registered.size() - waitingCount - activeCount, waitingCount, activeCount,
-                submitted, conflicts, committed, deferred);
+        return new Stats(
+                registered.size() - waitingCount - activeCount,
+                waitingCount,
+                activeCount,
+                submitted,
+                conflicts,
+                committed,
+                deferred);
     }
 
     public static final class Stats {
@@ -360,10 +429,15 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
         }
     }
 
-    @Override public void close() {
-        if (closed) return;
+    @Override
+    public void close() {
+        if (closed) {
+            return;
+        }
         checkOwner();
-        for (Entry entry : registered.values()) entry.token.next();
+        for (Entry entry : registered.values()) {
+            entry.token.next();
+        }
         closed = true;
         workers.shutdown();
     }

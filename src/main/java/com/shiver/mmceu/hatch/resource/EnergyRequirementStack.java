@@ -9,8 +9,21 @@ public final class EnergyRequirementStack implements com.shiver.mmceu.api.recipe
         this.perTick = perTick;
     }
 
-    public long amount() { return amount; }
-    public boolean perTick() { return perTick; }
-    @Override public boolean sameKey(EnergyRequirementStack other) { return perTick == other.perTick; }
-    @Override public EnergyRequirementStack withAmount(long count) { return new EnergyRequirementStack(count, perTick); }
+    public long amount() {
+        return amount;
+    }
+
+    public boolean perTick() {
+        return perTick;
+    }
+
+    @Override
+    public boolean sameKey(EnergyRequirementStack other) {
+        return perTick == other.perTick;
+    }
+
+    @Override
+    public EnergyRequirementStack withAmount(long count) {
+        return new EnergyRequirementStack(count, perTick);
+    }
 }

@@ -1,7 +1,6 @@
 package com.shiver.mmceu.compat.crafttweaker.builder;
 
 import com.shiver.mmceu.compat.crafttweaker.controller.IMachineController;
-
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import com.shiver.mmceu.machine.TileController;
 import crafttweaker.annotations.ZenRegister;
@@ -26,14 +25,19 @@ public class MultiBlockModifierReplacement {
         this.icon = icon;
     }
 
-    @ZenGetter("blockArray") public BlockArray getBlockArray() { return blocks; }
+    @ZenGetter("blockArray")
+    public BlockArray getBlockArray() {
+        return blocks;
+    }
 
-    @ZenMethod public boolean matches(IMachineController ctrl) {
+    @ZenMethod
+    public boolean matches(IMachineController ctrl) {
         return ctrl != null && matches(ctrl.getController());
     }
 
     public boolean matches(TileController ctrl) {
-        return ctrl != null && ctrl.structure() != null
+        return ctrl != null
+                && ctrl.structure() != null
                 && blocks.matches(ctrl.structure().access(), ctrl.getPos(), ctrl.facing());
     }
 }

@@ -5,11 +5,9 @@ import appeng.api.networking.IGridNode;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyGrid;
 import appeng.api.networking.events.MENetworkCraftingPatternChange;
-
-import javax.annotation.Nullable;
 import java.util.Objects;
+import javax.annotation.Nullable;
 
-/** Bind a live node and forward its power and channel events to MEGridNodeBehavior. */
 public final class AE2GridBridge implements MEGridBridge {
     private final IGridNode node;
     private final ICraftingProvider provider;
@@ -22,16 +20,23 @@ public final class AE2GridBridge implements MEGridBridge {
     @Override
     public boolean powered() {
         IGrid grid = node.getGrid();
-        if (grid == null) return false;
+        if (grid == null) {
+            return false;
+        }
         IEnergyGrid energy = grid.getCache(IEnergyGrid.class);
         return energy != null && energy.isNetworkPowered();
     }
 
-    @Override public boolean hasChannels() { return node.meetsChannelRequirements(); }
+    @Override
+    public boolean hasChannels() {
+        return node.meetsChannelRequirements();
+    }
 
     @Override
     public void notifyPatternsChanged() {
         IGrid grid = node.getGrid();
-        if (grid != null && provider != null) grid.postEvent(new MENetworkCraftingPatternChange(provider, node));
+        if (grid != null && provider != null) {
+            grid.postEvent(new MENetworkCraftingPatternChange(provider, node));
+        }
     }
 }

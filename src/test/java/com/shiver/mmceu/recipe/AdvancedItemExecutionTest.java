@@ -1,5 +1,9 @@
 package com.shiver.mmceu.recipe;
 
+import static com.shiver.mmceu.api.hatch.HatchRole.*;
+import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.recipe.*;
 import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.compat.crafttweaker.builder.*;
@@ -13,6 +17,8 @@ import com.shiver.mmceu.machine.component.ModifierLedger;
 import com.shiver.mmceu.recipe.ParallelRecipeSolver.Match;
 import crafttweaker.api.item.IItemStack;
 import crafttweaker.mc1120.item.MCItemStack;
+import java.util.Collections;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
@@ -22,29 +28,32 @@ import net.minecraft.util.ResourceLocation;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.util.Collections;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static com.shiver.mmceu.api.hatch.HatchRole.*;
-import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
-import static org.junit.Assert.*;
-
 public class AdvancedItemExecutionTest {
     private static final ResourceLocation MACHINE = new ResourceLocation("mmceu:advanced");
     private static final ResourceTypeRegistry TYPES = new ResourceTypeRegistry();
     private final ModifierLedger modifiers = new ModifierLedger(3, () -> {});
     private final FlatItemStorage in = new FlatItemStorage(5), out = new FlatItemStorage(1);
-    private final RecipeInventory.Builder inventory = new RecipeInventory.Builder(TYPES)
-            .add(ITEM, INPUT, "", 0, in).add(ITEM, OUTPUT, "", 0, out);
+    private final RecipeInventory.Builder inventory =
+            new RecipeInventory.Builder(TYPES).add(ITEM, INPUT, "", 0, in).add(ITEM, OUTPUT, "", 0, out);
 
-    @BeforeClass public static void init() {
+    @BeforeClass
+    public static void init() {
         Bootstrap.register();
         BuiltinResources.registerAll(TYPES);
     }
 
-    private static RecipePrimer recipe() { return RecipeBuilder.newBuilder("batch", MACHINE.toString(), 10); }
-    private static ItemRequirementStack item(Item item, int count) { return new ItemRequirementStack(item, 0, count); }
-    private static IItemStack ct(Item item, int count) { return new MCItemStack(new ItemStack(item, count)); }
+    private static RecipePrimer recipe() {
+        return RecipeBuilder.newBuilder("batch", MACHINE.toString(), 10);
+    }
+
+    private static ItemRequirementStack item(Item item, int count) {
+        return new ItemRequirementStack(item, 0, count);
+    }
+
+    private static IItemStack ct(Item item, int count) {
+        return new MCItemStack(new ItemStack(item, count));
+    }
+
     private static CompiledRecipe compile(RecipePrimer primer) {
         CompiledRecipe result = primer.definition().compile(TYPES);
         assertNull(result.preCheck);
@@ -53,7 +62,8 @@ public class AdvancedItemExecutionTest {
 
     private Match find(CompiledRecipe recipe, int parallel) {
         CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(recipe));
-        RecipeQuery query = new RecipeQuery(inventory.build(), 0, 0, modifiers.resolved(), parallel, false, ConditionContext.EMPTY);
+        RecipeQuery query =
+                new RecipeQuery(inventory.build(), 0, 0, modifiers.resolved(), parallel, false, ConditionContext.EMPTY);
         return book.find(query, null);
     }
 
@@ -71,13 +81,15 @@ public class AdvancedItemExecutionTest {
         return (((long[]) field.get(book))[0] & 1) != 0;
     }
 
-    @Test public void inPlaceDamageSpansToolsAndRollsBackAfterCommitFailure() throws Exception {
+    @Test
+    public void inPlaceDamageSpansToolsAndRollsBackAfterCommitFailure() throws Exception {
         Item tool = Items.IRON_PICKAXE;
         ItemStack nearlyBroken = new ItemStack(tool, 1, tool.getMaxDamage() - 3);
         in.setStackInSlot(0, nearlyBroken);
         in.setStackInSlot(1, new ItemStack(tool, 1, 17));
         in.setStackInSlot(2, new ItemStack(tool));
-        CompiledRecipe recipe = compile(recipe().item(item(tool, 1), INPUT).consumeDurability(3)
+        CompiledRecipe recipe = compile(recipe().item(item(tool, 1), INPUT)
+                .consumeDurability(3)
                 .setNBTChecker((c, s) -> ((ItemStack) s.getInternal()).getItemDamage() != 17));
         assertFalse(always(recipe));
         Match match = find(recipe, 4);
@@ -98,34 +110,40 @@ public class AdvancedItemExecutionTest {
                 assertEquals(17, in.getSlotDirect(2).getItemDamage());
                 throw new IllegalStateException("late failure");
             }
+
             public void rollback() {}
         });
         assertThrows(IllegalStateException.class, tx::commit);
         assertEquals(9, in.getSlotDirect(2).getItemDamage());
     }
 
-    @Test public void triggeredDurabilityAfterReloadDamagesTheInputInPlace() {
+    @Test
+    public void triggeredDurabilityAfterReloadDamagesTheInputInPlace() {
         CompiledRecipe recipe = compile(recipe().item(item(Items.IRON_PICKAXE, 1), INPUT)
-                .consumeDurability(5).setTriggerTime(3));
+                .consumeDurability(5)
+                .setTriggerTime(3));
         RecipeExecution batch = find(recipe, 2).execution();
         assertTrue(batch.start());
         RecipeExecution resumed = restore(batch, recipe);
         in.setStackInSlot(0, new ItemStack(Items.IRON_PICKAXE));
-        assertEquals(com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason.NONE,
+        assertEquals(
+                com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason.NONE,
                 resumed.executeTriggers(inventory.build(), 3));
         assertEquals(10, in.getSlotDirect(0).getItemDamage());
     }
 
-    @Test public void transformedInputUsesNewIdentityCountAndNbtOnly() throws Exception {
+    @Test
+    public void transformedInputUsesNewIdentityCountAndNbtOnly() throws Exception {
         AtomicInteger calls = new AtomicInteger();
         ItemStack target = new ItemStack(Items.GOLD_INGOT, 3);
         target.setTagCompound(new NBTTagCompound());
         target.getTagCompound().setBoolean("special", true);
-        CompiledRecipe recipe = compile(recipe().item(item(Items.IRON_INGOT, 1), INPUT).addItemModifier((c, s) -> {
-            calls.incrementAndGet();
-            assertEquals(Items.IRON_INGOT, ((ItemStack) s.getInternal()).getItem());
-            return new MCItemStack(target.copy());
-        }));
+        CompiledRecipe recipe =
+                compile(recipe().item(item(Items.IRON_INGOT, 1), INPUT).addItemModifier((c, s) -> {
+                    calls.incrementAndGet();
+                    assertEquals(Items.IRON_INGOT, ((ItemStack) s.getInternal()).getItem());
+                    return new MCItemStack(target.copy());
+                }));
         assertTrue(always(recipe));
         in.setStackInSlot(0, new ItemStack(Items.GOLD_INGOT, 6));
         assertNull(find(recipe, 2));
@@ -142,10 +160,13 @@ public class AdvancedItemExecutionTest {
         assertTrue(out.getSlotDirect(0).isEmpty());
     }
 
-    @Test public void rangeUsesMaximumThenFreezesOneModifiedProductAcrossRetriesAndSave() throws Exception {
+    @Test
+    public void rangeUsesMaximumThenFreezesOneModifiedProductAcrossRetriesAndSave() throws Exception {
         AtomicInteger calls = new AtomicInteger();
-        CompiledRecipe recipe = compile(recipe().item(item(Items.IRON_INGOT, 1), INPUT).setMinMaxAmount(2, 4)
-                .item(item(Items.GOLD_INGOT, 1), OUTPUT).setMinMaxAmount(3, 6)
+        CompiledRecipe recipe = compile(recipe().item(item(Items.IRON_INGOT, 1), INPUT)
+                .setMinMaxAmount(2, 4)
+                .item(item(Items.GOLD_INGOT, 1), OUTPUT)
+                .setMinMaxAmount(3, 6)
                 .addItemModifier((c, s) -> {
                     calls.incrementAndGet();
                     return ct(Items.EMERALD, s.getAmount());
@@ -173,15 +194,17 @@ public class AdvancedItemExecutionTest {
         assertEquals(1, calls.get());
         assertEquals(Items.EMERALD, out.getSlotDirect(0).getItem());
         assertTrue(out.getSlotDirect(0).getCount() >= 3 && out.getSlotDirect(0).getCount() <= 6);
-        CompiledRecipe free = compile(recipe().item(item(Items.IRON_INGOT, 1), INPUT).setMinMaxAmount(0, 0));
+        CompiledRecipe free =
+                compile(recipe().item(item(Items.IRON_INGOT, 1), INPUT).setMinMaxAmount(0, 0));
         assertTrue(always(free));
         in.setStackInSlot(0, ItemStack.EMPTY);
         assertNotNull(find(free, 1));
     }
 
-    @Test public void unsuccessfulBatchRollCannotReappearWhenModifiersAreRebound() {
-        CompiledRecipe recipe = compile(recipe().item(item(Items.EMERALD, 1), OUTPUT).setChance(.5f)
-                .item(item(Items.DIAMOND, 1), OUTPUT));
+    @Test
+    public void unsuccessfulBatchRollCannotReappearWhenModifiersAreRebound() {
+        CompiledRecipe recipe = compile(
+                recipe().item(item(Items.EMERALD, 1), OUTPUT).setChance(.5f).item(item(Items.DIAMOND, 1), OUTPUT));
         FlatItemStorage extra = new FlatItemStorage(1);
         inventory.add(ITEM, OUTPUT, "", 0, extra);
         RecipeExecution batch = find(recipe, 1).execution();
@@ -189,7 +212,10 @@ public class AdvancedItemExecutionTest {
         extra.setStackInSlot(0, new ItemStack(Items.COAL));
         out.setStackInSlot(0, new ItemStack(Items.COAL));
         assertFalse(batch.finish(inventory.build(), new ResultChance(42) {
-            @Override public boolean canWork(float chance) { return chance == 1; }
+            @Override
+            public boolean canWork(float chance) {
+                return chance == 1;
+            }
         }));
         batch.recalculate(modifiers.resolved(), TYPES);
         out.setStackInSlot(0, ItemStack.EMPTY);
@@ -197,7 +223,8 @@ public class AdvancedItemExecutionTest {
         assertEquals(Items.DIAMOND, out.getSlotDirect(0).getItem());
     }
 
-    @Test public void catalystIsOptionalAndAffectsOnlyOnePaidBatch() throws Exception {
+    @Test
+    public void catalystIsOptionalAndAffectsOnlyOnePaidBatch() throws Exception {
         boolean previous = MMCEUConfig.current.server.enableDurationMultiplier;
         try {
             MMCEUConfig.current.server.enableDurationMultiplier = true;
@@ -206,16 +233,18 @@ public class AdvancedItemExecutionTest {
             energy.setEnergyLong(200);
             inventory.add(ITEM, INPUT, "", 0, other).add(ENERGY, INPUT, "", 0, energy);
             RecipeModifier[] factors = {
-                    new RecipeModifier("duration", "input", -2, 0, false),
-                    new RecipeModifier("duration", "input", .5f, 1, false),
-                    new RecipeModifier("item", "output", 1, 0, false),
-                    new RecipeModifier("item", "output", 2, 1, false),
-                    new RecipeModifier("item", "output", .5f, 0, true),
-                    new RecipeModifier("item", "output", 2, 1, true)
+                new RecipeModifier("duration", "input", -2, 0, false),
+                new RecipeModifier("duration", "input", .5f, 1, false),
+                new RecipeModifier("item", "output", 1, 0, false),
+                new RecipeModifier("item", "output", 2, 1, false),
+                new RecipeModifier("item", "output", .5f, 0, true),
+                new RecipeModifier("item", "output", 2, 1, true)
             };
             CompiledRecipe recipe = compile(recipe().item(item(Items.IRON_INGOT, 1), INPUT)
-                    .addCatalystInput(ct(Items.GOLD_INGOT, 2), new String[]{"speed"}, factors, true)
-                    .addEnergyPerTickInput(4).item(item(Items.DIAMOND, 1), OUTPUT).setChance(0));
+                    .addCatalystInput(ct(Items.GOLD_INGOT, 2), new String[] {"speed"}, factors, true)
+                    .addEnergyPerTickInput(4)
+                    .item(item(Items.DIAMOND, 1), OUTPUT)
+                    .setChance(0));
             assertFalse(always(recipe));
             in.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 4));
             assertEquals(10, find(recipe, 2).duration);
@@ -236,16 +265,23 @@ public class AdvancedItemExecutionTest {
             assertTrue(resumed.finish(inventory.build()));
             assertEquals(8, out.getSlotDirect(0).getCount());
             assertEquals(10, find(recipe, 2).duration);
-        } finally { MMCEUConfig.current.server.enableDurationMultiplier = previous; }
+        } finally {
+            MMCEUConfig.current.server.enableDurationMultiplier = previous;
+        }
     }
 
-    @Test public void arrayCatalystChecksOnceWhenFixedOrReusableAndNeverAnchorsTheIndex() throws Exception {
-        for (boolean fixed : new boolean[]{true, false}) {
-            IngredientArrayPrimer choices = new IngredientArrayPrimer().add(item(Items.GOLD_INGOT, 2))
-                    .add(item(Items.DIAMOND, 1));
-            CompiledRecipe recipe = compile(recipe().addCatalystInput(choices, new String[]{"tip"},
-                    new RecipeModifier[]{new RecipeModifier("duration", "input", .5f, 1, false)}, !fixed)
-                    .setChance(fixed ? 1 : 0).addEnergyPerTickInput(1));
+    @Test
+    public void arrayCatalystChecksOnceWhenFixedOrReusableAndNeverAnchorsTheIndex() throws Exception {
+        for (boolean fixed : new boolean[] {true, false}) {
+            IngredientArrayPrimer choices =
+                    new IngredientArrayPrimer().add(item(Items.GOLD_INGOT, 2)).add(item(Items.DIAMOND, 1));
+            CompiledRecipe recipe = compile(recipe().addCatalystInput(
+                            choices,
+                            new String[] {"tip"},
+                            new RecipeModifier[] {new RecipeModifier("duration", "input", .5f, 1, false)},
+                            !fixed)
+                    .setChance(fixed ? 1 : 0)
+                    .addEnergyPerTickInput(1));
             assertEquals(0, recipe.requiredInputResourceMask & (1 << TYPES.ordinalOf(ITEM)));
             assertFalse(always(recipe));
             LongEnergyStorage energy = new LongEnergyStorage(100);
@@ -260,15 +296,17 @@ public class AdvancedItemExecutionTest {
         }
     }
 
-    @Test public void prunedAdvancedRecipeDoesNotDisableOrdinaryCacheOrCacheScriptRejections() {
+    @Test
+    public void prunedAdvancedRecipeDoesNotDisableOrdinaryCacheOrCacheScriptRejections() {
         AtomicInteger checks = new AtomicInteger();
-        CompiledRecipe scripted = compile(recipe().item(item(Items.GOLD_INGOT, 1), INPUT)
-                .setNBTChecker((c, s) -> checks.incrementAndGet() > 1));
-        CompiledRecipe ordinary = compile(RecipeBuilder.newBuilder("ordinary", MACHINE.toString(), 10)
-                .item(item(Items.IRON_INGOT, 1), INPUT));
+        CompiledRecipe scripted = compile(
+                recipe().item(item(Items.GOLD_INGOT, 1), INPUT).setNBTChecker((c, s) -> checks.incrementAndGet() > 1));
+        CompiledRecipe ordinary = compile(
+                RecipeBuilder.newBuilder("ordinary", MACHINE.toString(), 10).item(item(Items.IRON_INGOT, 1), INPUT));
         CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, java.util.Arrays.asList(scripted, ordinary));
         in.setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
-        RecipeQuery q = new RecipeQuery(inventory.build(), 0, 0, modifiers.resolved(), 1, false, ConditionContext.EMPTY);
+        RecipeQuery q =
+                new RecipeQuery(inventory.build(), 0, 0, modifiers.resolved(), 1, false, ConditionContext.EMPTY);
         CompiledRecipeBook.Cache cache = new CompiledRecipeBook.Cache();
         assertSame(ordinary, book.find(q, cache).recipe);
         assertSame(ordinary, book.find(q, cache).recipe);
@@ -280,12 +318,18 @@ public class AdvancedItemExecutionTest {
         assertEquals(2, checks.get());
     }
 
-    @Test public void nonMergingAndBitmapFilteringHappenBeforeScriptResolution() {
+    @Test
+    public void nonMergingAndBitmapFilteringHappenBeforeScriptResolution() {
         AtomicInteger calls = new AtomicInteger();
         CompiledRecipe recipe = compile(recipe().item(item(Items.IRON_INGOT, 1), INPUT)
-                .item(item(Items.IRON_INGOT, 1), INPUT).setNBTChecker((c, s) -> { calls.incrementAndGet(); return true; })
+                .item(item(Items.IRON_INGOT, 1), INPUT)
+                .setNBTChecker((c, s) -> {
+                    calls.incrementAndGet();
+                    return true;
+                })
                 .addCatalystInput(ct(Items.GOLD_INGOT, 1), null, null)
-                .item(item(Items.DIAMOND, 1), OUTPUT).setMinMaxAmount(0, 3));
+                .item(item(Items.DIAMOND, 1), OUTPUT)
+                .setMinMaxAmount(0, 3));
         assertEquals(3, recipe.input(0).size());
         CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(recipe));
         in.setStackInSlot(0, new ItemStack(Items.GOLD_INGOT));
@@ -298,10 +342,15 @@ public class AdvancedItemExecutionTest {
         assertTrue(in.getSlotDirect(1).isEmpty());
     }
 
-    @Test public void mixedAlternativeCostsAndIndependentCheckerChanceAndWeight() throws Exception {
-        IngredientArrayPrimer choices = new IngredientArrayPrimer().add(item(Items.GOLD_INGOT, 2))
-                .setChance(0).setChecker((c, s) -> s.getAmount() == 1)
-                .add(item(Items.IRON_INGOT, 4)).setMinMaxAmount(4, 4).setChecker((c, s) -> true);
+    @Test
+    public void mixedAlternativeCostsAndIndependentCheckerChanceAndWeight() throws Exception {
+        IngredientArrayPrimer choices = new IngredientArrayPrimer()
+                .add(item(Items.GOLD_INGOT, 2))
+                .setChance(0)
+                .setChecker((c, s) -> s.getAmount() == 1)
+                .add(item(Items.IRON_INGOT, 4))
+                .setMinMaxAmount(4, 4)
+                .setChecker((c, s) -> true);
         CompiledRecipe recipe = compile(recipe().addIngredientArrayInput(choices));
         assertFalse(always(recipe));
         in.setStackInSlot(0, new ItemStack(Items.GOLD_INGOT, 1));
@@ -314,15 +363,20 @@ public class AdvancedItemExecutionTest {
         assertNull(find(recipe, 1));
     }
 
-    @Test public void weightedProductProbesLargestAndPersistsTheSelectedChild() throws Exception {
+    @Test
+    public void weightedProductProbesLargestAndPersistsTheSelectedChild() throws Exception {
         AtomicInteger calls = new AtomicInteger();
-        IngredientArrayPrimer choices = new IngredientArrayPrimer().add(item(Items.GOLD_INGOT, 1))
-                .setMinMaxAmount(3, 9).setChance(0)
-                .add(item(Items.DIAMOND, 2)).addItemModifier((c, s) -> {
+        IngredientArrayPrimer choices = new IngredientArrayPrimer()
+                .add(item(Items.GOLD_INGOT, 1))
+                .setMinMaxAmount(3, 9)
+                .setChance(0)
+                .add(item(Items.DIAMOND, 2))
+                .addItemModifier((c, s) -> {
                     calls.incrementAndGet();
                     return s;
                 });
-        CompiledRecipe recipe = compile(recipe().item(item(Items.IRON_INGOT, 1), INPUT).addRandomItemOutput(choices));
+        CompiledRecipe recipe =
+                compile(recipe().item(item(Items.IRON_INGOT, 1), INPUT).addRandomItemOutput(choices));
         assertFalse(always(recipe));
         in.setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
         out.setStackInSlot(0, new ItemStack(Items.GOLD_INGOT, out.getSlotLimit(0) - 8));
@@ -341,12 +395,13 @@ public class AdvancedItemExecutionTest {
         assertEquals(2, out.getSlotDirect(0).getCount());
     }
 
-    @Test public void dynamicProviderRunsOnlyAfterCommitAndOverflowNeverBlocksFinish() throws Exception {
+    @Test
+    public void dynamicProviderRunsOnlyAfterCommitAndOverflowNeverBlocksFinish() throws Exception {
         AtomicInteger calls = new AtomicInteger();
-        CompiledRecipe recipe = compile(recipe().item(item(Items.IRON_INGOT, 1), INPUT)
-                .addDynamicOutput(c -> {
+        CompiledRecipe recipe =
+                compile(recipe().item(item(Items.IRON_INGOT, 1), INPUT).addDynamicOutput(c -> {
                     calls.incrementAndGet();
-                    return new IItemStack[]{ct(Items.EMERALD, 11)};
+                    return new IItemStack[] {ct(Items.EMERALD, 11)};
                 }));
         assertFalse(always(recipe));
         assertNull(find(recipe, 1));
@@ -363,7 +418,8 @@ public class AdvancedItemExecutionTest {
         batch.prepareDynamicOutputs();
         batch.prepareDynamicOutputs();
         assertEquals(1, calls.get());
-        assertThrows(UnsupportedOperationException.class, () -> batch.dynamicOutputs().clear());
+        assertThrows(UnsupportedOperationException.class, () -> batch.dynamicOutputs()
+                .clear());
         batch.dynamicOutputs().get(0).setCount(1);
         RecipeExecution resumed = restore(batch, recipe);
         resumed.prepareDynamicOutputs();
@@ -382,9 +438,13 @@ public class AdvancedItemExecutionTest {
         assertEquals(2, calls.get());
     }
 
-    @Test public void inheritedArrayRangeRespectsExplicitConstantAndWeights() {
-        IngredientArrayPrimer choices = new IngredientArrayPrimer().add(item(Items.COAL, 1)).setChance(.5f)
-                .add(item(Items.GOLD_INGOT, 1)).setMinMaxAmount(1, 1);
+    @Test
+    public void inheritedArrayRangeRespectsExplicitConstantAndWeights() {
+        IngredientArrayPrimer choices = new IngredientArrayPrimer()
+                .add(item(Items.COAL, 1))
+                .setChance(.5f)
+                .add(item(Items.GOLD_INGOT, 1))
+                .setMinMaxAmount(1, 1);
         CompiledRecipe r = compile(recipe().addIngredientArrayInput(choices).setMinMaxAmount(2, 4));
         ItemRequirementStack root = (ItemRequirementStack) r.input(0).get(0).stack;
         assertEquals(2, root.alternatives().get(0).minAmount());
@@ -397,22 +457,31 @@ public class AdvancedItemExecutionTest {
         assertNotNull(find(r, 1));
     }
 
-    @Test public void sharedSlotChecksReusableRowsAndChoicesInEitherOrder() {
-        for (boolean first : new boolean[]{false, true}) {
+    @Test
+    public void sharedSlotChecksReusableRowsAndChoicesInEitherOrder() {
+        for (boolean first : new boolean[] {false, true}) {
             RecipePrimer primer = recipe();
-            if (first) primer.item(item(Items.COAL, 1), INPUT);
-            primer.addIngredientArrayInput(new IngredientArrayPrimer().add(item(Items.COAL, 1)).setChance(0))
-                    .item(item(Items.COAL, 1), INPUT).setChance(0);
-            if (!first) primer.item(item(Items.COAL, 1), INPUT);
+            if (first) {
+                primer.item(item(Items.COAL, 1), INPUT);
+            }
+            primer.addIngredientArrayInput(
+                            new IngredientArrayPrimer().add(item(Items.COAL, 1)).setChance(0))
+                    .item(item(Items.COAL, 1), INPUT)
+                    .setChance(0);
+            if (!first) {
+                primer.item(item(Items.COAL, 1), INPUT);
+            }
             in.setStackInSlot(0, new ItemStack(Items.COAL));
             assertTrue(find(compile(primer), 1).execution().start());
             assertTrue(in.getSlotDirect(0).isEmpty());
         }
     }
 
-    @Test public void staticReusableInputSharesOnePhysicalItemWithThePaidRow() {
+    @Test
+    public void staticReusableInputSharesOnePhysicalItemWithThePaidRow() {
         CompiledRecipe r = compile(recipe().item(item(Items.COAL, 1), INPUT)
-                .item(item(Items.COAL, 1), INPUT).setChance(0));
+                .item(item(Items.COAL, 1), INPUT)
+                .setChance(0));
         assertFalse(r.hasAdvancedInputs);
         in.setStackInSlot(0, new ItemStack(Items.COAL));
         assertTrue(find(r, 1).execution().start());
@@ -420,10 +489,13 @@ public class AdvancedItemExecutionTest {
         assertNull(find(r, 1));
     }
 
-    @Test public void emptyDynamicResultStaysFrozenAcrossReload() {
+    @Test
+    public void emptyDynamicResultStaysFrozenAcrossReload() {
         AtomicInteger calls = new AtomicInteger();
-        CompiledRecipe r = compile(recipe().item(item(Items.COAL, 1), INPUT)
-                .addDynamicOutput(c -> { calls.incrementAndGet(); return new IItemStack[0]; }));
+        CompiledRecipe r = compile(recipe().item(item(Items.COAL, 1), INPUT).addDynamicOutput(c -> {
+            calls.incrementAndGet();
+            return new IItemStack[0];
+        }));
         in.setStackInSlot(0, new ItemStack(Items.COAL));
         RecipeExecution batch = find(r, 1).execution();
         assertTrue(batch.start());
@@ -432,13 +504,17 @@ public class AdvancedItemExecutionTest {
         assertEquals(1, calls.get());
     }
 
-    @Test public void migrationRejectsChangedArrayWeightsRangesOrProviders() {
+    @Test
+    public void migrationRejectsChangedArrayWeightsRangesOrProviders() {
         IngredientArrayPrimer choice = new IngredientArrayPrimer().add(item(Items.COAL, 1));
         in.setStackInSlot(0, new ItemStack(Items.COAL, 4));
-        RecipeExecution batch = find(compile(recipe().addIngredientArrayInput(choice)), 1).execution();
+        RecipeExecution batch =
+                find(compile(recipe().addIngredientArrayInput(choice)), 1).execution();
         assertTrue(batch.compatible(compile(recipe().addIngredientArrayInput(choice))));
-        assertFalse(batch.compatible(compile(recipe().addIngredientArrayInput(choice).addDynamicOutput(c -> null))));
+        assertFalse(batch.compatible(
+                compile(recipe().addIngredientArrayInput(choice).addDynamicOutput(c -> null))));
         assertFalse(batch.compatible(compile(recipe().addIngredientArrayInput(choice.setChance(.5f)))));
-        assertFalse(batch.compatible(compile(recipe().addIngredientArrayInput(choice.setChance(1).setMinMaxAmount(1, 2)))));
+        assertFalse(batch.compatible(
+                compile(recipe().addIngredientArrayInput(choice.setChance(1).setMinMaxAmount(1, 2)))));
     }
 }

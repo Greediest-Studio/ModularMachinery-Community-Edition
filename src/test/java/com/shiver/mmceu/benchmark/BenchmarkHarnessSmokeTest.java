@@ -1,17 +1,16 @@
 package com.shiver.mmceu.benchmark;
 
-import com.shiver.mmceu.core.diagnostics.RollingMicrosWindow;
-import org.junit.Test;
-
-import java.util.EnumSet;
-
 import static com.shiver.mmceu.benchmark.SyntheticMachineFixtures.*;
 import static org.junit.Assert.*;
+
+import com.shiver.mmceu.core.diagnostics.RollingMicrosWindow;
+import java.util.EnumSet;
+import org.junit.Test;
 
 public class BenchmarkHarnessSmokeTest {
     @Test(timeout = 1000)
     public void repeatableWorkloadsAndTimedRounds() {
-        for (int side : new int[]{32, 64, 160}) {
+        for (int side : new int[] {32, 64, 160}) {
             Layout layout = structure(side);
             Layout again = structure(side);
             assertEquals(side * side * side - (int) Math.pow(side - 2, 3), layout.coordinates.length);
@@ -46,7 +45,7 @@ public class BenchmarkHarnessSmokeTest {
             states[m.state.ordinal()]++;
             users[m.hatchId]++;
         }
-        assertArrayEquals(new int[]{300, 150, 50}, states);
+        assertArrayEquals(new int[] {300, 150, 50}, states);
         int sharing = 0;
         for (int count : users) {
             if (count > 1) {
@@ -65,20 +64,28 @@ public class BenchmarkHarnessSmokeTest {
             assertEquals(a.resourceId, b.resourceId);
             assertEquals(a.amount, b.amount);
             assertEquals(a.modeMask, b.modeMask);
-            assertTrue(a.modeMask > 0 && a.catalyst == b.catalyst
-                    && a.zeroConsumption == b.zeroConsumption && a.preCheck == b.preCheck);
+            assertTrue(a.modeMask > 0
+                    && a.catalyst == b.catalyst
+                    && a.zeroConsumption == b.zeroConsumption
+                    && a.preCheck == b.preCheck);
             kinds.add(a.ingredient);
-            if (a.catalyst) catalysts++;
-            if (a.zeroConsumption) free++;
-            if (a.preCheck) checks++;
+            if (a.catalyst) {
+                catalysts++;
+            }
+            if (a.zeroConsumption) {
+                free++;
+            }
+            if (a.preCheck) {
+                checks++;
+            }
         }
         assertEquals(EnumSet.allOf(Ingredient.class), kinds);
         assertTrue(catalysts > 0 && free > 0 && checks > 0);
 
         RollingMicrosWindow target = new RollingMicrosWindow(128);
         int[] calls = {0};
-        BenchmarkHarness.Result result = BenchmarkHarness.run("recordNanos", 1000, 10000,
-                () -> target.recordNanos(++calls[0]));
+        BenchmarkHarness.Result result =
+                BenchmarkHarness.run("recordNanos", 1000, 10000, () -> target.recordNanos(++calls[0]));
         assertEquals(11000, calls[0]);
         assertEquals(10000, result.timings.count);
         assertEquals(11, target.snapshot().maxMicros, 0);

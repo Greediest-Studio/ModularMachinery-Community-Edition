@@ -25,7 +25,9 @@ public class RecipeAdapterBuilder extends RecipePrimer {
         this.source = NamespaceAliases.parse(source);
     }
 
-    void rule(AdapterRuleSpec spec) { rules.add(spec); }
+    void rule(AdapterRuleSpec spec) {
+        rules.add(spec);
+    }
 
     @ZenMethod
     public static RecipeAdapterBuilder create(String machineName, String parentMachineName) {
@@ -34,8 +36,12 @@ public class RecipeAdapterBuilder extends RecipePrimer {
 
     @ZenMethod
     public RecipeAdapterBuilder addModifier(RecipeModifier modifier) {
-        global.modify(modifier.target, "input".equalsIgnoreCase(modifier.io), modifier.value,
-                modifier.operation == 1, modifier.chance);
+        global.modify(
+                modifier.target,
+                "input".equalsIgnoreCase(modifier.io),
+                modifier.value,
+                modifier.operation == 1,
+                modifier.chance);
         return this;
     }
 

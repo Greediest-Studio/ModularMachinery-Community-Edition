@@ -5,7 +5,15 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.shiver.mmceu.machine.BlockController;
-import com.shiver.mmceu.structure.HorizontalRotation;
+import com.shiver.mmceu.structure.compiled.HorizontalRotation;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import javax.annotation.Nullable;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
@@ -14,22 +22,10 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
-import javax.annotation.Nullable;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-
-/**
- * Tracks two-point construct tool selections per player (server-side) and for the local client,
- * and exports selected world regions to valid MMCEU machine structure JSON.
- */
 public final class ConstructSelection {
     public static final int MAX_VOLUME = 65536;
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+    private static final Gson GSON =
+            new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final Map<UUID, Selection> SERVER_SELECTIONS = new ConcurrentHashMap<>();
     private static volatile Selection clientSelection = Selection.EMPTY;
 
@@ -37,8 +33,13 @@ public final class ConstructSelection {
 
     public static final class Selection {
         public static final Selection EMPTY = new Selection(null, null, 0);
-        @Nullable public final BlockPos pos1;
-        @Nullable public final BlockPos pos2;
+
+        @Nullable
+        public final BlockPos pos1;
+
+        @Nullable
+        public final BlockPos pos2;
+
         public final int dimension;
 
         public Selection(@Nullable BlockPos pos1, @Nullable BlockPos pos2, int dimension) {
@@ -47,11 +48,18 @@ public final class ConstructSelection {
             this.dimension = dimension;
         }
 
-        public boolean isEmpty() { return pos1 == null && pos2 == null; }
-        public boolean isComplete() { return pos1 != null && pos2 != null; }
+        public boolean isEmpty() {
+            return pos1 == null && pos2 == null;
+        }
+
+        public boolean isComplete() {
+            return pos1 != null && pos2 != null;
+        }
 
         public long volume() {
-            if (!isComplete()) return 0L;
+            if (!isComplete()) {
+                return 0L;
+            }
             long dx = Math.abs((long) pos2.getX() - pos1.getX()) + 1L;
             long dy = Math.abs((long) pos2.getY() - pos1.getY()) + 1L;
             long dz = Math.abs((long) pos2.getZ() - pos1.getZ()) + 1L;
@@ -87,7 +95,9 @@ public final class ConstructSelection {
         SERVER_SELECTIONS.remove(playerId);
     }
 
-    public static Selection clientSelection() { return clientSelection; }
+    public static Selection clientSelection() {
+        return clientSelection;
+    }
 
     public static void setClientSelection(@Nullable Selection selection) {
         clientSelection = selection == null ? Selection.EMPTY : selection;
@@ -96,7 +106,9 @@ public final class ConstructSelection {
     public static final class ExportResult {
         public final String json;
         public final int blockCount;
-        @Nullable public final EnumFacing controllerFacing;
+
+        @Nullable
+        public final EnumFacing controllerFacing;
 
         public ExportResult(String json, int blockCount, @Nullable EnumFacing controllerFacing) {
             this.json = json;
@@ -105,14 +117,21 @@ public final class ConstructSelection {
         }
     }
 
-    public static ExportResult exportWorld(World world, Selection selection, String registryName, String localizedName) {
-        return export((x, y, z) -> world.getBlockState(new BlockPos(x, y, z)),
-                selection.pos1, selection.pos2, registryName, localizedName);
+    public static ExportResult exportWorld(
+            World world, Selection selection, String registryName, String localizedName) {
+        return export(
+                (x, y, z) -> world.getBlockState(new BlockPos(x, y, z)),
+                selection.pos1,
+                selection.pos2,
+                registryName,
+                localizedName);
     }
 
-    public static ExportResult export(BlockSource source, BlockPos pos1, BlockPos pos2,
-                                      String registryName, String localizedName) {
-        if (pos1 == null || pos2 == null) throw new IllegalArgumentException("Incomplete selection");
+    public static ExportResult export(
+            BlockSource source, BlockPos pos1, BlockPos pos2, String registryName, String localizedName) {
+        if (pos1 == null || pos2 == null) {
+            throw new IllegalArgumentException("Incomplete selection");
+        }
         int minX = Math.min(pos1.getX(), pos2.getX());
         int minY = Math.min(pos1.getY(), pos2.getY());
         int minZ = Math.min(pos1.getZ(), pos2.getZ());
@@ -120,7 +139,9 @@ public final class ConstructSelection {
         int maxY = Math.max(pos1.getY(), pos2.getY());
         int maxZ = Math.max(pos1.getZ(), pos2.getZ());
         long vol = (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
-        if (vol > MAX_VOLUME) throw new IllegalArgumentException("Selection exceeds max volume " + MAX_VOLUME);
+        if (vol > MAX_VOLUME) {
+            throw new IllegalArgumentException("Selection exceeds max volume " + MAX_VOLUME);
+        }
 
         BlockPos origin = null;
         EnumFacing facing = null;
@@ -140,8 +161,9 @@ public final class ConstructSelection {
             origin = new BlockPos(minX, minY, minZ);
         }
 
-        // Group identical block descriptors by Y layer and preserve deterministic order.
-        HorizontalRotation inverse = facing == null ? HorizontalRotation.NORTH : HorizontalRotation.of(facing).inverse();
+        HorizontalRotation inverse = facing == null
+                ? HorizontalRotation.NORTH
+                : HorizontalRotation.of(facing).inverse();
         Map<String, List<int[]>> byElement = new LinkedHashMap<>();
         int count = 0;
         for (int y = minY; y <= maxY; y++) {
@@ -149,28 +171,39 @@ public final class ConstructSelection {
                 for (int x = minX; x <= maxX; x++) {
                     IBlockState state = source.getBlockState(x, y, z);
                     Block block = state.getBlock();
-                    if (block == Blocks.AIR) continue;
+                    if (block == Blocks.AIR) {
+                        continue;
+                    }
                     int rx = x - origin.getX();
                     int ry = y - origin.getY();
                     int rz = z - origin.getZ();
-                    if (rx == 0 && ry == 0 && rz == 0 && block instanceof BlockController) continue;
-                    if (inverse != HorizontalRotation.NORTH) state = state.withRotation(inverse.rotation);
+                    if (rx == 0 && ry == 0 && rz == 0 && block instanceof BlockController) {
+                        continue;
+                    }
+                    if (inverse != HorizontalRotation.NORTH) {
+                        state = state.withRotation(inverse.rotation);
+                    }
                     String descriptor = formatState(state);
-                    byElement.computeIfAbsent(descriptor, k -> new ArrayList<>())
-                            .add(new int[]{inverse.x(rx, rz), ry, inverse.z(rx, rz)});
+                    byElement
+                            .computeIfAbsent(descriptor, k -> new ArrayList<>())
+                            .add(new int[] {inverse.x(rx, rz), ry, inverse.z(rx, rz)});
                     count++;
                 }
             }
         }
 
         JsonObject root = new JsonObject();
-        root.addProperty("registryname", registryName == null || registryName.isEmpty() ? "exported_machine" : registryName);
-        root.addProperty("localizedname", localizedName == null || localizedName.isEmpty() ? "Exported Machine" : localizedName);
+        root.addProperty(
+                "registryname", registryName == null || registryName.isEmpty() ? "exported_machine" : registryName);
+        root.addProperty(
+                "localizedname", localizedName == null || localizedName.isEmpty() ? "Exported Machine" : localizedName);
         root.addProperty("color", "FFFFFF");
         JsonArray parts = new JsonArray();
         for (Map.Entry<String, List<int[]>> entry : byElement.entrySet()) {
             List<int[]> coords = entry.getValue();
-            coords.sort(Comparator.comparingInt((int[] c) -> c[1]).thenComparingInt(c -> c[2]).thenComparingInt(c -> c[0]));
+            coords.sort(Comparator.comparingInt((int[] c) -> c[1])
+                    .thenComparingInt(c -> c[2])
+                    .thenComparingInt(c -> c[0]));
             for (int[] c : coords) {
                 JsonObject part = new JsonObject();
                 part.addProperty("x", c[0]);
@@ -189,7 +222,6 @@ public final class ConstructSelection {
         ResourceLocation id = Block.REGISTRY.getNameForObject(block);
         String name = id == null ? "minecraft:air" : id.toString();
         int meta = block.getMetaFromState(state);
-        // A bare block ID parses as a wildcard. Metadata zero can encode a specific facing.
         return meta == 0 && block.getBlockState().getValidStates().size() == 1 ? name : name + "@" + meta;
     }
 }

@@ -1,5 +1,7 @@
 package com.shiver.mmceu.client.preview.data;
 
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Biomes;
 import net.minecraft.init.Blocks;
@@ -13,24 +15,14 @@ import net.minecraft.world.biome.Biome;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-
-/**
- * Lock-free, zero-chunk {@link IBlockAccess} backed directly by {@link PreviewVoxelGrid}.
- * <p>
- * Supports lightweight Y-filtered views for single-layer slicing and build-up cap compilation
- * without copying any voxel data, plus a lazy {@link World} adapter for rare mod blocks/TESRs
- * that strictly require {@code world instanceof World}.
- */
 public class PreviewBlockAccess implements IBlockAccess {
     public static final int FULL_BRIGHT_LIGHT = 0x00F000F0;
 
     private static final IBlockState AIR = Blocks.AIR.getDefaultState();
 
     protected final PreviewVoxelGrid grid;
-    protected final int              minWorldY;
-    protected final int              maxWorldY;
+    protected final int minWorldY;
+    protected final int maxWorldY;
 
     @Nullable
     private volatile World lazyWorldAdapter;
@@ -58,27 +50,16 @@ public class PreviewBlockAccess implements IBlockAccess {
         return maxWorldY;
     }
 
-    /**
-     * Returns a zero-copy view exposing only the single layer {@code wy == targetWorldY}.
-     */
     @Nonnull
     public PreviewBlockAccess sliceView(int targetWorldY) {
         return new PreviewBlockAccess(grid, targetWorldY, targetWorldY);
     }
 
-    /**
-     * Returns a zero-copy view exposing all layers {@code wy <= maxVisibleWorldY}
-     * (blocks above are treated as air so top faces of the cut layer render cleanly).
-     */
     @Nonnull
     public PreviewBlockAccess clampedView(int maxVisibleWorldY) {
         return new PreviewBlockAccess(grid, Integer.MIN_VALUE, maxVisibleWorldY);
     }
 
-    /**
-     * Returns a zero-copy view exposing all layers {@code wy >= minVisibleWorldY}
-     * (blocks below are treated as air so bottom faces of the cut layer render cleanly).
-     */
     @Nonnull
     public PreviewBlockAccess clampedBottomView(int minVisibleWorldY) {
         return new PreviewBlockAccess(grid, minVisibleWorldY, Integer.MAX_VALUE);
@@ -152,10 +133,6 @@ public class PreviewBlockAccess implements IBlockAccess {
         }
     }
 
-    /**
-     * Lazily creates a lightweight {@link World} proxy backed directly by this {@link PreviewBlockAccess}.
-     * No chunks are ever allocated or populated.
-     */
     @Nonnull
     public World getOrCreateDummyWorld() {
         World existing = lazyWorldAdapter;
@@ -172,10 +149,6 @@ public class PreviewBlockAccess implements IBlockAccess {
         }
     }
 
-    /**
-     * Lightweight {@link DummyWorld} proxy delegating all block and TE queries directly to {@link PreviewBlockAccess}
-     * without allocating any chunks.
-     */
     public static final class PreviewDummyWorldAdapter extends DummyWorld {
         private final PreviewBlockAccess access;
 

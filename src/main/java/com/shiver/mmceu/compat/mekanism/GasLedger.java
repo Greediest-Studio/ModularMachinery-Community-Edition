@@ -10,18 +10,36 @@ public final class GasLedger extends BaseLedger<Gas, GasRequirementStack> {
     private final Reference2LongOpenHashMap<Gas> balances = new Reference2LongOpenHashMap<>();
 
     void accumulate(FlatGasStorage storage) {
-        if (include(storage)) storage.accumulate(this);
+        if (include(storage)) {
+            storage.accumulate(this);
+        }
     }
 
-    void add(Gas gas, long amount) { balances.put(gas, ResourceAmounts.add(available(gas), amount)); }
+    void add(Gas gas, long amount) {
+        balances.put(gas, ResourceAmounts.add(available(gas), amount));
+    }
 
-    @Override public void clear() { super.clear(); balances.clear(); }
-    @Override public boolean isEmpty() { return balances.isEmpty(); }
-    @Override public long available(Gas gas) { return balances.getLong(gas); }
+    @Override
+    public void clear() {
+        super.clear();
+        balances.clear();
+    }
+
+    @Override
+    public boolean isEmpty() {
+        return balances.isEmpty();
+    }
+
+    @Override
+    public long available(Gas gas) {
+        return balances.getLong(gas);
+    }
 
     @Override
     public void copyResidualsTo(ResourceLedgerView<Gas, GasRequirementStack> scratch) {
-        if (scratch == this) return;
+        if (scratch == this) {
+            return;
+        }
         GasLedger other = (GasLedger) scratch;
         copySourcesTo(other);
         other.balances.putAll(balances);
@@ -35,9 +53,14 @@ public final class GasLedger extends BaseLedger<Gas, GasRequirementStack> {
 
     boolean deduct(Gas gas, long amount) {
         long balance = available(gas);
-        if (balance < amount) return false;
-        if (balance == amount) balances.removeLong(gas);
-        else balances.put(gas, balance - amount);
+        if (balance < amount) {
+            return false;
+        }
+        if (balance == amount) {
+            balances.removeLong(gas);
+        } else {
+            balances.put(gas, balance - amount);
+        }
         return true;
     }
 }

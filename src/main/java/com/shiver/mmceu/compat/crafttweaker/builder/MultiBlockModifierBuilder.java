@@ -15,7 +15,9 @@ public class MultiBlockModifierBuilder {
     private IItemStack icon;
     private final List<RecipeModifier> factors = new ArrayList<>();
 
-    private MultiBlockModifierBuilder(String name) { this.name = name; }
+    private MultiBlockModifierBuilder(String name) {
+        this.name = name;
+    }
 
     @ZenMethod
     public static MultiBlockModifierBuilder newBuilder() {

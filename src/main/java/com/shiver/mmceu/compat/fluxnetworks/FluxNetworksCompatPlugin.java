@@ -15,29 +15,50 @@ public final class FluxNetworksCompatPlugin implements ICompatPlugin {
     private static final FluxEnergyBridge BRIDGE = new FluxEnergyBridge();
     public static final AutoIOBehavior.EnergyPushHook FLUX_PUSH_HOOK = FluxNetworksCompatPlugin::pushToFluxNeighbor;
 
-    public String modId() { return "fluxnetworks"; }
+    public String modId() {
+        return "fluxnetworks";
+    }
+
     public void registerResources(ResourceTypeRegistry types) {}
+
     public void registerHatches(HatchRegistry hatches) {}
 
-    @Override public void init() {
-        if (!TileEntityHandler.tileEnergyHandlers.contains(BRIDGE)) TileEntityHandler.tileEnergyHandlers.add(0, BRIDGE);
+    @Override
+    public void init() {
+        if (!TileEntityHandler.tileEnergyHandlers.contains(BRIDGE)) {
+            TileEntityHandler.tileEnergyHandlers.add(0, BRIDGE);
+        }
         AutoIOBehavior.registerEnergyPushHook(FLUX_PUSH_HOOK);
     }
 
     public static long pushToFluxNeighbor(LongEnergyStorage local, ICapabilityProvider neighbor, EnumFacing face) {
-        if (!(neighbor instanceof TileEntity tile) || tile.isInvalid()) return 0L;
+        if (!(neighbor instanceof TileEntity tile) || tile.isInvalid()) {
+            return 0L;
+        }
         long available = local.extractEnergyLong(Long.MAX_VALUE, true);
-        if (available <= 0L) return 0L;
+        if (available <= 0L) {
+            return 0L;
+        }
         for (ITileEnergyHandler handler : TileEntityHandler.tileEnergyHandlers) {
-            if (handler == null || handler == BRIDGE) continue;
-            if (!handler.hasCapability(tile, face) || !handler.canAddEnergy(tile, face)) continue;
+            if (handler == null || handler == BRIDGE) {
+                continue;
+            }
+            if (!handler.hasCapability(tile, face) || !handler.canAddEnergy(tile, face)) {
+                continue;
+            }
             long accepted = handler.addEnergy(available, tile, face, true);
-            if (accepted <= 0L) continue;
+            if (accepted <= 0L) {
+                continue;
+            }
             long extracted = local.extractEnergyLong(accepted, false);
-            if (extracted <= 0L) return 0L;
+            if (extracted <= 0L) {
+                return 0L;
+            }
             long moved = handler.addEnergy(extracted, tile, face, false);
             long rest = extracted - moved;
-            if (rest > 0L) local.receiveEnergyLong(rest, false);
+            if (rest > 0L) {
+                local.receiveEnergyLong(rest, false);
+            }
             return moved;
         }
         return 0L;

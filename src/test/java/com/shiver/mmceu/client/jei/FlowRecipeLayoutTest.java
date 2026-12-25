@@ -1,51 +1,64 @@
 package com.shiver.mmceu.client.jei;
 
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.api.recipe.ConditionContext;
 import com.shiver.mmceu.api.recipe.ItemSpec;
-import com.shiver.mmceu.api.recipe.SmartInterfaceRequirement;
-import com.shiver.mmceu.structure.MachineMeta;
-import mezz.jei.api.ingredients.IIngredients;
-import net.minecraft.nbt.NBTTagCompound;
-import java.util.Collections;
-import java.util.Map;
-import java.util.HashMap;
+import com.shiver.mmceu.api.recipe.RecipeCondition;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
+import com.shiver.mmceu.api.recipe.SmartInterfaceRequirement;
 import com.shiver.mmceu.api.resource.ResourceJeiRenderer;
 import com.shiver.mmceu.api.resource.ResourceType;
-import com.shiver.mmceu.client.gui.UiRect;
+import com.shiver.mmceu.client.gui.container.UiRect;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.*;
-import com.shiver.mmceu.api.recipe.ConditionContext;
-import com.shiver.mmceu.api.recipe.RecipeCondition;
+import com.shiver.mmceu.structure.spec.MachineMeta;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import mezz.jei.api.ingredients.IIngredients;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fluids.FluidRegistry;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.lang.reflect.Proxy;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.Assert.*;
-
 public class FlowRecipeLayoutTest {
-    @BeforeClass public static void init() { Bootstrap.register(); }
+    @BeforeClass
+    public static void init() {
+        Bootstrap.register();
+    }
 
     private static void check(FlowRecipeLayout layout, int inputs, int outputs) {
         Set<Integer> left = new HashSet<>(), right = new HashSet<>();
         for (int p = 0; p < layout.pages; p++) {
-            List<UiRect> seen = new ArrayList<>(Arrays.asList(layout.header, layout.conditions, layout.arrow,
-                    layout.previous, layout.next, layout.number, layout.preview, layout.project));
-            if (layout.energyIn != null) seen.add(layout.energyIn);
-            if (layout.energyOut != null) seen.add(layout.energyOut);
+            List<UiRect> seen = new ArrayList<>(Arrays.asList(
+                    layout.header,
+                    layout.conditions,
+                    layout.arrow,
+                    layout.previous,
+                    layout.next,
+                    layout.number,
+                    layout.preview,
+                    layout.project));
+            if (layout.energyIn != null) {
+                seen.add(layout.energyIn);
+            }
+            if (layout.energyOut != null) {
+                seen.add(layout.energyOut);
+            }
             for (FlowRecipeLayout.Cell cell : layout.page(p)) {
                 assertTrue((cell.input ? left : right).add(cell.index));
                 assertTrue(cell.index >= 0 && cell.index < (cell.input ? inputs : outputs));
@@ -54,14 +67,17 @@ public class FlowRecipeLayoutTest {
             }
             for (int i = 0; i < seen.size(); i++) {
                 assertTrue(layout.canvas.contains(seen.get(i)));
-                for (int j = 0; j < i; j++) assertFalse(seen.get(j).overlaps(seen.get(i)));
+                for (int j = 0; j < i; j++) {
+                    assertFalse(seen.get(j).overlaps(seen.get(i)));
+                }
             }
         }
         assertEquals(inputs, left.size());
         assertEquals(outputs, right.size());
     }
 
-    @Test public void smallMediumAndAsymmetricPagesFit() {
+    @Test
+    public void smallMediumAndAsymmetricPagesFit() {
         check(new FlowRecipeLayout(2, 1), 2, 1);
         check(new FlowRecipeLayout(9, 6), 9, 6);
         for (int i = 0; i <= 24; i++) {
@@ -76,44 +92,94 @@ public class FlowRecipeLayoutTest {
 
     private static RecipeCondition cond(String key, String params) {
         return new RecipeCondition() {
-            @Override public boolean test(ConditionContext context) { return true; }
-            @Override public String failureKey() { return "mmceu.condition." + key; }
-            @Override public String parameters() { return params; }
+            @Override
+            public boolean test(ConditionContext context) {
+                return true;
+            }
+
+            @Override
+            public String failureKey() {
+                return "mmceu.condition." + key;
+            }
+
+            @Override
+            public String parameters() {
+                return params;
+            }
         };
     }
 
     @SuppressWarnings("unchecked")
-    @Test public void endgameMixedRecipeRendersEveryRequirementExactlyOnce() {
+    @Test
+    public void endgameMixedRecipeRendersEveryRequirementExactlyOnce() {
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         BuiltinResources.registerAll(types);
         AtomicInteger customCalls = new AtomicInteger();
         ResourceType<String, String, Object> custom = (ResourceType<String, String, Object>) Proxy.newProxyInstance(
-                getClass().getClassLoader(), new Class<?>[]{ResourceType.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("id")) return new ResourceLocation("pack", "mana");
-                    if (method.getName().equals("jeiRenderer")) return (ResourceJeiRenderer<String>) (s, x, y, c) -> {
-                        customCalls.incrementAndGet();
-                        c.drawText(s, x, y, 42);
-                    };
+                getClass().getClassLoader(), new Class<?>[] {ResourceType.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("id")) {
+                        return new ResourceLocation("pack", "mana");
+                    }
+                    if (method.getName().equals("jeiRenderer")) {
+                        return (ResourceJeiRenderer<String>) (s, x, y, c) -> {
+                            customCalls.incrementAndGet();
+                            c.drawText(s, x, y, 42);
+                        };
+                    }
                     throw new AssertionError(method);
                 });
         types.register(custom);
-        CompiledRecipe.Builder builder = new CompiledRecipe.Builder(new ResourceLocation("mmceu", "forge"),
-                new ResourceLocation("mmceu", "all")).parallel(64).modes(5).duration(120)
-                .when(cond("dimension", "-1")).when(cond("biome", "minecraft:plains"))
-                .when(cond("time_of_day", "1000..6000")).when(cond("altitude", "32..128"))
-                .when(cond("weather", "RAIN")).when(cond("custom_data", "tier=A"));
+        CompiledRecipe.Builder builder = new CompiledRecipe.Builder(
+                        new ResourceLocation("mmceu", "forge"), new ResourceLocation("mmceu", "all"))
+                .parallel(64)
+                .modes(5)
+                .duration(120)
+                .when(cond("dimension", "-1"))
+                .when(cond("biome", "minecraft:plains"))
+                .when(cond("time_of_day", "1000..6000"))
+                .when(cond("altitude", "32..128"))
+                .when(cond("weather", "RAIN"))
+                .when(cond("custom_data", "tier=A"));
         Set<RecipeRequirement<?, ?, ?>> expected = new HashSet<>();
         for (int i = 0; i < 52; i++) {
             HatchRole io = i < 28 ? HatchRole.INPUT : HatchRole.OUTPUT;
             RecipeRequirement<?, ?, ?> line;
             switch (i % 4) {
-                case 0: line = new RecipeRequirement<>(BuiltinResources.ITEM, io,
-                        new ItemRequirementStack(Items.IRON_INGOT, 0, i + 1), false, i == 0 ? 0 : .25f, "", true, false); break;
-                case 1: line = new RecipeRequirement<>(BuiltinResources.FLUID, io,
-                        new FluidRequirementStack(FluidRegistry.WATER, i + 1), false, 1, "tank" + i, true, false); break;
-                case 2: line = new RecipeRequirement<>(BuiltinResources.ENERGY, io,
-                        new EnergyRequirementStack(i + 1, true), true, 1, "", true, false); break;
-                default: line = new RecipeRequirement<>(custom, io, "mana" + i);
+                case 0:
+                    line = new RecipeRequirement<>(
+                            BuiltinResources.ITEM,
+                            io,
+                            new ItemRequirementStack(Items.IRON_INGOT, 0, i + 1),
+                            false,
+                            i == 0 ? 0 : .25f,
+                            "",
+                            true,
+                            false);
+                    break;
+                case 1:
+                    line = new RecipeRequirement<>(
+                            BuiltinResources.FLUID,
+                            io,
+                            new FluidRequirementStack(FluidRegistry.WATER, i + 1),
+                            false,
+                            1,
+                            "tank" + i,
+                            true,
+                            false);
+                    break;
+                case 2:
+                    line = new RecipeRequirement<>(
+                            BuiltinResources.ENERGY,
+                            io,
+                            new EnergyRequirementStack(i + 1, true),
+                            true,
+                            1,
+                            "",
+                            true,
+                            false);
+                    break;
+                default:
+                    line = new RecipeRequirement<>(custom, io, "mana" + i);
             }
             expected.add(line);
             builder.add(line);
@@ -127,8 +193,8 @@ public class FlowRecipeLayoutTest {
         assertEquals(39, expected.size());
         assertFalse(model.formatHeader(FlowRecipeLayoutTest::label).contains("0x"));
         Map<String, Integer> indexed = new HashMap<>();
-        IIngredients recorder = (IIngredients) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{IIngredients.class}, (p, method, args) -> {
+        IIngredients recorder = (IIngredients) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {IIngredients.class}, (p, method, args) -> {
                     indexed.put(method.getName(), ((List<?>) args[1]).size());
                     return null;
                 });
@@ -137,8 +203,15 @@ public class FlowRecipeLayoutTest {
         assertEquals(Integer.valueOf(6), indexed.get("setOutputLists"));
         assertEquals(Integer.valueOf(7), indexed.get("setInputs"));
         assertEquals(Integer.valueOf(6), indexed.get("setOutputs"));
-        assertEquals(Arrays.asList("dimension -1", "biome minecraft:plains", "time_of_day 1000..6000",
-                "altitude 32..128", "weather RAIN", "custom_data tier=A"), model.conditions);
+        assertEquals(
+                Arrays.asList(
+                        "dimension -1",
+                        "biome minecraft:plains",
+                        "time_of_day 1000..6000",
+                        "altitude 32..128",
+                        "weather RAIN",
+                        "custom_data tier=A"),
+                model.conditions);
         ResourceTypeJeiBridge bridge = new ResourceTypeJeiBridge();
         AtomicInteger calls = new AtomicInteger();
         Set<String> badges = new HashSet<>();
@@ -166,7 +239,8 @@ public class FlowRecipeLayoutTest {
         assertEquals(2, actions.get());
     }
 
-    @Test public void meInputRecipeTransferMergesDuplicatesAndPreservesExistingFilters() {
+    @Test
+    public void meInputRecipeTransferMergesDuplicatesAndPreservesExistingFilters() {
         ItemStack[] existing = new ItemStack[16];
         int[] targets = new int[16];
         existing[0] = new ItemStack(Items.IRON_INGOT, 1);
@@ -175,7 +249,9 @@ public class FlowRecipeLayoutTest {
         targets[1] = 8;
 
         List<MEInputRecipeTransferHandler.SlotAssignment> updates = MEInputRecipeTransferHandler.planTransfers(
-                existing, targets, Arrays.asList(
+                existing,
+                targets,
+                Arrays.asList(
                         new ItemStack(Items.IRON_INGOT, 6),
                         new ItemStack(Items.IRON_INGOT, 2),
                         new ItemStack(Items.DIAMOND, 3)));
@@ -187,20 +263,23 @@ public class FlowRecipeLayoutTest {
         assertEquals(Items.DIAMOND, updates.get(1).template.getItem());
         assertEquals(3, updates.get(1).target);
 
-        // Apply updates and re-transferring a smaller subset produces zero redundant changes.
         existing[0] = updates.get(0).template;
         targets[0] = updates.get(0).target;
         existing[2] = updates.get(1).template;
         targets[2] = updates.get(1).target;
-        assertTrue(MEInputRecipeTransferHandler.planTransfers(existing, targets,
-                Arrays.asList(new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.GOLD_INGOT, 5))).isEmpty());
+        assertTrue(MEInputRecipeTransferHandler.planTransfers(
+                        existing,
+                        targets,
+                        Arrays.asList(new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.GOLD_INGOT, 5)))
+                .isEmpty());
     }
 
     private static String label(String key, Object[] args) {
         return key.replace("lang.", "translated.") + Arrays.toString(args);
     }
 
-    @Test public void advancedPreviewsKeepIndependentCostsAndRealTags() {
+    @Test
+    public void advancedPreviewsKeepIndependentCostsAndRealTags() {
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         BuiltinResources.registerAll(types);
         ResourceLocation id = new ResourceLocation("mmceu:example");
@@ -208,11 +287,12 @@ public class FlowRecipeLayoutTest {
         NBTTagCompound preview = new NBTTagCompound();
         preview.setString("view", "only");
         ItemSpec.Modifier mod = new ItemSpec.Modifier(new ResourceLocation("mmceu:duration"), true, .5, true, false);
-        ItemSpec.Catalyst cat = new ItemSpec.Catalyst(true, Collections.singletonList(mod), Collections.singletonList("lang.bonus"));
-        ItemRequirementStack a = new ItemRequirementStack(Items.COAL, 0, 1).withSpec(
-                new ItemSpec(preview, 2, 6, 3, .25f, null, Collections.emptyList(), cat, false, false));
-        ItemRequirementStack b = new ItemRequirementStack(Items.GOLD_INGOT, 0, 1).withSpec(
-                new ItemSpec(null, 1, 1, 0, .75f, null, Collections.emptyList(), null, false, false));
+        ItemSpec.Catalyst cat =
+                new ItemSpec.Catalyst(true, Collections.singletonList(mod), Collections.singletonList("lang.bonus"));
+        ItemRequirementStack a = new ItemRequirementStack(Items.COAL, 0, 1)
+                .withSpec(new ItemSpec(preview, 2, 6, 3, .25f, null, Collections.emptyList(), cat, false, false));
+        ItemRequirementStack b = new ItemRequirementStack(Items.GOLD_INGOT, 0, 1)
+                .withSpec(new ItemSpec(null, 1, 1, 0, .75f, null, Collections.emptyList(), null, false, false));
         var line = new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.INPUT, a);
         assertEquals("2~6", ResourceTypeJeiBridge.displayAmount(line));
         assertTrue(ResourceTypeJeiBridge.badge(line).contains("×P"));
@@ -222,12 +302,14 @@ public class FlowRecipeLayoutTest {
         assertNull(a.tag());
         String hover = wrapper.tooltip(line, FlowRecipeLayoutTest::label).toString();
         assertTrue(hover.contains(shown.getDisplayName()) && hover.contains("only") && hover.contains("×6"));
-        String tips = FlowRecipeWrapper.options(line, FlowRecipeLayoutTest::label).toString();
-        for (String key : Arrays.asList("wear[3]", "catalyst", "each", "translated.bonus", "duration", "×0.5"))
+        String tips =
+                FlowRecipeWrapper.options(line, FlowRecipeLayoutTest::label).toString();
+        for (String key : Arrays.asList("wear[3]", "catalyst", "each", "translated.bonus", "duration", "×0.5")) {
             assertTrue(tips, tips.contains(key));
-        for (boolean random : new boolean[]{false, true}) {
-            ItemRequirementStack pool = new ItemRequirementStack(Arrays.asList(a, b), 6).withSpec(
-                    new ItemSpec(null, 1, 6, 0, 1, null, Collections.emptyList(), null, true, random));
+        }
+        for (boolean random : new boolean[] {false, true}) {
+            ItemRequirementStack pool = new ItemRequirementStack(Arrays.asList(a, b), 6)
+                    .withSpec(new ItemSpec(null, 1, 6, 0, 1, null, Collections.emptyList(), null, true, random));
             assertEquals(1, wrapper.choices(pool).get(1).getCount());
             var row = new RecipeRequirement<>(BuiltinResources.ITEM, random ? HatchRole.OUTPUT : HatchRole.INPUT, pool);
             tips = FlowRecipeWrapper.options(row, FlowRecipeLayoutTest::label).toString();
@@ -236,23 +318,30 @@ public class FlowRecipeLayoutTest {
         }
         ItemRequirementStack fuel = ItemRequirementStack.fuel(7200);
         assertTrue(wrapper.choices(fuel).size() >= 4);
-        assertTrue(FlowRecipeWrapper.options(new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.INPUT, fuel),
-                FlowRecipeLayoutTest::label).toString().contains("burn[7200]"));
+        assertTrue(FlowRecipeWrapper.options(
+                        new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.INPUT, fuel),
+                        FlowRecipeLayoutTest::label)
+                .toString()
+                .contains("burn[7200]"));
     }
 
-    @Test public void nativeGasIndexAndSlotsUseGasStacksInBothDirections() {
+    @Test
+    public void nativeGasIndexAndSlotsUseGasStacksInBothDirections() {
         var gas = mekanism.api.gas.GasRegistry.register(new mekanism.api.gas.Gas("mmceu_jei_gas", 0x55aa88));
         var type = new com.shiver.mmceu.compat.mekanism.GasResourceType();
         var id = new ResourceLocation("mmceu:gas");
         var builder = new CompiledRecipe.Builder(id, id);
-        for (var role : Arrays.asList(HatchRole.INPUT, HatchRole.OUTPUT))
-            builder.add(new RecipeRequirement<>(type, role, new com.shiver.mmceu.compat.mekanism.GasRequirementStack(
-                    gas, role == HatchRole.INPUT ? 50 : 120)));
+        for (var role : Arrays.asList(HatchRole.INPUT, HatchRole.OUTPUT)) {
+            builder.add(new RecipeRequirement<>(
+                    type,
+                    role,
+                    new com.shiver.mmceu.compat.mekanism.GasRequirementStack(gas, role == HatchRole.INPUT ? 50 : 120)));
+        }
         var model = new FlowRecipeModel(builder.build(t -> 0));
         var adapter = NativeJeiResources.MekGasJeiBridge.adapter();
         List<Integer> amounts = new ArrayList<>();
-        IIngredients out = (IIngredients) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{IIngredients.class}, (p, method, args) -> {
+        IIngredients out = (IIngredients) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {IIngredients.class}, (p, method, args) -> {
                     assertSame(mekanism.client.jei.MekanismJEI.TYPE_GAS, args[0]);
                     var stack = (mekanism.api.gas.GasStack) ((List<?>) args[1]).get(0);
                     assertSame(gas, stack.getGas());
@@ -263,14 +352,22 @@ public class FlowRecipeLayoutTest {
         adapter.add(out, model.outputs, false);
         assertEquals(Arrays.asList(50, 120), amounts);
         List<Boolean> roles = new ArrayList<>();
-        var group = Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{mezz.jei.api.gui.IGuiIngredientGroup.class}, (p, method, args) -> {
-                    if (method.getName().equals("init")) roles.add((Boolean) args[1]);
-                    if (method.getName().equals("set")) assertTrue(args[1] instanceof mekanism.api.gas.GasStack);
+        var group = Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {mezz.jei.api.gui.IGuiIngredientGroup.class},
+                (p, method, args) -> {
+                    if (method.getName().equals("init")) {
+                        roles.add((Boolean) args[1]);
+                    }
+                    if (method.getName().equals("set")) {
+                        assertTrue(args[1] instanceof mekanism.api.gas.GasStack);
+                    }
                     return null;
                 });
-        var layout = (mezz.jei.api.gui.IRecipeLayout) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{mezz.jei.api.gui.IRecipeLayout.class}, (p, method, args) -> {
+        var layout = (mezz.jei.api.gui.IRecipeLayout) Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {mezz.jei.api.gui.IRecipeLayout.class},
+                (p, method, args) -> {
                     assertSame(mekanism.client.jei.MekanismJEI.TYPE_GAS, args[0]);
                     return group;
                 });
@@ -280,37 +377,75 @@ public class FlowRecipeLayoutTest {
         assertEquals(2, bound.size());
     }
 
-    @Test public void machineLabelsAndDedicatedCatalystsStayMachineSpecific() {
+    @Test
+    public void machineLabelsAndDedicatedCatalystsStayMachineSpecific() {
         ResourceLocation id = new ResourceLocation("mmceu:forge");
-        MachineMeta meta = new MachineMeta(id, "", "Forge", 0, Arrays.asList("lang.speed=1", "lang.speed=2"),
-                2, false, Collections.emptyList(), Collections.emptyList(), Collections.singletonMap("lang.speed=2", "lang.fast"));
-        for (boolean grouped : new boolean[]{true, false}) {
-            CompiledRecipe r = new CompiledRecipe.Builder(id, id).modes(2).duration(100)
-                    .controls(grouped ? Collections.singletonMap("lang.speed", 2) : Collections.emptyMap(),
+        MachineMeta meta = new MachineMeta(
+                id,
+                "",
+                "Forge",
+                0,
+                Arrays.asList("lang.speed=1", "lang.speed=2"),
+                2,
+                false,
+                Collections.emptyList(),
+                Collections.emptyList(),
+                Collections.singletonMap("lang.speed=2", "lang.fast"));
+        for (boolean grouped : new boolean[] {true, false}) {
+            CompiledRecipe r = new CompiledRecipe.Builder(id, id)
+                    .modes(2)
+                    .duration(100)
+                    .controls(
+                            grouped ? Collections.singletonMap("lang.speed", 2) : Collections.emptyMap(),
                             Collections.singletonList(new SmartInterfaceRequirement("heat", 2, 6)))
-                    .threadName("core").maxThreads(3).parallelism(false, 1, 0, 1)
-                    .tooltips(Collections.singletonList("lang.note")).build(t -> 0);
+                    .threadName("core")
+                    .maxThreads(3)
+                    .parallelism(false, 1, 0, 1)
+                    .tooltips(Collections.singletonList("lang.note"))
+                    .build(t -> 0);
             FlowRecipeModel model = new FlowRecipeModel(r, meta);
             String header = model.formatHeader(FlowRecipeLayoutTest::label);
             assertTrue(header.contains("translated.fast") && header.contains("translated.speed"));
             String details = model.details(FlowRecipeLayoutTest::label).toString();
-            for (String part : Arrays.asList("jei.mmceu.recipe.time[5.0, 100]", "translated.note", "heat", "2.0, 6.0", "core", "threads[3]", "serial"))
+            for (String part : Arrays.asList(
+                    "jei.mmceu.recipe.time[5.0, 100]",
+                    "translated.note",
+                    "heat",
+                    "2.0, 6.0",
+                    "core",
+                    "threads[3]",
+                    "serial")) {
                 assertTrue(details, details.contains(part));
+            }
         }
-        var categories = Arrays.asList(category(id, ""), category(id, "smelting"), category(new ResourceLocation("mmceu:other"), ""));
+        var categories = Arrays.asList(
+                category(id, ""), category(id, "smelting"), category(new ResourceLocation("mmceu:other"), ""));
         var controllers = com.shiver.mmceu.core.block.ModContent.buildDedicatedControllers(id, "Forge", 0, true, false);
         assertEquals(2, controllers.size());
-        for (var block : controllers) assertArrayEquals(new String[]{StructurePreviewCategory.UID,
-                FlowRecipeCategory.uidFor(id, ""), FlowRecipeCategory.uidFor(id, "smelting")},
-                FlowJeiPlugin.catalystCategories(block.boundMachineId(), categories));
+        for (var block : controllers) {
+            assertArrayEquals(
+                    new String[] {
+                        StructurePreviewCategory.UID,
+                        FlowRecipeCategory.uidFor(id, ""),
+                        FlowRecipeCategory.uidFor(id, "smelting")
+                    },
+                    FlowJeiPlugin.catalystCategories(block.boundMachineId(), categories));
+        }
     }
 
     private FlowRecipeCategory category(ResourceLocation id, String sub) {
         var blank = new mezz.jei.api.gui.IDrawable() {
-            public int getWidth() { return 170; }
-            public int getHeight() { return 166; }
+            public int getWidth() {
+                return 170;
+            }
+
+            public int getHeight() {
+                return 166;
+            }
+
             public void draw(net.minecraft.client.Minecraft mc, int x, int y) {}
         };
-        return new FlowRecipeCategory(FlowRecipeCategory.uidFor(id, sub), "", blank, null, null, id, sub, ItemStack.EMPTY);
+        return new FlowRecipeCategory(
+                FlowRecipeCategory.uidFor(id, sub), "", blank, null, null, id, sub, ItemStack.EMPTY);
     }
 }

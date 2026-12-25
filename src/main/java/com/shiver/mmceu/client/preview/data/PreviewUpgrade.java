@@ -1,12 +1,12 @@
 package com.shiver.mmceu.client.preview.data;
 
 import com.shiver.mmceu.api.structure.BlockMatcher;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.BlockPos;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Set;
 import java.util.List;
+import java.util.Set;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.BlockPos;
 
 public final class PreviewUpgrade {
     public final BlockPos position;
@@ -24,8 +24,14 @@ public final class PreviewUpgrade {
         this.name = name;
         this.positions = positions;
     }
-    public ItemStack descStack() { return PreviewMaterials.stack(matcher.representativeState()); }
+
+    public ItemStack descStack() {
+        return PreviewMaterials.stack(matcher.representativeState());
+    }
+
     public List<String> description() {
-        return name.isEmpty() ? Collections.singletonList(matcher.describeExpected()) : Arrays.asList(name, matcher.describeExpected());
+        return name.isEmpty()
+                ? Collections.singletonList(matcher.describeExpected())
+                : Arrays.asList(name, matcher.describeExpected());
     }
 }

@@ -1,16 +1,14 @@
 package com.shiver.mmceu.api.hatch;
 
 import com.shiver.mmceu.api.resource.ResourceType;
-import net.minecraft.util.ResourceLocation;
-
-import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
+import javax.annotation.Nullable;
+import net.minecraft.util.ResourceLocation;
 
-/** Immutable definition. Only factories and configuration are shared between tiles. */
 public final class HatchSpec {
     private final ResourceLocation id;
     private final HatchRole role;
@@ -21,7 +19,6 @@ public final class HatchSpec {
     private final HatchGuiSchema guiSchema;
     private final List<Tooltip> tooltips;
 
-    /** Translation keys and fixed ratings only. A hover must never construct a tile or its storage. */
     public static final class Tooltip {
         public final String key;
         public final List<Long> values;
@@ -29,10 +26,13 @@ public final class HatchSpec {
         private Tooltip(String key, long[] values) {
             this.key = Objects.requireNonNull(key);
             List<Long> copy = new ArrayList<>(values.length);
-            for (long value : values) copy.add(value);
+            for (long value : values) {
+                copy.add(value);
+            }
             this.values = Collections.unmodifiableList(copy);
         }
     }
+
     private final List<ResourceType<?, ?, ?>> resources;
     private final List<Supplier<? extends HatchBehavior>> factories;
 
@@ -55,19 +55,58 @@ public final class HatchSpec {
         requiresTick = tick;
     }
 
-    public static Builder builder(String id) { return new Builder(id); }
-    public ResourceLocation id() { return id; }
-    public HatchRole role() { return role; }
-    public HatchTier tier() { return tier; }
-    public int color() { return color; }
-    public boolean colorable() { return colorable; }
-    public boolean requiresTick() { return requiresTick; }
-    public int defaultGroupId() { return defaultGroupId; }
-    public String selectorTag() { return selectorTag; }
-    public List<Tooltip> tooltips() { return tooltips; }
-    public HatchGuiSchema guiSchema() { return guiSchema; }
-    public List<ResourceType<?, ?, ?>> resources() { return resources; }
-    @Nullable public ResourceType<?, ?, ?> resource() { return resources.isEmpty() ? null : resources.get(0); }
+    public static Builder builder(String id) {
+        return new Builder(id);
+    }
+
+    public ResourceLocation id() {
+        return id;
+    }
+
+    public HatchRole role() {
+        return role;
+    }
+
+    public HatchTier tier() {
+        return tier;
+    }
+
+    public int color() {
+        return color;
+    }
+
+    public boolean colorable() {
+        return colorable;
+    }
+
+    public boolean requiresTick() {
+        return requiresTick;
+    }
+
+    public int defaultGroupId() {
+        return defaultGroupId;
+    }
+
+    public String selectorTag() {
+        return selectorTag;
+    }
+
+    public List<Tooltip> tooltips() {
+        return tooltips;
+    }
+
+    public HatchGuiSchema guiSchema() {
+        return guiSchema;
+    }
+
+    public List<ResourceType<?, ?, ?>> resources() {
+        return resources;
+    }
+
+    @Nullable
+    public ResourceType<?, ?, ?> resource() {
+        return resources.isEmpty() ? null : resources.get(0);
+    }
 
     public HatchBehavior[] createBehaviors() {
         HatchBehavior[] result = new HatchBehavior[factories.size()];
@@ -76,7 +115,9 @@ public final class HatchSpec {
             result[i] = Objects.requireNonNull(factories.get(i).get(), "behavior");
             tick |= result[i].requiresTick();
         }
-        if (tick != requiresTick) throw new IllegalStateException("Inconsistent tick requirement for " + id);
+        if (tick != requiresTick) {
+            throw new IllegalStateException("Inconsistent tick requirement for " + id);
+        }
         return result;
     }
 
@@ -94,39 +135,73 @@ public final class HatchSpec {
         private final List<Supplier<? extends HatchBehavior>> factories = new ArrayList<>();
 
         private Builder(String name) {
-            if (!name.matches("([a-z0-9_.-]+:)?[a-z0-9_./-]+")) throw new IllegalArgumentException("Invalid hatch id " + name);
+            if (!name.matches("([a-z0-9_.-]+:)?[a-z0-9_./-]+")) {
+                throw new IllegalArgumentException("Invalid hatch id " + name);
+            }
             id = name.indexOf(':') < 0 ? new ResourceLocation("mmceu", name) : new ResourceLocation(name);
         }
 
-        public Builder role(HatchRole value) { role = Objects.requireNonNull(value); return this; }
-        public Builder tier(HatchTier value) { tier = Objects.requireNonNull(value); return this; }
-        public Builder colorable(boolean value) { colorable = value; return this; }
-        public Builder selectorTag(String value) { selectorTag = Objects.requireNonNull(value); return this; }
-        public Builder guiSchema(HatchGuiSchema value) { gui = Objects.requireNonNull(value); return this; }
+        public Builder role(HatchRole value) {
+            role = Objects.requireNonNull(value);
+            return this;
+        }
+
+        public Builder tier(HatchTier value) {
+            tier = Objects.requireNonNull(value);
+            return this;
+        }
+
+        public Builder colorable(boolean value) {
+            colorable = value;
+            return this;
+        }
+
+        public Builder selectorTag(String value) {
+            selectorTag = Objects.requireNonNull(value);
+            return this;
+        }
+
+        public Builder guiSchema(HatchGuiSchema value) {
+            gui = Objects.requireNonNull(value);
+            return this;
+        }
+
         public Builder tooltip(String key, long... values) {
             tooltips.add(new Tooltip(key, values));
             return this;
         }
-        public Builder defaultGroupId(int value) { group = value; return this; }
+
+        public Builder defaultGroupId(int value) {
+            group = value;
+            return this;
+        }
 
         public Builder color(int value) {
-            if ((value & 0xff000000) != 0) throw new IllegalArgumentException("Expected RGB color");
+            if ((value & 0xff000000) != 0) {
+                throw new IllegalArgumentException("Expected RGB color");
+            }
             color = value;
             return this;
         }
 
         public Builder resource(ResourceType<?, ?, ?> type) {
-            if (!resources.contains(type)) resources.add(Objects.requireNonNull(type));
+            if (!resources.contains(type)) {
+                resources.add(Objects.requireNonNull(type));
+            }
             return this;
         }
 
-        /** Suppliers are probed once at build time. Create expensive state in onAttach. */
         public Builder behavior(Supplier<? extends HatchBehavior> factory) {
             factories.add(Objects.requireNonNull(factory));
             return this;
         }
 
-        public Builder behavior(HatchBehavior prototype) { return behavior(prototype::newInstance); }
-        public HatchSpec build() { return new HatchSpec(this); }
+        public Builder behavior(HatchBehavior prototype) {
+            return behavior(prototype::newInstance);
+        }
+
+        public HatchSpec build() {
+            return new HatchSpec(this);
+        }
     }
 }

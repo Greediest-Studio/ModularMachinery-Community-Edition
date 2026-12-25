@@ -29,22 +29,25 @@ public final class ItemConstructTool extends Item {
     public boolean onBlockStartBreak(ItemStack itemstack, BlockPos pos, EntityPlayer player) {
         World world = player.world;
         if (!world.isRemote && player instanceof EntityPlayerMP mp) {
-            ConstructSelection.Selection sel = ConstructSelection.setPos1(
-                    player.getUniqueID(), pos, world.provider.getDimension());
+            ConstructSelection.Selection sel =
+                    ConstructSelection.setPos1(player.getUniqueID(), pos, world.provider.getDimension());
             MMCEUNetwork.CHANNEL.sendTo(new PktSyncSelection(sel), mp);
-            player.sendMessage(new TextComponentTranslation(
-                    "message.constructtool.pos1", pos.getX(), pos.getY(), pos.getZ()));
+            player.sendMessage(
+                    new TextComponentTranslation("message.constructtool.pos1", pos.getX(), pos.getY(), pos.getZ()));
         }
         return true;
     }
 
     @Override
-    public EnumActionResult onItemUse(EntityPlayer player, World world, BlockPos pos, EnumHand hand,
-                                      EnumFacing side, float x, float y, float z) {
-        if (!world.isBlockLoaded(pos)) return EnumActionResult.PASS;
+    public EnumActionResult onItemUse(
+            EntityPlayer player, World world, BlockPos pos, EnumHand hand, EnumFacing side, float x, float y, float z) {
+        if (!world.isBlockLoaded(pos)) {
+            return EnumActionResult.PASS;
+        }
         if (world.getTileEntity(pos) instanceof TileController tile) {
             if (world.isRemote) {
-                int size = player.isSneaking() || tile.structure() == null ? -1
+                int size = player.isSneaking() || tile.structure() == null
+                        ? -1
                         : MMCEUMod.proxy.projectedSize(tile.machineId(), world.provider.getDimension());
                 MMCEUNetwork.CHANNEL.sendToServer(new PktAssemblyRequest(pos, hand, player.isSneaking(), size));
             }
@@ -54,11 +57,11 @@ public final class ItemConstructTool extends Item {
             if (player.isSneaking()) {
                 exportSelection(mp, world);
             } else {
-                ConstructSelection.Selection sel = ConstructSelection.setPos2(
-                        player.getUniqueID(), pos, world.provider.getDimension());
+                ConstructSelection.Selection sel =
+                        ConstructSelection.setPos2(player.getUniqueID(), pos, world.provider.getDimension());
                 MMCEUNetwork.CHANNEL.sendTo(new PktSyncSelection(sel), mp);
-                player.sendMessage(new TextComponentTranslation(
-                        "message.constructtool.pos2", pos.getX(), pos.getY(), pos.getZ()));
+                player.sendMessage(
+                        new TextComponentTranslation("message.constructtool.pos2", pos.getX(), pos.getY(), pos.getZ()));
             }
         }
         return EnumActionResult.SUCCESS;
@@ -86,11 +89,12 @@ public final class ItemConstructTool extends Item {
             return;
         }
         if (sel.volume() > ConstructSelection.MAX_VOLUME) {
-            player.sendMessage(new TextComponentTranslation("message.constructtool.too_large", ConstructSelection.MAX_VOLUME));
+            player.sendMessage(
+                    new TextComponentTranslation("message.constructtool.too_large", ConstructSelection.MAX_VOLUME));
             return;
         }
-        ConstructSelection.ExportResult result = ConstructSelection.exportWorld(
-                world, sel, "exported_machine", "Exported Machine");
+        ConstructSelection.ExportResult result =
+                ConstructSelection.exportWorld(world, sel, "exported_machine", "Exported Machine");
         if (result.blockCount == 0) {
             player.sendMessage(new TextComponentTranslation("message.structurebuild.empty"));
             return;

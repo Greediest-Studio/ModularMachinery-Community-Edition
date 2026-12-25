@@ -1,5 +1,6 @@
 package com.shiver.mmceu.core.block;
 
+import java.util.Locale;
 import net.minecraft.block.Block;
 import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
@@ -21,22 +22,35 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraftforge.oredict.OreDictionary;
 
-import java.util.Locale;
-
 public final class BlockCasing extends Block implements com.shiver.mmceu.api.structure.BlockMatcher.Colorable {
-    @Override public boolean acceptsMachineColor() { return true; }
+    @Override
+    public boolean acceptsMachineColor() {
+        return true;
+    }
+
     private static final String[] DYE_ORE_NAMES = {
-            "dyeBlack", "dyeRed", "dyeGreen", "dyeBrown",
-            "dyeBlue", "dyePurple", "dyeCyan", "dyeLightGray",
-            "dyeGray", "dyePink", "dyeLime", "dyeYellow",
-            "dyeLightBlue", "dyeMagenta", "dyeOrange", "dyeWhite"
+        "dyeBlack", "dyeRed", "dyeGreen", "dyeBrown",
+        "dyeBlue", "dyePurple", "dyeCyan", "dyeLightGray",
+        "dyeGray", "dyePink", "dyeLime", "dyeYellow",
+        "dyeLightBlue", "dyeMagenta", "dyeOrange", "dyeWhite"
     };
 
     public enum Variant implements IStringSerializable {
-        PLAIN, VENT, FIREBOX, GEARBOX, REINFORCED, CIRCUITRY;
-        @Override public String getName() { return name().toLowerCase(Locale.ROOT); }
+        PLAIN,
+        VENT,
+        FIREBOX,
+        GEARBOX,
+        REINFORCED,
+        CIRCUITRY;
+
+        @Override
+        public String getName() {
+            return name().toLowerCase(Locale.ROOT);
+        }
     }
+
     public static final PropertyEnum<Variant> CASING = PropertyEnum.create("casing", Variant.class);
+
     public BlockCasing() {
         super(Material.IRON);
         setRegistryName("mmceu", "blockcasing");
@@ -44,16 +58,24 @@ public final class BlockCasing extends Block implements com.shiver.mmceu.api.str
         setDefaultState(blockState.getBaseState().withProperty(CASING, Variant.PLAIN));
         setHardness(3);
         setSoundType(SoundType.METAL);
-        setResistance(10.0F * 5 / 3); // 1.12 stores three times the argument and reports one fifth.
+        setResistance(10.0F * 5 / 3);
         setHarvestLevel("pickaxe", 1);
     }
 
-    @Override public boolean hasTileEntity(IBlockState state) { return true; }
-    @Override public TileEntity createTileEntity(World world, IBlockState state) { return new TileCasing(); }
+    @Override
+    public boolean hasTileEntity(IBlockState state) {
+        return true;
+    }
 
-    /** Resolves an RGB color ({@code 0x000000..0xFFFFFF}) from a vanilla or OreDict dye stack, or {@code -1} if not a dye. */
+    @Override
+    public TileEntity createTileEntity(World world, IBlockState state) {
+        return new TileCasing();
+    }
+
     public static int dyeColorOf(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) return -1;
+        if (stack == null || stack.isEmpty()) {
+            return -1;
+        }
         if (stack.getItem() == Items.DYE) {
             return EnumDyeColor.byDyeDamage(stack.getMetadata()).getColorValue() & 0xFFFFFF;
         }
@@ -70,11 +92,21 @@ public final class BlockCasing extends Block implements com.shiver.mmceu.api.str
     }
 
     @Override
-    public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player,
-                                    EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ) {
+    public boolean onBlockActivated(
+            World world,
+            BlockPos pos,
+            IBlockState state,
+            EntityPlayer player,
+            EnumHand hand,
+            EnumFacing facing,
+            float hitX,
+            float hitY,
+            float hitZ) {
         ItemStack held = player.getHeldItem(hand);
         int dyeRgb = dyeColorOf(held);
-        if (dyeRgb < 0) return false;
+        if (dyeRgb < 0) {
+            return false;
+        }
         if (!world.isRemote && world.getTileEntity(pos) instanceof TileCasing casing) {
             boolean changed = casing.setManualColor(dyeRgb);
             if (changed && !player.capabilities.isCreativeMode) {
@@ -84,17 +116,37 @@ public final class BlockCasing extends Block implements com.shiver.mmceu.api.str
         return true;
     }
 
-    @Override public boolean canRenderInLayer(IBlockState state, BlockRenderLayer layer) {
+    @Override
+    public boolean canRenderInLayer(IBlockState state, BlockRenderLayer layer) {
         return layer == BlockRenderLayer.CUTOUT;
     }
-    @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this, CASING); }
-    @Override public int getMetaFromState(IBlockState state) { return state.getValue(CASING).ordinal(); }
-    @Override public int damageDropped(IBlockState state) { return getMetaFromState(state); }
-    @Override public IBlockState getStateFromMeta(int meta) {
-        Variant[] variants = Variant.values();
-        return getDefaultState().withProperty(CASING, meta >= 0 && meta < variants.length ? variants[meta] : Variant.PLAIN);
+
+    @Override
+    protected BlockStateContainer createBlockState() {
+        return new BlockStateContainer(this, CASING);
     }
-    @Override public void getSubBlocks(CreativeTabs tab, NonNullList<ItemStack> items) {
-        for (Variant variant : Variant.values()) items.add(new ItemStack(this, 1, variant.ordinal()));
+
+    @Override
+    public int getMetaFromState(IBlockState state) {
+        return state.getValue(CASING).ordinal();
+    }
+
+    @Override
+    public int damageDropped(IBlockState state) {
+        return getMetaFromState(state);
+    }
+
+    @Override
+    public IBlockState getStateFromMeta(int meta) {
+        Variant[] variants = Variant.values();
+        return getDefaultState()
+                .withProperty(CASING, meta >= 0 && meta < variants.length ? variants[meta] : Variant.PLAIN);
+    }
+
+    @Override
+    public void getSubBlocks(CreativeTabs tab, NonNullList<ItemStack> items) {
+        for (Variant variant : Variant.values()) {
+            items.add(new ItemStack(this, 1, variant.ordinal()));
+        }
     }
 }

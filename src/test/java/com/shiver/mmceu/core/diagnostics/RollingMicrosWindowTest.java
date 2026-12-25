@@ -1,16 +1,16 @@
 package com.shiver.mmceu.core.diagnostics;
 
-import org.junit.Test;
-
 import static org.junit.Assert.*;
+
+import org.junit.Test;
 
 public class RollingMicrosWindowTest {
     @Test
     public void emptyWindowHasFiniteZeros() {
         RollingMicrosWindow.Snapshot s = new RollingMicrosWindow().snapshot();
         assertEquals(0, s.count);
-        assertArrayEquals(new double[5], new double[]{s.avgMicros, s.maxMicros,
-                s.p50Micros, s.p95Micros, s.p99Micros}, 0);
+        assertArrayEquals(
+                new double[5], new double[] {s.avgMicros, s.maxMicros, s.p50Micros, s.p95Micros, s.p99Micros}, 0);
         assertThrows(IllegalArgumentException.class, () -> new RollingMicrosWindow(0));
     }
 

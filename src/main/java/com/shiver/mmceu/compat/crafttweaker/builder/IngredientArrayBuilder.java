@@ -7,5 +7,8 @@ import stanhebben.zenscript.annotations.ZenMethod;
 @ZenRegister
 @ZenClass("mods.modularmachinery.IngredientArrayBuilder")
 public class IngredientArrayBuilder {
-    @ZenMethod public static IngredientArrayPrimer newBuilder() { return new IngredientArrayPrimer(); }
+    @ZenMethod
+    public static IngredientArrayPrimer newBuilder() {
+        return new IngredientArrayPrimer();
+    }
 }

@@ -1,7 +1,7 @@
 package com.shiver.mmceu.compat.crafttweaker.event;
 
-import com.shiver.mmceu.compat.crafttweaker.controller.IMachineController;
 import com.github.bsideup.jabel.Desugar;
+import com.shiver.mmceu.compat.crafttweaker.controller.IMachineController;
 import crafttweaker.annotations.ModOnly;
 import crafttweaker.annotations.ZenRegister;
 import java.util.ArrayList;
@@ -18,13 +18,14 @@ import stanhebben.zenscript.annotations.ZenSetter;
 @ModOnly("geckolib3")
 @ZenClass("mods.modularmachinery.ControllerModelAnimationEvent")
 public class ControllerModelAnimationEvent extends MachineEvent {
-    private final List<AnimationCT>                               animations = new ArrayList<>();
+    private final List<AnimationCT> animations = new ArrayList<>();
     private final AnimationEvent<?> event;
-    private final String                                          currentModelName;
+    private final String currentModelName;
 
     private int playState = 0;
 
-    public ControllerModelAnimationEvent(final IMachineController controller, String currentModelName, final AnimationEvent<?> event) {
+    public ControllerModelAnimationEvent(
+            final IMachineController controller, String currentModelName, final AnimationEvent<?> event) {
         super(controller);
         this.event = event;
         this.currentModelName = currentModelName;
@@ -128,6 +129,5 @@ public class ControllerModelAnimationEvent extends MachineEvent {
     }
 
     @Desugar
-    public record AnimationCT(String animationName, boolean loop) {
-    }
+    public record AnimationCT(String animationName, boolean loop) {}
 }

@@ -1,13 +1,11 @@
 package com.shiver.mmceu.benchmark;
 
 import com.shiver.mmceu.core.diagnostics.RollingMicrosWindow;
-
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.management.ManagementFactory;
 import java.util.Locale;
 
-/** One operation per round, measured on the calling thread. */
 public final class BenchmarkHarness {
     private BenchmarkHarness() {}
 
@@ -21,7 +19,7 @@ public final class BenchmarkHarness {
         }
         MethodHandle allocationCounter = allocationCounter();
         long threadId = Thread.currentThread().getId();
-        allocatedBytes(allocationCounter, threadId); // initialize the optional counter before sampling
+        allocatedBytes(allocationCounter, threadId);
         long before = allocatedBytes(allocationCounter, threadId);
         for (int i = 0; i < sampleRounds; i++) {
             long start = System.nanoTime();
@@ -35,19 +33,22 @@ public final class BenchmarkHarness {
         return result;
     }
 
-    // The extended MXBean is optional. Never change JVM-wide allocation tracking settings.
     private static MethodHandle allocationCounter() {
         try {
             Object bean = ManagementFactory.getThreadMXBean();
             Class<?> extension = Class.forName("com.sun.management.ThreadMXBean");
             if (extension.isInstance(bean)
-                    && Boolean.TRUE.equals(extension.getMethod("isThreadAllocatedMemorySupported").invoke(bean))
-                    && Boolean.TRUE.equals(extension.getMethod("isThreadAllocatedMemoryEnabled").invoke(bean))) {
-                return MethodHandles.publicLookup().unreflect(extension.getMethod("getThreadAllocatedBytes", long.class))
+                    && Boolean.TRUE.equals(extension
+                            .getMethod("isThreadAllocatedMemorySupported")
+                            .invoke(bean))
+                    && Boolean.TRUE.equals(extension
+                            .getMethod("isThreadAllocatedMemoryEnabled")
+                            .invoke(bean))) {
+                return MethodHandles.publicLookup()
+                        .unreflect(extension.getMethod("getThreadAllocatedBytes", long.class))
                         .bindTo(bean);
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
-            // Timing remains available on runtimes without this management extension.
         }
         return null;
     }
@@ -67,7 +68,6 @@ public final class BenchmarkHarness {
 
     public static final class Result {
         public final RollingMicrosWindow.Snapshot timings;
-        /** NaN when this JVM does not expose a usable allocation counter. */
         public final double bytesPerOperation;
 
         private Result(RollingMicrosWindow.Snapshot timings, double bytesPerOperation) {
@@ -77,11 +77,19 @@ public final class BenchmarkHarness {
 
         @Override
         public String toString() {
-            String allocation = Double.isNaN(bytesPerOperation) ? "n/a"
+            String allocation = Double.isNaN(bytesPerOperation)
+                    ? "n/a"
                     : String.format(Locale.ROOT, "%.2f B/op", bytesPerOperation);
-            return String.format(Locale.ROOT, "n=%d P50=%.3f P95=%.3f P99=%.3f Avg=%.3f Max=%.3f µs, allocation=%s",
-                    timings.count, timings.p50Micros, timings.p95Micros, timings.p99Micros,
-                    timings.avgMicros, timings.maxMicros, allocation);
+            return String.format(
+                    Locale.ROOT,
+                    "n=%d P50=%.3f P95=%.3f P99=%.3f Avg=%.3f Max=%.3f µs, allocation=%s",
+                    timings.count,
+                    timings.p50Micros,
+                    timings.p95Micros,
+                    timings.p99Micros,
+                    timings.avgMicros,
+                    timings.maxMicros,
+                    allocation);
         }
     }
 }

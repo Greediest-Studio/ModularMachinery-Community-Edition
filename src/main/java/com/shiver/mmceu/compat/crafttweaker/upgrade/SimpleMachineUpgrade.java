@@ -1,9 +1,9 @@
 package com.shiver.mmceu.compat.crafttweaker.upgrade;
 
+import com.shiver.mmceu.compat.crafttweaker.ScriptData;
 import com.shiver.mmceu.compat.crafttweaker.callback.IFunction;
 import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.data.IData;
-import com.shiver.mmceu.compat.crafttweaker.ScriptData;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -17,8 +17,8 @@ import stanhebben.zenscript.annotations.ZenSetter;
 @ZenRegister
 @ZenClass("mods.modularmachinery.SimpleMachineUpgrade")
 public class SimpleMachineUpgrade extends MachineUpgrade {
-    private final List<String>                              descriptions             = new ArrayList<>();
-    private       IFunction<SimpleMachineUpgrade, String[]> busGuiDescriptionHandler = null;
+    private final List<String> descriptions = new ArrayList<>();
+    private IFunction<SimpleMachineUpgrade, String[]> busGuiDescriptionHandler = null;
     private IData customData = ScriptData.empty();
 
     public SimpleMachineUpgrade(final UpgradeType type) {
@@ -78,6 +78,8 @@ public class SimpleMachineUpgrade extends MachineUpgrade {
 
     @Override
     public List<String> getBusGUIDescriptions() {
-        return busGuiDescriptionHandler == null ? Collections.emptyList() : Arrays.asList(busGuiDescriptionHandler.apply(this));
+        return busGuiDescriptionHandler == null
+                ? Collections.emptyList()
+                : Arrays.asList(busGuiDescriptionHandler.apply(this));
     }
 }

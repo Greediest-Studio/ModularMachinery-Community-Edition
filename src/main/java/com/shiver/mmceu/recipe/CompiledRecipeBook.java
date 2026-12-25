@@ -4,8 +4,8 @@ import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
 import com.shiver.mmceu.api.resource.ResourceType;
-import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.core.config.MMCEUConfig;
+import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
 import com.shiver.mmceu.hatch.resource.FluidLedger;
 import com.shiver.mmceu.hatch.resource.ItemLedger;
@@ -14,17 +14,15 @@ import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers;
 import com.shiver.mmceu.recipe.ParallelRecipeSolver.Match;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.oredict.OreDictionary;
-
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.oredict.OreDictionary;
 
-/** Immutable per-machine index. Each bit position is the recipe's global priority rank. */
 @SuppressWarnings({"rawtypes", "unchecked"})
 public final class CompiledRecipeBook {
     private final CompiledRecipe[] recipes;
@@ -41,35 +39,47 @@ public final class CompiledRecipeBook {
     private final long[][][] compatibleModes;
 
     private long[][][] compileModes() {
-        for (CompiledRecipe recipe : recipes) recipe.modeSelections.forEach((group, value) -> {
-            Map<Integer, Integer> values = groupValues.computeIfAbsent(group, ignored -> new HashMap<>());
-            values.putIfAbsent(value, values.size() + 1);
-        });
+        for (CompiledRecipe recipe : recipes) {
+            recipe.modeSelections.forEach((group, value) -> {
+                Map<Integer, Integer> values = groupValues.computeIfAbsent(group, ignored -> new HashMap<>());
+                values.putIfAbsent(value, values.size() + 1);
+            });
+        }
         long[][][] result = new long[groupValues.size()][][];
         int group = 0;
         for (Map.Entry<String, Map<Integer, Integer>> entry : groupValues.entrySet()) {
-            // Value zero in the index covers undeclared values and missing groups.
             long[][] masks = result[group++] = new long[entry.getValue().size() + 1][words];
             for (int rank = 0; rank < recipes.length; rank++) {
                 Integer value = recipes[rank].modeSelections.get(entry.getKey());
-                if (value == null) set(masks[0], rank);
-                else set(masks[entry.getValue().get(value)], rank);
+                if (value == null) {
+                    set(masks[0], rank);
+                } else {
+                    set(masks[entry.getValue().get(value)], rank);
+                }
             }
-            for (int j = 1; j < masks.length; j++)
-                for (int w = 0; w < words; w++) masks[j][w] |= masks[0][w];
+            for (int j = 1; j < masks.length; j++) {
+                for (int w = 0; w < words; w++) {
+                    masks[j][w] |= masks[0][w];
+                }
+            }
         }
         return result;
     }
 
     private void intersectModes(long[] target, Map<String, Integer> selected) {
-        if (compatibleModes.length == 0) return;
+        if (compatibleModes.length == 0) {
+            return;
+        }
         int g = 0;
         for (Map.Entry<String, Map<Integer, Integer>> entry : groupValues.entrySet()) {
             Integer index = entry.getValue().get(selected.get(entry.getKey()));
             long[] mask = compatibleModes[g++][index == null ? 0 : index];
-            for (int w = 0; w < words; w++) target[w] &= mask[w];
+            for (int w = 0; w < words; w++) {
+                target[w] &= mask[w];
+            }
         }
     }
+
     private final ThreadLocal<Scratch> buffers;
     public final ResourceLocation machineId;
     final ResourceTypeRegistry registry;
@@ -78,7 +88,11 @@ public final class CompiledRecipeBook {
         final Int2ObjectOpenHashMap<long[]> items = new Int2ObjectOpenHashMap<>();
         final Int2ObjectOpenHashMap<long[]> anchors = new Int2ObjectOpenHashMap<>();
         final long[] anchored;
-        Index(int words) { anchored = new long[words]; }
+
+        Index(int words) {
+            anchored = new long[words];
+        }
+
         final Int2ObjectOpenHashMap<long[]> ores = new Int2ObjectOpenHashMap<>();
         final Map<Object, long[]> keys = new HashMap<>();
         boolean used;
@@ -87,9 +101,15 @@ public final class CompiledRecipeBook {
     private static final class Scratch {
         final long[] hit;
         long[][] candidates = new long[0][];
-        Scratch(int words) { hit = new long[words]; }
+
+        Scratch(int words) {
+            hit = new long[words];
+        }
+
         long[][] acquire(int groups) {
-            if (candidates.length != groups) candidates = new long[groups][hit.length];
+            if (candidates.length != groups) {
+                candidates = new long[groups][hit.length];
+            }
             return candidates;
         }
     }
@@ -98,83 +118,132 @@ public final class CompiledRecipeBook {
         this.registry = registry;
         machineId = machine;
         recipes = all.toArray(new CompiledRecipe[0]);
-        Arrays.sort(recipes, Comparator.comparingInt((CompiledRecipe r) -> r.priority).reversed().thenComparing(r -> r.id.toString()));
+        Arrays.sort(
+                recipes,
+                Comparator.comparingInt((CompiledRecipe r) -> r.priority)
+                        .reversed()
+                        .thenComparing(r -> r.id.toString()));
         words = (recipes.length + 63) >>> 6;
         alwaysEvaluateMask = new long[words];
         modes = new long[32][words];
         compatibleModes = compileModes();
         resourceRequiredMask = new long[registry.size()][words];
         indices = new Index[registry.size()];
-        for (int i = 0; i < indices.length; i++) indices[i] = new Index(words);
+        for (int i = 0; i < indices.length; i++) {
+            indices[i] = new Index(words);
+        }
         for (int rank = 0; rank < recipes.length; rank++) {
             CompiledRecipe r = recipes[rank];
-            if (!machine.equals(r.machineId) || byId.put(r.id, r) != null) throw new IllegalArgumentException("Invalid recipe " + r.id);
-            if (r.threadName.isEmpty()) hasUnboundThreadRecipe = true;
-            else boundThreads.add(r.threadName);
-            for (int m = 0; m < 32; m++) if (!r.modeSelections.isEmpty() || (r.requiredModeMask & (1 << m)) != 0) set(modes[m], rank);
+            if (!machine.equals(r.machineId) || byId.put(r.id, r) != null) {
+                throw new IllegalArgumentException("Invalid recipe " + r.id);
+            }
+            if (r.threadName.isEmpty()) {
+                hasUnboundThreadRecipe = true;
+            } else {
+                boundThreads.add(r.threadName);
+            }
+            for (int m = 0; m < 32; m++) {
+                if (!r.modeSelections.isEmpty() || (r.requiredModeMask & (1 << m)) != 0) {
+                    set(modes[m], rank);
+                }
+            }
             for (int i = 0; i < r.inputCount(); i++) {
                 CompiledRecipe.Bucket b = r.input(i);
                 checkType(b);
-                if ((r.requiredInputResourceMask & (1 << b.ordinal)) != 0) set(resourceRequiredMask[b.ordinal], rank);
+                if ((r.requiredInputResourceMask & (1 << b.ordinal)) != 0) {
+                    set(resourceRequiredMask[b.ordinal], rank);
+                }
                 Index idx = indices[b.ordinal];
                 boolean anchored = false;
                 for (int j = 0; j < b.size(); j++) {
                     RecipeRequirement line = b.get(j);
-                    if (line.optional() || !index(idx, line, rank)) continue;
-                    // A common catalyst or ore must not admit every recipe missing its primary exact input.
+                    if (line.optional() || !index(idx, line, rank)) {
+                        continue;
+                    }
                     if (!anchored && line.stack instanceof ItemRequirementStack) {
                         ItemRequirementStack item = (ItemRequirementStack) line.stack;
-                        if (!item.isExact() || item.spec != null && item.spec.consumeDurability > 0) continue;
+                        if (!item.isExact() || item.spec != null && item.spec.consumeDurability > 0) {
+                            continue;
+                        }
                         set(idx.anchored, rank);
                         set(itemBits(idx.anchors, FlatItemStorage.key(item.item(), item.meta())), rank);
                         anchored = true;
                     }
                 }
             }
-            for (int i = 0; i < r.outputCount(); i++) checkType(r.output(i));
-            // Unkeyed resources (e.g. energy) have no inverted index to bypass.
+            for (int i = 0; i < r.outputCount(); i++) {
+                checkType(r.output(i));
+            }
             if (r.hasZeroableInput || r.hasPreCheckMutator) {
                 set(alwaysEvaluateMask, rank);
-                if (!r.hasAdvancedInputs) dynamicModes |= r.requiredModeMask;
+                if (!r.hasAdvancedInputs) {
+                    dynamicModes |= r.requiredModeMask;
+                }
             }
-            if (r.conditional() || r.maxThreads != Integer.MAX_VALUE || !r.smartInterfaces.isEmpty() || r.hasPreCheckMutator)
+            if (r.conditional()
+                    || r.maxThreads != Integer.MAX_VALUE
+                    || !r.smartInterfaces.isEmpty()
+                    || r.hasPreCheckMutator) {
                 dynamicModes |= r.modeSelections.isEmpty() ? r.requiredModeMask : ~0;
-        }
-        // Expand each ore ID once at freeze time, sharing wildcard metadata across all actual variants.
-        for (Index index : indices) index.ores.forEach((id, mask) -> {
-            for (ItemStack ore : OreDictionary.getOres(OreDictionary.getOreName(id), false)) {
-                if (!ore.isEmpty()) union(itemBits(index.items, FlatItemStorage.key(ore.getItem(), ore.getMetadata())), mask);
             }
-        });
+        }
+        for (Index index : indices) {
+            index.ores.forEach((id, mask) -> {
+                for (ItemStack ore : OreDictionary.getOres(OreDictionary.getOreName(id), false)) {
+                    if (!ore.isEmpty()) {
+                        union(itemBits(index.items, FlatItemStorage.key(ore.getItem(), ore.getMetadata())), mask);
+                    }
+                }
+            });
+        }
         buffers = ThreadLocal.withInitial(() -> new Scratch(words));
     }
 
     private void checkType(CompiledRecipe.Bucket bucket) {
-        if (registry.getByOrdinal(bucket.ordinal) != bucket.type) throw new IllegalArgumentException("Incompatible ordinals");
+        if (registry.getByOrdinal(bucket.ordinal) != bucket.type) {
+            throw new IllegalArgumentException("Incompatible ordinals");
+        }
     }
 
-    private static void set(long[] bits, int rank) { bits[rank >>> 6] |= 1L << (rank & 63); }
+    private static void set(long[] bits, int rank) {
+        bits[rank >>> 6] |= 1L << (rank & 63);
+    }
+
     private static void union(long[] to, long[] from) {
-        if (from != null) for (int i = 0; i < to.length; i++) to[i] |= from[i];
+        if (from != null) {
+            for (int i = 0; i < to.length; i++) {
+                to[i] |= from[i];
+            }
+        }
     }
 
     private long[] itemBits(Int2ObjectOpenHashMap<long[]> map, int key) {
         long[] bits = map.get(key);
-        if (bits == null) map.put(key, bits = new long[words]);
+        if (bits == null) {
+            map.put(key, bits = new long[words]);
+        }
         return bits;
     }
 
     private boolean index(Index idx, RecipeRequirement line, int rank) {
-        if (!line.indexable || line.zeroable || line.stack instanceof EnergyRequirementStack) return false;
+        if (!line.indexable || line.zeroable || line.stack instanceof EnergyRequirementStack) {
+            return false;
+        }
         if (line.stack instanceof ItemRequirementStack) {
             ItemRequirementStack item = (ItemRequirementStack) line.stack;
             if (item.spec != null && item.spec.consumeDurability > 0) {
-                line.type.collectIndexKeys(item, key -> set(itemBits(idx.items,
-                        ((Integer) key & 0xffff0000) | OreDictionary.WILDCARD_VALUE), rank));
+                line.type.collectIndexKeys(
+                        item,
+                        key -> set(
+                                itemBits(idx.items, ((Integer) key & 0xffff0000) | OreDictionary.WILDCARD_VALUE),
+                                rank));
             } else if (!item.alternatives().isEmpty()) {
                 line.type.collectIndexKeys(item, key -> set(itemBits(idx.items, (Integer) key), rank));
-            } else if (item.oreName() == null) set(itemBits(idx.items, FlatItemStorage.key(item.item(), item.meta())), rank);
-            else set(itemBits(idx.ores, OreDictionary.getOreID(item.oreName())), rank);
+            } else if (item.oreName() == null) {
+                set(itemBits(idx.items, FlatItemStorage.key(item.item(), item.meta())), rank);
+            } else {
+                set(itemBits(idx.ores, OreDictionary.getOreID(item.oreName())), rank);
+            }
         } else {
             ResourceType type = line.type;
             boolean[] indexed = {false};
@@ -182,7 +251,9 @@ public final class CompiledRecipeBook {
                 set(idx.keys.computeIfAbsent(key, ignored -> new long[words]), rank);
                 indexed[0] = true;
             });
-            if (!indexed[0]) return false;
+            if (!indexed[0]) {
+                return false;
+            }
         }
         idx.used = true;
         return true;
@@ -196,37 +267,66 @@ public final class CompiledRecipeBook {
                 union(hit, index.items.get(key));
                 union(hit, index.items.get((key & 0xffff0000) | OreDictionary.WILDCARD_VALUE));
             }
-            for (int w = 0; w < hit.length; w++) hit[w] &= ~index.anchored[w];
-            for (int k = 0; k < items.entryCount(); k++) union(hit, index.anchors.get(items.keyAt(k)));
+            for (int w = 0; w < hit.length; w++) {
+                hit[w] &= ~index.anchored[w];
+            }
+            for (int k = 0; k < items.entryCount(); k++) {
+                union(hit, index.anchors.get(items.keyAt(k)));
+            }
         } else if (ledger instanceof FluidLedger) {
             FluidLedger fluids = (FluidLedger) ledger;
-            for (int k = 0; k < fluids.entryCount(); k++) union(hit, index.keys.get(fluids.keyAt(k)));
+            for (int k = 0; k < fluids.entryCount(); k++) {
+                union(hit, index.keys.get(fluids.keyAt(k)));
+            }
         } else if (!ledger.isEmpty()) {
-            for (Map.Entry<Object, long[]> e : index.keys.entrySet()) if (ledger.available(e.getKey()) > 0) union(hit, e.getValue());
+            for (Map.Entry<Object, long[]> e : index.keys.entrySet()) {
+                if (ledger.available(e.getKey()) > 0) {
+                    union(hit, e.getValue());
+                }
+            }
         }
     }
 
     private void filter(ResourceLedgerView[] ledgers, int mode, int zero, long[] target, long[] hit) {
         System.arraycopy(modes[mode], 0, target, 0, words);
         for (int i = 0; i < indices.length; i++) {
-            if (!indices[i].used || (zero & (1 << i)) != 0) continue;
+            if (!indices[i].used || (zero & (1 << i)) != 0) {
+                continue;
+            }
             Arrays.fill(hit, 0);
             collect(indices[i], ledgers[i], hit);
             long[] required = resourceRequiredMask[i];
-            for (int w = 0; w < words; w++) target[w] &= ~required[w] | hit[w] | alwaysEvaluateMask[w];
+            for (int w = 0; w < words; w++) {
+                target[w] &= ~required[w] | hit[w] | alwaysEvaluateMask[w];
+            }
         }
     }
 
-    public int size() { return recipes.length; }
-    public ResourceTypeRegistry resources() { return registry.frozenCopy(); }
-    public CompiledRecipe get(ResourceLocation id) { return byId.get(id); }
-    public CompiledRecipe at(int rank) { return recipes[rank]; }
-    public boolean hasRecipeForThread(String threadName) {
-        return hasUnboundThreadRecipe || (threadName != null && !threadName.isEmpty() && boundThreads.contains(threadName));
+    public int size() {
+        return recipes.length;
     }
-    boolean dynamic(int mode) { return (dynamicModes & (1 << mode)) != 0; }
 
-    /** A slot owns its cache. Changing the book, scope, mode, modifiers or any physical balance invalidates it. */
+    public ResourceTypeRegistry resources() {
+        return registry.frozenCopy();
+    }
+
+    public CompiledRecipe get(ResourceLocation id) {
+        return byId.get(id);
+    }
+
+    public CompiledRecipe at(int rank) {
+        return recipes[rank];
+    }
+
+    public boolean hasRecipeForThread(String threadName) {
+        return hasUnboundThreadRecipe
+                || (threadName != null && !threadName.isEmpty() && boundThreads.contains(threadName));
+    }
+
+    boolean dynamic(int mode) {
+        return (dynamicModes & (1 << mode)) != 0;
+    }
+
     public static final class Cache {
         private CompiledRecipeBook owner;
         private RecipeInventory inventory;
@@ -238,13 +338,26 @@ public final class CompiledRecipeBook {
         private String threadName = "";
         private CompiledRecipe last;
         private long l1, l2;
-        public long l1Hits() { return l1; }
-        public long l2Hits() { return l2; }
+
+        public long l1Hits() {
+            return l1;
+        }
+
+        public long l2Hits() {
+            return l2;
+        }
 
         boolean valid(CompiledRecipeBook book, RecipeQuery q) {
-            return owner == book && inventory == q.inventory && revision == inventory.revision()
-                    && modeVersion == q.modeVersion && mode == q.mode && selections.equals(q.selections) && modifiers == q.modifiers
-                    && modifierVersion == modifiers.modifierVersion && cap == q.cap && ignoreOverflow == q.ignoreOverflow
+            return owner == book
+                    && inventory == q.inventory
+                    && revision == inventory.revision()
+                    && modeVersion == q.modeVersion
+                    && mode == q.mode
+                    && selections.equals(q.selections)
+                    && modifiers == q.modifiers
+                    && modifierVersion == modifiers.modifierVersion
+                    && cap == q.cap
+                    && ignoreOverflow == q.ignoreOverflow
                     && durationMultiplier == MMCEUConfig.current.server.enableDurationMultiplier
                     && threadName.equals(q.threadName == null ? "" : q.threadName);
         }
@@ -292,40 +405,61 @@ public final class CompiledRecipeBook {
         Scratch scratch = buffers.get();
         long[][] candidates = scratch.acquire(q.inventory.scopes.length);
         for (int g = 0; g < candidates.length; g++) {
-            filter(q.inventory.scopes[g].balances, q.mode, q.modifiers.potentiallyFreeInputMask, candidates[g], scratch.hit);
+            filter(
+                    q.inventory.scopes[g].balances,
+                    q.mode,
+                    q.modifiers.potentiallyFreeInputMask,
+                    candidates[g],
+                    scratch.hit);
             intersectModes(candidates[g], q.selections);
         }
         Match result = choose(q, candidates);
-        if (cacheable) cache.record(this, q, result);
+        if (cacheable) {
+            cache.record(this, q, result);
+        }
         return result;
     }
 
-    /** Worker side. Only detached balances are consulted. Live conditions, prechecks and output probes follow CAS. */
     long[][] shortlist(ResourceLedgerView[][] groups, int mode, ResolvedModifiers modifiers, int cap) {
         return shortlist(groups, mode, modifiers, cap, "");
     }
 
-    long[][] shortlist(ResourceLedgerView[][] groups, int mode, ResolvedModifiers modifiers, int cap, String threadName) {
+    long[][] shortlist(
+            ResourceLedgerView[][] groups, int mode, ResolvedModifiers modifiers, int cap, String threadName) {
         return shortlist(groups, mode, modifiers, cap, threadName, java.util.Collections.emptyMap(), null);
     }
 
-    long[][] shortlist(ResourceLedgerView[][] groups, int mode, ResolvedModifiers modifiers, int cap,
-                       String threadName, Map<String, Integer> selections, long[] extra) {
+    long[][] shortlist(
+            ResourceLedgerView[][] groups,
+            int mode,
+            ResolvedModifiers modifiers,
+            int cap,
+            String threadName,
+            Map<String, Integer> selections,
+            long[] extra) {
         String thread = threadName == null ? "" : threadName;
         long[][] result = new long[groups.length][words];
         for (int g = 0; g < groups.length; g++) {
             long[] bits = result[g];
             filter(groups[g], mode, modifiers.potentiallyFreeInputMask, bits, buffers.get().hit);
-            if (extra != null) for (int w = 0; w < words; w++) bits[w] |= extra[w];
+            if (extra != null) {
+                for (int w = 0; w < words; w++) {
+                    bits[w] |= extra[w];
+                }
+            }
             intersectModes(bits, selections);
             for (int w = 0; w < words; w++) {
                 for (long mask = bits[w]; mask != 0; mask &= mask - 1) {
                     int bit = Long.numberOfTrailingZeros(mask);
                     CompiledRecipe r = recipes[(w << 6) + bit];
                     if ((!r.threadName.isEmpty() && !r.threadName.equals(thread))
-                            || (!r.hasAdvancedInputs && !r.hasPreCheckMutator && modifiers.adjustments.isEmpty() && (extra == null || (extra[w] & (1L << bit)) == 0)
-                            && solver.inputs(r, modifiers, null, groups[g], cap) == 0))
+                            || (!r.hasAdvancedInputs
+                                    && !r.hasPreCheckMutator
+                                    && modifiers.adjustments.isEmpty()
+                                    && (extra == null || (extra[w] & (1L << bit)) == 0)
+                                    && solver.inputs(r, modifiers, null, groups[g], cap) == 0)) {
                         bits[w] &= ~(1L << bit);
+                    }
                 }
             }
         }
@@ -336,13 +470,19 @@ public final class CompiledRecipeBook {
         q.checkedScriptInput = false;
         for (int w = 0; w < words; w++) {
             long combined = 0;
-            for (long[] group : candidates) combined |= group[w];
+            for (long[] group : candidates) {
+                combined |= group[w];
+            }
             for (; combined != 0; combined &= combined - 1) {
                 int bit = Long.numberOfTrailingZeros(combined);
                 CompiledRecipe recipe = recipes[(w << 6) + bit];
-                if (recipe.hasAdvancedInputs) q.checkedScriptInput = true;
+                if (recipe.hasAdvancedInputs) {
+                    q.checkedScriptInput = true;
+                }
                 Match match = solver.best(recipe, q, candidates, w, 1L << bit);
-                if (match != null) return match;
+                if (match != null) {
+                    return match;
+                }
             }
         }
         return null;

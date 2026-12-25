@@ -10,13 +10,28 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 public final class PktPerformanceReport implements IMessage, IMessageHandler<PktPerformanceReport, IMessage> {
     private String text;
-    public PktPerformanceReport() {}
-    public PktPerformanceReport(String text) { this.text = text; }
 
-    @Override public void fromBytes(ByteBuf buf) { text = PacketBufUtil.readUtf8(buf); }
-    @Override public void toBytes(ByteBuf buf) { PacketBufUtil.writeUtf8(buf, text); }
-    @Override public IMessage onMessage(PktPerformanceReport message, MessageContext ctx) {
-        if (ctx.side == Side.CLIENT) Client.handle(message);
+    public PktPerformanceReport() {}
+
+    public PktPerformanceReport(String text) {
+        this.text = text;
+    }
+
+    @Override
+    public void fromBytes(ByteBuf buf) {
+        text = PacketBufUtil.readUtf8(buf);
+    }
+
+    @Override
+    public void toBytes(ByteBuf buf) {
+        PacketBufUtil.writeUtf8(buf, text);
+    }
+
+    @Override
+    public IMessage onMessage(PktPerformanceReport message, MessageContext ctx) {
+        if (ctx.side == Side.CLIENT) {
+            Client.handle(message);
+        }
         return null;
     }
 
@@ -25,7 +40,9 @@ public final class PktPerformanceReport implements IMessage, IMessageHandler<Pkt
         static void handle(PktPerformanceReport message) {
             net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
             mc.addScheduledTask(() -> {
-                if (mc.player != null) mc.player.sendMessage(new TextComponentString(message.text));
+                if (mc.player != null) {
+                    mc.player.sendMessage(new TextComponentString(message.text));
+                }
             });
         }
     }

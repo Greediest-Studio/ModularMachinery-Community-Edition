@@ -3,21 +3,16 @@ package com.shiver.mmceu.core.registry;
 import com.shiver.mmceu.api.hatch.HatchTier;
 import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.hatch.BlockHatch;
-import net.minecraft.block.Block;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.util.ResourceLocation;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import net.minecraft.block.Block;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.util.ResourceLocation;
 
-/**
- * Resolves legacy MMCE / ModularMagic block IDs (including meta-indexed tier blocks such as
- * {@code modularmachinery:blockinputbus@0}) to registered {@code mmceu:*} blocks and states.
- */
 public final class LegacyBlockAliases {
     private static final HatchTier[] TIERS = HatchTier.values();
     private static final String[] CONTROL_TIERS = {"normal", "reinforced", "elite", "super", "ultimate"};
@@ -73,10 +68,6 @@ public final class LegacyBlockAliases {
 
     private LegacyBlockAliases() {}
 
-    /**
-     * Resolves a normalized {@code mmceu:<path>} block identifier plus optional legacy metadata index
-     * ({@code meta < 0} for wildcard) into matching registered blocks.
-     */
     public static List<Block> resolveBlocks(ResourceLocation id, int meta) {
         if (Block.REGISTRY.containsKey(id)) {
             return Collections.singletonList(Block.REGISTRY.getObject(id));
@@ -88,16 +79,22 @@ public final class LegacyBlockAliases {
         if ("blocksmartinterface".equals(path)) {
             if (meta == 1) {
                 ResourceLocation str = new ResourceLocation("mmceu", "smart_interface_string");
-                return Block.REGISTRY.containsKey(str) ? Collections.singletonList(Block.REGISTRY.getObject(str)) : Collections.emptyList();
+                return Block.REGISTRY.containsKey(str)
+                        ? Collections.singletonList(Block.REGISTRY.getObject(str))
+                        : Collections.emptyList();
             }
             if (meta == 0) {
                 ResourceLocation num = new ResourceLocation("mmceu", "smart_interface");
-                return Block.REGISTRY.containsKey(num) ? Collections.singletonList(Block.REGISTRY.getObject(num)) : Collections.emptyList();
+                return Block.REGISTRY.containsKey(num)
+                        ? Collections.singletonList(Block.REGISTRY.getObject(num))
+                        : Collections.emptyList();
             }
             List<Block> all = new ArrayList<>(2);
-            for (String p : new String[]{"smart_interface", "smart_interface_string"}) {
+            for (String p : new String[] {"smart_interface", "smart_interface_string"}) {
                 ResourceLocation target = new ResourceLocation("mmceu", p);
-                if (Block.REGISTRY.containsKey(target)) all.add(Block.REGISTRY.getObject(target));
+                if (Block.REGISTRY.containsKey(target)) {
+                    all.add(Block.REGISTRY.getObject(target));
+                }
             }
             return all;
         }
@@ -114,11 +111,15 @@ public final class LegacyBlockAliases {
             String base = SINGLE_BLOCKS.get(path);
             if (base != null) {
                 ResourceLocation baseId = new ResourceLocation("mmceu", base);
-                if (Block.REGISTRY.containsKey(baseId)) all.add(Block.REGISTRY.getObject(baseId));
+                if (Block.REGISTRY.containsKey(baseId)) {
+                    all.add(Block.REGISTRY.getObject(baseId));
+                }
             }
             for (String tier : CONTROL_TIERS) {
                 ResourceLocation target = new ResourceLocation("mmceu", controlPrefix + tier);
-                if (Block.REGISTRY.containsKey(target)) all.add(Block.REGISTRY.getObject(target));
+                if (Block.REGISTRY.containsKey(target)) {
+                    all.add(Block.REGISTRY.getObject(target));
+                }
             }
             return all;
         }
@@ -151,15 +152,21 @@ public final class LegacyBlockAliases {
     }
 
     public static boolean isLegacyBlockId(ResourceLocation id) {
-        if (!"mmceu".equals(id.getNamespace())) return false;
+        if (!"mmceu".equals(id.getNamespace())) {
+            return false;
+        }
         String path = id.getPath().toLowerCase(Locale.ROOT);
         return TIERED_FAMILIES.containsKey(path) || SINGLE_BLOCKS.containsKey(path);
     }
 
     public static boolean containsHatch(BlockMatcher matcher) {
-        if (matcher == null) return false;
+        if (matcher == null) {
+            return false;
+        }
         for (IBlockState state : matcher.variants()) {
-            if (state.getBlock() instanceof BlockHatch) return true;
+            if (state.getBlock() instanceof BlockHatch) {
+                return true;
+            }
         }
         return false;
     }

@@ -7,18 +7,34 @@ public final class EnergyLedger extends BaseLedger<ResourceLocation, EnergyRequi
     private final ResourceLocation resourceId;
     private long balance;
 
-    public EnergyLedger() { this(BuiltinResources.ENERGY.id()); }
-
-    EnergyLedger(ResourceLocation resourceId) { this.resourceId = resourceId; }
-
-    void requireKey(ResourceLocation key) {
-        if (!resourceId.equals(key)) throw new IllegalArgumentException("Ledger for " + resourceId + " cannot hold " + key);
+    public EnergyLedger() {
+        this(BuiltinResources.ENERGY.id());
     }
 
-    void add(long amount) { balance = ResourceAmounts.add(balance, amount); }
+    EnergyLedger(ResourceLocation resourceId) {
+        this.resourceId = resourceId;
+    }
 
-    @Override public void clear() { super.clear(); balance = 0; }
-    @Override public boolean isEmpty() { return balance == 0; }
+    void requireKey(ResourceLocation key) {
+        if (!resourceId.equals(key)) {
+            throw new IllegalArgumentException("Ledger for " + resourceId + " cannot hold " + key);
+        }
+    }
+
+    void add(long amount) {
+        balance = ResourceAmounts.add(balance, amount);
+    }
+
+    @Override
+    public void clear() {
+        super.clear();
+        balance = 0;
+    }
+
+    @Override
+    public boolean isEmpty() {
+        return balance == 0;
+    }
 
     @Override
     public long available(ResourceLocation key) {
@@ -27,7 +43,9 @@ public final class EnergyLedger extends BaseLedger<ResourceLocation, EnergyRequi
 
     @Override
     public void copyResidualsTo(ResourceLedgerView<ResourceLocation, EnergyRequirementStack> scratch) {
-        if (scratch == this) return;
+        if (scratch == this) {
+            return;
+        }
         EnergyLedger other = (EnergyLedger) scratch;
         other.requireKey(resourceId);
         copySourcesTo(other);
@@ -37,7 +55,9 @@ public final class EnergyLedger extends BaseLedger<ResourceLocation, EnergyRequi
     @Override
     public boolean tryDeduct(EnergyRequirementStack cost, int parallel) {
         long required = ResourceAmounts.required(cost.amount(), parallel);
-        if (required < 0 || balance < required) return false;
+        if (required < 0 || balance < required) {
+            return false;
+        }
         balance -= required;
         return true;
     }

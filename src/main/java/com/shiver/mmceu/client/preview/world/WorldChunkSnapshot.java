@@ -1,17 +1,17 @@
 package com.shiver.mmceu.client.preview.world;
 
-import com.shiver.mmceu.structure.MachineDefinition;
-
 import com.shiver.mmceu.api.structure.BlockMatcher;
-
-import com.shiver.mmceu.machine.TileController;
-
-import com.shiver.mmceu.machine.BlockController;
-
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
+import com.shiver.mmceu.machine.BlockController;
+import com.shiver.mmceu.machine.TileController;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
 import it.unimi.dsi.fastutil.ints.Int2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import java.util.Arrays;
+import java.util.List;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
@@ -23,25 +23,11 @@ import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-import java.util.Arrays;
-import java.util.List;
-
-/**
- * Thread-safe, immutable snapshot of real-world blocks covering either:
- * <ul>
- *     <li>One full {@code 16x16x16} preview section plus 1-block halo ({@code 18x18x18 = 5,832} states), or</li>
- *     <li>A compact single-layer or cap slice ({@code 18x1x18 = 324} or {@code 18x2x18 = 648} states).</li>
- * </ul>
- * Captured exclusively on the Minecraft client main thread via direct {@link ExtendedBlockStorage} reads,
- * then consumed read-only by background worker threads.
- */
 public final class WorldChunkSnapshot {
 
-    public static final int PADDED_DIM    = 18;
-    public static final int PADDED_SLICE  = PADDED_DIM * PADDED_DIM; // 324
-    public static final int PADDED_VOLUME = PADDED_DIM * PADDED_DIM * PADDED_DIM; // 5832
+    public static final int PADDED_DIM = 18;
+    public static final int PADDED_SLICE = PADDED_DIM * PADDED_DIM;
+    public static final int PADDED_VOLUME = PADDED_DIM * PADDED_DIM * PADDED_DIM;
 
     private static final IBlockState AIR = Blocks.AIR.getDefaultState();
 
@@ -51,42 +37,41 @@ public final class WorldChunkSnapshot {
     private final int minLocalY;
     private final int yCount;
 
-    /**
-     * {@code null} entry indicates an unloaded chunk; non-null indicates the loaded {@link IBlockState}.
-     * Indexed by {@code (ly - minLocalY) * PADDED_SLICE + (lz + 1) * PADDED_DIM + (lx + 1)}.
-     */
     private final IBlockState[] paddedStates;
-    private final boolean       hasUnloadedInnerBlocks;
+    private final boolean hasUnloadedInnerBlocks;
 
     @Nullable
     private final Int2ObjectOpenHashMap<NBTTagCompound> tileNbtByLocalIdx;
-    @Nullable
-    private final Int2BooleanOpenHashMap                advancedCheckResults;
-    @Nullable
-    private final Boolean                               controllerBlueprintMatches;
 
-    // Optional single adjacent Y-plane (ly - 1 for TOP_CAP, ly + 1 for BOTTOM_CAP) sparse NBT/advCheck tables
-    // keyed by 2D local index (lz << 4) | lx.
+    @Nullable
+    private final Int2BooleanOpenHashMap advancedCheckResults;
+
+    @Nullable
+    private final Boolean controllerBlueprintMatches;
+
     @Nullable
     private final Int2ObjectOpenHashMap<NBTTagCompound> neighborTileNbtBy2D;
-    @Nullable
-    private final Int2BooleanOpenHashMap                neighborAdvCheckBy2D;
-    @Nullable
-    private final Boolean                               neighborControllerBlueprintMatches;
 
-    private WorldChunkSnapshot(int worldOriginX,
-                               int worldOriginY,
-                               int worldOriginZ,
-                               int minLocalY,
-                               int yCount,
-                               @Nonnull IBlockState[] paddedStates,
-                               boolean hasUnloadedInnerBlocks,
-                               @Nullable Int2ObjectOpenHashMap<NBTTagCompound> tileNbtByLocalIdx,
-                               @Nullable Int2BooleanOpenHashMap advancedCheckResults,
-                               @Nullable Boolean controllerBlueprintMatches,
-                               @Nullable Int2ObjectOpenHashMap<NBTTagCompound> neighborTileNbtBy2D,
-                               @Nullable Int2BooleanOpenHashMap neighborAdvCheckBy2D,
-                               @Nullable Boolean neighborControllerBlueprintMatches) {
+    @Nullable
+    private final Int2BooleanOpenHashMap neighborAdvCheckBy2D;
+
+    @Nullable
+    private final Boolean neighborControllerBlueprintMatches;
+
+    private WorldChunkSnapshot(
+            int worldOriginX,
+            int worldOriginY,
+            int worldOriginZ,
+            int minLocalY,
+            int yCount,
+            @Nonnull IBlockState[] paddedStates,
+            boolean hasUnloadedInnerBlocks,
+            @Nullable Int2ObjectOpenHashMap<NBTTagCompound> tileNbtByLocalIdx,
+            @Nullable Int2BooleanOpenHashMap advancedCheckResults,
+            @Nullable Boolean controllerBlueprintMatches,
+            @Nullable Int2ObjectOpenHashMap<NBTTagCompound> neighborTileNbtBy2D,
+            @Nullable Int2BooleanOpenHashMap neighborAdvCheckBy2D,
+            @Nullable Boolean neighborControllerBlueprintMatches) {
         this.worldOriginX = worldOriginX;
         this.worldOriginY = worldOriginY;
         this.worldOriginZ = worldOriginZ;
@@ -110,48 +95,49 @@ public final class WorldChunkSnapshot {
         return (ly - minLocalY) * PADDED_SLICE + (lz + 1) * PADDED_DIM + (lx + 1);
     }
 
-    /**
-     * Captures a full {@code 18x18x18} immutable snapshot for a 3D preview section on the main thread.
-     */
     @Nonnull
-    public static WorldChunkSnapshot capture(@Nonnull World world,
-                                             @Nonnull PreviewVoxelGrid grid,
-                                             @Nonnull PreviewSubChunk section,
-                                             int renderOriginX,
-                                             int renderOriginY,
-                                             int renderOriginZ) {
+    public static WorldChunkSnapshot capture(
+            @Nonnull World world,
+            @Nonnull PreviewVoxelGrid grid,
+            @Nonnull PreviewSubChunk section,
+            int renderOriginX,
+            int renderOriginY,
+            int renderOriginZ) {
         return capture(world, grid, section, null, renderOriginX, renderOriginY, renderOriginZ);
     }
 
-    /**
-     * Captures a full {@code 18x18x18} immutable snapshot for a 3D preview section on the main thread,
-     * including main-thread generic controller blueprint verification when applicable.
-     */
     @Nonnull
-    public static WorldChunkSnapshot capture(@Nonnull World world,
-                                             @Nonnull PreviewVoxelGrid grid,
-                                             @Nonnull PreviewSubChunk section,
-                                             @Nullable MachineDefinition machine,
-                                             int renderOriginX,
-                                             int renderOriginY,
-                                             int renderOriginZ) {
+    public static WorldChunkSnapshot capture(
+            @Nonnull World world,
+            @Nonnull PreviewVoxelGrid grid,
+            @Nonnull PreviewSubChunk section,
+            @Nullable MachineDefinition machine,
+            int renderOriginX,
+            int renderOriginY,
+            int renderOriginZ) {
         final int worldOriginX = renderOriginX + section.originX;
         final int worldOriginY = renderOriginY + section.originY;
         final int worldOriginZ = renderOriginZ + section.originZ;
 
         IBlockState[] states = new IBlockState[PADDED_VOLUME];
-        boolean anyUnloadedInner = captureBlockStatesYRange(
-            world, states, worldOriginX, worldOriginY, worldOriginZ, -1, 16
-        );
+        boolean anyUnloadedInner =
+                captureBlockStatesYRange(world, states, worldOriginX, worldOriginY, worldOriginZ, -1, 16);
 
-        // O(1) fast-path: skip the entire 4,096-block NBT / controller scan if section has no NBT,
-        // no AdvancedBlockChecker, and does not contain the controller slot.
         if (!section.hasNbtOrAdvancedCheck()) {
             return new WorldChunkSnapshot(
-                worldOriginX, worldOriginY, worldOriginZ,
-                -1, PADDED_DIM, states, anyUnloadedInner,
-                null, null, null, null, null, null
-            );
+                    worldOriginX,
+                    worldOriginY,
+                    worldOriginZ,
+                    -1,
+                    PADDED_DIM,
+                    states,
+                    anyUnloadedInner,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
         }
 
         Int2ObjectOpenHashMap<NBTTagCompound> nbtMap = null;
@@ -186,14 +172,17 @@ public final class WorldChunkSnapshot {
                 int gz = section.originZ + lz;
                 boolean isCtrl = (gx == ctrlGridPos.getX() && gy == ctrlGridPos.getY() && gz == ctrlGridPos.getZ());
 
-                if (isCtrl && machine != null
-                    && worldState.getBlock() instanceof BlockController ctrlBlock
-                    && ctrlBlock.definition() == null) {
+                if (isCtrl
+                        && machine != null
+                        && worldState.getBlock() instanceof BlockController ctrlBlock
+                        && ctrlBlock.definition() == null) {
                     int rx = worldOriginX + lx;
                     int ry = worldOriginY + ly;
                     int rz = worldOriginZ + lz;
                     if (ry >= 0 && ry < 256) {
-                        if (worldPos == null) worldPos = new BlockPos.MutableBlockPos();
+                        if (worldPos == null) {
+                            worldPos = new BlockPos.MutableBlockPos();
+                        }
                         worldPos.setPos(rx, ry, rz);
                         ctrlBlueprintOk = evaluateGenericControllerBlueprint(world, worldPos, machine);
                     }
@@ -227,7 +216,8 @@ public final class WorldChunkSnapshot {
                     nbtMap.put(localIdx, teTag);
                 }
 
-                Boolean advOk = evaluateAdvancedCheckersMainThread(world, worldPos, worldState, teTag, primary, modifiers);
+                Boolean advOk =
+                        evaluateAdvancedCheckersMainThread(world, worldPos, worldState, teTag, primary, modifiers);
                 if (advOk != null) {
                     if (advMap == null) {
                         advMap = new Int2BooleanOpenHashMap(4);
@@ -238,31 +228,33 @@ public final class WorldChunkSnapshot {
         }
 
         return new WorldChunkSnapshot(
-            worldOriginX, worldOriginY, worldOriginZ,
-            -1, PADDED_DIM, states, anyUnloadedInner,
-            nbtMap, advMap, ctrlBlueprintOk,
-            null, null, null
-        );
+                worldOriginX,
+                worldOriginY,
+                worldOriginZ,
+                -1,
+                PADDED_DIM,
+                states,
+                anyUnloadedInner,
+                nbtMap,
+                advMap,
+                ctrlBlueprintOk,
+                null,
+                null,
+                null);
     }
 
-    /**
-     * Captures a compact single-layer (or 2-layer cap) snapshot for {@code SINGLE_LAYER}, {@code TOP_CAP},
-     * or {@code BOTTOM_CAP} compilation on the main thread.
-     * <p>
-     * Reads only 1–2 Y-slices ({@code 18x1x18 = 324} or {@code 18x2x18 = 648} states instead of {@code 5,832})
-     * and scans at most 256 slots per Y-slice for NBT/AdvancedBlockChecker when flagged on the section.
-     */
     @Nonnull
-    public static WorldChunkSnapshot captureSingleLayer(@Nonnull World world,
-                                                        @Nonnull PreviewVoxelGrid grid,
-                                                        @Nonnull PreviewSubChunk section,
-                                                        int ly,
-                                                        boolean includeBelowY,
-                                                        boolean includeAboveY,
-                                                        @Nullable MachineDefinition machine,
-                                                        int renderOriginX,
-                                                        int renderOriginY,
-                                                        int renderOriginZ) {
+    public static WorldChunkSnapshot captureSingleLayer(
+            @Nonnull World world,
+            @Nonnull PreviewVoxelGrid grid,
+            @Nonnull PreviewSubChunk section,
+            int ly,
+            boolean includeBelowY,
+            boolean includeAboveY,
+            @Nullable MachineDefinition machine,
+            int renderOriginX,
+            int renderOriginY,
+            int renderOriginZ) {
         final int worldOriginX = renderOriginX + section.originX;
         final int worldOriginY = renderOriginY + section.originY;
         final int worldOriginZ = renderOriginZ + section.originZ;
@@ -272,9 +264,8 @@ public final class WorldChunkSnapshot {
         final int yCount = maxLy - minLy + 1;
 
         IBlockState[] states = new IBlockState[yCount * PADDED_SLICE];
-        boolean anyUnloadedInner = captureBlockStatesYRange(
-            world, states, worldOriginX, worldOriginY, worldOriginZ, minLy, maxLy
-        );
+        boolean anyUnloadedInner =
+                captureBlockStatesYRange(world, states, worldOriginX, worldOriginY, worldOriginZ, minLy, maxLy);
 
         Int2ObjectOpenHashMap<NBTTagCompound> nbtMap = null;
         Int2BooleanOpenHashMap advMap = null;
@@ -283,7 +274,6 @@ public final class WorldChunkSnapshot {
         BlockPos.MutableBlockPos lookupPos = null;
         BlockPos ctrlGridPos = grid.getControllerWorldPos();
 
-        // Scan only the 4 bitmask words (256 blocks max) for local Y = ly, and only if section requires it
         if (section.hasNbtOrAdvancedCheck()) {
             lookupPos = new BlockPos.MutableBlockPos();
             int startWord = ly << 2;
@@ -313,14 +303,17 @@ public final class WorldChunkSnapshot {
                     int gz = section.originZ + lz;
                     boolean isCtrl = (gx == ctrlGridPos.getX() && gy == ctrlGridPos.getY() && gz == ctrlGridPos.getZ());
 
-                    if (isCtrl && machine != null
-                        && worldState.getBlock() instanceof BlockController ctrlBlock
-                        && ctrlBlock.definition() == null) {
+                    if (isCtrl
+                            && machine != null
+                            && worldState.getBlock() instanceof BlockController ctrlBlock
+                            && ctrlBlock.definition() == null) {
                         int rx = worldOriginX + lx;
                         int ry = worldOriginY + ly;
                         int rz = worldOriginZ + lz;
                         if (ry >= 0 && ry < 256) {
-                            if (worldPos == null) worldPos = new BlockPos.MutableBlockPos();
+                            if (worldPos == null) {
+                                worldPos = new BlockPos.MutableBlockPos();
+                            }
                             worldPos.setPos(rx, ry, rz);
                             ctrlBlueprintOk = evaluateGenericControllerBlueprint(world, worldPos, machine);
                         }
@@ -342,23 +335,29 @@ public final class WorldChunkSnapshot {
                     if (chunk == null) {
                         continue;
                     }
-                    if (worldPos == null) worldPos = new BlockPos.MutableBlockPos();
+                    if (worldPos == null) {
+                        worldPos = new BlockPos.MutableBlockPos();
+                    }
                     worldPos.setPos(rx, ry, rz);
                     NBTTagCompound teTag = readTileEntityNbtSafe(chunk, worldPos);
                     if (teTag != null) {
-                        if (nbtMap == null) nbtMap = new Int2ObjectOpenHashMap<>(4);
+                        if (nbtMap == null) {
+                            nbtMap = new Int2ObjectOpenHashMap<>(4);
+                        }
                         nbtMap.put(localIdx, teTag);
                     }
-                    Boolean advOk = evaluateAdvancedCheckersMainThread(world, worldPos, worldState, teTag, primary, modifiers);
+                    Boolean advOk =
+                            evaluateAdvancedCheckersMainThread(world, worldPos, worldState, teTag, primary, modifiers);
                     if (advOk != null) {
-                        if (advMap == null) advMap = new Int2BooleanOpenHashMap(4);
+                        if (advMap == null) {
+                            advMap = new Int2BooleanOpenHashMap(4);
+                        }
                         advMap.put(localIdx, advOk.booleanValue());
                     }
                 }
             }
         }
 
-        // Optional adjacent Y-slice NBT/controller capture (for TOP_CAP ly-1 or BOTTOM_CAP ly+1 overlay culling)
         Int2ObjectOpenHashMap<NBTTagCompound> neighborNbtMap = null;
         Int2BooleanOpenHashMap neighborAdvMap = null;
         Boolean neighborCtrlBlueprintOk = null;
@@ -378,7 +377,9 @@ public final class WorldChunkSnapshot {
             }
 
             if (adjSec != null && adjSec.hasNbtOrAdvancedCheck()) {
-                if (lookupPos == null) lookupPos = new BlockPos.MutableBlockPos();
+                if (lookupPos == null) {
+                    lookupPos = new BlockPos.MutableBlockPos();
+                }
                 int startWord = adjSecLy << 2;
                 int endWord = startWord + 4;
                 int ySliceOffset = (adjLyInCurrent - minLy) * PADDED_SLICE;
@@ -405,16 +406,20 @@ public final class WorldChunkSnapshot {
                         int gy = adjSec.originY + adjSecLy;
                         int gz = adjSec.originZ + lz;
                         int key2D = (lz << 4) | lx;
-                        boolean isCtrl = (gx == ctrlGridPos.getX() && gy == ctrlGridPos.getY() && gz == ctrlGridPos.getZ());
+                        boolean isCtrl =
+                                (gx == ctrlGridPos.getX() && gy == ctrlGridPos.getY() && gz == ctrlGridPos.getZ());
 
-                        if (isCtrl && machine != null
-                            && worldState.getBlock() instanceof BlockController ctrlBlock
-                            && ctrlBlock.definition() == null) {
+                        if (isCtrl
+                                && machine != null
+                                && worldState.getBlock() instanceof BlockController ctrlBlock
+                                && ctrlBlock.definition() == null) {
                             int rx = worldOriginX + lx;
                             int ry = worldOriginY + adjLyInCurrent;
                             int rz = worldOriginZ + lz;
                             if (ry >= 0 && ry < 256) {
-                                if (worldPos == null) worldPos = new BlockPos.MutableBlockPos();
+                                if (worldPos == null) {
+                                    worldPos = new BlockPos.MutableBlockPos();
+                                }
                                 worldPos.setPos(rx, ry, rz);
                                 neighborCtrlBlueprintOk = evaluateGenericControllerBlueprint(world, worldPos, machine);
                             }
@@ -436,16 +441,23 @@ public final class WorldChunkSnapshot {
                         if (chunk == null) {
                             continue;
                         }
-                        if (worldPos == null) worldPos = new BlockPos.MutableBlockPos();
+                        if (worldPos == null) {
+                            worldPos = new BlockPos.MutableBlockPos();
+                        }
                         worldPos.setPos(rx, ry, rz);
                         NBTTagCompound teTag = readTileEntityNbtSafe(chunk, worldPos);
                         if (teTag != null) {
-                            if (neighborNbtMap == null) neighborNbtMap = new Int2ObjectOpenHashMap<>(4);
+                            if (neighborNbtMap == null) {
+                                neighborNbtMap = new Int2ObjectOpenHashMap<>(4);
+                            }
                             neighborNbtMap.put(key2D, teTag);
                         }
-                        Boolean advOk = evaluateAdvancedCheckersMainThread(world, worldPos, worldState, teTag, primary, modifiers);
+                        Boolean advOk = evaluateAdvancedCheckersMainThread(
+                                world, worldPos, worldState, teTag, primary, modifiers);
                         if (advOk != null) {
-                            if (neighborAdvMap == null) neighborAdvMap = new Int2BooleanOpenHashMap(4);
+                            if (neighborAdvMap == null) {
+                                neighborAdvMap = new Int2BooleanOpenHashMap(4);
+                            }
                             neighborAdvMap.put(key2D, advOk.booleanValue());
                         }
                     }
@@ -454,20 +466,29 @@ public final class WorldChunkSnapshot {
         }
 
         return new WorldChunkSnapshot(
-            worldOriginX, worldOriginY, worldOriginZ,
-            minLy, yCount, states, anyUnloadedInner,
-            nbtMap, advMap, ctrlBlueprintOk,
-            neighborNbtMap, neighborAdvMap, neighborCtrlBlueprintOk
-        );
+                worldOriginX,
+                worldOriginY,
+                worldOriginZ,
+                minLy,
+                yCount,
+                states,
+                anyUnloadedInner,
+                nbtMap,
+                advMap,
+                ctrlBlueprintOk,
+                neighborNbtMap,
+                neighborAdvMap,
+                neighborCtrlBlueprintOk);
     }
 
-    private static boolean captureBlockStatesYRange(@Nonnull World world,
-                                                    @Nonnull IBlockState[] states,
-                                                    int worldOriginX,
-                                                    int worldOriginY,
-                                                    int worldOriginZ,
-                                                    int minLocalY,
-                                                    int maxLocalY) {
+    private static boolean captureBlockStatesYRange(
+            @Nonnull World world,
+            @Nonnull IBlockState[] states,
+            int worldOriginX,
+            int worldOriginY,
+            int worldOriginZ,
+            int minLocalY,
+            int maxLocalY) {
         boolean anyUnloadedInner = false;
 
         final int minWx = worldOriginX - 1;
@@ -491,8 +512,10 @@ public final class WorldChunkSnapshot {
 
                 Chunk chunk = world.getChunkProvider().getLoadedChunk(cx, cz);
                 if (chunk == null) {
-                    if (chunkMaxX >= worldOriginX && chunkMinX < worldOriginX + 16
-                        && chunkMaxZ >= worldOriginZ && chunkMinZ < worldOriginZ + 16) {
+                    if (chunkMaxX >= worldOriginX
+                            && chunkMinX < worldOriginX + 16
+                            && chunkMaxZ >= worldOriginZ
+                            && chunkMinZ < worldOriginZ + 16) {
                         anyUnloadedInner = true;
                     }
                     continue;
@@ -515,7 +538,8 @@ public final class WorldChunkSnapshot {
 
                     int storageIdx = curWy >> 4;
                     int segMaxWy = Math.min(maxWy, (storageIdx << 4) + 15);
-                    ExtendedBlockStorage ebs = (storageIdx >= 0 && storageIdx < storages.length) ? storages[storageIdx] : null;
+                    ExtendedBlockStorage ebs =
+                            (storageIdx >= 0 && storageIdx < storages.length) ? storages[storageIdx] : null;
                     boolean emptyStorage = (ebs == null || ebs == Chunk.NULL_BLOCK_STORAGE || ebs.isEmpty());
 
                     if (emptyStorage) {
@@ -564,9 +588,8 @@ public final class WorldChunkSnapshot {
     }
 
     @Nullable
-    private static Boolean evaluateGenericControllerBlueprint(@Nonnull World world,
-                                                              @Nonnull BlockPos pos,
-                                                              @Nonnull MachineDefinition machine) {
+    private static Boolean evaluateGenericControllerBlueprint(
+            @Nonnull World world, @Nonnull BlockPos pos, @Nonnull MachineDefinition machine) {
         Chunk chunk = world.getChunkProvider().getLoadedChunk(pos.getX() >> 4, pos.getZ() >> 4);
         if (chunk == null) {
             return null;
@@ -578,70 +601,86 @@ public final class WorldChunkSnapshot {
         return ctrlTe.structure() != null && machine.meta.id.equals(ctrlTe.machineId());
     }
 
-    /**
-     * Pure-data factory for unit tests and synthetic verification without a live {@link World}.
-     */
     @Nonnull
-    public static WorldChunkSnapshot createSynthetic(int worldOriginX,
-                                                     int worldOriginY,
-                                                     int worldOriginZ,
-                                                     @Nonnull IBlockState[] paddedStates,
-                                                     boolean hasUnloadedInnerBlocks,
-                                                     @Nullable Int2ObjectOpenHashMap<NBTTagCompound> tileNbtByLocalIdx,
-                                                     @Nullable Int2BooleanOpenHashMap advancedCheckResults) {
+    public static WorldChunkSnapshot createSynthetic(
+            int worldOriginX,
+            int worldOriginY,
+            int worldOriginZ,
+            @Nonnull IBlockState[] paddedStates,
+            boolean hasUnloadedInnerBlocks,
+            @Nullable Int2ObjectOpenHashMap<NBTTagCompound> tileNbtByLocalIdx,
+            @Nullable Int2BooleanOpenHashMap advancedCheckResults) {
         if (paddedStates.length != PADDED_VOLUME) {
-            throw new IllegalArgumentException("Expected paddedStates length " + PADDED_VOLUME + ", got " + paddedStates.length);
+            throw new IllegalArgumentException(
+                    "Expected paddedStates length " + PADDED_VOLUME + ", got " + paddedStates.length);
         }
         return new WorldChunkSnapshot(
-            worldOriginX, worldOriginY, worldOriginZ,
-            -1, PADDED_DIM,
-            Arrays.copyOf(paddedStates, PADDED_VOLUME),
-            hasUnloadedInnerBlocks,
-            tileNbtByLocalIdx,
-            advancedCheckResults,
-            null,
-            null, null, null
-        );
+                worldOriginX,
+                worldOriginY,
+                worldOriginZ,
+                -1,
+                PADDED_DIM,
+                Arrays.copyOf(paddedStates, PADDED_VOLUME),
+                hasUnloadedInnerBlocks,
+                tileNbtByLocalIdx,
+                advancedCheckResults,
+                null,
+                null,
+                null,
+                null);
     }
 
-    /**
-     * Creates an all-air loaded snapshot (useful for PLACING preview before real-world comparison).
-     */
     @Nonnull
     public static WorldChunkSnapshot createAllAir(int worldOriginX, int worldOriginY, int worldOriginZ) {
         IBlockState[] states = new IBlockState[PADDED_VOLUME];
         Arrays.fill(states, AIR);
         return new WorldChunkSnapshot(
-            worldOriginX, worldOriginY, worldOriginZ,
-            -1, PADDED_DIM, states, false,
-            null, null, null, null, null, null
-        );
+                worldOriginX,
+                worldOriginY,
+                worldOriginZ,
+                -1,
+                PADDED_DIM,
+                states,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
     }
 
-    /**
-     * Creates a compact 1-or-2-slice all-air snapshot for PLACING single-layer/cap tiles.
-     */
     @Nonnull
-    public static WorldChunkSnapshot createAllAirSingleLayer(int worldOriginX,
-                                                             int worldOriginY,
-                                                             int worldOriginZ,
-                                                             int ly,
-                                                             boolean includeBelowY,
-                                                             boolean includeAboveY) {
+    public static WorldChunkSnapshot createAllAirSingleLayer(
+            int worldOriginX,
+            int worldOriginY,
+            int worldOriginZ,
+            int ly,
+            boolean includeBelowY,
+            boolean includeAboveY) {
         int minLy = includeBelowY ? (ly - 1) : ly;
         int maxLy = includeAboveY ? (ly + 1) : ly;
         int yCount = maxLy - minLy + 1;
         IBlockState[] states = new IBlockState[yCount * PADDED_SLICE];
         Arrays.fill(states, AIR);
         return new WorldChunkSnapshot(
-            worldOriginX, worldOriginY, worldOriginZ,
-            minLy, yCount, states, false,
-            null, null, null, null, null, null
-        );
+                worldOriginX,
+                worldOriginY,
+                worldOriginZ,
+                minLy,
+                yCount,
+                states,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
     }
 
-    private static boolean requiresNbtOrAdvancedCheck(@Nullable BlockMatcher primary,
-                                                      @Nullable List<BlockMatcher> modifiers) {
+    private static boolean requiresNbtOrAdvancedCheck(
+            @Nullable BlockMatcher primary, @Nullable List<BlockMatcher> modifiers) {
         if (infoNeedsNbt(primary)) {
             return true;
         }
@@ -660,11 +699,24 @@ public final class WorldChunkSnapshot {
     }
 
     @Nullable
-    private static Boolean evaluateAdvancedCheckersMainThread(World world, BlockPos.MutableBlockPos pos,
-            IBlockState state, NBTTagCompound tag, BlockMatcher primary, List<BlockMatcher> modifiers) {
-        if (primary == null || !primary.hasPredicate()) return null;
-        return primary.match(new com.shiver.mmceu.structure.WorldStructureAccess(world), pos.getX(), pos.getY(),
-                pos.getZ(), state, tag) == null;
+    private static Boolean evaluateAdvancedCheckersMainThread(
+            World world,
+            BlockPos.MutableBlockPos pos,
+            IBlockState state,
+            NBTTagCompound tag,
+            BlockMatcher primary,
+            List<BlockMatcher> modifiers) {
+        if (primary == null || !primary.hasPredicate()) {
+            return null;
+        }
+        return primary.match(
+                        new com.shiver.mmceu.structure.validation.WorldStructureAccess(world),
+                        pos.getX(),
+                        pos.getY(),
+                        pos.getZ(),
+                        state,
+                        tag)
+                == null;
     }
 
     public int getWorldOriginX() {
@@ -691,10 +743,6 @@ public final class WorldChunkSnapshot {
         return hasUnloadedInnerBlocks;
     }
 
-    /**
-     * Returns the real-world {@link IBlockState} at local coordinates {@code lx, lz in [-1..16]} and
-     * {@code ly in [minLocalY .. minLocalY + yCount - 1]}, or {@code null} if unloaded / out of captured range.
-     */
     @Nullable
     public IBlockState getState(int lx, int ly, int lz) {
         if (lx < -1 || lx > 16 || lz < -1 || lz > 16) {

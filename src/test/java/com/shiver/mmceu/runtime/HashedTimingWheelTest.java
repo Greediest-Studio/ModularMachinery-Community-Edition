@@ -1,19 +1,21 @@
 package com.shiver.mmceu.runtime;
 
-import com.shiver.mmceu.runtime.HashedTimingWheel.TimerEntry;
-import org.junit.Test;
+import static org.junit.Assert.*;
 
+import com.shiver.mmceu.runtime.HashedTimingWheel.TimerEntry;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-
-import static org.junit.Assert.*;
+import org.junit.Test;
 
 public class HashedTimingWheelTest {
-    @Test public void everyDurationThroughFiftyThousandExpiresExactlyOnceAndInOrder() {
+    @Test
+    public void everyDurationThroughFiftyThousandExpiresExactlyOnceAndInOrder() {
         long start = 1_234_567L;
         HashedTimingWheel wheel = new HashedTimingWheel(start);
-        for (int duration = 50_000; duration >= 1; duration--) wheel.schedule(start + duration, new TimerEntry());
+        for (int duration = 50_000; duration >= 1; duration--) {
+            wheel.schedule(start + duration, new TimerEntry());
+        }
         long[] seen = {0};
         wheel.advanceTo(start + 50_000, entry -> {
             assertEquals(start + ++seen[0], entry.targetTick());
@@ -24,7 +26,8 @@ public class HashedTimingWheelTest {
         assertEquals(0, wheel.size());
     }
 
-    @Test public void fifoCancellationAndRearmingDuringCallback() {
+    @Test
+    public void fifoCancellationAndRearmingDuringCallback() {
         HashedTimingWheel wheel = new HashedTimingWheel();
         TimerEntry a = new TimerEntry(), b = new TimerEntry(), c = new TimerEntry(), d = new TimerEntry();
         wheel.schedule(512, a);
@@ -46,7 +49,8 @@ public class HashedTimingWheelTest {
         assertThrows(IllegalArgumentException.class, () -> wheel.schedule(1024, b));
     }
 
-    @Test public void cancellationIsOwnerScopedAndReusable() {
+    @Test
+    public void cancellationIsOwnerScopedAndReusable() {
         HashedTimingWheel wheel = new HashedTimingWheel();
         TimerEntry entry = new TimerEntry();
         wheel.schedule(50_000, entry);

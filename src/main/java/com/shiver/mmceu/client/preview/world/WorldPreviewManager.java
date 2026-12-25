@@ -1,27 +1,29 @@
 package com.shiver.mmceu.client.preview.world;
 
-import com.shiver.mmceu.structure.MachineDefinition;
-
-import com.shiver.mmceu.machine.TileController;
-
-import com.shiver.mmceu.machine.BlockController;
-
-import com.shiver.mmceu.core.item.ItemMachineProjector;
-
-import com.shiver.mmceu.core.config.MMCEUConfig;
-
-import com.shiver.mmceu.client.preview.ClientClock;
-
 import com.shiver.mmceu.api.structure.StructureDiagnostic;
+import com.shiver.mmceu.client.preview.ClientClock;
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
 import com.shiver.mmceu.client.preview.render.PreviewFrustum;
 import com.shiver.mmceu.client.preview.render.SectionMeshCompiler;
+import com.shiver.mmceu.core.config.MMCEUConfig;
+import com.shiver.mmceu.machine.BlockController;
+import com.shiver.mmceu.machine.TileController;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntIterator;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import java.util.ArrayDeque;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
@@ -38,47 +40,34 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.World;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-import java.util.ArrayDeque;
-import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.atomic.AtomicInteger;
-
-/**
- * Single-projection lifecycle, state machine, dirty-section scheduler, debounce controller,
- * and completion tracker for in-world structure previews.
- */
 public final class WorldPreviewManager {
 
     public static final WorldPreviewManager INSTANCE = new WorldPreviewManager();
 
-    // Per-frame main-thread budgets (shared across 3D sections and per-section layer tiles)
-    private static final long MAX_UPLOAD_NANOS_PER_FRAME   = 2_000_000L;         // 2.0 ms
-    private static final long MAX_UPLOAD_BYTES_PER_FRAME   = com.shiver.mmceu.core.config.MMCEUConfig.current.preview.uploadMiB * 1024L * 1024L;
-    private static final long MAX_SNAPSHOT_NANOS_PER_FRAME = 1_200_000L;         // 1.2 ms
-    private static final int  MAX_SNAPSHOTS_PER_FRAME      = com.shiver.mmceu.core.config.MMCEUConfig.current.preview.snapshotsPerFrame;
-    private static final int  MAX_PENDING_TILES_PER_FRAME  = 16;
+    private static final long MAX_UPLOAD_NANOS_PER_FRAME = 2_000_000L;
+    private static final long MAX_UPLOAD_BYTES_PER_FRAME =
+            com.shiver.mmceu.core.config.MMCEUConfig.current.preview.uploadMiB * 1024L * 1024L;
+    private static final long MAX_SNAPSHOT_NANOS_PER_FRAME = 1_200_000L;
+    private static final int MAX_SNAPSHOTS_PER_FRAME =
+            com.shiver.mmceu.core.config.MMCEUConfig.current.preview.snapshotsPerFrame;
+    private static final int MAX_PENDING_TILES_PER_FRAME = 16;
 
-    // Debounce & cycle timings
-    private static final long MOVE_DEBOUNCE_MS            = 150L;
-    private static final long ROTATE_DEBOUNCE_MS          = 120L;
+    private static final long MOVE_DEBOUNCE_MS = 150L;
+    private static final long ROTATE_DEBOUNCE_MS = 120L;
     private static final long LAYER_CAP_SCRUB_DEBOUNCE_MS = 35L;
-    private static final long BLOCK_CYCLE_INTERVAL_MS     = 1500L;
-    private static final long TRANSIENT_TOAST_MS          = 2000L;
-    private static final int  PERSISTENT_HUD_TICK_PERIOD  = 10;
+    private static final long BLOCK_CYCLE_INTERVAL_MS = 1500L;
+    private static final long TRANSIENT_TOAST_MS = 2000L;
+    private static final int PERSISTENT_HUD_TICK_PERIOD = 10;
 
     private static final class LayerTileCompileResult {
-        final WorldPreviewRenderer.LayerCacheKind       kind;
-        final int                                       targetGridY;
+        final WorldPreviewRenderer.LayerCacheKind kind;
+        final int targetGridY;
         final WorldSectionCompiler.WorldSectionMeshData data;
 
-        LayerTileCompileResult(WorldPreviewRenderer.LayerCacheKind kind,
-                               int targetGridY,
-                               WorldSectionCompiler.WorldSectionMeshData data) {
+        LayerTileCompileResult(
+                WorldPreviewRenderer.LayerCacheKind kind,
+                int targetGridY,
+                WorldSectionCompiler.WorldSectionMeshData data) {
             this.kind = kind;
             this.targetGridY = targetGridY;
             this.data = data;
@@ -86,73 +75,80 @@ public final class WorldPreviewManager {
     }
 
     private final WorldPreviewRenderer renderer = new WorldPreviewRenderer();
-    @Nullable private ServerDiagnosticOverlay serverDiagnostic;
 
-    /** Server positions are already in world coordinates, independent of the local projection transform. */
-    public void applyServerDiagnostic(BlockPos controller, ResourceLocation machine, EnumFacing facing,
-                                      StructureDiagnostic diagnostic) {
+    @Nullable
+    private ServerDiagnosticOverlay serverDiagnostic;
+
+    public void applyServerDiagnostic(
+            BlockPos controller, ResourceLocation machine, EnumFacing facing, StructureDiagnostic diagnostic) {
         if (diagnostic.faults.isEmpty()) {
-            if (serverDiagnostic != null && serverDiagnostic.matches(controller, machine, facing)) serverDiagnostic = null;
+            if (serverDiagnostic != null && serverDiagnostic.matches(controller, machine, facing)) {
+                serverDiagnostic = null;
+            }
             return;
         }
         serverDiagnostic = new ServerDiagnosticOverlay(controller, machine, facing, diagnostic);
         StructureDiagnostic.Fault first = diagnostic.faults.get(0);
-        sendTransientActionBar("mmce.world_preview.action.server_fault", machine.toString(), diagnostic.totalFaults,
-                new TextComponentTranslation("mmce.world_preview.fault." + first.kind.name()), first.x, first.y, first.z);
+        sendTransientActionBar(
+                "mmce.world_preview.action.server_fault",
+                machine.toString(),
+                diagnostic.totalFaults,
+                new TextComponentTranslation("mmce.world_preview.fault." + first.kind.name()),
+                first.x,
+                first.y,
+                first.z);
     }
 
-    private final AtomicInteger buildGeneration       = new AtomicInteger(0);
-    private final AtomicInteger compileGeneration     = new AtomicInteger(0);
-    private final AtomicInteger inFlightCompiles      = new AtomicInteger(0);
-    private final AtomicInteger layerCacheGen         = new AtomicInteger(0);
+    private final AtomicInteger buildGeneration = new AtomicInteger(0);
+    private final AtomicInteger compileGeneration = new AtomicInteger(0);
+    private final AtomicInteger inFlightCompiles = new AtomicInteger(0);
+    private final AtomicInteger layerCacheGen = new AtomicInteger(0);
     private final AtomicInteger inFlightLayerCompiles = new AtomicInteger(0);
 
     @Nullable
     private WorldPreviewPlacement placement;
+
     @Nullable
     private CompletableFuture<PreviewStructureBuilder.BuildResult> pendingBuild;
+
     @Nullable
-    private PreviewVoxelGrid   activeGrid;
+    private PreviewVoxelGrid activeGrid;
+
     @Nullable
     private PreviewBlockAccess activeBlockAccess;
 
-    // Incremental section dirty queue & completion queues
     private final IntOpenHashSet dirtySections = new IntOpenHashSet(64);
-    private final IntOpenHashSet dirtyScratch  = new IntOpenHashSet(16);
+    private final IntOpenHashSet dirtyScratch = new IntOpenHashSet(16);
     private final ConcurrentLinkedQueue<WorldSectionCompiler.WorldSectionMeshData> completedSectionQueue =
-        new ConcurrentLinkedQueue<>();
-    private final ConcurrentLinkedQueue<LayerTileCompileResult> completedLayerQueue =
-        new ConcurrentLinkedQueue<>();
+            new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<LayerTileCompileResult> completedLayerQueue = new ConcurrentLinkedQueue<>();
     private final Set<Long> inFlightLayerTileKeys = ConcurrentHashMap.newKeySet();
     private final ArrayDeque<PreviewStructureBuilder.PendingTileInit> pendingMainThreadTiles = new ArrayDeque<>();
 
-    // Per-section O(S) completion & auto-follow tracking
-    private int[]     incompleteMaskBySection  = new int[0];
-    private boolean[] unloadedBySection        = new boolean[0];
-    private int[]     verifiedEpochBySection   = new int[0];
-    private int       currentVerifyEpoch       = 0;
-    private int       lowestIncompletePatternY = Integer.MAX_VALUE;
-    private boolean   completionDirty          = false;
+    private int[] incompleteMaskBySection = new int[0];
+    private boolean[] unloadedBySection = new boolean[0];
+    private int[] verifiedEpochBySection = new int[0];
+    private int currentVerifyEpoch = 0;
+    private int lowestIncompletePatternY = Integer.MAX_VALUE;
+    private boolean completionDirty = false;
 
-    // Debounce timers, rotation-anchor tracking, & visual feedback state
-    private long     pendingMoveRefreshDeadlineMs   = 0L;
-    private long     pendingRotateRebuildDeadlineMs = 0L;
-    private long     layerScrubCooldownDeadlineMs   = 0L;
-    private long     lastCycleMs                    = 0L;
-    private long     placedTimestampMs              = 0L;
-    private long     transientMessageUntilMs        = 0L;
-    private int      persistentHudTickCounter       = 0;
-    private boolean  adaptDistanceOnFirstBuild      = false;
-    private boolean  pendingGpuDispose              = false;
+    private long pendingMoveRefreshDeadlineMs = 0L;
+    private long pendingRotateRebuildDeadlineMs = 0L;
+    private long layerScrubCooldownDeadlineMs = 0L;
+    private long lastCycleMs = 0L;
+    private long placedTimestampMs = 0L;
+    private long transientMessageUntilMs = 0L;
+    private int persistentHudTickCounter = 0;
+    private boolean adaptDistanceOnFirstBuild = false;
+    private boolean pendingGpuDispose = false;
+
     @Nullable
     private BlockPos lastPlacingTargetBase;
+
     @Nullable
     private BlockPos pendingConfirmTargetBase;
 
-    private WorldPreviewManager() {
-    }
-
-    // ---- Public Lifecycle API ----
+    private WorldPreviewManager() {}
 
     public boolean hasActivePreview() {
         return placement != null;
@@ -179,10 +175,6 @@ public final class WorldPreviewManager {
         return placement != null ? placement.getDynamicPatternSize() : 0;
     }
 
-    /**
-     * Enters {@code PLACING} mode for the given machine (from JEI / Blueprint "Project to World").
-     * Does NOT clone any legacy pattern on the main thread.
-     */
     public boolean startPreview(@Nonnull MachineDefinition machine, int dynamicPatternSize, long tickSnap) {
         Minecraft mc = Minecraft.getMinecraft();
         EntityPlayer player = mc.player;
@@ -196,30 +188,26 @@ public final class WorldPreviewManager {
         long effectiveTick = tickSnap >= 0 ? tickSnap : ClientClock.ticks();
         BlockPos initialOrigin = player.getPosition();
         this.placement = new WorldPreviewPlacement(
-            machine,
-            WorldPreviewPlacement.State.PLACING,
-            initialOrigin,
-            EnumFacing.NORTH,
-            dynamicPatternSize,
-            effectiveTick,
-            world.provider.getDimension()
-        );
+                machine,
+                WorldPreviewPlacement.State.PLACING,
+                initialOrigin,
+                EnumFacing.NORTH,
+                dynamicPatternSize,
+                effectiveTick,
+                world.provider.getDimension());
         this.adaptDistanceOnFirstBuild = true;
         this.lastCycleMs = System.currentTimeMillis();
 
         submitAsyncStructureBuild(machine, dynamicPatternSize, effectiveTick, EnumFacing.NORTH);
-        sendTransientActionBar("mmce.world_preview.action.placing_start",
-            machine.meta.localizedName(), WorldPreviewInputHandler.getRotateKeyDisplayName());
+        sendTransientActionBar(
+                "mmce.world_preview.action.placing_start",
+                machine.meta.localizedName(),
+                WorldPreviewInputHandler.getRotateKeyDisplayName());
         return true;
     }
 
-    /**
-     * Immediately projects a machine snapped to a controller block (used by ItemMachineProjector right-click),
-     * or re-snaps the active projection if unlocked and matching the same machine.
-     */
-    public void projectOrSnapToController(@Nonnull MachineDefinition machine,
-                                          @Nonnull BlockPos controllerPos,
-                                          @Nonnull EnumFacing controllerFacing) {
+    public void projectOrSnapToController(
+            @Nonnull MachineDefinition machine, @Nonnull BlockPos controllerPos, @Nonnull EnumFacing controllerFacing) {
         Minecraft mc = Minecraft.getMinecraft();
         World world = mc.world;
         if (world == null) {
@@ -227,7 +215,6 @@ public final class WorldPreviewManager {
         }
         EnumFacing facing = controllerFacing.getAxis().isHorizontal() ? controllerFacing : EnumFacing.NORTH;
 
-        // If already projecting the SAME machine, re-snap in place preserving dynamicPatternSize
         if (placement != null && placement.getMachine().equals(machine)) {
             if (placement.isPlaced() && placement.isLocked()) {
                 sendTransientActionBar("mmce.world_preview.action.locked_blocked");
@@ -237,20 +224,18 @@ public final class WorldPreviewManager {
             return;
         }
 
-        // Start new projection directly in PLACED state anchored at controllerPos
         clearInternal(false);
 
         int dynSize = 0;
         long tick = ClientClock.ticks();
         this.placement = new WorldPreviewPlacement(
-            machine,
-            WorldPreviewPlacement.State.PLACED,
-            controllerPos,
-            facing,
-            dynSize,
-            tick,
-            world.provider.getDimension()
-        );
+                machine,
+                WorldPreviewPlacement.State.PLACED,
+                controllerPos,
+                facing,
+                dynSize,
+                tick,
+                world.provider.getDimension());
         this.placement.setSnappedToController(true);
         this.placement.setAutoFollowLayer(MMCEUConfig.current.preview.worldPreviewAutoFollowLayer);
         this.adaptDistanceOnFirstBuild = false;
@@ -258,13 +243,15 @@ public final class WorldPreviewManager {
         this.lastCycleMs = this.placedTimestampMs;
 
         submitAsyncStructureBuild(machine, dynSize, tick, facing);
-        sendTransientActionBar("mmce.world_preview.action.snapped_controller",
-            machine.meta.localizedName(), controllerPos.getX(), controllerPos.getY(), controllerPos.getZ(), facingDisplay(facing));
+        sendTransientActionBar(
+                "mmce.world_preview.action.snapped_controller",
+                machine.meta.localizedName(),
+                controllerPos.getX(),
+                controllerPos.getY(),
+                controllerPos.getZ(),
+                facingDisplay(facing));
     }
 
-    /**
-     * Re-snaps the currently active projection to the specified controller position and facing.
-     */
     public boolean snapActiveToController(@Nonnull BlockPos controllerPos, @Nonnull EnumFacing facing) {
         if (placement == null) {
             return false;
@@ -287,39 +274,35 @@ public final class WorldPreviewManager {
 
         if (facingChanged || activeGrid == null || activeGrid.getRotation() != normFacing) {
             pendingRotateRebuildDeadlineMs = 0L;
-            submitAsyncStructureBuild(placement.getMachine(), placement.getDynamicPatternSize(), placement.getTickSnap(), normFacing);
+            submitAsyncStructureBuild(
+                    placement.getMachine(), placement.getDynamicPatternSize(), placement.getTickSnap(), normFacing);
         } else {
             invalidateAllSectionsForVerification();
         }
 
-        sendTransientActionBar("mmce.world_preview.action.snapped_controller",
-            placement.getMachine().meta.localizedName(),
-            controllerPos.getX(), controllerPos.getY(), controllerPos.getZ(),
-            facingDisplay(normFacing));
+        sendTransientActionBar(
+                "mmce.world_preview.action.snapped_controller",
+                placement.getMachine().meta.localizedName(),
+                controllerPos.getX(),
+                controllerPos.getY(),
+                controllerPos.getZ(),
+                facingDisplay(normFacing));
         return true;
     }
 
-    /**
-     * Confirms placement when currently in {@code PLACING} mode.
-     * Computes the exact bottom-center anchor for the target facing even if a rotation debounce rebuild is pending.
-     *
-     * @return {@code true} if placement was confirmed (caller should consume the right-click event).
-     */
     public boolean confirmPlacement() {
         if (placement == null || !placement.isPlacing()) {
             return false;
         }
 
         boolean needsRotationRebuild = pendingRotateRebuildDeadlineMs > 0L
-            || (activeGrid != null && activeGrid.getRotation() != placement.getFacing())
-            || (activeGrid == null && pendingBuild != null);
+                || (activeGrid != null && activeGrid.getRotation() != placement.getFacing())
+                || (activeGrid == null && pendingBuild != null);
 
-        // Immediately compute exact rotated bottom-center anchor so non-square structures never shift on confirm
         if (!placement.isSnappedToController() && lastPlacingTargetBase != null) {
             if (activeGrid != null) {
-                placement.setOriginPos(
-                    WorldPreviewPlacement.computeBottomCenterOrigin(lastPlacingTargetBase, activeGrid, placement.getFacing())
-                );
+                placement.setOriginPos(WorldPreviewPlacement.computeBottomCenterOrigin(
+                        lastPlacingTargetBase, activeGrid, placement.getFacing()));
             }
             pendingConfirmTargetBase = needsRotationRebuild ? lastPlacingTargetBase : null;
         } else {
@@ -339,16 +322,24 @@ public final class WorldPreviewManager {
 
         if (pendingRotateRebuildDeadlineMs > 0L) {
             pendingRotateRebuildDeadlineMs = 0L;
-            submitAsyncStructureBuild(placement.getMachine(), placement.getDynamicPatternSize(), placement.getTickSnap(), placement.getFacing());
+            submitAsyncStructureBuild(
+                    placement.getMachine(),
+                    placement.getDynamicPatternSize(),
+                    placement.getTickSnap(),
+                    placement.getFacing());
         } else if (activeGrid != null && activeGrid.getRotation() == placement.getFacing()) {
             invalidateAllSectionsForVerification();
         }
 
         BlockPos o = placement.getOriginPos();
-        sendTransientActionBar("mmce.world_preview.action.placed",
-            o.getX(), o.getY(), o.getZ(), facingDisplay(placement.getFacing()),
-            WorldPreviewInputHandler.getRotateKeyDisplayName(),
-            WorldPreviewInputHandler.getClearKeyDisplayName());
+        sendTransientActionBar(
+                "mmce.world_preview.action.placed",
+                o.getX(),
+                o.getY(),
+                o.getZ(),
+                facingDisplay(placement.getFacing()),
+                WorldPreviewInputHandler.getRotateKeyDisplayName(),
+                WorldPreviewInputHandler.getClearKeyDisplayName());
         return true;
     }
 
@@ -389,8 +380,6 @@ public final class WorldPreviewManager {
         }
     }
 
-    // ---- Positioning, Rotation, Layer & Lock Controls ----
-
     public void adjustPlacingDistance(double delta) {
         if (placement == null || !placement.isPlacing()) {
             return;
@@ -399,10 +388,6 @@ public final class WorldPreviewManager {
         sendTransientActionBar("mmce.world_preview.action.distance", Math.round(placement.getPlacingDistance()));
     }
 
-    /**
-     * Nudges the placed preview along the given offset with zero VBO recompilation during movement,
-     * scheduling a 150 ms debounced verification refresh.
-     */
     public void nudge(int dx, int dy, int dz) {
         if (placement == null || !placement.isPlaced()) {
             return;
@@ -419,9 +404,6 @@ public final class WorldPreviewManager {
         sendPersistentStatusActionBar();
     }
 
-    /**
-     * Rotates the active preview 90° clockwise around its controller anchor (120 ms debounced async rebuild).
-     */
     public void rotateClockwise() {
         if (placement == null) {
             return;
@@ -475,8 +457,6 @@ public final class WorldPreviewManager {
         sendTransientActionBar(next ? "mmce.world_preview.action.locked" : "mmce.world_preview.action.unlocked");
     }
 
-    // ---- Event-Driven Local Dirty Hooks (O(1) AABB check) ----
-
     public void onWorldBlockChanged(int x, int y, int z) {
         onWorldBlockRangeChanged(x, y, z, x, y, z);
     }
@@ -493,7 +473,8 @@ public final class WorldPreviewManager {
         int maxZ = Math.max(z1, z2);
 
         dirtyScratch.clear();
-        if (markDirtyWorldRange(activeGrid, placement.getOriginPos(), minX, minY, minZ, maxX, maxY, maxZ, dirtyScratch)) {
+        if (markDirtyWorldRange(
+                activeGrid, placement.getOriginPos(), minX, minY, minZ, maxX, maxY, maxZ, dirtyScratch)) {
             dirtySections.addAll(dirtyScratch);
             int yOff = activeGrid.getYOffset();
             int originY = placement.getOriginPos().getY();
@@ -515,17 +496,16 @@ public final class WorldPreviewManager {
         onWorldBlockRangeChanged(minX, 0, minZ, minX + 15, 255, minZ + 15);
     }
 
-    /**
-     * Pure-math O(1) AABB & section-index dirty mapper (public static for unit testing).
-     * Expands the changed range by 1 block in all 6 directions so neighbor occlusion updates cleanly.
-     *
-     * @return {@code true} if at least one non-empty section overlapped and was added to {@code outDirty}.
-     */
-    public static boolean markDirtyWorldRange(@Nonnull PreviewVoxelGrid grid,
-                                              @Nonnull BlockPos originPos,
-                                              int minWorldX, int minWorldY, int minWorldZ,
-                                              int maxWorldX, int maxWorldY, int maxWorldZ,
-                                              @Nonnull IntOpenHashSet outDirty) {
+    public static boolean markDirtyWorldRange(
+            @Nonnull PreviewVoxelGrid grid,
+            @Nonnull BlockPos originPos,
+            int minWorldX,
+            int minWorldY,
+            int minWorldZ,
+            int maxWorldX,
+            int maxWorldY,
+            int maxWorldZ,
+            @Nonnull IntOpenHashSet outDirty) {
         int yOff = grid.getYOffset();
         int renderOriginX = originPos.getX();
         int renderOriginY = originPos.getY() - yOff;
@@ -538,7 +518,6 @@ public final class WorldPreviewManager {
         int structMaxY = renderOriginY + grid.getWorldMax().getY();
         int structMaxZ = renderOriginZ + grid.getWorldMax().getZ();
 
-        // Expand changed range by 1 block to catch cross-boundary occlusion updates
         int cMinX = Math.max(structMinX, minWorldX - 1);
         int cMinY = Math.max(structMinY, minWorldY - 1);
         int cMinZ = Math.max(structMinZ, minWorldZ - 1);
@@ -572,13 +551,8 @@ public final class WorldPreviewManager {
         return any;
     }
 
-    /**
-     * Pure-math O(S) lowest incomplete pattern-Y aggregator over per-section 16-bit Y bitmasks.
-     *
-     * @return lowest incomplete pattern Y, or {@link Integer#MAX_VALUE} if all sections are complete.
-     */
-    public static int computeLowestIncompletePatternY(@Nonnull PreviewVoxelGrid grid,
-                                                      @Nonnull int[] incompleteMasksBySection) {
+    public static int computeLowestIncompletePatternY(
+            @Nonnull PreviewVoxelGrid grid, @Nonnull int[] incompleteMasksBySection) {
         int[] nonEmpty = grid.getNonEmptySectionIndices();
         int yOff = grid.getYOffset();
         int lowestGridY = Integer.MAX_VALUE;
@@ -604,8 +578,6 @@ public final class WorldPreviewManager {
         return lowestGridY == Integer.MAX_VALUE ? Integer.MAX_VALUE : (lowestGridY - yOff);
     }
 
-    // ---- Client Tick & Render-Frame Processing ----
-
     public void onClientTick() {
         Minecraft mc = Minecraft.getMinecraft();
         World world = mc.world;
@@ -621,7 +593,6 @@ public final class WorldPreviewManager {
 
         long now = System.currentTimeMillis();
 
-        // 1. Update PLACING raycast target (bottom-center ground alignment + controller smart snap)
         if (placement.isPlacing()) {
             boolean wasSnapped = placement.isSnappedToController();
             updatePlacingTarget(world, player);
@@ -630,18 +601,15 @@ public final class WorldPreviewManager {
             }
         }
 
-        // 2. Flush 120 ms rotation debounce
         if (pendingRotateRebuildDeadlineMs > 0L && now >= pendingRotateRebuildDeadlineMs) {
             pendingRotateRebuildDeadlineMs = 0L;
             submitAsyncStructureBuild(
-                placement.getMachine(),
-                placement.getDynamicPatternSize(),
-                placement.getTickSnap(),
-                placement.getFacing()
-            );
+                    placement.getMachine(),
+                    placement.getDynamicPatternSize(),
+                    placement.getTickSnap(),
+                    placement.getFacing());
         }
 
-        // 3. Flush 150 ms move debounce -> incremental background verification refresh (zero flicker)
         if (pendingMoveRefreshDeadlineMs > 0L && now >= pendingMoveRefreshDeadlineMs) {
             pendingMoveRefreshDeadlineMs = 0L;
             if (placement.isPlaced() && activeGrid != null) {
@@ -649,13 +617,11 @@ public final class WorldPreviewManager {
             }
         }
 
-        // 4. Incremental replaceable-block cycling (concurrency-safe: only mutate PreviewSubChunk when
-        //    no background section/layer compile is actively reading it)
         if (activeGrid != null
-            && activeGrid.hasDynamicSections()
-            && inFlightCompiles.get() == 0
-            && inFlightLayerCompiles.get() == 0
-            && now - lastCycleMs >= BLOCK_CYCLE_INTERVAL_MS) {
+                && activeGrid.hasDynamicSections()
+                && inFlightCompiles.get() == 0
+                && inFlightLayerCompiles.get() == 0
+                && now - lastCycleMs >= BLOCK_CYCLE_INTERVAL_MS) {
             lastCycleMs = now;
             long tickSnap = ClientClock.ticks();
             placement.setTickSnap(tickSnap);
@@ -667,28 +633,27 @@ public final class WorldPreviewManager {
                     dirtyScratch.add(idx);
                 }
                 renderer.markLayerCachesRangeStale(
-                    activeGrid.getWorldMin().getY(), activeGrid.getWorldMax().getY(), dirtyScratch
-                );
+                        activeGrid.getWorldMin().getY(),
+                        activeGrid.getWorldMax().getY(),
+                        dirtyScratch);
             }
         }
 
-        // 5. Auto-clear when 100% of sections are verified complete (and loaded)
         if (placement.isPlaced()
-            && activeGrid != null
-            && pendingBuild == null
-            && pendingMoveRefreshDeadlineMs == 0L
-            && pendingRotateRebuildDeadlineMs == 0L
-            && dirtySections.isEmpty()
-            && inFlightCompiles.get() == 0
-            && now - placedTimestampMs >= 250L
-            && isEntireStructureVerifiedComplete()) {
+                && activeGrid != null
+                && pendingBuild == null
+                && pendingMoveRefreshDeadlineMs == 0L
+                && pendingRotateRebuildDeadlineMs == 0L
+                && dirtySections.isEmpty()
+                && inFlightCompiles.get() == 0
+                && now - placedTimestampMs >= 250L
+                && isEntireStructureVerifiedComplete()) {
             String machineName = placement.getMachine().meta.localizedName();
             clearInternal(true);
             sendActionBar("mmce.world_preview.action.completed", machineName);
             return;
         }
 
-        // 6. Keep bottom-of-screen ActionBar hint continuously visible while a preview is active
         if (!mc.isGamePaused() && now >= transientMessageUntilMs) {
             if ((persistentHudTickCounter++ % PERSISTENT_HUD_TICK_PERIOD) == 0) {
                 sendPersistentStatusActionBar();
@@ -697,7 +662,9 @@ public final class WorldPreviewManager {
     }
 
     public void renderWorld(float partialTicks) {
-        if (serverDiagnostic != null && !serverDiagnostic.render(partialTicks)) serverDiagnostic = null;
+        if (serverDiagnostic != null && !serverDiagnostic.render(partialTicks)) {
+            serverDiagnostic = null;
+        }
         if (pendingGpuDispose) {
             pendingGpuDispose = false;
             renderer.disposeAllMeshes();
@@ -705,8 +672,6 @@ public final class WorldPreviewManager {
         if (placement == null) {
             return;
         }
-        // Poll async structure build BEFORE computing visualYawDelta and GL transforms so a completed
-        // rotation rebuild never suffers a 1-frame double-90° jump or stale yOffset.
         pollPendingBuild();
 
         float visualYawDelta = 0.0f;
@@ -731,18 +696,14 @@ public final class WorldPreviewManager {
         }
     }
 
-    /**
-     * Called by {@link WorldPreviewRenderer} once per render frame after frustum extraction.
-     * Enforces strict main-thread budgets for snapshot capture and GPU VBO upload across both
-     * 3D sections and per-section layer tiles.
-     */
-    void processFrameWork(@Nonnull World world,
-                          @Nonnull EntityPlayer player,
-                          @Nonnull PreviewFrustum frustum,
-                          float localCamX,
-                          float localCamY,
-                          float localCamZ,
-                          float renderDistBlocks) {
+    void processFrameWork(
+            @Nonnull World world,
+            @Nonnull EntityPlayer player,
+            @Nonnull PreviewFrustum frustum,
+            float localCamX,
+            float localCamY,
+            float localCamZ,
+            float renderDistBlocks) {
         if (placement == null) {
             return;
         }
@@ -753,29 +714,28 @@ public final class WorldPreviewManager {
             return;
         }
 
-        // 1. Drain completed GPU uploads (both 3D sections AND layer tiles) within shared <= 2.0 ms / <= 6 MiB budget
         int curCompileGen = compileGeneration.get();
         int curLayerGen = layerCacheGen.get();
         long uploadStart = System.nanoTime();
         long uploadedBytes = 0L;
 
-        // Prioritize active layer tiles first so cut-plane caps appear promptly while still obeying budget
         LayerTileCompileResult layerCompleted;
         while ((layerCompleted = completedLayerQueue.poll()) != null) {
             if (layerCompleted.data.getGeneration() != curLayerGen) {
                 continue;
             }
-            uploadedBytes += renderer.uploadLayerTile(layerCompleted.kind, layerCompleted.targetGridY, layerCompleted.data);
+            uploadedBytes +=
+                    renderer.uploadLayerTile(layerCompleted.kind, layerCompleted.targetGridY, layerCompleted.data);
             if (uploadedBytes >= MAX_UPLOAD_BYTES_PER_FRAME
-                || (System.nanoTime() - uploadStart) >= MAX_UPLOAD_NANOS_PER_FRAME) {
+                    || (System.nanoTime() - uploadStart) >= MAX_UPLOAD_NANOS_PER_FRAME) {
                 break;
             }
         }
 
         WorldSectionCompiler.WorldSectionMeshData completed;
         while (uploadedBytes < MAX_UPLOAD_BYTES_PER_FRAME
-            && (System.nanoTime() - uploadStart) < MAX_UPLOAD_NANOS_PER_FRAME
-            && (completed = completedSectionQueue.poll()) != null) {
+                && (System.nanoTime() - uploadStart) < MAX_UPLOAD_NANOS_PER_FRAME
+                && (completed = completedSectionQueue.poll()) != null) {
             if (completed.getGeneration() != curCompileGen) {
                 continue;
             }
@@ -791,39 +751,51 @@ public final class WorldPreviewManager {
             }
         }
 
-        // 1b. Rebuild main-thread fallback mesh if needed & drain deferred TileEntities
         renderer.rebuildFallbackMeshIfDirty(curCompileGen);
         drainPendingMainThreadTiles(grid, access);
 
-        // 1c. Recompute O(S) lowest incomplete layer & auto-follow
         if (completionDirty) {
             completionDirty = false;
             lowestIncompletePatternY = computeLowestIncompletePatternY(grid, incompleteMaskBySection);
-            if (placement.isPlaced() && placement.isAutoFollowLayer() && lowestIncompletePatternY != Integer.MAX_VALUE) {
+            if (placement.isPlaced()
+                    && placement.isAutoFollowLayer()
+                    && lowestIncompletePatternY != Integer.MAX_VALUE) {
                 placement.setLayerPatternY(lowestIncompletePatternY);
             }
         }
 
-        // 2. Shared main-thread snapshot budget across per-section layer tiles AND dirty 3D sections
         long snapStart = System.nanoTime();
         int snapshotsUsed = 0;
         int maxInFlight = Math.max(8, PreviewStructureBuilder.getWorkerThreadCount() * 4);
 
-        // 2a. Prioritize active cut-plane / single-layer visible tiles (compact 1-2 slice snapshots!)
         snapshotsUsed += dispatchActiveLayerTilesWithinBudget(
-            world, grid, access, frustum, localCamX, localCamY, localCamZ, renderDistBlocks,
-            snapStart, snapshotsUsed, maxInFlight
-        );
+                world,
+                grid,
+                access,
+                frustum,
+                localCamX,
+                localCamY,
+                localCamZ,
+                renderDistBlocks,
+                snapStart,
+                snapshotsUsed,
+                maxInFlight);
 
-        // 2b. Dispatch prioritized dirty 3D section snapshots with remaining frame budget
         if (!dirtySections.isEmpty()
-            && snapshotsUsed < MAX_SNAPSHOTS_PER_FRAME
-            && (System.nanoTime() - snapStart) < MAX_SNAPSHOT_NANOS_PER_FRAME
-            && inFlightCompiles.get() < maxInFlight) {
+                && snapshotsUsed < MAX_SNAPSHOTS_PER_FRAME
+                && (System.nanoTime() - snapStart) < MAX_SNAPSHOT_NANOS_PER_FRAME
+                && inFlightCompiles.get() < maxInFlight) {
             dispatchPrioritizedDirtySections(
-                world, grid, access, frustum, localCamX, localCamY, localCamZ,
-                snapStart, snapshotsUsed, maxInFlight
-            );
+                    world,
+                    grid,
+                    access,
+                    frustum,
+                    localCamX,
+                    localCamY,
+                    localCamZ,
+                    snapStart,
+                    snapshotsUsed,
+                    maxInFlight);
         }
     }
 
@@ -842,7 +814,6 @@ public final class WorldPreviewManager {
             adaptDistanceOnFirstBuild = false;
             placement.adaptPlacingDistance(newGrid);
         }
-        // Finalize rotated bottom-center anchor if player confirmed placement while rotation rebuild was in flight
         if (pendingConfirmTargetBase != null) {
             placement.setOriginPos(WorldPreviewPlacement.computeBottomCenterOrigin(pendingConfirmTargetBase, newGrid));
             pendingConfirmTargetBase = null;
@@ -852,7 +823,6 @@ public final class WorldPreviewManager {
             placement.setLayerPatternY(newGrid.getPatternMax().getY());
         }
 
-        // Reset GPU meshes and section tracking arrays
         compileGeneration.incrementAndGet();
         layerCacheGen.incrementAndGet();
         completedSectionQueue.clear();
@@ -879,16 +849,17 @@ public final class WorldPreviewManager {
         }
     }
 
-    private void dispatchPrioritizedDirtySections(World world,
-                                                  PreviewVoxelGrid grid,
-                                                  PreviewBlockAccess access,
-                                                  PreviewFrustum frustum,
-                                                  float localCamX,
-                                                  float localCamY,
-                                                  float localCamZ,
-                                                  long snapStart,
-                                                  int snapshotsUsed,
-                                                  int maxInFlight) {
+    private void dispatchPrioritizedDirtySections(
+            World world,
+            PreviewVoxelGrid grid,
+            PreviewBlockAccess access,
+            PreviewFrustum frustum,
+            float localCamX,
+            float localCamY,
+            float localCamZ,
+            long snapStart,
+            int snapshotsUsed,
+            int maxInFlight) {
         if (placement == null) {
             return;
         }
@@ -909,13 +880,17 @@ public final class WorldPreviewManager {
             if (sa == null || sb == null) {
                 return 0;
             }
-            boolean visA = frustum.intersectsAABB(sa.originX, sa.originY, sa.originZ, sa.originX + 16, sa.originY + 16, sa.originZ + 16);
-            boolean visB = frustum.intersectsAABB(sb.originX, sb.originY, sb.originZ, sb.originX + 16, sb.originY + 16, sb.originZ + 16);
+            boolean visA = frustum.intersectsAABB(
+                    sa.originX, sa.originY, sa.originZ, sa.originX + 16, sa.originY + 16, sa.originZ + 16);
+            boolean visB = frustum.intersectsAABB(
+                    sb.originX, sb.originY, sb.originZ, sb.originX + 16, sb.originY + 16, sb.originZ + 16);
             if (visA != visB) {
                 return visA ? -1 : 1;
             }
-            float da = distSq(sa.originX + 8.0f - localCamX, sa.originY + 8.0f - localCamY, sa.originZ + 8.0f - localCamZ);
-            float db = distSq(sb.originX + 8.0f - localCamX, sb.originY + 8.0f - localCamY, sb.originZ + 8.0f - localCamZ);
+            float da =
+                    distSq(sa.originX + 8.0f - localCamX, sa.originY + 8.0f - localCamY, sa.originZ + 8.0f - localCamZ);
+            float db =
+                    distSq(sb.originX + 8.0f - localCamX, sb.originY + 8.0f - localCamY, sb.originZ + 8.0f - localCamZ);
             return Float.compare(da, db);
         });
 
@@ -937,15 +912,15 @@ public final class WorldPreviewManager {
             }
 
             WorldChunkSnapshot snapshot = verifyAgainstWorld
-                ? WorldChunkSnapshot.capture(world, grid, sec, machine, renderOriginX, renderOriginY, renderOriginZ)
-                : WorldChunkSnapshot.createAllAir(renderOriginX + sec.originX, renderOriginY + sec.originY, renderOriginZ + sec.originZ);
+                    ? WorldChunkSnapshot.capture(world, grid, sec, machine, renderOriginX, renderOriginY, renderOriginZ)
+                    : WorldChunkSnapshot.createAllAir(
+                            renderOriginX + sec.originX, renderOriginY + sec.originY, renderOriginZ + sec.originZ);
 
             inFlightCompiles.incrementAndGet();
             pool.execute(() -> {
                 try {
                     WorldSectionCompiler.WorldSectionMeshData data = WorldSectionCompiler.compileSection(
-                        grid, access, machine, snapshot, secIdx, verifyAgainstWorld, gen, compileGeneration
-                    );
+                            grid, access, machine, snapshot, secIdx, verifyAgainstWorld, gen, compileGeneration);
                     if (data != null && compileGeneration.get() == gen) {
                         completedSectionQueue.offer(data);
                     }
@@ -961,17 +936,18 @@ public final class WorldPreviewManager {
         }
     }
 
-    private int dispatchActiveLayerTilesWithinBudget(World world,
-                                                     PreviewVoxelGrid grid,
-                                                     PreviewBlockAccess access,
-                                                     PreviewFrustum frustum,
-                                                     float localCamX,
-                                                     float localCamY,
-                                                     float localCamZ,
-                                                     float renderDistBlocks,
-                                                     long snapStart,
-                                                     int snapshotsUsed,
-                                                     int maxInFlight) {
+    private int dispatchActiveLayerTilesWithinBudget(
+            World world,
+            PreviewVoxelGrid grid,
+            PreviewBlockAccess access,
+            PreviewFrustum frustum,
+            float localCamX,
+            float localCamY,
+            float localCamZ,
+            float renderDistBlocks,
+            long snapStart,
+            int snapshotsUsed,
+            int maxInFlight) {
         if (placement == null) {
             return 0;
         }
@@ -991,51 +967,79 @@ public final class WorldPreviewManager {
         int worldMaxY = grid.getWorldMax().getY();
 
         boolean wantSingle = (mode == WorldPreviewPlacement.LayerMode.SINGLE_LAYER)
-            || (mode == WorldPreviewPlacement.LayerMode.LAYER_RANGE && minGridY == maxGridY);
+                || (mode == WorldPreviewPlacement.LayerMode.LAYER_RANGE && minGridY == maxGridY);
 
         int dispatched = 0;
         if (wantSingle) {
             dispatched += dispatchLayerTilesForTarget(
-                world, grid, access, frustum, localCamX, localCamY, localCamZ, renderDistBlocks,
-                WorldPreviewRenderer.LayerCacheKind.SINGLE_LAYER, minGridY,
-                snapStart, snapshotsUsed, maxInFlight
-            );
+                    world,
+                    grid,
+                    access,
+                    frustum,
+                    localCamX,
+                    localCamY,
+                    localCamZ,
+                    renderDistBlocks,
+                    WorldPreviewRenderer.LayerCacheKind.SINGLE_LAYER,
+                    minGridY,
+                    snapStart,
+                    snapshotsUsed,
+                    maxInFlight);
             return dispatched;
         }
 
         if (maxGridY < worldMaxY) {
             dispatched += dispatchLayerTilesForTarget(
-                world, grid, access, frustum, localCamX, localCamY, localCamZ, renderDistBlocks,
-                WorldPreviewRenderer.LayerCacheKind.TOP_CAP, maxGridY,
-                snapStart, snapshotsUsed + dispatched, maxInFlight
-            );
+                    world,
+                    grid,
+                    access,
+                    frustum,
+                    localCamX,
+                    localCamY,
+                    localCamZ,
+                    renderDistBlocks,
+                    WorldPreviewRenderer.LayerCacheKind.TOP_CAP,
+                    maxGridY,
+                    snapStart,
+                    snapshotsUsed + dispatched,
+                    maxInFlight);
         }
 
         if (minGridY > worldMinY
-            && snapshotsUsed + dispatched < MAX_SNAPSHOTS_PER_FRAME
-            && (System.nanoTime() - snapStart) < MAX_SNAPSHOT_NANOS_PER_FRAME) {
+                && snapshotsUsed + dispatched < MAX_SNAPSHOTS_PER_FRAME
+                && (System.nanoTime() - snapStart) < MAX_SNAPSHOT_NANOS_PER_FRAME) {
             dispatched += dispatchLayerTilesForTarget(
-                world, grid, access, frustum, localCamX, localCamY, localCamZ, renderDistBlocks,
-                WorldPreviewRenderer.LayerCacheKind.BOTTOM_CAP, minGridY,
-                snapStart, snapshotsUsed + dispatched, maxInFlight
-            );
+                    world,
+                    grid,
+                    access,
+                    frustum,
+                    localCamX,
+                    localCamY,
+                    localCamZ,
+                    renderDistBlocks,
+                    WorldPreviewRenderer.LayerCacheKind.BOTTOM_CAP,
+                    minGridY,
+                    snapStart,
+                    snapshotsUsed + dispatched,
+                    maxInFlight);
         }
         return dispatched;
     }
 
-    private int dispatchLayerTilesForTarget(World world,
-                                            PreviewVoxelGrid grid,
-                                            PreviewBlockAccess access,
-                                            PreviewFrustum frustum,
-                                            float localCamX,
-                                            float localCamY,
-                                            float localCamZ,
-                                            float renderDistBlocks,
-                                            WorldPreviewRenderer.LayerCacheKind kind,
-                                            int targetGridY,
-                                            long snapStart,
-                                            int snapshotsUsed,
-                                            int maxInFlight) {
+    private int dispatchLayerTilesForTarget(
+            World world,
+            PreviewVoxelGrid grid,
+            PreviewBlockAccess access,
+            PreviewFrustum frustum,
+            float localCamX,
+            float localCamY,
+            float localCamZ,
+            float renderDistBlocks,
+            WorldPreviewRenderer.LayerCacheKind kind,
+            int targetGridY,
+            long snapStart,
+            int snapshotsUsed,
+            int maxInFlight) {
         if (placement == null) {
             return 0;
         }
@@ -1044,7 +1048,8 @@ public final class WorldPreviewManager {
         if (sy < grid.getSecMinY() || sy >= grid.getSecMinY() + grid.getSecSizeY()) {
             return 0;
         }
-        int slotsAvailable = Math.min(MAX_SNAPSHOTS_PER_FRAME - snapshotsUsed, maxInFlight - inFlightLayerCompiles.get());
+        int slotsAvailable =
+                Math.min(MAX_SNAPSHOTS_PER_FRAME - snapshotsUsed, maxInFlight - inFlightLayerCompiles.get());
         if (slotsAvailable <= 0) {
             return 0;
         }
@@ -1089,7 +1094,6 @@ public final class WorldPreviewManager {
             return 0;
         }
 
-        // Prioritize frustum-visible tiles first, then nearest to player
         if (candidates.size() > 1) {
             candidates.sort((a, b) -> {
                 PreviewSubChunk sa = grid.getSectionByGridIndex(a);
@@ -1097,13 +1101,17 @@ public final class WorldPreviewManager {
                 if (sa == null || sb == null) {
                     return 0;
                 }
-                boolean visA = frustum.intersectsAABB(sa.originX, targetGridY, sa.originZ, sa.originX + 16, targetGridY + 1, sa.originZ + 16);
-                boolean visB = frustum.intersectsAABB(sb.originX, targetGridY, sb.originZ, sb.originX + 16, targetGridY + 1, sb.originZ + 16);
+                boolean visA = frustum.intersectsAABB(
+                        sa.originX, targetGridY, sa.originZ, sa.originX + 16, targetGridY + 1, sa.originZ + 16);
+                boolean visB = frustum.intersectsAABB(
+                        sb.originX, targetGridY, sb.originZ, sb.originX + 16, targetGridY + 1, sb.originZ + 16);
                 if (visA != visB) {
                     return visA ? -1 : 1;
                 }
-                float da = distSq(sa.originX + 8.0f - localCamX, targetGridY + 0.5f - localCamY, sa.originZ + 8.0f - localCamZ);
-                float db = distSq(sb.originX + 8.0f - localCamX, targetGridY + 0.5f - localCamY, sb.originZ + 8.0f - localCamZ);
+                float da = distSq(
+                        sa.originX + 8.0f - localCamX, targetGridY + 0.5f - localCamY, sa.originZ + 8.0f - localCamZ);
+                float db = distSq(
+                        sb.originX + 8.0f - localCamX, targetGridY + 0.5f - localCamY, sb.originZ + 8.0f - localCamZ);
                 return Float.compare(da, db);
             });
         }
@@ -1116,11 +1124,12 @@ public final class WorldPreviewManager {
         final int renderOriginZ = placement.getRenderOriginZ();
         final boolean includeBelowY = (kind == WorldPreviewRenderer.LayerCacheKind.TOP_CAP);
         final boolean includeAboveY = (kind == WorldPreviewRenderer.LayerCacheKind.BOTTOM_CAP);
-        final PreviewBlockAccess filteredAccess = switch (kind) {
-            case SINGLE_LAYER -> access.sliceView(targetGridY);
-            case TOP_CAP -> access.clampedView(targetGridY);
-            case BOTTOM_CAP -> access.clampedBottomView(targetGridY);
-        };
+        final PreviewBlockAccess filteredAccess =
+                switch (kind) {
+                    case SINGLE_LAYER -> access.sliceView(targetGridY);
+                    case TOP_CAP -> access.clampedView(targetGridY);
+                    case BOTTOM_CAP -> access.clampedBottomView(targetGridY);
+                };
         final ExecutorService pool = PreviewStructureBuilder.getWorkerPool();
 
         int dispatched = 0;
@@ -1136,22 +1145,40 @@ public final class WorldPreviewManager {
             }
 
             WorldChunkSnapshot snapshot = verifyAgainstWorld
-                ? WorldChunkSnapshot.captureSingleLayer(
-                    world, grid, sec, ly, includeBelowY, includeAboveY, machine,
-                    renderOriginX, renderOriginY, renderOriginZ
-                )
-                : WorldChunkSnapshot.createAllAirSingleLayer(
-                    renderOriginX + sec.originX, renderOriginY + sec.originY, renderOriginZ + sec.originZ,
-                    ly, includeBelowY, includeAboveY
-                );
+                    ? WorldChunkSnapshot.captureSingleLayer(
+                            world,
+                            grid,
+                            sec,
+                            ly,
+                            includeBelowY,
+                            includeAboveY,
+                            machine,
+                            renderOriginX,
+                            renderOriginY,
+                            renderOriginZ)
+                    : WorldChunkSnapshot.createAllAirSingleLayer(
+                            renderOriginX + sec.originX,
+                            renderOriginY + sec.originY,
+                            renderOriginZ + sec.originZ,
+                            ly,
+                            includeBelowY,
+                            includeAboveY);
 
             inFlightLayerCompiles.incrementAndGet();
             pool.execute(() -> {
                 try {
                     WorldSectionCompiler.WorldSectionMeshData data = WorldSectionCompiler.compileSectionLayerTile(
-                        grid, filteredAccess, machine, sec, snapshot, secIdx, targetGridY,
-                        kind, verifyAgainstWorld, lGen, layerCacheGen
-                    );
+                            grid,
+                            filteredAccess,
+                            machine,
+                            sec,
+                            snapshot,
+                            secIdx,
+                            targetGridY,
+                            kind,
+                            verifyAgainstWorld,
+                            lGen,
+                            layerCacheGen);
                     if (data != null && layerCacheGen.get() == lGen) {
                         completedLayerQueue.offer(new LayerTileCompileResult(kind, targetGridY, data));
                     }
@@ -1169,10 +1196,11 @@ public final class WorldPreviewManager {
         return dispatched;
     }
 
-    private static long packLayerTileKey(@Nonnull WorldPreviewRenderer.LayerCacheKind kind, int targetGridY, int secIdx) {
+    private static long packLayerTileKey(
+            @Nonnull WorldPreviewRenderer.LayerCacheKind kind, int targetGridY, int secIdx) {
         return (((long) kind.ordinal() & 0x3L) << 56)
-            | (((long) targetGridY & 0xFFFFFFL) << 32)
-            | ((long) secIdx & 0xFFFFFFFFL);
+                | (((long) targetGridY & 0xFFFFFFL) << 32)
+                | ((long) secIdx & 0xFFFFFFFFL);
     }
 
     private void drainPendingMainThreadTiles(PreviewVoxelGrid grid, PreviewBlockAccess access) {
@@ -1187,20 +1215,26 @@ public final class WorldPreviewManager {
                 break;
             }
             TileEntity te = PreviewStructureBuilder.createTileEntityOnMainThread(
-                access, init.getWx(), init.getWy(), init.getWz(),
-                init.getState(), init.getPreviewTag(), false, placement.getMachine(), init.isController()
-            );
+                    access,
+                    init.getWx(),
+                    init.getWy(),
+                    init.getWz(),
+                    init.getState(),
+                    init.getPreviewTag(),
+                    false,
+                    placement.getMachine(),
+                    init.isController());
             if (te != null) {
                 grid.putTileRecordWorld(
-                    init.getWx(), init.getWy(), init.getWz(),
-                    new PreviewSubChunk.TileRecord(te, init.getPreviewTag(), init.isController())
-                );
+                        init.getWx(),
+                        init.getWy(),
+                        init.getWz(),
+                        new PreviewSubChunk.TileRecord(te, init.getPreviewTag(), init.isController()));
                 if (!(te instanceof TileController) && hasTesrMainThread(te)) {
                     int secIdx = grid.sectionGridIndex(
-                        init.getWx() >> PreviewSubChunk.SECTION_SHIFT,
-                        init.getWy() >> PreviewSubChunk.SECTION_SHIFT,
-                        init.getWz() >> PreviewSubChunk.SECTION_SHIFT
-                    );
+                            init.getWx() >> PreviewSubChunk.SECTION_SHIFT,
+                            init.getWy() >> PreviewSubChunk.SECTION_SHIFT,
+                            init.getWz() >> PreviewSubChunk.SECTION_SHIFT);
                     renderer.addDeferredTesrPosition(secIdx, new BlockPos(init.getWx(), init.getWy(), init.getWz()));
                 }
             }
@@ -1235,7 +1269,8 @@ public final class WorldPreviewManager {
             BlockPos targetBase = hitPos.offset(rtr.sideHit);
             lastPlacingTargetBase = targetBase;
             if (activeGrid != null) {
-                placement.setOriginPos(WorldPreviewPlacement.computeBottomCenterOrigin(targetBase, activeGrid, placement.getFacing()));
+                placement.setOriginPos(
+                        WorldPreviewPlacement.computeBottomCenterOrigin(targetBase, activeGrid, placement.getFacing()));
             } else {
                 placement.setOriginPos(targetBase);
             }
@@ -1244,24 +1279,23 @@ public final class WorldPreviewManager {
             Vec3d eye = new Vec3d(player.posX, player.posY + player.getEyeHeight(), player.posZ);
             Vec3d look = player.getLook(1.0F);
             Vec3d end = eye.add(look.x * range, look.y * range, look.z * range);
-            BlockPos airTarget = new BlockPos(MathHelper.floor(end.x), MathHelper.floor(end.y), MathHelper.floor(end.z));
+            BlockPos airTarget =
+                    new BlockPos(MathHelper.floor(end.x), MathHelper.floor(end.y), MathHelper.floor(end.z));
             lastPlacingTargetBase = airTarget;
             if (activeGrid != null) {
-                placement.setOriginPos(WorldPreviewPlacement.computeBottomCenterOrigin(airTarget, activeGrid, placement.getFacing()));
+                placement.setOriginPos(
+                        WorldPreviewPlacement.computeBottomCenterOrigin(airTarget, activeGrid, placement.getFacing()));
             } else {
                 placement.setOriginPos(airTarget);
             }
         }
     }
 
-    private void submitAsyncStructureBuild(@Nonnull MachineDefinition machine,
-                                           int dynamicPatternSize,
-                                           long tickSnap,
-                                           @Nonnull EnumFacing rotation) {
+    private void submitAsyncStructureBuild(
+            @Nonnull MachineDefinition machine, int dynamicPatternSize, long tickSnap, @Nonnull EnumFacing rotation) {
         int gen = buildGeneration.incrementAndGet();
-        PreviewStructureBuilder.BuildRequest req = new PreviewStructureBuilder.BuildRequest(
-            machine, dynamicPatternSize, false, tickSnap, gen, rotation
-        );
+        PreviewStructureBuilder.BuildRequest req =
+                new PreviewStructureBuilder.BuildRequest(machine, dynamicPatternSize, false, tickSnap, gen, rotation);
         this.pendingBuild = PreviewStructureBuilder.submitBuild(req, buildGeneration);
     }
 
@@ -1346,8 +1380,6 @@ public final class WorldPreviewManager {
         }
     }
 
-    // ---- Feedback & Helpers ----
-
     private void sendPersistentStatusActionBar() {
         if (placement == null) {
             return;
@@ -1356,26 +1388,46 @@ public final class WorldPreviewManager {
         Object facingText = facingDisplay(placement.getFacing());
         if (placement.isPlacing()) {
             if (placement.isSnappedToController()) {
-                sendActionBar("mmce.world_preview.action.placing_snapped_persistent",
-                    placement.getMachine().meta.localizedName(),
-                    o.getX(), o.getY(), o.getZ(), facingText);
+                sendActionBar(
+                        "mmce.world_preview.action.placing_snapped_persistent",
+                        placement.getMachine().meta.localizedName(),
+                        o.getX(),
+                        o.getY(),
+                        o.getZ(),
+                        facingText);
             } else {
-                sendActionBar("mmce.world_preview.action.placing_persistent",
-                    placement.getMachine().meta.localizedName(),
-                    o.getX(), o.getY(), o.getZ(), facingText,
-                    WorldPreviewInputHandler.getRotateKeyDisplayName());
+                sendActionBar(
+                        "mmce.world_preview.action.placing_persistent",
+                        placement.getMachine().meta.localizedName(),
+                        o.getX(),
+                        o.getY(),
+                        o.getZ(),
+                        facingText,
+                        WorldPreviewInputHandler.getRotateKeyDisplayName());
             }
             return;
         }
         Object layerText = formatLayerStatus(placement);
         String clearKey = WorldPreviewInputHandler.getClearKeyDisplayName();
         if (placement.isLocked()) {
-            sendActionBar("mmce.world_preview.action.status_locked",
-                o.getX(), o.getY(), o.getZ(), facingText, layerText, clearKey);
+            sendActionBar(
+                    "mmce.world_preview.action.status_locked",
+                    o.getX(),
+                    o.getY(),
+                    o.getZ(),
+                    facingText,
+                    layerText,
+                    clearKey);
         } else {
-            sendActionBar("mmce.world_preview.action.status",
-                o.getX(), o.getY(), o.getZ(), facingText, layerText,
-                WorldPreviewInputHandler.getRotateKeyDisplayName(), clearKey);
+            sendActionBar(
+                    "mmce.world_preview.action.status",
+                    o.getX(),
+                    o.getY(),
+                    o.getZ(),
+                    facingText,
+                    layerText,
+                    WorldPreviewInputHandler.getRotateKeyDisplayName(),
+                    clearKey);
         }
     }
 
@@ -1397,9 +1449,10 @@ public final class WorldPreviewManager {
             case ALL_BELOW -> new TextComponentTranslation("mmce.world_preview.layer_status.below", worldY);
             case SINGLE_LAYER -> new TextComponentTranslation("mmce.world_preview.layer_status.single", worldY);
             case ALL_ABOVE -> new TextComponentTranslation("mmce.world_preview.layer_status.above", worldY);
-            case LAYER_RANGE -> new TextComponentTranslation("mmce.world_preview.layer_status.range",
-                p.getOriginPos().getY() + p.getLayerRangeMinY(),
-                p.getOriginPos().getY() + p.getLayerRangeMaxY());
+            case LAYER_RANGE -> new TextComponentTranslation(
+                    "mmce.world_preview.layer_status.range",
+                    p.getOriginPos().getY() + p.getLayerRangeMinY(),
+                    p.getOriginPos().getY() + p.getLayerRangeMaxY());
         };
     }
 
@@ -1415,20 +1468,27 @@ public final class WorldPreviewManager {
         }
     }
 
-    public static boolean isCompatibleController(@Nonnull Block block,
-                                                 @Nonnull World world,
-                                                 @Nonnull BlockPos pos,
-                                                 @Nonnull MachineDefinition targetMachine) {
+    public static boolean isCompatibleController(
+            @Nonnull Block block,
+            @Nonnull World world,
+            @Nonnull BlockPos pos,
+            @Nonnull MachineDefinition targetMachine) {
         if (!(block instanceof BlockController ctrlBlock)) {
             return false;
         }
-        if (ctrlBlock.definition() != null) return ctrlBlock.definition().meta.id.equals(targetMachine.meta.id);
-        if (!world.isBlockLoaded(pos)) return false;
-        return world.getTileEntity(pos) instanceof TileController tile && tile.structure() != null
+        if (ctrlBlock.definition() != null) {
+            return ctrlBlock.definition().meta.id.equals(targetMachine.meta.id);
+        }
+        if (!world.isBlockLoaded(pos)) {
+            return false;
+        }
+        return world.getTileEntity(pos) instanceof TileController tile
+                && tile.structure() != null
                 && tile.machineId().equals(targetMachine.meta.id);
     }
 
-    public static EnumFacing resolveControllerFacing(@Nonnull World world, @Nonnull BlockPos pos, @Nonnull IBlockState state) {
+    public static EnumFacing resolveControllerFacing(
+            @Nonnull World world, @Nonnull BlockPos pos, @Nonnull IBlockState state) {
         TileEntity te = world.getTileEntity(pos);
         if (te instanceof TileController ctrl) {
             EnumFacing rot = ctrl.facing();

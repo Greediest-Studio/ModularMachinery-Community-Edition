@@ -1,15 +1,16 @@
 package com.shiver.mmceu.hatch.resource;
 
 import io.netty.buffer.ByteBuf;
+import java.io.IOException;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.PacketBuffer;
-
-import java.io.IOException;
 
 final class StackTags {
     private StackTags() {}
 
-    static NBTTagCompound copy(NBTTagCompound tag) { return tag == null ? null : tag.copy(); }
+    static NBTTagCompound copy(NBTTagCompound tag) {
+        return tag == null ? null : tag.copy();
+    }
 
     static void write(ByteBuf buf, NBTTagCompound tag) {
         new PacketBuffer(buf).writeCompoundTag(tag);

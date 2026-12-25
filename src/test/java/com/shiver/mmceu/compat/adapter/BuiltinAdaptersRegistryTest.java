@@ -1,5 +1,7 @@
 package com.shiver.mmceu.compat.adapter;
 
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
@@ -7,6 +9,12 @@ import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
 import com.shiver.mmceu.recipe.adapter.ParameterizedFusionSource;
 import com.shiver.mmceu.recipe.adapter.RecipeAdapterEngine;
 import com.shiver.mmceu.recipe.adapter.SharedRecipePrototype;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
@@ -15,35 +23,44 @@ import net.minecraft.util.ResourceLocation;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.Assert.*;
-
 public class BuiltinAdaptersRegistryTest {
     private final ResourceTypeRegistry types = new ResourceTypeRegistry();
     private final AdapterRegistry sources = new AdapterRegistry();
     private final RecipeAdapterEngine engine = new RecipeAdapterEngine(types, sources);
 
-    @BeforeClass public static void init() { Bootstrap.register(); }
-    public BuiltinAdaptersRegistryTest() { BuiltinResources.registerAll(types); }
-
-    private static void ids(Set<ResourceLocation> result, String mod, String paths) {
-        for (String path : paths.split(" ")) result.add(new ResourceLocation(mod, path));
+    @BeforeClass
+    public static void init() {
+        Bootstrap.register();
     }
 
-    @Test public void registryContainsExactlyTheLegacyIdentifiers() {
+    public BuiltinAdaptersRegistryTest() {
+        BuiltinResources.registerAll(types);
+    }
+
+    private static void ids(Set<ResourceLocation> result, String mod, String paths) {
+        for (String path : paths.split(" ")) {
+            result.add(new ResourceLocation(mod, path));
+        }
+    }
+
+    @Test
+    public void registryContainsExactlyTheLegacyIdentifiers() {
         Set<ResourceLocation> expected = new HashSet<>();
         ids(expected, "minecraft", "furnace");
-        ids(expected, "draconicevolution", "fusion_crafting_basic fusion_crafting_wyvern fusion_crafting_awakened fusion_crafting_chaotic");
+        ids(
+                expected,
+                "draconicevolution",
+                "fusion_crafting_basic fusion_crafting_wyvern fusion_crafting_awakened fusion_crafting_chaotic");
         ids(expected, "dragonresearch", "fusion_crafting");
         ids(expected, "enderio", "alloy_smelter");
-        ids(expected, "thermalexpansion", "pulverizer centrifuge compactor_plate compactor_gear crucible insolator insolator_tree");
-        ids(expected, "nuclearcraft", "alloy_furnace centrifuge chemical_reactor electrolyzer infuser ingot_former melter separator");
+        ids(
+                expected,
+                "thermalexpansion",
+                "pulverizer centrifuge compactor_plate compactor_gear crucible insolator insolator_tree");
+        ids(
+                expected,
+                "nuclearcraft",
+                "alloy_furnace centrifuge chemical_reactor electrolyzer infuser ingot_former melter separator");
         ids(expected, "ic2", "te_compressor te_macerator");
         ids(expected, "tconstruct", "smeltery_alloy smeltery_melting");
         ids(expected, "thaumcraft", "infusion_matrix");
@@ -55,9 +72,13 @@ public class BuiltinAdaptersRegistryTest {
         assertThrows(IllegalArgumentException.class, () -> sources.register(new VanillaFurnaceAdapter()));
     }
 
-    @Test public void absentModsCannotResolveClassesAndVanillaReadsTheRealTable() {
+    @Test
+    public void absentModsCannotResolveClassesAndVanillaReadsTheRealTable() {
         ClassLoader forbid = new ClassLoader(null) {
-            @Override public Class<?> loadClass(String name) { throw new AssertionError(name); }
+            @Override
+            public Class<?> loadClass(String name) {
+                throw new AssertionError(name);
+            }
         };
         new BuiltinAdapterPlugin(mod -> false, forbid, null).register(sources, types);
         ResourceLocation id = new ResourceLocation("minecraft:furnace");
@@ -83,12 +104,21 @@ public class BuiltinAdaptersRegistryTest {
     }
 
     private static ParameterizedFusionSource<Integer> fusion(String id, int tier) {
-        return new ParameterizedFusionSource<>(id, tier, () -> Arrays.asList(0, 1, 2, 3), i -> i,
-                i -> new ItemStack(Items.DIAMOND), "catalyst", (i, row) -> row.input(new ItemStack(Items.REDSTONE)),
-                i -> new ItemStack(Items.DYE, 1, i), i -> 1001L + i, i -> 20 + i);
+        return new ParameterizedFusionSource<>(
+                id,
+                tier,
+                () -> Arrays.asList(0, 1, 2, 3),
+                i -> i,
+                i -> new ItemStack(Items.DIAMOND),
+                "catalyst",
+                (i, row) -> row.input(new ItemStack(Items.REDSTONE)),
+                i -> new ItemStack(Items.DYE, 1, i),
+                i -> 1001L + i,
+                i -> 20 + i);
     }
 
-    @Test public void tiersAreDisjointAndPreserveExactTotalEnergy() {
+    @Test
+    public void tiersAreDisjointAndPreserveExactTotalEnergy() {
         for (int i = 0; i < 4; i++) {
             ParameterizedFusionSource<Integer> source = fusion("test:tier_" + i, i);
             sources.register(source);
@@ -103,13 +133,15 @@ public class BuiltinAdaptersRegistryTest {
         }
     }
 
-    @Test public void independentDragonResearchProviderIsLazyAndDoesNotRequireDE() {
+    @Test
+    public void independentDragonResearchProviderIsLazyAndDoesNotRequireDE() {
         AtomicInteger calls = new AtomicInteger();
         String id = "dragonresearch:fusion_crafting";
         new BuiltinAdapterPlugin("dragonresearch"::equals, getClass().getClassLoader(), () -> {
-            calls.incrementAndGet();
-            return fusion(id, -1);
-        }).register(sources, types);
+                    calls.incrementAndGet();
+                    return fusion(id, -1);
+                })
+                .register(sources, types);
         assertEquals(2, sources.ids().size());
         assertEquals(0, calls.get());
         assertEquals(4, engine.prototypes(new ResourceLocation(id)).size());

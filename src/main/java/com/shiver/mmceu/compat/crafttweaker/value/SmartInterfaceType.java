@@ -8,22 +8,15 @@ import stanhebben.zenscript.annotations.ZenMethod;
 @ZenRegister
 @ZenClass("mods.modularmachinery.SmartInterfaceType")
 public class SmartInterfaceType implements Comparable<SmartInterfaceType> {
-    //智能数据接口的类型，在一个机械内应当是独一无二的
     private final String type;
-    //智能数据接口的默认数值
-    private final float  defaultValue;
-    //智能数据接口的 GUI 显示信息（在数值信息上方）（若为空则使用默认信息）
-    private       String headerInfo          = "";
-    //智能数据接口的 GUI 数值显示信息（若为空则使用默认信息）
-    private       String valueInfo           = "";
-    //智能数据接口的 GUI 显示信息（在数值信息下方）（若为空则使用默认信息）
-    private       String footerInfo          = "";
-    //当控制器检查配方不匹配数值时显示的信息（若为空则使用默认信息）
-    private       String notEqualMessage     = "";
-    //JEI 配方中提示的信息（若为空则使用默认信息）
-    private       String jeiTooltip          = "";
-    private       int    jeiTooltipArgsCount = 2;
-    private       int    priority            = 0;
+    private final float defaultValue;
+    private String headerInfo = "";
+    private String valueInfo = "";
+    private String footerInfo = "";
+    private String notEqualMessage = "";
+    private String jeiTooltip = "";
+    private int jeiTooltipArgsCount = 2;
+    private int priority = 0;
 
     public SmartInterfaceType(String type, float defaultValue) {
         this.type = type;

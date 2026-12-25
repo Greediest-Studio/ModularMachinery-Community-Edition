@@ -1,25 +1,27 @@
 package com.shiver.mmceu.client.renderer;
 
-import org.junit.Test;
-import net.minecraft.util.EnumFacing;
-import software.bernie.geckolib3.geo.render.built.GeoQuad;
-import software.bernie.geckolib3.core.builder.Animation;
-import software.bernie.geckolib3.file.AnimationFile;
-import software.bernie.geckolib3.core.keyframe.BoneAnimation;
-import software.bernie.geckolib3.geo.render.built.GeoBone;
-import software.bernie.geckolib3.geo.render.built.GeoCube;
-import software.bernie.geckolib3.geo.render.built.GeoModel;
-
-import javax.vecmath.Matrix3f;
-import javax.vecmath.Matrix4f;
-import javax.vecmath.Vector3f;
-import java.lang.reflect.Constructor;
-import java.util.ArrayList;
-
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+
+import com.shiver.mmceu.client.renderer.geo.GeckoGeometry;
+import com.shiver.mmceu.client.renderer.geo.MatrixStack;
+import com.shiver.mmceu.client.renderer.geo.StaticModelBones;
+import java.lang.reflect.Constructor;
+import java.util.ArrayList;
+import javax.vecmath.Matrix3f;
+import javax.vecmath.Matrix4f;
+import javax.vecmath.Vector3f;
+import net.minecraft.util.EnumFacing;
+import org.junit.Test;
+import software.bernie.geckolib3.core.builder.Animation;
+import software.bernie.geckolib3.core.keyframe.BoneAnimation;
+import software.bernie.geckolib3.file.AnimationFile;
+import software.bernie.geckolib3.geo.render.built.GeoBone;
+import software.bernie.geckolib3.geo.render.built.GeoCube;
+import software.bernie.geckolib3.geo.render.built.GeoModel;
+import software.bernie.geckolib3.geo.render.built.GeoQuad;
 
 public class ClientOptimizationTest {
 
@@ -39,7 +41,7 @@ public class ClientOptimizationTest {
         try {
             Constructor<GeoCube> ctor = GeoCube.class.getDeclaredConstructor(double[].class);
             ctor.setAccessible(true);
-            GeoCube cube = ctor.newInstance((Object) new double[]{1.0, 1.0, 1.0});
+            GeoCube cube = ctor.newInstance((Object) new double[] {1.0, 1.0, 1.0});
             cube.pivot = new Vector3f();
             cube.rotation = new Vector3f(rx, ry, rz);
             cube.quads = new GeoQuad[0];
@@ -149,7 +151,6 @@ public class ClientOptimizationTest {
         assertEquals(expectedIdentity, stack.getModelMatrix());
         assertEquals(expectedNormalIdentity, stack.getNormalMatrix());
 
-        // Exercise push/pop pool reuse across multiple cycles.
         for (int i = 0; i < 4; i++) {
             stack.push();
             stack.translate(1.5F, -0.5F, 2.0F);

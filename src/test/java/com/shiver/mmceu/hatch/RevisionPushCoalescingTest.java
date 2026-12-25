@@ -1,5 +1,8 @@
 package com.shiver.mmceu.hatch;
 
+import static net.minecraftforge.fluids.FluidRegistry.WATER;
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.api.hatch.RevisionListener;
@@ -11,6 +14,9 @@ import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.hatch.storage.HybridMultiStorage;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
@@ -18,26 +24,32 @@ import net.minecraftforge.fluids.FluidStack;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-
-import static net.minecraftforge.fluids.FluidRegistry.WATER;
-import static org.junit.Assert.*;
-
 public class RevisionPushCoalescingTest {
-    @BeforeClass public static void init() { Bootstrap.register(); }
+    @BeforeClass
+    public static void init() {
+        Bootstrap.register();
+    }
 
     private static final class Host extends TileHatchStatic {
         long tick;
-        Host(HatchSpec spec) { super(spec); }
-        @Override public long currentTick() { return tick; }
+
+        Host(HatchSpec spec) {
+            super(spec);
+        }
+
+        @Override
+        public long currentTick() {
+            return tick;
+        }
     }
 
     @Test
     public void sixtyFourActualWritesWakeEachSubscriberOnce() {
-        Host host = new Host(HatchSpec.builder("bus").behavior(StorageBehaviors.items(1, 128)).build());
-        FlatItemStorage storage = (FlatItemStorage) host.behavior(StorageBehavior.class).handler();
+        Host host = new Host(HatchSpec.builder("bus")
+                .behavior(StorageBehaviors.items(1, 128))
+                .build());
+        FlatItemStorage storage =
+                (FlatItemStorage) host.behavior(StorageBehavior.class).handler();
         List<Long> events = new ArrayList<>();
         RevisionListener listener = (rev, mask) -> {
             assertEquals(ResourceMask.ITEM, mask);
@@ -49,7 +61,9 @@ public class RevisionPushCoalescingTest {
         ItemStack iron = new ItemStack(Items.IRON_INGOT);
         storage.insertItem(0, iron, true);
         assertEquals(0, host.getRevision());
-        for (int i = 0; i < 64; i++) storage.insertItem(0, iron, false);
+        for (int i = 0; i < 64; i++) {
+            storage.insertItem(0, iron, false);
+        }
         storage.setStackInSlot(0, storage.getStackInSlot(0));
         storage.extractItem(0, 3, true);
         assertEquals(64, storage.getRevision());
@@ -68,9 +82,12 @@ public class RevisionPushCoalescingTest {
 
     @Test
     public void hybridEmitsEachNewBitAndTracksOnlyActualChanges() {
-        Host host = new Host(HatchSpec.builder("all").behavior(StorageBehaviors.hybrid(() ->
-                new HybridMultiStorage(new FlatItemStorage(2), new FlatFluidStorage(2, 200), new LongEnergyStorage(90)))).build());
-        HybridMultiStorage storage = (HybridMultiStorage) host.behavior(StorageBehavior.class).handler();
+        Host host = new Host(HatchSpec.builder("all")
+                .behavior(StorageBehaviors.hybrid(() -> new HybridMultiStorage(
+                        new FlatItemStorage(2), new FlatFluidStorage(2, 200), new LongEnergyStorage(90))))
+                .build());
+        HybridMultiStorage storage =
+                (HybridMultiStorage) host.behavior(StorageBehavior.class).handler();
         List<Integer> masks = new ArrayList<>();
         host.subscribe((rev, mask) -> masks.add(mask));
         storage.getItems().insertItem(0, new ItemStack(Items.DYE), false);

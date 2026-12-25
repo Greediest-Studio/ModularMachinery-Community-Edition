@@ -11,19 +11,38 @@ public final class ParallelBehavior implements HatchBehavior {
     private HatchContext host;
 
     public ParallelBehavior(int limit) {
-        if (limit < 1) throw new IllegalArgumentException("Parallel limit must be positive");
+        if (limit < 1) {
+            throw new IllegalArgumentException("Parallel limit must be positive");
+        }
         this.limit = limit;
         enabled = limit;
     }
 
-    @Override public ParallelBehavior newInstance() { return new ParallelBehavior(limit); }
-    @Override public void onAttach(HatchContext ctx) { host = ctx; }
-    public int maxParallel() { return limit; }
-    public int parallel() { return enabled; }
+    @Override
+    public ParallelBehavior newInstance() {
+        return new ParallelBehavior(limit);
+    }
+
+    @Override
+    public void onAttach(HatchContext ctx) {
+        host = ctx;
+    }
+
+    public int maxParallel() {
+        return limit;
+    }
+
+    public int parallel() {
+        return enabled;
+    }
 
     public void setParallel(int value) {
-        if (value < 1 || value > limit) throw new IllegalArgumentException("Parallel outside 1.." + limit);
-        if (enabled == value) return;
+        if (value < 1 || value > limit) {
+            throw new IllegalArgumentException("Parallel outside 1.." + limit);
+        }
+        if (enabled == value) {
+            return;
+        }
         enabled = value;
         host.notifyContentChanged(ResourceMask.CONTROL);
     }
@@ -36,7 +55,6 @@ public final class ParallelBehavior implements HatchBehavior {
 
     @Override
     public void readFromNbt(HatchContext ctx, NBTTagCompound tag) {
-        // The current spec owns the maximum, even after a pack changes tier limits.
         enabled = tag.hasKey("Enabled") ? Math.max(1, Math.min(limit, tag.getInteger("Enabled"))) : limit;
     }
 }

@@ -1,12 +1,17 @@
 package com.shiver.mmceu.recipe.adapter;
 
+import static com.shiver.mmceu.api.hatch.HatchRole.*;
+import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
+import static com.shiver.mmceu.recipe.adapter.AdapterRuleSpec.builder;
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.recipe.*;
 import com.shiver.mmceu.compat.adapter.VanillaFurnaceAdapter;
 import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
+import com.shiver.mmceu.compat.crafttweaker.ScriptData;
+import com.shiver.mmceu.compat.crafttweaker.builder.IngredientArrayPrimer;
 import com.shiver.mmceu.compat.crafttweaker.builder.RecipeAdapterBuilder;
 import com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder;
-import com.shiver.mmceu.compat.crafttweaker.builder.IngredientArrayPrimer;
-import com.shiver.mmceu.compat.crafttweaker.ScriptData;
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.*;
@@ -16,6 +21,10 @@ import com.shiver.mmceu.machine.component.ModifierLedger;
 import com.shiver.mmceu.recipe.*;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
@@ -28,16 +37,6 @@ import net.minecraftforge.oredict.OreDictionary;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
-
-import static com.shiver.mmceu.api.hatch.HatchRole.*;
-import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
-import static com.shiver.mmceu.recipe.adapter.AdapterRuleSpec.builder;
-import static org.junit.Assert.*;
-
 public class RecipeAdapterEngineTest {
     private static final ResourceLocation MACHINE = new ResourceLocation("mmceu:machine");
     private static final String SOURCE = "test:table";
@@ -45,36 +44,74 @@ public class RecipeAdapterEngineTest {
     private final AdapterRegistry sources = new AdapterRegistry();
     private final RecipeAdapterEngine engine = new RecipeAdapterEngine(types, sources);
 
-    @BeforeClass public static void setup() { Bootstrap.register(); }
-    public RecipeAdapterEngineTest() { BuiltinResources.registerAll(types); }
-
-    private static AdapterBinding.Builder binding() { return AdapterBinding.builder("machine", SOURCE); }
-    private static FluidStack water() { return new FluidStack(FluidRegistry.WATER, 100); }
-    private static FluidStack lava() { return new FluidStack(FluidRegistry.LAVA, 20); }
-    private static ItemStack dye(int meta) { return new ItemStack(Items.DYE, 2, meta); }
-
-    private void table() {
-        sources.register(new TabularMachineSource<>(SOURCE, () -> Collections.singletonList(1), (i, row) ->
-                row.id(new ResourceLocation("pack:anneal/7")).mod("origin").duration(80).energyPerTick(30)
-                        .input(dye(3)).input(new ItemRequirementStack("oreTest", 1)).input(water())
-                        .output(new ItemStack(Items.GOLD_INGOT, 3)).output(lava())));
+    @BeforeClass
+    public static void setup() {
+        Bootstrap.register();
     }
 
-    @Test public void scriptAdapterInheritsGlobalOptionsAndAppliesOnlyExplicitRuleOverrides() {
+    public RecipeAdapterEngineTest() {
+        BuiltinResources.registerAll(types);
+    }
+
+    private static AdapterBinding.Builder binding() {
+        return AdapterBinding.builder("machine", SOURCE);
+    }
+
+    private static FluidStack water() {
+        return new FluidStack(FluidRegistry.WATER, 100);
+    }
+
+    private static FluidStack lava() {
+        return new FluidStack(FluidRegistry.LAVA, 20);
+    }
+
+    private static ItemStack dye(int meta) {
+        return new ItemStack(Items.DYE, 2, meta);
+    }
+
+    private void table() {
+        sources.register(new TabularMachineSource<>(
+                SOURCE, () -> Collections.singletonList(1), (i, row) -> row.id(new ResourceLocation("pack:anneal/7"))
+                        .mod("origin")
+                        .duration(80)
+                        .energyPerTick(30)
+                        .input(dye(3))
+                        .input(new ItemRequirementStack("oreTest", 1))
+                        .input(water())
+                        .output(new ItemStack(Items.GOLD_INGOT, 3))
+                        .output(lava())));
+    }
+
+    @Test
+    public void scriptAdapterInheritsGlobalOptionsAndAppliesOnlyExplicitRuleOverrides() {
         table();
         CraftTweakerIRBridge bridge = CraftTweakerIRBridge.GLOBAL;
         bridge.beginReload();
         try {
             RecipeAdapterBuilder adapter = RecipeAdapterBuilder.create("machine", SOURCE);
-            adapter.setLoadJEI(false).setJEICategory("hidden").setParallelized(false).setMultipleParallelism(3)
-                    .addMaxParallelism(1).setMaxParallelism(50).setThreadName("global").setMaxThreads(4)
-                    .addRecipeTooltip("global tip").addStartCommand("say start");
-            adapter.forInputItemTypes(2).setParallelized(true).setMaxParallelism(12).setThreadName("core")
-                    .setMaxThreads(2).addRecipeTooltip("local tip").addProcessingCommand("say tick", 3, true)
-                    .addFinishCommand("say end").build();
+            adapter.setLoadJEI(false)
+                    .setJEICategory("hidden")
+                    .setParallelized(false)
+                    .setMultipleParallelism(3)
+                    .addMaxParallelism(1)
+                    .setMaxParallelism(50)
+                    .setThreadName("global")
+                    .setMaxThreads(4)
+                    .addRecipeTooltip("global tip")
+                    .addStartCommand("say start");
+            adapter.forInputItemTypes(2)
+                    .setParallelized(true)
+                    .setMaxParallelism(12)
+                    .setThreadName("core")
+                    .setMaxThreads(2)
+                    .addRecipeTooltip("local tip")
+                    .addProcessingCommand("say tick", 3, true)
+                    .addFinishCommand("say end")
+                    .build();
             adapter.forOutputItemTypes(1).addRecipeTooltip("extra tip").build();
             adapter.build();
-            CompiledRecipe r = engine.adapt(bridge.snapshot().adapters.get(0).binding).get(0);
+            CompiledRecipe r =
+                    engine.adapt(bridge.snapshot().adapters.get(0).binding).get(0);
             assertFalse(r.visibleInJei);
             assertEquals("hidden", r.jeiCategory);
             assertEquals("core", r.threadName);
@@ -85,34 +122,56 @@ public class RecipeAdapterEngineTest {
             assertEquals(Collections.singletonList("say start"), r.commands.startCommands);
             assertEquals(Collections.singletonList("say tick"), r.commands.processingCommandsAt(6));
             assertEquals(Collections.singletonList("say end"), r.commands.finishCommands);
-        } finally { bridge.abortReload(); }
+        } finally {
+            bridge.abortReload();
+        }
     }
 
-    @Test public void machineRecipeKeepsChildOptionsAndProvidersAcrossReplacementAndScaling() {
+    @Test
+    public void machineRecipeKeepsChildOptionsAndProvidersAcrossReplacementAndScaling() {
         ResourceLocation source = new ResourceLocation(SOURCE);
         NBTTagCompound preview = new NBTTagCompound();
         preview.setString("tooltip", "preview");
         String[] tips = {"catalyst tip"};
         IngredientArrayPrimer array = new IngredientArrayPrimer()
-                .add(new ItemRequirementStack(Items.IRON_INGOT, 0, 2)).setChance(.6f).setMinMaxAmount(1, 4)
-                .setChecker((c, s) -> true).addItemModifier((c, s) -> s)
-                .add(new ItemRequirementStack(Items.GOLD_INGOT, 0, 3)).setChance(.2f);
+                .add(new ItemRequirementStack(Items.IRON_INGOT, 0, 2))
+                .setChance(.6f)
+                .setMinMaxAmount(1, 4)
+                .setChecker((c, s) -> true)
+                .addItemModifier((c, s) -> s)
+                .add(new ItemRequirementStack(Items.GOLD_INGOT, 0, 3))
+                .setChance(.2f);
         AtomicInteger calls = new AtomicInteger();
         CompiledRecipe original = RecipeBuilder.newBuilder("ore", SOURCE, 10)
                 .item(new ItemRequirementStack(Items.IRON_PICKAXE, 0, 1), INPUT)
-                .setPreViewNBT(ScriptData.read(preview)).consumeDurability(7).setNBTChecker((c, s) -> true)
+                .setPreViewNBT(ScriptData.read(preview))
+                .consumeDurability(7)
+                .setNBTChecker((c, s) -> true)
                 .addIngredientArrayInput(array)
-                .addCatalystInput(array, tips, new RecipeModifier[]{new RecipeModifier("duration", "input", .5f, 1, false)}, false)
-                .addRandomItemOutput(array).addDynamicOutput(c -> { calls.incrementAndGet(); return null; })
-                .definition().compile(types);
+                .addCatalystInput(
+                        array,
+                        tips,
+                        new RecipeModifier[] {new RecipeModifier("duration", "input", .5f, 1, false)},
+                        false)
+                .addRandomItemOutput(array)
+                .addDynamicOutput(c -> {
+                    calls.incrementAndGet();
+                    return null;
+                })
+                .definition()
+                .compile(types);
         tips[0] = "edited";
         array.setChance(0);
         CompiledRecipeBook book = new CompiledRecipeBook(types, source, Collections.singletonList(original));
-        AdapterRuleSpec rules = builder().scaleInput(2).scaleOutput(3)
+        AdapterRuleSpec rules = builder()
+                .scaleInput(2)
+                .scaleOutput(3)
                 .modify(ITEM.id(), false, .5f, true, true)
-                .replaceInput(new ItemRequirementStack(Items.IRON_INGOT, 0, 1),
-                        new ItemRequirementStack(Items.EMERALD, 0, 1)).build();
-        CompiledRecipe copy = engine.adapt(binding().global(rules).build(), engine.prototypesFromMachine(source, book)).get(0);
+                .replaceInput(
+                        new ItemRequirementStack(Items.IRON_INGOT, 0, 1), new ItemRequirementStack(Items.EMERALD, 0, 1))
+                .build();
+        CompiledRecipe copy = engine.adapt(binding().global(rules).build(), engine.prototypesFromMachine(source, book))
+                .get(0);
         assertNull(copy.preCheck);
         assertEquals(3, copy.input(0).size());
         ItemRequirementStack tool = (ItemRequirementStack) copy.input(0).get(0).stack;
@@ -144,31 +203,62 @@ public class RecipeAdapterEngineTest {
         assertEquals(1, calls.get());
     }
 
-    @Test public void adapterSumsBeforeMultiplyingAcrossGlobalAndFilteredRules() {
+    @Test
+    public void adapterSumsBeforeMultiplyingAcrossGlobalAndFilteredRules() {
         table();
         ResourceLocation duration = new ResourceLocation("mmceu:duration");
         AdapterRuleSpec global = builder().scaleDuration(0.5).scaleEnergy(0.5).build();
-        AdapterRuleSpec rule = builder().forInputItemTypes(2).modify(ENERGY.id(), true, 3, false, false)
-                .modify(duration, true, 3, false, false).build();
-        CompiledRecipe recipe = engine.adapt(binding().global(global).rule(rule).build()).get(0);
+        AdapterRuleSpec rule = builder()
+                .forInputItemTypes(2)
+                .modify(ENERGY.id(), true, 3, false, false)
+                .modify(duration, true, 3, false, false)
+                .build();
+        CompiledRecipe recipe =
+                engine.adapt(binding().global(global).rule(rule).build()).get(0);
         assertEquals(42, recipe.durationTicks);
         assertEquals(17, ((EnergyRequirementStack) recipe.input(2).get(0).stack).amount());
     }
 
-    @Test public void conjunctionUsesOriginalFeaturesAndComposesGlobalAndLocalEdits() {
+    @Test
+    public void conjunctionUsesOriginalFeaturesAndComposesGlobalAndLocalEdits() {
         table();
         ItemRequirementStack gold = new ItemRequirementStack(Items.GOLD_INGOT, 0, 1);
-        RecipeRequirement<?, ?, ?> addIn = new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Items.COAL, 0, 9));
-        RecipeRequirement<?, ?, ?> addOut = new RecipeRequirement<>(ITEM, OUTPUT, new ItemRequirementStack(Items.DIAMOND, 0, 7));
-        AdapterRuleSpec global = builder().scaleInput(2).scaleOutput(3).scaleDuration(2).scaleEnergy(2)
-                .add(addIn).priority(1).modeMask(2).jeiCategory("base").build();
-        AdapterRuleSpec.Builder local = builder().forInput(dye(3)).forInput("oreTest").forInput(water())
-                .forOutput(gold).forOutput(lava()).forInputItemTypes(2, 2).forOutputItemTypes(1, 1)
-                .forMod("origin").forRecipeIdRegex("pack:anneal/[0-9]+").forDurationRange(80, 81)
-                .forEnergyRange(2399, 2400).scaleInput(3).scaleOutput(2).scaleEnergy(0.25).scaleDuration(0.25)
+        RecipeRequirement<?, ?, ?> addIn =
+                new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Items.COAL, 0, 9));
+        RecipeRequirement<?, ?, ?> addOut =
+                new RecipeRequirement<>(ITEM, OUTPUT, new ItemRequirementStack(Items.DIAMOND, 0, 7));
+        AdapterRuleSpec global = builder()
+                .scaleInput(2)
+                .scaleOutput(3)
+                .scaleDuration(2)
+                .scaleEnergy(2)
+                .add(addIn)
+                .priority(1)
+                .modeMask(2)
+                .jeiCategory("base")
+                .build();
+        AdapterRuleSpec.Builder local = builder()
+                .forInput(dye(3))
+                .forInput("oreTest")
+                .forInput(water())
+                .forOutput(gold)
+                .forOutput(lava())
+                .forInputItemTypes(2, 2)
+                .forOutputItemTypes(1, 1)
+                .forMod("origin")
+                .forRecipeIdRegex("pack:anneal/[0-9]+")
+                .forDurationRange(80, 81)
+                .forEnergyRange(2399, 2400)
+                .scaleInput(3)
+                .scaleOutput(2)
+                .scaleEnergy(0.25)
+                .scaleDuration(0.25)
                 .replaceInput(new ItemRequirementStack("oreTest", 1), new ItemRequirementStack("oreOther", 1))
                 .replaceOutput(gold, new ItemRequirementStack(Items.IRON_INGOT, 0, 1))
-                .add(addOut).priority(12).modeMask(4).jeiCategory("local");
+                .add(addOut)
+                .priority(12)
+                .modeMask(4)
+                .jeiCategory("local");
         AdapterBinding b = binding().global(global).rule(local.build()).build();
         local.forMod("lateMutation").remove();
         CompiledRecipe r = engine.adapt(b).get(0);
@@ -196,62 +286,106 @@ public class RecipeAdapterEngineTest {
         assertEquals(2400, p.baseEnergyTotal);
     }
 
-    @Test public void eachFilterRejectsAMissAndRemovalShortCircuitsAnOverflowingRewrite() {
+    @Test
+    public void eachFilterRejectsAMissAndRemovalShortCircuitsAnOverflowingRewrite() {
         table();
-        for (AdapterRuleSpec.Builder miss : Arrays.asList(builder().forInput(dye(2)), builder().forInput("other"),
-                builder().forInput(lava()), builder().forOutput(water()), builder().forOutput(dye(3)),
-                builder().forInputItemTypes(0, 1), builder().forOutputItemTypes(2, 3), builder().forMod("pack"),
-                builder().forRecipeIdRegex("pack:anneal/[89]"), builder().forEnergyRange(0, 2399),
+        for (AdapterRuleSpec.Builder miss : Arrays.asList(
+                builder().forInput(dye(2)),
+                builder().forInput("other"),
+                builder().forInput(lava()),
+                builder().forOutput(water()),
+                builder().forOutput(dye(3)),
+                builder().forInputItemTypes(0, 1),
+                builder().forOutputItemTypes(2, 3),
+                builder().forMod("pack"),
+                builder().forRecipeIdRegex("pack:anneal/[89]"),
+                builder().forEnergyRange(0, 2399),
                 builder().forDurationRange(81, 100))) {
-            assertEquals(1, engine.adapt(binding().rule(miss.remove().build()).build()).size());
+            assertEquals(
+                    1,
+                    engine.adapt(binding().rule(miss.remove().build()).build()).size());
         }
-        AdapterBinding.Builder b = binding().rule(builder().forInput(water()).scaleDuration(Double.MAX_VALUE).build());
+        AdapterBinding.Builder b = binding()
+                .rule(builder()
+                        .forInput(water())
+                        .scaleDuration(Double.MAX_VALUE)
+                        .build());
         assertThrows(ArithmeticException.class, () -> engine.adapt(b.build()));
-        assertTrue(engine.adapt(b.rule(builder().forInput("oreTest").remove().build()).build()).isEmpty());
+        assertTrue(engine.adapt(
+                        b.rule(builder().forInput("oreTest").remove().build()).build())
+                .isEmpty());
         assertThrows(IllegalArgumentException.class, () -> builder().remove().build());
         assertThrows(IllegalArgumentException.class, () -> builder().forInputItemTypes(2, 0));
         assertThrows(IllegalArgumentException.class, () -> builder().scaleInput(Double.NaN));
         assertThrows(IllegalArgumentException.class, () -> builder().forRecipeIdRegex("["));
     }
 
-    @Test public void oreSelectorsMatchConcreteMembersAndConcreteSelectorsMatchOres() {
+    @Test
+    public void oreSelectorsMatchConcreteMembersAndConcreteSelectorsMatchOres() {
         OreDictionary.registerOre("mmceu4bBlue", dye(4));
         OreDictionary.registerOre("mmceu4bRed", dye(1));
-        sources.register(new TabularMachineSource<>(SOURCE, () -> Collections.singleton(1), (i, row) ->
-                row.input(new ItemRequirementStack("mmceu4bBlue", 1)).output(dye(1))));
-        AdapterRuleSpec rule = builder().forInput(dye(4)).forOutput("mmceu4bRed")
-                .forInputItemTypes(1).forOutputItemTypes(1).priority(2).build();
+        sources.register(new TabularMachineSource<>(SOURCE, () -> Collections.singleton(1), (i, row) -> row.input(
+                        new ItemRequirementStack("mmceu4bBlue", 1))
+                .output(dye(1))));
+        AdapterRuleSpec rule = builder()
+                .forInput(dye(4))
+                .forOutput("mmceu4bRed")
+                .forInputItemTypes(1)
+                .forOutputItemTypes(1)
+                .priority(2)
+                .build();
         assertEquals(2, engine.adapt(binding().rule(rule).build()).get(0).priority);
-        assertEquals(1, engine.adapt(binding().rule(builder().forInput(dye(1)).remove().build()).build()).size());
+        assertEquals(
+                1,
+                engine.adapt(binding()
+                                .rule(builder().forInput(dye(1)).remove().build())
+                                .build())
+                        .size());
     }
 
-    @Test public void fiveMachinesShareTwoThousandRowsOncePerGeneration() {
+    @Test
+    public void fiveMachinesShareTwoThousandRowsOncePerGeneration() {
         AtomicInteger reads = new AtomicInteger(), extracted = new AtomicInteger();
         List<Integer> raw = IntStream.range(0, 2000).boxed().collect(Collectors.toList());
-        sources.register(new TabularMachineSource<>(SOURCE, () -> {
-            reads.incrementAndGet();
-            return raw;
-        }, (i, row) -> {
-            extracted.incrementAndGet();
-            row.input(dye(i % 16)).output(new ItemStack(Items.IRON_INGOT)).duration(200).energyTotal(3000);
-        }));
+        sources.register(new TabularMachineSource<>(
+                SOURCE,
+                () -> {
+                    reads.incrementAndGet();
+                    return raw;
+                },
+                (i, row) -> {
+                    extracted.incrementAndGet();
+                    row.input(dye(i % 16))
+                            .output(new ItemStack(Items.IRON_INGOT))
+                            .duration(200)
+                            .energyTotal(3000);
+                }));
         List<AdapterBinding> bindings = new ArrayList<>();
         for (int i = 1; i <= 5; i++) {
             bindings.add(AdapterBinding.builder("machine_" + i, SOURCE)
                     .global(builder().priority(i).scaleDuration(i).build())
                     .rule(builder().forMod("other").remove().build())
-                    .rule(builder().forOutput(new ItemStack(Items.IRON_INGOT)).forEnergyRange(3000, 3000)
-                            .forInputItemTypes(1, 1).scaleOutput(i + 1).build()).build());
+                    .rule(builder()
+                            .forOutput(new ItemStack(Items.IRON_INGOT))
+                            .forEnergyRange(3000, 3000)
+                            .forInputItemTypes(1, 1)
+                            .scaleOutput(i + 1)
+                            .build())
+                    .build());
         }
 
         long start = System.nanoTime();
         List<SharedRecipePrototype> rows = engine.prototypes(bindings.get(0).source);
         long frozen = System.nanoTime();
         List<List<CompiledRecipe>> views = new ArrayList<>();
-        for (AdapterBinding b : bindings) views.add(engine.adapt(b));
+        for (AdapterBinding b : bindings) {
+            views.add(engine.adapt(b));
+        }
         long adapted = System.nanoTime();
         List<CompiledRecipeBook> books = new ArrayList<>();
-        for (int i = 0; i < 5; i++) books.add(new CompiledRecipeBook(types, bindings.get(i).machine, views.get(i)));
+        for (int i = 0; i < 5; i++) {
+            books.add(new CompiledRecipeBook(types, bindings.get(i).machine, views.get(i)));
+        }
         long built = System.nanoTime();
         assertEquals(1, reads.get());
         assertEquals(2000, extracted.get());
@@ -270,24 +404,39 @@ public class RecipeAdapterEngineTest {
                 assertEquals((i + 1) * 200, r.durationTicks);
             }
         }
-        System.out.printf(Locale.ROOT, "4B reads=%d extracted=%d views=10000 shared=%d extractMs=%.3f rulesAndViewsMs=%.3f booksMs=%.3f%n",
-                reads.get(), extracted.get(), shared, (frozen - start) / 1e6, (adapted - frozen) / 1e6, (built - adapted) / 1e6);
-        // Repeat only the conversion, retaining all results for each round until after timing.
+        System.out.printf(
+                Locale.ROOT,
+                "4B reads=%d extracted=%d views=10000 shared=%d extractMs=%.3f rulesAndViewsMs=%.3f booksMs=%.3f%n",
+                reads.get(),
+                extracted.get(),
+                shared,
+                (frozen - start) / 1e6,
+                (adapted - frozen) / 1e6,
+                (built - adapted) / 1e6);
         long[] samples = new long[11];
         for (int round = -6; round < samples.length; round++) {
             views.clear();
             long before = System.nanoTime();
-            for (AdapterBinding binding : bindings) views.add(engine.adapt(binding));
+            for (AdapterBinding binding : bindings) {
+                views.add(engine.adapt(binding));
+            }
             long elapsed = System.nanoTime() - before;
-            if (round >= 0) samples[round] = elapsed;
+            if (round >= 0) {
+                samples[round] = elapsed;
+            }
             for (int i = 0; i < 5; i++) {
                 assertEquals(2000, views.get(i).size());
-                assertEquals(i + 2, ((ItemRequirementStack) views.get(i).get(1999).output(0).get(0).stack).amount());
+                assertEquals(
+                        i + 2,
+                        ((ItemRequirementStack) views.get(i).get(1999).output(0).get(0).stack).amount());
             }
         }
         Arrays.sort(samples);
-        System.out.printf(Locale.ROOT, "4B warm rules+views 10000 medianMs=%.3f maxMs=%.3f%n",
-                samples[5] / 1e6, samples[10] / 1e6);
+        System.out.printf(
+                Locale.ROOT,
+                "4B warm rules+views 10000 medianMs=%.3f maxMs=%.3f%n",
+                samples[5] / 1e6,
+                samples[10] / 1e6);
         assertEquals(1, reads.get());
         assertEquals(2000, extracted.get());
         engine.beginReload();
@@ -297,8 +446,14 @@ public class RecipeAdapterEngineTest {
     }
 
     private RecipeQuery query(RecipeInventory inventory) {
-        return new RecipeQuery(inventory, 0, 0, new ModifierLedger(types.size(), () -> {}).resolved(),
-                1, false, ConditionContext.EMPTY);
+        return new RecipeQuery(
+                inventory,
+                0,
+                0,
+                new ModifierLedger(types.size(), () -> {}).resolved(),
+                1,
+                false,
+                ConditionContext.EMPTY);
     }
 
     private static void execute(ParallelRecipeSolver.Match match, RecipeInventory inv) {
@@ -308,22 +463,41 @@ public class RecipeAdapterEngineTest {
         assertTrue(run.finish(inv));
     }
 
-    @Test public void realSmeltingAndFusionShareAnIndexedBookAndExecute() {
+    @Test
+    public void realSmeltingAndFusionShareAnIndexedBookAndExecute() {
         sources.register(new VanillaFurnaceAdapter());
-        sources.register(new ParameterizedFusionSource<>(SOURCE, 2, () -> Arrays.asList(1, 2), i -> i,
-                i -> new ItemStack(Items.DIAMOND), "catalyst", (i, row) -> row.input(new ItemStack(Items.REDSTONE)),
-                i -> new ItemStack(Items.EMERALD), i -> 505L, i -> 32));
+        sources.register(new ParameterizedFusionSource<>(
+                SOURCE,
+                2,
+                () -> Arrays.asList(1, 2),
+                i -> i,
+                i -> new ItemStack(Items.DIAMOND),
+                "catalyst",
+                (i, row) -> row.input(new ItemStack(Items.REDSTONE)),
+                i -> new ItemStack(Items.EMERALD),
+                i -> 505L,
+                i -> 32));
         CompiledRecipe existing = new CompiledRecipe.Builder(MACHINE, new ResourceLocation("pack:unrelated"))
                 .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Items.SLIME_BALL, 0, 1)))
                 .build(types::ordinalOf);
-        CompiledRecipeBook book = engine.compile(Arrays.asList(binding().build(),
-                AdapterBinding.builder("machine", "minecraft:furnace").build()), Collections.singleton(existing)).get(MACHINE);
+        CompiledRecipeBook book = engine.compile(
+                        Arrays.asList(
+                                binding().build(),
+                                AdapterBinding.builder("machine", "minecraft:furnace")
+                                        .build()),
+                        Collections.singleton(existing))
+                .get(MACHINE);
         assertSame(existing, book.get(existing.id));
-        assertEquals(engine.prototypes(new ResourceLocation("minecraft:furnace")).size() + 2, book.size());
+        assertEquals(
+                engine.prototypes(new ResourceLocation("minecraft:furnace")).size() + 2, book.size());
         FlatItemStorage core = new FlatItemStorage(1), in = new FlatItemStorage(1), output = new FlatItemStorage(2);
         LongEnergyStorage energy = new LongEnergyStorage(5000);
-        RecipeInventory inv = new RecipeInventory.Builder(types).add(ITEM, INPUT, "catalyst", 0, core)
-                .add(ITEM, INPUT, "", 0, in).add(ITEM, OUTPUT, "", 0, output).add(ENERGY, INPUT, "", 0, energy).build();
+        RecipeInventory inv = new RecipeInventory.Builder(types)
+                .add(ITEM, INPUT, "catalyst", 0, core)
+                .add(ITEM, INPUT, "", 0, in)
+                .add(ITEM, OUTPUT, "", 0, output)
+                .add(ENERGY, INPUT, "", 0, energy)
+                .build();
         RecipeQuery q = query(inv);
         CompiledRecipeBook.Cache cache = new CompiledRecipeBook.Cache();
         in.setStackInSlot(0, new ItemStack(Blocks.IRON_ORE));
@@ -356,22 +530,26 @@ public class RecipeAdapterEngineTest {
         assertEquals(1, output.countItemMeta(Items.EMERALD, 0));
     }
 
-    @Test public void unequalInputCostsCannotUnderchargeTheExpensiveAlternative() {
+    @Test
+    public void unequalInputCostsCannotUnderchargeTheExpensiveAlternative() {
         ItemRequirementStack gold = new ItemRequirementStack(Items.GOLD_INGOT, 0, 2);
         ItemRequirementStack iron = new ItemRequirementStack(Items.IRON_INGOT, 0, 4);
         ItemRequirementStack ore = new ItemRequirementStack("mmceu4bAlt", 4);
-        List<List<ItemRequirementStack>> variants = TabularMachineSource.inputVariants(
-                Collections.singletonList(Arrays.asList(gold, iron, ore)));
+        List<List<ItemRequirementStack>> variants =
+                TabularMachineSource.inputVariants(Collections.singletonList(Arrays.asList(gold, iron, ore)));
         assertEquals(2, variants.size());
         assertEquals(2, variants.get(1).get(0).alternatives().size());
         sources.register(new TabularMachineSource<>(SOURCE, () -> variants, (items, row) -> {
             items.forEach(row::input);
             row.output(new ItemStack(Items.DIAMOND));
         }));
-        CompiledRecipeBook book = engine.compile(Collections.singleton(binding().build()), Collections.emptyList()).get(MACHINE);
+        CompiledRecipeBook book = engine.compile(Collections.singleton(binding().build()), Collections.emptyList())
+                .get(MACHINE);
         FlatItemStorage input = new FlatItemStorage(1), out = new FlatItemStorage(1);
-        RecipeInventory inv = new RecipeInventory.Builder(types).add(ITEM, INPUT, "", 0, input)
-                .add(ITEM, OUTPUT, "", 0, out).build();
+        RecipeInventory inv = new RecipeInventory.Builder(types)
+                .add(ITEM, INPUT, "", 0, input)
+                .add(ITEM, OUTPUT, "", 0, out)
+                .build();
         RecipeQuery q = query(inv);
         input.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 3));
         assertNull(book.find(q, null));
@@ -384,7 +562,8 @@ public class RecipeAdapterEngineTest {
         assertEquals(2, out.countItemMeta(Items.DIAMOND, 0));
     }
 
-    @Test public void alternativesKeepTheirTagsThroughCodecsIndexAndExecution() {
+    @Test
+    public void alternativesKeepTheirTagsThroughCodecsIndexAndExecution() {
         NBTTagCompound tag = new NBTTagCompound();
         tag.setInteger("grade", 7);
         ItemRequirementStack first = new ItemRequirementStack(Items.DIAMOND, 0, tag, 1);
@@ -395,24 +574,36 @@ public class RecipeAdapterEngineTest {
         assertEquals(2, choices.alternatives().size());
         ByteBuf buf = Unpooled.buffer();
         try {
-            for (ItemRequirementStack stack : Arrays.asList(first, second, choices)) ITEM.writeStack(buf, stack);
+            for (ItemRequirementStack stack : Arrays.asList(first, second, choices)) {
+                ITEM.writeStack(buf, stack);
+            }
             assertEquals(7, ITEM.readStack(buf).tag().getInteger("grade"));
             assertEquals("mmceu4bCopper", ITEM.readStack(buf).oreName());
             ItemRequirementStack decoded = ITEM.readStack(buf);
             assertFalse(buf.isReadable());
             assertEquals(2, decoded.alternatives().size());
-            sources.register(new TabularMachineSource<>(SOURCE, () -> Collections.singleton(1), (i, row) ->
-                    row.input(decoded).output(new ItemStack(Items.EMERALD))));
+            sources.register(
+                    new TabularMachineSource<>(SOURCE, () -> Collections.singleton(1), (i, row) -> row.input(decoded)
+                            .output(new ItemStack(Items.EMERALD))));
         } finally {
             buf.release();
         }
-        AdapterBinding binding = binding().rule(builder().forInput("mmceu4bCopper").forInput(first)
-                .forInputItemTypes(1, 1).priority(9).build()).build();
-        CompiledRecipeBook book = engine.compile(Collections.singleton(binding), Collections.emptyList()).get(MACHINE);
+        AdapterBinding binding = binding()
+                .rule(builder()
+                        .forInput("mmceu4bCopper")
+                        .forInput(first)
+                        .forInputItemTypes(1, 1)
+                        .priority(9)
+                        .build())
+                .build();
+        CompiledRecipeBook book = engine.compile(Collections.singleton(binding), Collections.emptyList())
+                .get(MACHINE);
         assertEquals(9, book.at(0).priority);
         FlatItemStorage in = new FlatItemStorage(2), out = new FlatItemStorage(1);
-        RecipeInventory inv = new RecipeInventory.Builder(types).add(ITEM, INPUT, "", 0, in)
-                .add(ITEM, OUTPUT, "", 0, out).build();
+        RecipeInventory inv = new RecipeInventory.Builder(types)
+                .add(ITEM, INPUT, "", 0, in)
+                .add(ITEM, OUTPUT, "", 0, out)
+                .build();
         RecipeQuery q = query(inv);
         ItemStack wrong = new ItemStack(Items.DIAMOND, 2);
         wrong.setTagCompound(tag);
@@ -429,24 +620,32 @@ public class RecipeAdapterEngineTest {
         assertEquals(2, out.countItemMeta(Items.EMERALD, 0));
     }
 
-    @Test public void explicitUnlimitedThreadsOverridesMachineRecipeAndKeepsInterfaceRequirements() {
+    @Test
+    public void explicitUnlimitedThreadsOverridesMachineRecipeAndKeepsInterfaceRequirements() {
         CraftTweakerIRBridge bridge = CraftTweakerIRBridge.GLOBAL;
         bridge.beginReload();
         try {
             ResourceLocation source = new ResourceLocation("mmceu", "original");
             CompiledRecipe original = new CompiledRecipe.Builder(source, new ResourceLocation("mmceu", "row"))
-                    .maxThreads(2).add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Items.DYE, 0, 1)))
+                    .maxThreads(2)
+                    .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Items.DYE, 0, 1)))
                     .add(new RecipeRequirement<>(ITEM, OUTPUT, new ItemRequirementStack(Items.GOLD_INGOT, 0, 1)))
                     .build(types::ordinalOf);
             RecipeAdapterBuilder adapter = RecipeAdapterBuilder.create("machine", source.toString());
-            adapter.forInputItemTypes(1).setMaxThreads(-1).addSmartInterfaceDataInput("heat", 2, 5).build();
+            adapter.forInputItemTypes(1)
+                    .setMaxThreads(-1)
+                    .addSmartInterfaceDataInput("heat", 2, 5)
+                    .build();
             adapter.build();
             CompiledRecipeBook book = new CompiledRecipeBook(types, source, Collections.singletonList(original));
-            CompiledRecipe derived = engine.adapt(bridge.snapshot().adapters.get(0).binding,
-                    engine.prototypesFromMachine(source, book)).get(0);
+            CompiledRecipe derived = engine.adapt(
+                            bridge.snapshot().adapters.get(0).binding, engine.prototypesFromMachine(source, book))
+                    .get(0);
             assertEquals(Integer.MAX_VALUE, derived.maxThreads);
             assertEquals("heat", derived.smartInterfaces.get(0).type);
             assertFalse(derived.hasPreCheckMutator);
-        } finally { bridge.abortReload(); }
+        } finally {
+            bridge.abortReload();
+        }
     }
 }

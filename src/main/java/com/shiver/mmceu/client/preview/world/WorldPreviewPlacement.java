@@ -1,25 +1,13 @@
 package com.shiver.mmceu.client.preview.world;
 
-import com.shiver.mmceu.structure.MachineDefinition;
-
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-
-/**
- * Data model for the single active in-world structure projection.
- * <p>
- * Coordinate convention:
- * <ul>
- *     <li>Pattern space: controller at {@code (0, 0, 0)}, bounds {@code [patternMin, patternMax]}.</li>
- *     <li>Grid space ({@link PreviewVoxelGrid}): controller at {@code (0, yOffset, 0)}, voxel {@code (wx, wy, wz) = (px, py + yOffset, pz)}.</li>
- *     <li>Real world space: controller at {@link #originPos}, voxel at {@code renderOrigin + (wx, wy, wz)} where {@code renderOrigin = (ox, oy - yOffset, oz)}.</li>
- * </ul>
- */
 public final class WorldPreviewPlacement {
 
     public enum State {
@@ -49,30 +37,31 @@ public final class WorldPreviewPlacement {
     public static final double MAX_PLACING_DISTANCE = 128.0;
 
     private final MachineDefinition machine;
-    private       State          state;
-    private       BlockPos       originPos;
-    private       EnumFacing     facing;
-    private       int            dynamicPatternSize;
-    private       long           tickSnap;
-    private       int            dimensionId;
+    private State state;
+    private BlockPos originPos;
+    private EnumFacing facing;
+    private int dynamicPatternSize;
+    private long tickSnap;
+    private int dimensionId;
 
-    private LayerMode layerMode          = LayerMode.ALL;
-    private int       layerPatternY      = 0;
-    private int       layerRangeMinY     = 0;
-    private int       layerRangeMaxY     = 0;
-    private boolean   autoFollowLayer    = false;
-    private boolean   locked             = false;
+    private LayerMode layerMode = LayerMode.ALL;
+    private int layerPatternY = 0;
+    private int layerRangeMinY = 0;
+    private int layerRangeMaxY = 0;
+    private boolean autoFollowLayer = false;
+    private boolean locked = false;
 
-    private double  placingDistance     = 20.0;
+    private double placingDistance = 20.0;
     private boolean snappedToController = false;
 
-    public WorldPreviewPlacement(@Nonnull MachineDefinition machine,
-                                 @Nonnull State initialState,
-                                 @Nonnull BlockPos originPos,
-                                 @Nonnull EnumFacing facing,
-                                 int dynamicPatternSize,
-                                 long tickSnap,
-                                 int dimensionId) {
+    public WorldPreviewPlacement(
+            @Nonnull MachineDefinition machine,
+            @Nonnull State initialState,
+            @Nonnull BlockPos originPos,
+            @Nonnull EnumFacing facing,
+            int dynamicPatternSize,
+            long tickSnap,
+            int dimensionId) {
         this.machine = machine;
         this.state = initialState;
         this.originPos = originPos;
@@ -231,9 +220,6 @@ public final class WorldPreviewPlacement {
         this.snappedToController = snappedToController;
     }
 
-    /**
-     * Clamps layer parameters against the given structure grid bounds.
-     */
     public void clampLayerToGrid(@Nonnull PreviewVoxelGrid grid) {
         int minY = grid.getPatternMin().getY();
         int maxY = grid.getPatternMax().getY();
@@ -242,10 +228,6 @@ public final class WorldPreviewPlacement {
         this.layerRangeMaxY = MathHelper.clamp(this.layerRangeMaxY, this.layerRangeMinY, maxY);
     }
 
-    /**
-     * Cycles through user-facing layer modes:
-     * {@code ALL -> ALL_BELOW -> SINGLE_LAYER -> AUTO_FOLLOW -> ALL_ABOVE -> LAYER_RANGE -> ALL}.
-     */
     public void cycleLayerMode(@Nullable PreviewVoxelGrid grid) {
         int minY = grid != null ? grid.getPatternMin().getY() : 0;
         int maxY = grid != null ? grid.getPatternMax().getY() : 0;
@@ -283,10 +265,6 @@ public final class WorldPreviewPlacement {
         }
     }
 
-    /**
-     * Steps the active layer Y by {@code delta}. If currently in {@code ALL} or auto-follow,
-     * automatically switches to manual {@code ALL_BELOW} for immediate intuitive slicing.
-     */
     public void stepLayerY(int delta, @Nullable PreviewVoxelGrid grid) {
         int minY = grid != null ? grid.getPatternMin().getY() : Integer.MIN_VALUE;
         int maxY = grid != null ? grid.getPatternMax().getY() : Integer.MAX_VALUE;
@@ -311,11 +289,6 @@ public final class WorldPreviewPlacement {
         layerPatternY = MathHelper.clamp(layerPatternY + delta, minY, maxY);
     }
 
-    // ---- Coordinate Transforms ----
-
-    /**
-     * Real-world origin corresponding to grid voxel {@code (0, 0, 0)}.
-     */
     public int getRenderOriginX() {
         return originPos.getX();
     }
@@ -379,23 +352,14 @@ public final class WorldPreviewPlacement {
         return gridY >= getEffectiveMinGridY(grid) && gridY <= getEffectiveMaxGridY(grid);
     }
 
-    /**
-     * Computes the controller world anchor so that the bottom-center of the structure pattern
-     * rests cleanly on {@code targetBasePos} (i.e. {@code worldMinY == targetBasePos.getY()}).
-     */
     @Nonnull
     public static BlockPos computeBottomCenterOrigin(@Nonnull BlockPos targetBasePos, @Nonnull PreviewVoxelGrid grid) {
         return computeBottomCenterOrigin(targetBasePos, grid, grid.getRotation());
     }
 
-    /**
-     * Computes the controller world anchor for {@code targetFacing} even while {@code grid}
-     * is still at an older rotation (e.g., during rotation debounce before async rebuild completes).
-     */
     @Nonnull
-    public static BlockPos computeBottomCenterOrigin(@Nonnull BlockPos targetBasePos,
-                                                     @Nonnull PreviewVoxelGrid grid,
-                                                     @Nonnull EnumFacing targetFacing) {
+    public static BlockPos computeBottomCenterOrigin(
+            @Nonnull BlockPos targetBasePos, @Nonnull PreviewVoxelGrid grid, @Nonnull EnumFacing targetFacing) {
         BlockPos pMin = grid.getPatternMin();
         BlockPos pMax = grid.getPatternMax();
         int minX = pMin.getX();
@@ -435,16 +399,9 @@ public final class WorldPreviewPlacement {
         int centerX = rotMinX + (rotMaxX - rotMinX) / 2;
         int centerZ = rotMinZ + (rotMaxZ - rotMinZ) / 2;
         return new BlockPos(
-            targetBasePos.getX() - centerX,
-            targetBasePos.getY() - pMin.getY(),
-            targetBasePos.getZ() - centerZ
-        );
+                targetBasePos.getX() - centerX, targetBasePos.getY() - pMin.getY(), targetBasePos.getZ() - centerZ);
     }
 
-    /**
-     * Resolves the closest cardinal axis ({@link EnumFacing}) to a player's look direction given
-     * Minecraft yaw (degrees, 0=+Z, 90=-X, 180=-Z, -90=+X) and pitch (degrees, -90=+Y, +90=-Y).
-     */
     @Nonnull
     public static EnumFacing getLookDominantAxis(float yawDegrees, float pitchDegrees) {
         double yawRad = Math.toRadians(yawDegrees);
@@ -467,10 +424,6 @@ public final class WorldPreviewPlacement {
         return lz >= 0.0 ? EnumFacing.SOUTH : EnumFacing.NORTH;
     }
 
-    /**
-     * Computes the clockwise horizontal step difference (0, 1, 2, 3 -> 0°, 90°, 180°, 270°)
-     * from {@code from} to {@code to}.
-     */
     public static int clockwiseQuarterTurns(@Nonnull EnumFacing from, @Nonnull EnumFacing to) {
         if (!from.getAxis().isHorizontal() || !to.getAxis().isHorizontal()) {
             return 0;

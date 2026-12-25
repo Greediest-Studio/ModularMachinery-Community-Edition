@@ -1,8 +1,9 @@
 package com.shiver.mmceu.client.preview.data;
 
 import com.shiver.mmceu.MMCEUMod;
-
 import dev.redstudio.alfheim.lighting.LightingEngine;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.profiler.Profiler;
@@ -20,17 +21,19 @@ import net.minecraft.world.storage.WorldInfo;
 import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
 import net.minecraftforge.fml.common.Optional;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-
 @SuppressWarnings("MethodMayBeStatic")
 public class DummyWorld extends World {
 
-    private static final WorldSettings DEFAULT_SETTINGS = new WorldSettings(1L, GameType.SURVIVAL, true, false, WorldType.DEFAULT);
+    private static final WorldSettings DEFAULT_SETTINGS =
+            new WorldSettings(1L, GameType.SURVIVAL, true, false, WorldType.DEFAULT);
 
     public DummyWorld() {
-        super(new DummySaveHandler(), new WorldInfo(DEFAULT_SETTINGS, "DummyServer"), new WorldProviderSurface(), new Profiler(), true);
-        // Guarantee the dimension ID was not reset by the provider
+        super(
+                new DummySaveHandler(),
+                new WorldInfo(DEFAULT_SETTINGS, "DummyServer"),
+                new WorldProviderSurface(),
+                new Profiler(),
+                true);
         this.provider.setDimension(Integer.MAX_VALUE - 1024);
         int providerDim = this.provider.getDimension();
         this.provider.setWorld(this);
@@ -40,8 +43,14 @@ public class DummyWorld extends World {
         this.calculateInitialWeather();
         this.getWorldBorder().setSize(30000000);
         try {
-            ObfuscationReflectionHelper.setPrivateValue(World.class, this, null, Boolean.TRUE.equals(net.minecraft.launchwrapper.Launch.blackboard.get("fml.deobfuscatedEnvironment")) ? "lightUpdateBlockList" : "field_72994_J");
-            // De-allocate alfheim lighting engine
+            ObfuscationReflectionHelper.setPrivateValue(
+                    World.class,
+                    this,
+                    null,
+                    Boolean.TRUE.equals(
+                                    net.minecraft.launchwrapper.Launch.blackboard.get("fml.deobfuscatedEnvironment"))
+                            ? "lightUpdateBlockList"
+                            : "field_72994_J");
             if (net.minecraftforge.fml.common.Loader.isModLoaded("alfheim")) {
                 ObfuscationReflectionHelper.setPrivateValue(World.class, this, null, "alfheim$lightingEngine");
             }
@@ -51,45 +60,39 @@ public class DummyWorld extends World {
     }
 
     @Override
-    protected void initCapabilities() {
-        //NOOP - do not trigger forge events
-    }
+    protected void initCapabilities() {}
 
     @Override
-    public void notifyNeighborsRespectDebug(@Nonnull BlockPos pos, @Nonnull Block blockType, boolean p_175722_3_) {
-        //NOOP - do not trigger forge events
-    }
+    public void notifyNeighborsRespectDebug(@Nonnull BlockPos pos, @Nonnull Block blockType, boolean p_175722_3_) {}
 
     @Override
-    public void notifyNeighborsOfStateChange(@Nonnull BlockPos pos, @Nonnull Block blockType, boolean updateObservers) {
-        //NOOP - do not trigger forge events
-    }
+    public void notifyNeighborsOfStateChange(
+            @Nonnull BlockPos pos, @Nonnull Block blockType, boolean updateObservers) {}
 
     @Override
-    public void notifyNeighborsOfStateExcept(@Nonnull BlockPos pos, @Nonnull Block blockType, @Nonnull EnumFacing skipSide) {
-        //NOOP - do not trigger forge events
-    }
+    public void notifyNeighborsOfStateExcept(
+            @Nonnull BlockPos pos, @Nonnull Block blockType, @Nonnull EnumFacing skipSide) {}
 
     @Override
-    public void markAndNotifyBlock(@Nonnull BlockPos pos, @Nullable Chunk chunk, @Nonnull IBlockState iblockstate, @Nonnull IBlockState newState, int flags) {
-        //NOOP - do not trigger forge events
-    }
+    public void markAndNotifyBlock(
+            @Nonnull BlockPos pos,
+            @Nullable Chunk chunk,
+            @Nonnull IBlockState iblockstate,
+            @Nonnull IBlockState newState,
+            int flags) {}
 
     @Override
-    public void notifyBlockUpdate(@Nonnull BlockPos pos, @Nonnull IBlockState oldState, @Nonnull IBlockState newState, int flags) {
-    }
+    public void notifyBlockUpdate(
+            @Nonnull BlockPos pos, @Nonnull IBlockState oldState, @Nonnull IBlockState newState, int flags) {}
 
     @Override
-    public void markBlockRangeForRenderUpdate(@Nonnull BlockPos rangeMin, @Nonnull BlockPos rangeMax) {
-    }
+    public void markBlockRangeForRenderUpdate(@Nonnull BlockPos rangeMin, @Nonnull BlockPos rangeMax) {}
 
     @Override
-    public void markBlockRangeForRenderUpdate(int x1, int y1, int z1, int x2, int y2, int z2) {
-    }
+    public void markBlockRangeForRenderUpdate(int x1, int y1, int z1, int x2, int y2, int z2) {}
 
     @Override
-    public void updateObservingBlocksAt(@Nonnull BlockPos pos, @Nonnull Block blockType) {
-    }
+    public void updateObservingBlocksAt(@Nonnull BlockPos pos, @Nonnull Block blockType) {}
 
     @Nonnull
     @Override
@@ -103,7 +106,6 @@ public class DummyWorld extends World {
     }
 
     @Override
-    // De-allocated lightUpdateBlockList, default return
     public boolean checkLightFor(@Nonnull EnumSkyBlock lightType, @Nonnull BlockPos pos) {
         return true;
     }

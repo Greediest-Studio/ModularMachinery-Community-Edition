@@ -2,8 +2,6 @@ package com.shiver.mmceu.compat.crafttweaker.value;
 
 import crafttweaker.annotations.ZenRegister;
 import java.util.HashMap;
-import java.util.Map;
-import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.config.Configuration;
 import stanhebben.zenscript.annotations.ZenClass;
 import stanhebben.zenscript.annotations.ZenGetter;
@@ -16,9 +14,9 @@ public enum RecipeFailureActions {
     STILL("still"),
     DECREASE("decrease");
 
-    public static final  RecipeFailureActions[]                      VALUES                   = RecipeFailureActions.values();
-    public static final  HashMap<String, RecipeFailureActions>       NAME_MAP;
-    private static       RecipeFailureActions                        defaultAction            = RecipeFailureActions.STILL;
+    public static final RecipeFailureActions[] VALUES = RecipeFailureActions.values();
+    public static final HashMap<String, RecipeFailureActions> NAME_MAP;
+    private static RecipeFailureActions defaultAction = RecipeFailureActions.STILL;
 
     static {
         NAME_MAP = new HashMap<>(VALUES.length);
@@ -34,9 +32,10 @@ public enum RecipeFailureActions {
     }
 
     public static void loadFromConfig(Configuration cfg) {
-        defaultAction = RecipeFailureActions.NAME_MAP.get(
-            cfg.getString(
-                "default-failure-actions", "general", "still",
+        defaultAction = RecipeFailureActions.NAME_MAP.get(cfg.getString(
+                "default-failure-actions",
+                "general",
+                "still",
                 "Define what action is used when a recipe failed to run. [actions: reset, still, decrease]"));
         if (defaultAction == null) {
             defaultAction = RecipeFailureActions.NAME_MAP.get("still");

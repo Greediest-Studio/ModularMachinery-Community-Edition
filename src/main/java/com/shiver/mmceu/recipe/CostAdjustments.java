@@ -5,18 +5,16 @@ import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.util.ResourceLocation;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
-import java.util.List;
-
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.ResourceLocation;
 
-/** Non-multiplicative changes are evaluated before quantity multipliers and frozen with the paid batch. */
 final class CostAdjustments {
     private static final class Change {
         double add, chanceAdd, chanceScale = 1;
@@ -39,14 +37,20 @@ final class CostAdjustments {
     private ResourceTypeRegistry registry;
 
     void add(RecipeRequirement<?, ?, ?> line, ResourceTypeRegistry types) {
-        if (types.getById(line.type.id()) != line.type) throw new IllegalArgumentException("Unknown type " + line.type.id());
+        if (types.getById(line.type.id()) != line.type) {
+            throw new IllegalArgumentException("Unknown type " + line.type.id());
+        }
         registry = types;
         additional.add(line);
     }
 
-    static CostAdjustments combine(CostAdjustments local,
-            com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers modifiers, ResourceTypeRegistry types) {
-        if (modifiers.adjustments.isEmpty()) return local;
+    static CostAdjustments combine(
+            CostAdjustments local,
+            com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers modifiers,
+            ResourceTypeRegistry types) {
+        if (modifiers.adjustments.isEmpty()) {
+            return local;
+        }
         CostAdjustments result = local == null ? new CostAdjustments() : local.copy();
         for (var f : modifiers.adjustments) {
             ResourceType<?, ?, ?> type = types.getByOrdinal(f.ordinal);
@@ -73,7 +77,9 @@ final class CostAdjustments {
     }
 
     CompiledRecipe apply(CompiledRecipe recipe) {
-        if (!additional.isEmpty()) recipe = recipe.withAdditional(additional, registry::ordinalOf);
+        if (!additional.isEmpty()) {
+            recipe = recipe.withAdditional(additional, registry::ordinalOf);
+        }
         return entries.isEmpty() ? recipe : new CompiledRecipe(recipe, this::applyLine);
     }
 
@@ -90,18 +96,29 @@ final class CostAdjustments {
             byte[] bytes = new byte[buffer.readableBytes()];
             buffer.readBytes(bytes);
             tag.setByteArray("Stack", bytes);
-        } finally { buffer.release(); }
+        } finally {
+            buffer.release();
+        }
         return tag;
     }
 
     private static <K, S, H> RecipeRequirement<K, S, H> readLine(NBTTagCompound data, ResourceType<K, S, H> type) {
         ByteBuf buffer = Unpooled.wrappedBuffer(data.getByteArray("Stack"));
         try {
-            return new RecipeRequirement<>(type, HatchRole.valueOf(data.getString("Role")), type.readStack(buffer),
-                    false, data.getFloat("Chance"), data.getString("Tag"), false, false, data.getBoolean("Fixed"));
-        } finally { buffer.release(); }
+            return new RecipeRequirement<>(
+                    type,
+                    HatchRole.valueOf(data.getString("Role")),
+                    type.readStack(buffer),
+                    false,
+                    data.getFloat("Chance"),
+                    data.getString("Tag"),
+                    false,
+                    false,
+                    data.getBoolean("Fixed"));
+        } finally {
+            buffer.release();
+        }
     }
-
 
     private RecipeRequirement<?, ?, ?> applyLine(RecipeRequirement<?, ?, ?> line) {
         Change change = entries.get(key(line.type, line.io == HatchRole.INPUT));
@@ -119,7 +136,9 @@ final class CostAdjustments {
         });
         if (!additional.isEmpty()) {
             NBTTagList lines = new NBTTagList();
-            for (RecipeRequirement<?, ?, ?> line : additional) lines.appendTag(saveLine(line));
+            for (RecipeRequirement<?, ?, ?> line : additional) {
+                lines.appendTag(saveLine(line));
+            }
             tag.setTag("Additional", lines);
         }
         return tag;
@@ -133,7 +152,9 @@ final class CostAdjustments {
             result.add(readLine(line, types.getById(new ResourceLocation(line.getString("Type")))), types);
         }
         for (String key : tag.getKeySet()) {
-            if ("Additional".equals(key)) continue;
+            if ("Additional".equals(key)) {
+                continue;
+            }
             NBTTagCompound data = tag.getCompoundTag(key);
             Change c = new Change();
             c.add = data.getDouble("Add");

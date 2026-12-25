@@ -1,10 +1,10 @@
 package com.shiver.mmceu.client.preview.ui;
 
-import com.shiver.mmceu.client.jei.FlowJeiPlugin;
-
 import com.shiver.mmceu.MMCEUConstants;
-
+import com.shiver.mmceu.client.jei.FlowJeiPlugin;
 import com.shiver.mmceu.client.preview.state.PreviewCamera;
+import java.util.Locale;
+import javax.annotation.Nonnull;
 import mezz.jei.api.recipe.IFocus;
 import mezz.jei.config.KeyBindings;
 import net.minecraft.client.Minecraft;
@@ -20,88 +20,76 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.common.Optional;
 import org.lwjgl.opengl.GL11;
 
-import javax.annotation.Nonnull;
-import java.util.Locale;
-
-/**
- * Native Minecraft 1.12.2 pixel-art UI drawing primitives, icon atlas helpers,
- * compact large-number formatting, XYZ orientation gizmo, and JEI keybind helpers.
- */
 public final class PreviewGuiTextures {
     public static final ResourceLocation ICONS_TEXTURE =
-        new ResourceLocation(MMCEUConstants.MODID, "textures/gui/preview_icons.png");
+            new ResourceLocation(MMCEUConstants.MODID, "textures/gui/preview_icons.png");
     public static final int ICON_ATLAS_W = 128;
     public static final int ICON_ATLAS_H = 64;
 
-    // Classic 1.12.2 MC GUI palette
-    public static final int PANEL_BG             = 0xFFC6C6C6;
-    public static final int PANEL_SUB_BG         = 0xFFB0B0B0;
-    public static final int PANEL_HI             = 0xFFFFFFFF;
-    public static final int PANEL_SH             = 0xFF555555;
-    public static final int PANEL_OUTER          = 0xFF1A1A1A;
+    public static final int PANEL_BG = 0xFFC6C6C6;
+    public static final int PANEL_SUB_BG = 0xFFB0B0B0;
+    public static final int PANEL_HI = 0xFFFFFFFF;
+    public static final int PANEL_SH = 0xFF555555;
+    public static final int PANEL_OUTER = 0xFF1A1A1A;
 
-    public static final int HEADER_BG            = 0xFF525864;
-    public static final int HEADER_HI            = 0xFF727A8A;
-    public static final int HEADER_SH            = 0xFF2D313A;
+    public static final int HEADER_BG = 0xFF525864;
+    public static final int HEADER_HI = 0xFF727A8A;
+    public static final int HEADER_SH = 0xFF2D313A;
 
-    public static final int SLOT_BG              = 0xFF8B8B8B;
-    public static final int SLOT_DARK            = 0xFF373737;
-    public static final int SLOT_LIGHT           = 0xFFFFFFFF;
-    public static final int SLOT_HOVER           = 0x60FFFFFF;
+    public static final int SLOT_BG = 0xFF8B8B8B;
+    public static final int SLOT_DARK = 0xFF373737;
+    public static final int SLOT_LIGHT = 0xFFFFFFFF;
+    public static final int SLOT_HOVER = 0x60FFFFFF;
     public static final int SLOT_HIGHLIGHT_GREEN = 0xFF55FF55;
-    public static final int SLOT_HIGHLIGHT_GOLD  = 0xFFFFC828;
-    public static final int SLOT_HIGHLIGHT_CYAN  = 0xFF38E0F5;
+    public static final int SLOT_HIGHLIGHT_GOLD = 0xFFFFC828;
+    public static final int SLOT_HIGHLIGHT_CYAN = 0xFF38E0F5;
 
-    public static final int VIEWPORT_BG          = 0xFF1A212C;
-    public static final int PROGRESS_TRACK       = 0xFF162734;
-    public static final int PROGRESS_CYAN        = 0xFF2CC8DE;
-    public static final int PROGRESS_CYAN_HI     = 0xFF6FEAF8;
+    public static final int VIEWPORT_BG = 0xFF1A212C;
+    public static final int PROGRESS_TRACK = 0xFF162734;
+    public static final int PROGRESS_CYAN = 0xFF2CC8DE;
+    public static final int PROGRESS_CYAN_HI = 0xFF6FEAF8;
 
-    public static final int BTN_BG               = 0xFFC2C2C2;
-    public static final int BTN_HOVER            = 0xFFD4DCE8;
-    public static final int BTN_ACTIVE           = 0xFFA4B8C4;
-    public static final int BTN_DISABLED         = 0xFFA0A0A0;
+    public static final int BTN_BG = 0xFFC2C2C2;
+    public static final int BTN_HOVER = 0xFFD4DCE8;
+    public static final int BTN_ACTIVE = 0xFFA4B8C4;
+    public static final int BTN_DISABLED = 0xFFA0A0A0;
 
-    public static final int BTN_BLUE_BG          = 0xFF5383BF;
-    public static final int BTN_BLUE_HOVER       = 0xFF689AD8;
-    public static final int BTN_BLUE_HI          = 0xFF88BAF0;
-    public static final int BTN_BLUE_SH          = 0xFF2C4D78;
+    public static final int BTN_BLUE_BG = 0xFF5383BF;
+    public static final int BTN_BLUE_HOVER = 0xFF689AD8;
+    public static final int BTN_BLUE_HI = 0xFF88BAF0;
+    public static final int BTN_BLUE_SH = 0xFF2C4D78;
 
-    public static final int TEXT_DARK            = 0xFF3F3F3F;
-    public static final int TEXT_MUTED           = 0xFF6C6C6C;
-    public static final int TEXT_WHITE           = 0xFFF2F2F2;
-    public static final int TEXT_GOLD            = 0xFFFFDF59;
-    public static final int TEXT_CYAN            = 0xFF45E0F5;
-    public static final int TEXT_YELLOW_COUNT    = 0xFFFFEA70;
+    public static final int TEXT_DARK = 0xFF3F3F3F;
+    public static final int TEXT_MUTED = 0xFF6C6C6C;
+    public static final int TEXT_WHITE = 0xFFF2F2F2;
+    public static final int TEXT_GOLD = 0xFFFFDF59;
+    public static final int TEXT_CYAN = 0xFF45E0F5;
+    public static final int TEXT_YELLOW_COUNT = 0xFFFFEA70;
 
-    // Icon atlas coordinates (slotX, slotY in 16x16 grid)
-    public static final int ICON_RESET_X         = 0, ICON_RESET_Y         = 0;
-    public static final int ICON_TARGET_OFF_X    = 1, ICON_TARGET_OFF_Y    = 0;
-    public static final int ICON_TARGET_ON_X     = 2, ICON_TARGET_ON_Y     = 0;
-    public static final int ICON_FORMED_OFF_X    = 3, ICON_FORMED_OFF_Y    = 0;
-    public static final int ICON_FORMED_ON_X     = 4, ICON_FORMED_ON_Y     = 0;
-    public static final int ICON_CYCLE_OFF_X     = 5, ICON_CYCLE_OFF_Y     = 0;
-    public static final int ICON_CYCLE_ON_X      = 6, ICON_CYCLE_ON_Y      = 0;
-    public static final int ICON_PROJECT_X       = 7, ICON_PROJECT_Y       = 0;
+    public static final int ICON_RESET_X = 0, ICON_RESET_Y = 0;
+    public static final int ICON_TARGET_OFF_X = 1, ICON_TARGET_OFF_Y = 0;
+    public static final int ICON_TARGET_ON_X = 2, ICON_TARGET_ON_Y = 0;
+    public static final int ICON_FORMED_OFF_X = 3, ICON_FORMED_OFF_Y = 0;
+    public static final int ICON_FORMED_ON_X = 4, ICON_FORMED_ON_Y = 0;
+    public static final int ICON_CYCLE_OFF_X = 5, ICON_CYCLE_OFF_Y = 0;
+    public static final int ICON_CYCLE_ON_X = 6, ICON_CYCLE_ON_Y = 0;
+    public static final int ICON_PROJECT_X = 7, ICON_PROJECT_Y = 0;
+    public static final int ICON_EXPAND_X = 0, ICON_EXPAND_Y = 1;
+    public static final int ICON_CLOSE_X = 1, ICON_CLOSE_Y = 1;
+    public static final int ICON_PLUS_X = 2, ICON_PLUS_Y = 1;
+    public static final int ICON_MINUS_X = 3, ICON_MINUS_Y = 1;
+    public static final int ICON_MODE_3D_X = 4, ICON_MODE_3D_Y = 1;
+    public static final int ICON_MODE_BUILDUP_X = 5, ICON_MODE_BUILDUP_Y = 1;
+    public static final int ICON_MODE_SLICE_X = 6, ICON_MODE_SLICE_Y = 1;
+    public static final int ICON_INFO_X = 7, ICON_INFO_Y = 1;
 
-    public static final int ICON_EXPAND_X        = 0, ICON_EXPAND_Y        = 1;
-    public static final int ICON_CLOSE_X         = 1, ICON_CLOSE_Y         = 1;
-    public static final int ICON_PLUS_X          = 2, ICON_PLUS_Y          = 1;
-    public static final int ICON_MINUS_X         = 3, ICON_MINUS_Y         = 1;
-    public static final int ICON_MODE_3D_X       = 4, ICON_MODE_3D_Y       = 1;
-    public static final int ICON_MODE_BUILDUP_X  = 5, ICON_MODE_BUILDUP_Y  = 1;
-    public static final int ICON_MODE_SLICE_X    = 6, ICON_MODE_SLICE_Y    = 1;
-    public static final int ICON_INFO_X          = 7, ICON_INFO_Y          = 1;
-
-    private PreviewGuiTextures() {
-    }
+    private PreviewGuiTextures() {}
 
     public static void drawMcPanel(int x, int y, int w, int h) {
         drawBeveledBox(x, y, w, h, PANEL_BG, PANEL_HI, PANEL_SH, PANEL_OUTER);
     }
 
     public static void drawMcSubPanel(int x, int y, int w, int h) {
-        // Outer dark border + slightly darker recessed-look MC section card
         Gui.drawRect(x, y, x + w, y + h, PANEL_SH);
         Gui.drawRect(x + 1, y + 1, x + w - 1, y + h - 1, PANEL_SUB_BG);
         Gui.drawRect(x + 1, y + 1, x + w - 2, y + 2, 0xFFD8D8D8);
@@ -116,10 +104,8 @@ public final class PreviewGuiTextures {
         }
         Gui.drawRect(x, y, x + w, y + h, outer);
         Gui.drawRect(x + 1, y + 1, x + w - 1, y + h - 1, fill);
-        // Top & left highlight
         Gui.drawRect(x + 1, y + 1, x + w - 2, y + 2, hi);
         Gui.drawRect(x + 1, y + 1, x + 2, y + h - 2, hi);
-        // Bottom & right shadow
         Gui.drawRect(x + 2, y + h - 2, x + w - 1, y + h - 1, sh);
         Gui.drawRect(x + w - 2, y + 2, x + w - 1, y + h - 1, sh);
     }
@@ -136,7 +122,6 @@ public final class PreviewGuiTextures {
     public static void drawSlot(int x, int y, int size, boolean hovered, int activeBorderColor) {
         drawRecessedBox(x, y, size, size, SLOT_BG);
         if (activeBorderColor != 0) {
-            // Crisp 1px inner glowing frame
             Gui.drawRect(x + 1, y + 1, x + size - 1, y + 2, activeBorderColor);
             Gui.drawRect(x + 1, y + size - 2, x + size - 1, y + size - 1, activeBorderColor);
             Gui.drawRect(x + 1, y + 1, x + 2, y + size - 1, activeBorderColor);
@@ -147,7 +132,8 @@ public final class PreviewGuiTextures {
         }
     }
 
-    public static void drawMcButton(int x, int y, int w, int h, boolean hovered, boolean active, boolean blueTint, boolean disabled) {
+    public static void drawMcButton(
+            int x, int y, int w, int h, boolean hovered, boolean active, boolean blueTint, boolean disabled) {
         int fill;
         int hi;
         int sh;
@@ -171,16 +157,23 @@ public final class PreviewGuiTextures {
         drawBeveledBox(x, y, w, h, fill, hi, sh, PANEL_OUTER);
     }
 
-    public static void drawMcTab(int x, int y, int w, int h, String label,
-                                 boolean active, boolean hovered, boolean disabled, boolean showDot,
-                                 FontRenderer fontRenderer) {
+    public static void drawMcTab(
+            int x,
+            int y,
+            int w,
+            int h,
+            String label,
+            boolean active,
+            boolean hovered,
+            boolean disabled,
+            boolean showDot,
+            FontRenderer fontRenderer) {
         int topY = active ? y : y + 1;
         int tabH = active ? h + 1 : h - 1;
         int bg = active ? PANEL_BG : (hovered && !disabled ? 0xFFB8B8B8 : 0xFFA4A4A4);
         int hi = active ? PANEL_HI : 0xFFC0C0C0;
         int sh = active ? PANEL_SH : 0xFF606060;
 
-        // Top & side black frame
         Gui.drawRect(x + 1, topY, x + w - 1, topY + 1, PANEL_OUTER);
         Gui.drawRect(x, topY + 1, x + 1, topY + tabH, PANEL_OUTER);
         Gui.drawRect(x + w - 1, topY + 1, x + w, topY + tabH, PANEL_OUTER);
@@ -188,7 +181,6 @@ public final class PreviewGuiTextures {
             Gui.drawRect(x, topY + tabH - 1, x + w, topY + tabH, PANEL_OUTER);
         }
 
-        // Fill & bevel
         Gui.drawRect(x + 1, topY + 1, x + w - 1, topY + tabH + (active ? 1 : -1), bg);
         Gui.drawRect(x + 1, topY + 1, x + w - 2, topY + 2, hi);
         Gui.drawRect(x + 1, topY + 1, x + 2, topY + tabH - 1, hi);
@@ -227,7 +219,8 @@ public final class PreviewGuiTextures {
         tess.draw();
     }
 
-    public static void drawItemInSlot(Minecraft mc, @Nonnull ItemStack stack, int slotX, int slotY, int slotSize, int displayCount) {
+    public static void drawItemInSlot(
+            Minecraft mc, @Nonnull ItemStack stack, int slotX, int slotY, int slotSize, int displayCount) {
         if (stack.isEmpty()) {
             return;
         }
@@ -252,8 +245,14 @@ public final class PreviewGuiTextures {
             int ty = slotY + slotSize - 2 - Math.round(mc.fontRenderer.FONT_HEIGHT * scale);
             GlStateManager.pushMatrix();
             GlStateManager.translate(0.0F, 0.0F, 260.0F);
-            drawScaledString(mc.fontRenderer, formatted, tx, ty, scale,
-                displayCount >= 1000 ? TEXT_YELLOW_COUNT : TEXT_WHITE, true);
+            drawScaledString(
+                    mc.fontRenderer,
+                    formatted,
+                    tx,
+                    ty,
+                    scale,
+                    displayCount >= 1000 ? TEXT_YELLOW_COUNT : TEXT_WHITE,
+                    true);
             GlStateManager.popMatrix();
         }
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
@@ -279,7 +278,8 @@ public final class PreviewGuiTextures {
         return String.format(Locale.ROOT, "%.1fM", m);
     }
 
-    public static void drawScaledString(FontRenderer font, String text, float x, float y, float scale, int color, boolean shadow) {
+    public static void drawScaledString(
+            FontRenderer font, String text, float x, float y, float scale, int color, boolean shadow) {
         if (text == null || text.isEmpty()) {
             return;
         }
@@ -303,25 +303,20 @@ public final class PreviewGuiTextures {
         return trimmed + "...";
     }
 
-    /**
-     * Draws a crisp RGB XYZ orientation triad rotated by the preview camera in the viewport corner.
-     */
-    public static void drawXyzGizmo(int centerX, int centerY, float axisLen, @Nonnull PreviewCamera camera, FontRenderer font) {
-        // Project world unit axes (1,0,0), (0,1,0), (0,0,1) onto camera screen basis (right, up)
+    public static void drawXyzGizmo(
+            int centerX, int centerY, float axisLen, @Nonnull PreviewCamera camera, FontRenderer font) {
         float rx = camera.getRightX(), ry = camera.getRightY(), rz = camera.getRightZ();
-        float ux = camera.getUpX(),    uy = camera.getUpY(),    uz = camera.getUpZ();
+        float ux = camera.getUpX(), uy = camera.getUpY(), uz = camera.getUpZ();
         float fx = camera.getForwardX(), fy = camera.getForwardY(), fz = camera.getForwardZ();
 
-        // Screen X = dot(axis, right), Screen Y = -dot(axis, up), Depth = dot(axis, forward)
-        float[][] axes = new float[][]{
-            {rx, -ux, fx, 0.95f, 0.28f, 0.28f}, // X (Red)
-            {ry, -uy, fy, 0.30f, 0.92f, 0.36f}, // Y (Green)
-            {rz, -uz, fz, 0.30f, 0.62f, 1.00f}  // Z (Blue)
+        float[][] axes = new float[][] {
+            {rx, -ux, fx, 0.95f, 0.28f, 0.28f},
+            {ry, -uy, fy, 0.30f, 0.92f, 0.36f},
+            {rz, -uz, fz, 0.30f, 0.62f, 1.00f}
         };
         String[] labels = {"X", "Y", "Z"};
         int[] labelColors = {0xFFFF5555, 0xFF55FF55, 0xFF55AAFF};
 
-        // Painter's sort back-to-front by forward depth
         Integer[] order = {0, 1, 2};
         java.util.Arrays.sort(order, (a, b) -> Float.compare(axes[b][2], axes[a][2]));
 
@@ -344,7 +339,6 @@ public final class PreviewGuiTextures {
         GlStateManager.glLineWidth(1.0F);
         GlStateManager.enableTexture2D();
 
-        // Draw crisp axis labels slightly past the tips
         float labelScale = 0.68f;
         for (int idx : order) {
             float[] a = axes[idx];
@@ -355,9 +349,6 @@ public final class PreviewGuiTextures {
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
-    /**
-     * Handles JEI Show Recipe (R), Show Uses (U), and Bookmark (A) keys for a hovered ItemStack.
-     */
     public static boolean handleJeiKeyTyped(@Nonnull ItemStack stack, int keyCode) {
         if (stack.isEmpty() || !net.minecraftforge.fml.common.Loader.isModLoaded("jei")) {
             return false;

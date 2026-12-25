@@ -1,19 +1,29 @@
 package com.shiver.mmceu.recipe;
 
+import static com.shiver.mmceu.api.hatch.HatchRole.*;
+import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.machine.CommitProposal;
 import com.shiver.mmceu.api.machine.SearchProposal;
 import com.shiver.mmceu.api.recipe.*;
-import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
-import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder;
-import com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason;
-import com.shiver.mmceu.machine.component.ExecutionSlotPool;
+import com.shiver.mmceu.core.config.MMCEUConfig;
+import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.*;
 import com.shiver.mmceu.hatch.storage.*;
 import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.TileController;
+import com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason;
+import com.shiver.mmceu.machine.component.ExecutionSlotPool;
 import com.shiver.mmceu.machine.component.ModifierLedger;
 import com.shiver.mmceu.recipe.ParallelRecipeSolver.Match;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
@@ -28,17 +38,6 @@ import net.minecraftforge.oredict.OreDictionary;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-
-import static com.shiver.mmceu.api.hatch.HatchRole.*;
-import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
-import static org.junit.Assert.*;
-
 public class ParallelSolverTransactionTest {
     private static final ResourceLocation MACHINE = new ResourceLocation("mmceu:test_controller");
     private static final ResourceTypeRegistry TYPES = new ResourceTypeRegistry();
@@ -46,7 +45,8 @@ public class ParallelSolverTransactionTest {
     private final ModifierLedger modifiers = new ModifierLedger(3, () -> {});
     private final ParallelRecipeSolver solver = new ParallelRecipeSolver();
 
-    @BeforeClass public static void init() {
+    @BeforeClass
+    public static void init() {
         Bootstrap.register();
         BuiltinResources.registerAll(TYPES);
         OreDictionary.registerOre(ORE, new ItemStack(Items.IRON_INGOT));
@@ -57,39 +57,54 @@ public class ParallelSolverTransactionTest {
     private static CompiledRecipe.Builder recipe(String id) {
         return new CompiledRecipe.Builder(MACHINE, new ResourceLocation("mmceu", id));
     }
+
     private static RecipeRequirement<?, ?, ?> item(Item item, long n) {
         return new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(item, 0, n));
     }
+
     private static RecipeRequirement<?, ?, ?> water(long n) {
         return new RecipeRequirement<>(FLUID, INPUT, new FluidRequirementStack(FluidRegistry.WATER, n));
     }
+
     private static FlatItemStorage iron(int n) {
         FlatItemStorage items = new FlatItemStorage(2);
         items.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, n));
         return items;
     }
+
     private static FlatFluidStorage tank(int amount) {
         FlatFluidStorage h = new FlatFluidStorage(1, 2000);
         h.fill(new FluidStack(FluidRegistry.WATER, amount), true);
         return h;
     }
+
     private RecipeQuery query(RecipeInventory inventory) {
         return new RecipeQuery(inventory, 0, 0, modifiers.resolved(), Integer.MAX_VALUE, false, ConditionContext.EMPTY);
     }
-    private static RecipeInventory.Builder inventory() { return new RecipeInventory.Builder(TYPES); }
 
-    @Test public void durationRateIsFrozenForInputOutputAndRestoredBatches() {
+    private static RecipeInventory.Builder inventory() {
+        return new RecipeInventory.Builder(TYPES);
+    }
+
+    @Test
+    public void durationRateIsFrozenForInputOutputAndRestoredBatches() {
         boolean previous = MMCEUConfig.current.server.enableDurationMultiplier;
         try {
-            for (boolean enabled : new boolean[]{true, false}) {
+            for (boolean enabled : new boolean[] {true, false}) {
                 MMCEUConfig.current.server.enableDurationMultiplier = enabled;
                 modifiers.set(ModifierLedger.Layer.UPGRADE, 1, new ModifierLedger.Factor(2, 1, 1, 0.5));
                 CompiledRecipe r = RecipeBuilder.newBuilder("accelerated", MACHINE.toString(), 8)
-                        .addEnergyPerTickInput(10).addEnergyPerTickOutput(3).definition().compile(TYPES);
+                        .addEnergyPerTickInput(10)
+                        .addEnergyPerTickOutput(3)
+                        .definition()
+                        .compile(TYPES);
                 CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(r));
                 int input = enabled ? 20 : 10, output = enabled ? 6 : 3;
                 LongEnergyStorage in = new LongEnergyStorage(200), out = new LongEnergyStorage(100);
-                RecipeInventory inv = inventory().add(ENERGY, INPUT, "", 0, in).add(ENERGY, OUTPUT, "", 0, out).build();
+                RecipeInventory inv = inventory()
+                        .add(ENERGY, INPUT, "", 0, in)
+                        .add(ENERGY, OUTPUT, "", 0, out)
+                        .build();
                 in.setEnergyLong(input - 1);
                 assertNull(book.find(query(inv), null));
                 in.setEnergyLong(input * 4);
@@ -111,7 +126,9 @@ public class ParallelSolverTransactionTest {
                 assertEquals(output, out.getEnergyLong());
                 RecipeExecution restored = new RecipeExecution(r, 1, data, TYPES);
                 ExecutionSlotPool.TickCost cost = restored.bind(inv);
-                for (int tick = 1; tick < match.duration; tick++) assertEquals(BlockingReason.NONE, cost.debit());
+                for (int tick = 1; tick < match.duration; tick++) {
+                    assertEquals(BlockingReason.NONE, cost.debit());
+                }
                 assertEquals(0, in.getEnergyLong());
                 assertEquals(output * 4, out.getEnergyLong());
             }
@@ -120,13 +137,16 @@ public class ParallelSolverTransactionTest {
         }
     }
 
-    @Test public void startupAndTickEnergyShareABalanceButOnlyTheRateScales() {
+    @Test
+    public void startupAndTickEnergyShareABalanceButOnlyTheRateScales() {
         LongEnergyStorage buffer = new LongEnergyStorage(100);
         buffer.setEnergyLong(49);
         RecipeInventory inv = inventory().add(ENERGY, INPUT, "", 0, buffer).build();
-        CompiledRecipe r = recipe("mixed").duration(8)
+        CompiledRecipe r = recipe("mixed")
+                .duration(8)
                 .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(5, false)))
-                .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(10, true), true, 1, "", true, false))
+                .add(new RecipeRequirement<>(
+                        ENERGY, INPUT, new EnergyRequirementStack(10, true), true, 1, "", true, false))
                 .build(TYPES::ordinalOf);
         modifiers.set(ModifierLedger.Layer.UPGRADE, 1, new ModifierLedger.Factor(2, 1, 1, 0.5));
         assertEquals(1, solver.solve(r, query(inv)).parallel);
@@ -140,16 +160,21 @@ public class ParallelSolverTransactionTest {
         assertEquals(0, buffer.getEnergyLong());
     }
 
-    @Test public void addBeforeMultiplicationAndRoundOnlyOnce() {
+    @Test
+    public void addBeforeMultiplicationAndRoundOnlyOnce() {
         FlatItemStorage items = iron(10);
         RecipeInventory inv = inventory().add(ITEM, INPUT, "", 0, items).build();
-        CompiledRecipe r = recipe("rounded").duration(10).add(item(Items.IRON_INGOT, 10)).preCheck(ctx -> {
-            ctx.multiply(ITEM, 0.5, 1, 0.5);
-            ctx.adjust(ITEM, true, 0.2, 0, 1);
-            ctx.adjust(ITEM, true, 0.6, 0, 1);
-            ctx.addDuration(0.2);
-            ctx.addDuration(0.6);
-        }).build(TYPES::ordinalOf);
+        CompiledRecipe r = recipe("rounded")
+                .duration(10)
+                .add(item(Items.IRON_INGOT, 10))
+                .preCheck(ctx -> {
+                    ctx.multiply(ITEM, 0.5, 1, 0.5);
+                    ctx.adjust(ITEM, true, 0.2, 0, 1);
+                    ctx.adjust(ITEM, true, 0.6, 0, 1);
+                    ctx.addDuration(0.2);
+                    ctx.addDuration(0.6);
+                })
+                .build(TYPES::ordinalOf);
         Match match = solver.solve(r, query(inv));
         assertEquals(5, match.duration);
         assertEquals(2, match.parallel);
@@ -157,16 +182,18 @@ public class ParallelSolverTransactionTest {
         assertTrue(items.getSlotDirect(0).isEmpty());
     }
 
-    @Test public void factorySharesBudgetAcrossRunningSlotsAndKeepsRemaindersStable() throws Exception {
+    @Test
+    public void factorySharesBudgetAcrossRunningSlotsAndKeepsRemaindersStable() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 3, 6)) {
             CompiledRecipe r = recipe("factory").duration(20).parallel(6).build(f.types::ordinalOf);
             CompiledRecipeBook book = new CompiledRecipeBook(f.types, MACHINE, Collections.singletonList(r));
             var definition = f.definition;
-            var behavior = new com.shiver.mmceu.structure.MachineBehaviorSpec(true, 10, 16,
-                    definition.behavior.failurePolicy, Collections.emptyList(), false, false);
-            var factory = new com.shiver.mmceu.structure.MachineDefinition(definition.meta, definition.blueprint,
-                    behavior, definition.visual);
-            TileController tile = new TileController(factory, EnumFacing.NORTH, f.types, new CompiledRecipeDriver(book));
+            var behavior = new com.shiver.mmceu.structure.spec.MachineBehaviorSpec(
+                    true, 10, 16, definition.behavior.failurePolicy, Collections.emptyList(), false, false);
+            var factory = new com.shiver.mmceu.structure.spec.MachineDefinition(
+                    definition.meta, definition.blueprint, behavior, definition.visual);
+            TileController tile =
+                    new TileController(factory, EnumFacing.NORTH, f.types, new CompiledRecipeDriver(book));
             tile.attach(f.scheduler, f.index, f);
             f.form();
             for (int tick = 1; tick <= 8; tick++) {
@@ -183,17 +210,22 @@ public class ParallelSolverTransactionTest {
         }
     }
 
-    @Test public void indexedSearchAdmitsInputsRoundedToZeroAndRechecksTheRateSetting() {
+    @Test
+    public void indexedSearchAdmitsInputsRoundedToZeroAndRechecksTheRateSetting() {
         boolean previous = MMCEUConfig.current.server.enableDurationMultiplier;
         try {
             MMCEUConfig.current.server.enableDurationMultiplier = true;
             modifiers.set(ModifierLedger.Layer.UPGRADE, 1, new ModifierLedger.Factor(0, 0.4, 1, 0.5));
-            CompiledRecipe r = recipe("round_zero").duration(10).add(item(Items.IRON_INGOT, 1))
-                    .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(10, true), true, 1,
-                            "power", true, false)).build(TYPES::ordinalOf);
+            CompiledRecipe r = recipe("round_zero")
+                    .duration(10)
+                    .add(item(Items.IRON_INGOT, 1))
+                    .add(new RecipeRequirement<>(
+                            ENERGY, INPUT, new EnergyRequirementStack(10, true), true, 1, "power", true, false))
+                    .build(TYPES::ordinalOf);
             LongEnergyStorage energy = new LongEnergyStorage(10);
             energy.setEnergyLong(10);
-            RecipeInventory inv = inventory().add(ENERGY, INPUT, "power", 0, energy).build();
+            RecipeInventory inv =
+                    inventory().add(ENERGY, INPUT, "power", 0, energy).build();
             RecipeQuery q = query(inv);
             CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(r));
             CompiledRecipeBook.Cache cache = new CompiledRecipeBook.Cache();
@@ -210,15 +242,21 @@ public class ParallelSolverTransactionTest {
         }
     }
 
-    @Test public void mergedWaterAndIndependentReservationsBothSpendTheSameTankOnce() {
+    @Test
+    public void mergedWaterAndIndependentReservationsBothSpendTheSameTankOnce() {
         FlatFluidStorage h = tank(100);
-        RecipeQuery q = query(inventory().add(FLUID, INPUT, "", 0, h).add(FLUID, INPUT, "", 0, h).build());
+        RecipeQuery q = query(inventory()
+                .add(FLUID, INPUT, "", 0, h)
+                .add(FLUID, INPUT, "", 0, h)
+                .build());
         CompiledRecipe merged = recipe("merged").add(water(100)).add(water(100)).build(TYPES::ordinalOf);
         assertEquals(1, merged.input(0).size());
         assertEquals(200, ((FluidRequirementStack) merged.input(0).get(0).stack).amount());
-        CompiledRecipe separate = recipe("two").add(water(100))
-                .add(new RecipeRequirement<>(FLUID, INPUT, new FluidRequirementStack(FluidRegistry.WATER, 100),
-                        false, 1, "", false, false)).build(TYPES::ordinalOf);
+        CompiledRecipe separate = recipe("two")
+                .add(water(100))
+                .add(new RecipeRequirement<>(
+                        FLUID, INPUT, new FluidRequirementStack(FluidRegistry.WATER, 100), false, 1, "", false, false))
+                .build(TYPES::ordinalOf);
         assertTrue(separate.hasOverlappingInputs);
         assertNull(solver.solve(merged, q));
         assertNull(solver.solve(separate, q));
@@ -230,11 +268,14 @@ public class ParallelSolverTransactionTest {
         assertNull(h.getTankDirect(0));
     }
 
-    @Test public void dictionaryAndExactKeysShareBalancesAndPreferRestrictedInputs() {
+    @Test
+    public void dictionaryAndExactKeysShareBalancesAndPreferRestrictedInputs() {
         FlatItemStorage items = iron(1);
         RecipeQuery q = query(inventory().add(ITEM, INPUT, "", 0, items).build());
-        CompiledRecipe r = recipe("ore").add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(ORE, 1)))
-                .add(item(Items.IRON_INGOT, 1)).build(TYPES::ordinalOf);
+        CompiledRecipe r = recipe("ore")
+                .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(ORE, 1)))
+                .add(item(Items.IRON_INGOT, 1))
+                .build(TYPES::ordinalOf);
         assertNull(solver.solve(r, q));
         items.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 5));
         assertEquals(2, solver.solve(r, q).parallel);
@@ -246,42 +287,56 @@ public class ParallelSolverTransactionTest {
         assertTrue(items.getSlotDirect(1).isEmpty());
     }
 
-    @Test public void overlappingOreAliasesReassignTheFlexibleLineBeforeCommitting() {
+    @Test
+    public void overlappingOreAliasesReassignTheFlexibleLineBeforeCommitting() {
         FlatItemStorage items = iron(3);
         items.setStackInSlot(1, new ItemStack(Items.GOLD_INGOT, 2));
         CompiledRecipe r = recipe("aliases")
                 .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(ORE, 1)))
                 .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack("mmceu4aOnlyIron", 1)))
                 .build(TYPES::ordinalOf);
-        Match match = solver.solve(r, query(inventory().add(ITEM, INPUT, "", 0, items).build()));
+        Match match =
+                solver.solve(r, query(inventory().add(ITEM, INPUT, "", 0, items).build()));
         assertEquals(2, match.parallel);
         assertTrue(match.execution().start());
         assertEquals(1, items.countItemMeta(Items.IRON_INGOT, 0) + items.countItemMeta(Items.GOLD_INGOT, 0));
     }
 
-    @Test public void longEnergyNeverNarrowsAndOverflowCannotTurnIntoFreeInputs() {
+    @Test
+    public void longEnergyNeverNarrowsAndOverflowCannotTurnIntoFreeInputs() {
         LongEnergyStorage fe = new LongEnergyStorage(Long.MAX_VALUE);
         fe.setEnergyLong(12000000000L);
         RecipeQuery q = query(inventory().add(ENERGY, INPUT, "", 0, fe).build());
-        CompiledRecipe r = recipe("fe").add(new RecipeRequirement<>(ENERGY, INPUT,
-                new EnergyRequirementStack(4000000000L, false))).build(TYPES::ordinalOf);
+        CompiledRecipe r = recipe("fe")
+                .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(4000000000L, false)))
+                .build(TYPES::ordinalOf);
         Match match = solver.solve(r, q);
         assertEquals(3, match.parallel);
         assertTrue(match.execution().start());
         assertEquals(0, fe.getEnergyLong());
         fe.setEnergyLong(Long.MAX_VALUE);
-        assertNull(solver.solve(recipe("overflow").add(new RecipeRequirement<>(ENERGY, INPUT,
-                new EnergyRequirementStack(Long.MAX_VALUE, false))).add(new RecipeRequirement<>(ENERGY, INPUT,
-                new EnergyRequirementStack(1, false))).build(TYPES::ordinalOf), q));
+        assertNull(solver.solve(
+                recipe("overflow")
+                        .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(Long.MAX_VALUE, false)))
+                        .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(1, false)))
+                        .build(TYPES::ordinalOf),
+                q));
     }
 
-    @Test public void competingOutputsAndLateCapacityLossNeverPublishPartialProducts() {
+    @Test
+    public void competingOutputsAndLateCapacityLossNeverPublishPartialProducts() {
         FlatItemStorage box = new FlatItemStorage(1);
-        FlatFluidStorage fluid = new FlatFluidStorage(new int[]{150, 150}, true);
-        RecipeInventory inv = inventory().add(ITEM, OUTPUT, "", 0, box).add(FLUID, OUTPUT, "", 0, fluid).build();
-        RecipeRequirement<?, ?, ?> iron = new RecipeRequirement<>(ITEM, OUTPUT, new ItemRequirementStack(Items.IRON_INGOT, 0, 1));
-        RecipeRequirement<?, ?, ?> gold = new RecipeRequirement<>(ITEM, OUTPUT, new ItemRequirementStack(Items.GOLD_INGOT, 0, 1));
-        RecipeRequirement<?, ?, ?> output = new RecipeRequirement<>(FLUID, OUTPUT, new FluidRequirementStack(FluidRegistry.WATER, 50));
+        FlatFluidStorage fluid = new FlatFluidStorage(new int[] {150, 150}, true);
+        RecipeInventory inv = inventory()
+                .add(ITEM, OUTPUT, "", 0, box)
+                .add(FLUID, OUTPUT, "", 0, fluid)
+                .build();
+        RecipeRequirement<?, ?, ?> iron =
+                new RecipeRequirement<>(ITEM, OUTPUT, new ItemRequirementStack(Items.IRON_INGOT, 0, 1));
+        RecipeRequirement<?, ?, ?> gold =
+                new RecipeRequirement<>(ITEM, OUTPUT, new ItemRequirementStack(Items.GOLD_INGOT, 0, 1));
+        RecipeRequirement<?, ?, ?> output =
+                new RecipeRequirement<>(FLUID, OUTPUT, new FluidRequirementStack(FluidRegistry.WATER, 50));
         assertNull(solver.solve(recipe("compete").add(iron).add(gold).build(TYPES::ordinalOf), query(inv)));
         CompiledRecipe r = recipe("output").add(iron).add(output).add(output).build(TYPES::ordinalOf);
         assertEquals(1, r.output(1).size());
@@ -300,7 +355,8 @@ public class ParallelSolverTransactionTest {
         assertEquals(100, fluid.getTankDirect(0).amount);
     }
 
-    @Test public void commitExceptionRestoresEarlierItemFluidAndFailingEnergyInReverseOrder() {
+    @Test
+    public void commitExceptionRestoresEarlierItemFluidAndFailingEnergyInReverseOrder() {
         FlatItemStorage items = iron(1);
         FlatFluidStorage fluids = tank(100);
         LongEnergyStorage energy = new LongEnergyStorage(20);
@@ -310,12 +366,20 @@ public class ParallelSolverTransactionTest {
         fluids.setChangeListener(() -> order.append('F'));
         energy.setChangeListener(() -> {
             order.append('E');
-            if (energy.getEnergyLong() == 0) throw new IllegalStateException("commit failure");
+            if (energy.getEnergyLong() == 0) {
+                throw new IllegalStateException("commit failure");
+            }
         });
-        RecipeInventory inv = inventory().add(ITEM, INPUT, "", 0, items).add(FLUID, INPUT, "", 0, fluids)
-                .add(ENERGY, INPUT, "", 0, energy).build();
-        CompiledRecipe r = recipe("rollback").add(item(Items.IRON_INGOT, 1)).add(water(100))
-                .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(20, false))).build(TYPES::ordinalOf);
+        RecipeInventory inv = inventory()
+                .add(ITEM, INPUT, "", 0, items)
+                .add(FLUID, INPUT, "", 0, fluids)
+                .add(ENERGY, INPUT, "", 0, energy)
+                .build();
+        CompiledRecipe r = recipe("rollback")
+                .add(item(Items.IRON_INGOT, 1))
+                .add(water(100))
+                .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(20, false)))
+                .build(TYPES::ordinalOf);
         RecipeExecution execution = solver.solve(r, query(inv)).execution();
         assertThrows(IllegalStateException.class, execution::start);
         assertEquals("IFEEFI", order.toString());
@@ -324,19 +388,29 @@ public class ParallelSolverTransactionTest {
         assertEquals(20, energy.getEnergyLong());
     }
 
-    @Test public void isolatedZeroCannotCombineWithOneAndGroupTwoWinsWithoutTouchingSharedIron() {
+    @Test
+    public void isolatedZeroCannotCombineWithOneAndGroupTwoWinsWithoutTouchingSharedIron() {
         FlatItemStorage first = iron(1), third = iron(1);
         FlatFluidStorage second = tank(100), thirdTank = tank(100);
-        CompiledRecipe r = recipe("group").add(item(Items.IRON_INGOT, 1)).add(water(100)).build(TYPES::ordinalOf);
+        CompiledRecipe r =
+                recipe("group").add(item(Items.IRON_INGOT, 1)).add(water(100)).build(TYPES::ordinalOf);
         CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(r));
-        RecipeInventory.Builder separate = inventory().add(ITEM, INPUT, "", 0, false, first).add(FLUID, INPUT, "", 1, second);
+        RecipeInventory.Builder separate =
+                inventory().add(ITEM, INPUT, "", 0, false, first).add(FLUID, INPUT, "", 1, second);
         assertNull(book.find(query(separate.build()), null));
-        RecipeInventory.Builder shared = inventory().add(ITEM, INPUT, "", 0, first).add(FLUID, INPUT, "", 1, second);
+        RecipeInventory.Builder shared =
+                inventory().add(ITEM, INPUT, "", 0, first).add(FLUID, INPUT, "", 1, second);
         assertEquals(1, book.find(query(shared.build()), null).group);
         for (RecipeInventory.Builder builder : Arrays.asList(shared, separate)) {
-            Match m = book.find(query(builder.add(ITEM, INPUT, "", 2, third).add(FLUID, INPUT, "", 2, thirdTank).build()), null);
+            Match m = book.find(
+                    query(builder.add(ITEM, INPUT, "", 2, third)
+                            .add(FLUID, INPUT, "", 2, thirdTank)
+                            .build()),
+                    null);
             assertEquals(2, m.group);
-            if (builder == separate) assertTrue(m.execution().start());
+            if (builder == separate) {
+                assertTrue(m.execution().start());
+            }
         }
         assertEquals(1, first.getSlotDirect(0).getCount());
         assertEquals(100, second.getTankDirect(0).amount);
@@ -344,10 +418,14 @@ public class ParallelSolverTransactionTest {
         assertNull(thirdTank.getTankDirect(0));
     }
 
-    @Test public void sharedStockRaisesTheCapWithoutCountingTheSamePhysicalSourceTwice() {
+    @Test
+    public void sharedStockRaisesTheCapWithoutCountingTheSamePhysicalSourceTwice() {
         FlatItemStorage common = iron(4), local = iron(3);
-        RecipeInventory inv = inventory().add(ITEM, INPUT, "", 0, common).add(ITEM, INPUT, "", 7, local)
-                .add(ITEM, INPUT, "", 7, local).build();
+        RecipeInventory inv = inventory()
+                .add(ITEM, INPUT, "", 0, common)
+                .add(ITEM, INPUT, "", 7, local)
+                .add(ITEM, INPUT, "", 7, local)
+                .build();
         CompiledRecipe r = recipe("shared").add(item(Items.IRON_INGOT, 1)).build(TYPES::ordinalOf);
         CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(r));
         CompiledRecipeBook.Cache cache = new CompiledRecipeBook.Cache();
@@ -360,23 +438,32 @@ public class ParallelSolverTransactionTest {
         assertNull(book.find(query(inv), cache));
     }
 
-    @Test public void fluidListenerThrowingAfterSwapRestoresBothStores() {
+    @Test
+    public void fluidListenerThrowingAfterSwapRestoresBothStores() {
         FlatFluidStorage fluid = tank(100);
         FlatItemStorage items = iron(1);
         fluid.setChangeListener(() -> {
-            if (fluid.getTankDirect(0) == null) throw new IllegalStateException("post-swap listener");
+            if (fluid.getTankDirect(0) == null) {
+                throw new IllegalStateException("post-swap listener");
+            }
         });
-        RecipeInventory inv = inventory().add(ITEM, INPUT, "", 0, items).add(FLUID, INPUT, "", 0, fluid).build();
-        CompiledRecipe r = recipe("swap").add(item(Items.IRON_INGOT, 1)).add(water(100)).build(TYPES::ordinalOf);
+        RecipeInventory inv = inventory()
+                .add(ITEM, INPUT, "", 0, items)
+                .add(FLUID, INPUT, "", 0, fluid)
+                .build();
+        CompiledRecipe r =
+                recipe("swap").add(item(Items.IRON_INGOT, 1)).add(water(100)).build(TYPES::ordinalOf);
         RecipeExecution run = solver.solve(r, query(inv)).execution();
         assertThrows(IllegalStateException.class, run::start);
         assertEquals(100, fluid.getTankDirect(0).amount);
         assertEquals(1, items.getSlotDirect(0).getCount());
     }
 
-    @Test public void zeroCostHooksAndDynamicCancellationBypassNegativeCaching() {
+    @Test
+    public void zeroCostHooksAndDynamicCancellationBypassNegativeCaching() {
         RecipeInventory empty = inventory().build();
-        CompiledRecipe zero = recipe("zero").parallel(7).add(item(Items.IRON_INGOT, 1)).build(TYPES::ordinalOf);
+        CompiledRecipe zero =
+                recipe("zero").parallel(7).add(item(Items.IRON_INGOT, 1)).build(TYPES::ordinalOf);
         CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(zero));
         CompiledRecipeBook.Cache cache = new CompiledRecipeBook.Cache();
         assertNull(book.find(query(empty), cache));
@@ -387,13 +474,21 @@ public class ParallelSolverTransactionTest {
         modifiers.set(ModifierLedger.Layer.UPGRADE, 10, null);
         FlatItemStorage supplement = iron(5);
         AtomicBoolean allow = new AtomicBoolean();
-        CompiledRecipe hook = recipe("hook").duration(10).add(item(Items.IRON_INGOT, 2)).add(water(50)).preCheck(ctx -> {
-            if (!allow.get()) { ctx.cancel("locked"); return; }
-            assertFalse(ctx.inputsMutated());
-            ctx.supply(ITEM, "", supplement);
-            ctx.multiply(FLUID, 0, 1, 0.5);
-            assertTrue(ctx.inputsMutated() && ctx.modifiersMutated());
-        }).build(TYPES::ordinalOf);
+        CompiledRecipe hook = recipe("hook")
+                .duration(10)
+                .add(item(Items.IRON_INGOT, 2))
+                .add(water(50))
+                .preCheck(ctx -> {
+                    if (!allow.get()) {
+                        ctx.cancel("locked");
+                        return;
+                    }
+                    assertFalse(ctx.inputsMutated());
+                    ctx.supply(ITEM, "", supplement);
+                    ctx.multiply(FLUID, 0, 1, 0.5);
+                    assertTrue(ctx.inputsMutated() && ctx.modifiersMutated());
+                })
+                .build(TYPES::ordinalOf);
         book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(hook));
         assertNull(book.find(query(empty), cache));
         allow.set(true);
@@ -405,20 +500,28 @@ public class ParallelSolverTransactionTest {
         assertEquals(0, cache.l2Hits());
     }
 
-    @Test public void selectorsNbtAndCatalystsAreNotMergedOrConsumedTwice() {
+    @Test
+    public void selectorsNbtAndCatalystsAreNotMergedOrConsumedTwice() {
         NBTTagCompound tag = new NBTTagCompound();
         tag.setInteger("tier", 2);
         ItemStack stack = new ItemStack(Items.IRON_INGOT, 4);
         stack.setTagCompound(tag);
         FlatItemStorage a = iron(8), b = iron(1);
         b.setStackInSlot(0, stack);
-        CompiledRecipe r = recipe("tags").add(new RecipeRequirement<>(ITEM, INPUT,
-                new ItemRequirementStack(Items.IRON_INGOT, 0, tag, 2), false, 1, "b", true, false))
-                .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Items.IRON_INGOT, 0, 1),
-                        false, 0, "a", true, false)).build(TYPES::ordinalOf);
+        CompiledRecipe r = recipe("tags")
+                .add(new RecipeRequirement<>(
+                        ITEM, INPUT, new ItemRequirementStack(Items.IRON_INGOT, 0, tag, 2), false, 1, "b", true, false))
+                .add(new RecipeRequirement<>(
+                        ITEM, INPUT, new ItemRequirementStack(Items.IRON_INGOT, 0, 1), false, 0, "a", true, false))
+                .build(TYPES::ordinalOf);
         assertEquals(2, r.input(0).size());
         assertNull(solver.solve(r, query(inventory().add(ITEM, INPUT, "a", 0, b).build())));
-        Match match = solver.solve(r, query(inventory().add(ITEM, INPUT, "a", 0, a).add(ITEM, INPUT, "b", 0, b).build()));
+        Match match = solver.solve(
+                r,
+                query(inventory()
+                        .add(ITEM, INPUT, "a", 0, a)
+                        .add(ITEM, INPUT, "b", 0, b)
+                        .build()));
         assertEquals(2, match.parallel);
         assertTrue(match.execution().start());
         assertEquals(8, a.getSlotDirect(0).getCount());
@@ -432,22 +535,29 @@ public class ParallelSolverTransactionTest {
         return tile;
     }
 
-    @Test(timeout = 15000) public void twoRealControllersRaceOneInputAndRejectAModeChangeDuringSearch() throws Exception {
+    @Test(timeout = 15000)
+    public void twoRealControllersRaceOneInputAndRejectAModeChangeDuringSearch() throws Exception {
         try (ControllerFixture f = new ControllerFixture(2, 1, 6)) {
             f.hatches[1] = f.hatches[0];
             FlatItemStorage items = f.hatches[0].storage.getItems();
             items.setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
-            CompiledRecipe r = recipe("race").modes(1).duration(3).add(item(Items.IRON_INGOT, 1))
+            CompiledRecipe r = recipe("race")
+                    .modes(1)
+                    .duration(3)
+                    .add(item(Items.IRON_INGOT, 1))
                     .add(new RecipeRequirement<>(ITEM, OUTPUT, new ItemRequirementStack(Items.GOLD_INGOT, 0, 1)))
                     .build(f.types::ordinalOf);
             CompiledRecipeBook book = new CompiledRecipeBook(f.types, MACHINE, Collections.singletonList(r));
             CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1);
             TileController first = attach(f, 0, new CompiledRecipeDriver(book) {
-                @Override public Callable<CommitProposal> search(SearchProposal input) {
+                @Override
+                public Callable<CommitProposal> search(SearchProposal input) {
                     Callable<CommitProposal> job = super.search(input);
                     return () -> {
                         entered.countDown();
-                        if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("gate timeout");
+                        if (!release.await(5, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("gate timeout");
+                        }
                         return job.call();
                     };
                 }
@@ -480,15 +590,27 @@ public class ParallelSolverTransactionTest {
         }
     }
 
-    @Test public void activePerTickBindingsSurviveReloadWithoutChargingStartupTwice() throws Exception {
+    @Test
+    public void activePerTickBindingsSurviveReloadWithoutChargingStartupTwice() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             HybridMultiStorage h = f.hatches[0].storage;
             h.getEnergy().setEnergyLong(30);
             h.getFluids().fill(new FluidStack(FluidRegistry.WATER, 60), true);
             h.getItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
-            CompiledRecipe r = recipe("tick").duration(3).add(item(Items.IRON_INGOT, 1))
-                    .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(10, true), true, 1, "primary", true, false))
-                    .add(new RecipeRequirement<>(FLUID, INPUT, new FluidRequirementStack(FluidRegistry.WATER, 20), true, 1, "primary", true, false))
+            CompiledRecipe r = recipe("tick")
+                    .duration(3)
+                    .add(item(Items.IRON_INGOT, 1))
+                    .add(new RecipeRequirement<>(
+                            ENERGY, INPUT, new EnergyRequirementStack(10, true), true, 1, "primary", true, false))
+                    .add(new RecipeRequirement<>(
+                            FLUID,
+                            INPUT,
+                            new FluidRequirementStack(FluidRegistry.WATER, 20),
+                            true,
+                            1,
+                            "primary",
+                            true,
+                            false))
                     .add(new RecipeRequirement<>(ITEM, OUTPUT, new ItemRequirementStack(Items.GOLD_INGOT, 0, 1)))
                     .build(f.types::ordinalOf);
             CompiledRecipeBook book = new CompiledRecipeBook(f.types, MACHINE, Collections.singletonList(r));
@@ -514,14 +636,23 @@ public class ParallelSolverTransactionTest {
         }
     }
 
-    @Test public void emptyItemsAndAlternativesDoNotGateFluidOnlyOrZeroCostRecipes() {
+    @Test
+    public void emptyItemsAndAlternativesDoNotGateFluidOnlyOrZeroCostRecipes() {
         FlatItemStorage empty = new FlatItemStorage(27);
         FlatFluidStorage fluid = tank(100);
-        RecipeInventory inv = inventory().add(ITEM, INPUT, "", 0, empty).add(FLUID, INPUT, "", 0, fluid).build();
+        RecipeInventory inv = inventory()
+                .add(ITEM, INPUT, "", 0, empty)
+                .add(FLUID, INPUT, "", 0, fluid)
+                .build();
         CompiledRecipe plain = recipe("plain").add(item(Items.IRON_INGOT, 1)).build(TYPES::ordinalOf);
-        ItemRequirementStack choice = new ItemRequirementStack(Arrays.asList(
-                new ItemRequirementStack(Items.IRON_INGOT, 0, 1), new ItemRequirementStack(Items.GOLD_INGOT, 0, 1)), 1);
-        CompiledRecipe alternatives = recipe("array").add(new RecipeRequirement<>(ITEM, INPUT, choice)).build(TYPES::ordinalOf);
+        ItemRequirementStack choice = new ItemRequirementStack(
+                Arrays.asList(
+                        new ItemRequirementStack(Items.IRON_INGOT, 0, 1),
+                        new ItemRequirementStack(Items.GOLD_INGOT, 0, 1)),
+                1);
+        CompiledRecipe alternatives = recipe("array")
+                .add(new RecipeRequirement<>(ITEM, INPUT, choice))
+                .build(TYPES::ordinalOf);
         CompiledRecipe liquid = recipe("liquid").add(water(100)).build(TYPES::ordinalOf);
         CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Arrays.asList(plain, alternatives, liquid));
         long before = empty.getRevision();
@@ -539,14 +670,19 @@ public class ParallelSolverTransactionTest {
         }
     }
 
-    @Test public void sharedFluidCompletesOneGroupWithoutPoolingIsolatedGroupsAndDrainsLocalFirst() {
+    @Test
+    public void sharedFluidCompletesOneGroupWithoutPoolingIsolatedGroupsAndDrainsLocalFirst() {
         FlatFluidStorage local = tank(40), shared = tank(70);
         CompiledRecipe r = recipe("mix").add(water(100)).build(TYPES::ordinalOf);
         RecipeInventory.Builder inv = inventory().add(FLUID, INPUT, "", 3, local);
         assertNull(solver.solve(r, query(inv.build())));
         assertNull(solver.solve(r, query(inv.add(FLUID, INPUT, "", 4, tank(60)).build())));
-        Match m = solver.solve(r, query(inventory().add(FLUID, INPUT, "", 0, shared)
-                .add(FLUID, INPUT, "", 3, local).build()));
+        Match m = solver.solve(
+                r,
+                query(inventory()
+                        .add(FLUID, INPUT, "", 0, shared)
+                        .add(FLUID, INPUT, "", 3, local)
+                        .build()));
         assertEquals(3, m.group);
         assertEquals(40, local.getTankDirect(0).amount);
         assertEquals(70, shared.getTankDirect(0).amount);
@@ -555,16 +691,21 @@ public class ParallelSolverTransactionTest {
         assertEquals(10, shared.getTankDirect(0).amount);
     }
 
-    @Test public void liquidRequiresMatchingKindQuantityAndTagAndCachesStayInventoryLocal() {
+    @Test
+    public void liquidRequiresMatchingKindQuantityAndTagAndCachesStayInventoryLocal() {
         NBTTagCompound data = new NBTTagCompound();
         data.setInteger("grade", 3);
-        CompiledRecipe recipe = recipe("tagged").add(new RecipeRequirement<>(FLUID, INPUT,
-                new FluidRequirementStack(FluidRegistry.WATER, data, 100))).build(TYPES::ordinalOf);
+        CompiledRecipe recipe = recipe("tagged")
+                .add(new RecipeRequirement<>(FLUID, INPUT, new FluidRequirementStack(FluidRegistry.WATER, data, 100)))
+                .build(TYPES::ordinalOf);
         CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(recipe));
         CompiledRecipeBook.Cache cache = new CompiledRecipeBook.Cache();
-        for (FluidStack stack : Arrays.asList(new FluidStack(FluidRegistry.WATER, 100, data),
-                new FluidStack(FluidRegistry.LAVA, 100, data), new FluidStack(FluidRegistry.WATER, 99, data),
-                new FluidStack(FluidRegistry.WATER, 100), new FluidStack(FluidRegistry.WATER, 100, data))) {
+        for (FluidStack stack : Arrays.asList(
+                new FluidStack(FluidRegistry.WATER, 100, data),
+                new FluidStack(FluidRegistry.LAVA, 100, data),
+                new FluidStack(FluidRegistry.WATER, 99, data),
+                new FluidStack(FluidRegistry.WATER, 100),
+                new FluidStack(FluidRegistry.WATER, 100, data))) {
             FlatFluidStorage tank = new FlatFluidStorage(1, 1000);
             tank.fill(stack, true);
             RecipeQuery q = query(inventory().add(FLUID, INPUT, "", 0, tank).build());
@@ -575,31 +716,52 @@ public class ParallelSolverTransactionTest {
         }
     }
 
-    @Test public void zeroRollSkipsEmptyInventoryButCustomRequirementStillUsesItsOwnCheck() {
-        CompiledRecipe rolled = com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder
-                .newBuilder("roll", MACHINE.toString(), 10)
-                .item(new ItemRequirementStack(Items.IRON_INGOT, 0, 1), INPUT).setMinMaxAmount(0, 0)
-                .definition().compile(TYPES);
+    @Test
+    public void zeroRollSkipsEmptyInventoryButCustomRequirementStillUsesItsOwnCheck() {
+        CompiledRecipe rolled = com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder.newBuilder(
+                        "roll", MACHINE.toString(), 10)
+                .item(new ItemRequirementStack(Items.IRON_INGOT, 0, 1), INPUT)
+                .setMinMaxAmount(0, 0)
+                .definition()
+                .compile(TYPES);
         RecipeQuery empty = query(inventory().build());
         CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(rolled));
         assertTrue(book.find(empty, null).execution().start());
-        CompiledRecipe custom = recipe("custom").add(new RecipeRequirement<>(ITEM, INPUT,
-                new ItemRequirementStack(Items.IRON_INGOT, 0, 1), false, 1, "", false, false))
+        CompiledRecipe custom = recipe("custom")
+                .add(new RecipeRequirement<>(
+                        ITEM, INPUT, new ItemRequirementStack(Items.IRON_INGOT, 0, 1), false, 1, "", false, false))
                 .build(TYPES::ordinalOf);
         assertNull(solver.solve(custom, empty));
-        assertNotNull(solver.solve(custom, query(inventory().add(ITEM, INPUT, "", 0, iron(1)).build())));
+        assertNotNull(solver.solve(
+                custom, query(inventory().add(ITEM, INPUT, "", 0, iron(1)).build())));
     }
 
-    @Test public void emptyInputsReadOnceAndNeverProbeOutput() {
-        class ItemsProbe extends net.minecraftforge.items.ItemStackHandler implements com.shiver.mmceu.api.resource.ResourceHandler {
+    @Test
+    public void emptyInputsReadOnceAndNeverProbeOutput() {
+        class ItemsProbe extends net.minecraftforge.items.ItemStackHandler
+                implements com.shiver.mmceu.api.resource.ResourceHandler {
             int reads;
-            ItemsProbe() { super(27); }
-            @Override public ItemStack getStackInSlot(int slot) { reads++; return super.getStackInSlot(slot); }
+
+            ItemsProbe() {
+                super(27);
+            }
+
+            @Override
+            public ItemStack getStackInSlot(int slot) {
+                reads++;
+                return super.getStackInSlot(slot);
+            }
         }
-        class TankProbe extends net.minecraftforge.fluids.FluidTank implements com.shiver.mmceu.api.resource.ResourceHandler {
+        class TankProbe extends net.minecraftforge.fluids.FluidTank
+                implements com.shiver.mmceu.api.resource.ResourceHandler {
             int reads;
-            TankProbe() { super(1000); }
-            @Override public net.minecraftforge.fluids.capability.IFluidTankProperties[] getTankProperties() {
+
+            TankProbe() {
+                super(1000);
+            }
+
+            @Override
+            public net.minecraftforge.fluids.capability.IFluidTankProperties[] getTankProperties() {
                 reads++;
                 return super.getTankProperties();
             }
@@ -607,13 +769,21 @@ public class ParallelSolverTransactionTest {
         ItemsProbe items = new ItemsProbe();
         TankProbe input = new TankProbe(), output = new TankProbe();
         input.fill(new FluidStack(FluidRegistry.WATER, 99), true);
-        RecipeInventory inv = inventory().add(ITEM, INPUT, "", 1, items)
-                .add(FLUID, INPUT, "", 1, input).add(FLUID, OUTPUT, "", 1, output).build();
-        RecipeRequirement<?, ?, ?> result = new RecipeRequirement<>(FLUID, OUTPUT,
-                new FluidRequirementStack(FluidRegistry.LAVA, 1));
-        for (RecipeRequirement<?, ?, ?> missing : Arrays.asList(water(100), item(Items.IRON_INGOT, 1),
-                new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Collections.singletonList(
-                        new ItemRequirementStack(Items.IRON_INGOT, 0, 1)), 1)))) {
+        RecipeInventory inv = inventory()
+                .add(ITEM, INPUT, "", 1, items)
+                .add(FLUID, INPUT, "", 1, input)
+                .add(FLUID, OUTPUT, "", 1, output)
+                .build();
+        RecipeRequirement<?, ?, ?> result =
+                new RecipeRequirement<>(FLUID, OUTPUT, new FluidRequirementStack(FluidRegistry.LAVA, 1));
+        for (RecipeRequirement<?, ?, ?> missing : Arrays.asList(
+                water(100),
+                item(Items.IRON_INGOT, 1),
+                new RecipeRequirement<>(
+                        ITEM,
+                        INPUT,
+                        new ItemRequirementStack(
+                                Collections.singletonList(new ItemRequirementStack(Items.IRON_INGOT, 0, 1)), 1)))) {
             assertNull(solver.solve(recipe("empty").add(missing).add(result).build(TYPES::ordinalOf), query(inv)));
         }
         assertEquals(27, items.reads);
@@ -622,16 +792,20 @@ public class ParallelSolverTransactionTest {
         assertEquals(99, input.getFluidAmount());
     }
 
-    @Test public void scaledTriggersRearmOnlyOnRetreatAndRememberPaidLinesAfterLoad() {
+    @Test
+    public void scaledTriggersRearmOnlyOnRetreatAndRememberPaidLinesAfterLoad() {
         LongEnergyStorage buffer = new LongEnergyStorage(100);
         buffer.setEnergyLong(100);
         RecipeInventory inv = inventory().add(ENERGY, INPUT, "", 0, buffer).build();
         modifiers.set(ModifierLedger.Layer.UPGRADE, 8, new ModifierLedger.Factor(2, 1, 1, .5));
-        CompiledRecipe r = recipe("trigger").duration(10).parallel(1)
+        CompiledRecipe r = recipe("trigger")
+                .duration(10)
+                .parallel(1)
                 .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(10, false))
                         .withExecutionOptions(false, 4, false, false))
                 .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(2, false))
-                        .withExecutionOptions(false, 4, true, false)).build(TYPES::ordinalOf);
+                        .withExecutionOptions(false, 4, true, false))
+                .build(TYPES::ordinalOf);
         RecipeExecution batch = solver.solve(r, query(inv)).execution();
         assertTrue(batch.start());
         assertEquals(5, batch.duration);
@@ -652,19 +826,29 @@ public class ParallelSolverTransactionTest {
         assertEquals(86, buffer.getEnergyLong());
     }
 
-    @Test public void tickChanceIsIndependentAndBlockedOutputRollSurvivesSave() {
+    @Test
+    public void tickChanceIsIndependentAndBlockedOutputRollSurvivesSave() {
         LongEnergyStorage buffer = new LongEnergyStorage(400);
         buffer.setEnergyLong(400);
         LongEnergyStorage output = new LongEnergyStorage(1);
-        RecipeInventory inv = inventory().add(ENERGY, INPUT, "", 0, buffer).add(ENERGY, OUTPUT, "", 0, output).build();
-        CompiledRecipe r = recipe("chance").duration(300).parallel(1)
-                .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(1, true), true, .5f, "", true, false))
-                .add(new RecipeRequirement<>(ENERGY, OUTPUT, new EnergyRequirementStack(1, false), false, .5f, "", true, false))
+        RecipeInventory inv = inventory()
+                .add(ENERGY, INPUT, "", 0, buffer)
+                .add(ENERGY, OUTPUT, "", 0, output)
+                .build();
+        CompiledRecipe r = recipe("chance")
+                .duration(300)
+                .parallel(1)
+                .add(new RecipeRequirement<>(
+                        ENERGY, INPUT, new EnergyRequirementStack(1, true), true, .5f, "", true, false))
+                .add(new RecipeRequirement<>(
+                        ENERGY, OUTPUT, new EnergyRequirementStack(1, false), false, .5f, "", true, false))
                 .build(TYPES::ordinalOf);
         RecipeExecution batch = solver.solve(r, query(inv)).execution();
         assertTrue(batch.start());
         ExecutionSlotPool.TickCost cost = batch.bind(inv);
-        for (int i = 0; i < 256; i++) assertEquals(BlockingReason.NONE, cost.debit());
+        for (int i = 0; i < 256; i++) {
+            assertEquals(BlockingReason.NONE, cost.debit());
+        }
         assertTrue(buffer.getEnergyLong() > 144 && buffer.getEnergyLong() < 400);
         output.setEnergyLong(1);
         assertFalse(batch.finish(inv, ResultChance.GUARANTEED));
@@ -674,12 +858,16 @@ public class ParallelSolverTransactionTest {
         RecipeExecution restored = new RecipeExecution(r, 1, data, TYPES);
         output.setEnergyLong(0);
         assertTrue(restored.finish(inv, new ResultChance(0) {
-            @Override public boolean canWork(float chance) { throw new AssertionError("rerolled"); }
+            @Override
+            public boolean canWork(float chance) {
+                throw new AssertionError("rerolled");
+            }
         }));
         assertEquals(1, output.getEnergyLong());
     }
 
-    @Test public void tickFluidUsesPartialNbtAndTransactionalFailuresReportTheCorrectSide() {
+    @Test
+    public void tickFluidUsesPartialNbtAndTransactionalFailuresReportTheCorrectSide() {
         NBTTagCompound filter = new NBTTagCompound();
         filter.setInteger("grade", 4);
         NBTTagCompound supplied = filter.copy();
@@ -687,8 +875,18 @@ public class ParallelSolverTransactionTest {
         FlatFluidStorage tank = new FlatFluidStorage(1, 1000);
         tank.fill(new FluidStack(FluidRegistry.WATER, 15, supplied), true);
         RecipeInventory inv = inventory().add(FLUID, INPUT, "", 0, tank).build();
-        CompiledRecipe r = recipe("tagged").parallel(1).add(new RecipeRequirement<>(FLUID, INPUT,
-                new FluidRequirementStack(FluidRegistry.WATER, filter, 10), true, 1, "", false, false)).build(TYPES::ordinalOf);
+        CompiledRecipe r = recipe("tagged")
+                .parallel(1)
+                .add(new RecipeRequirement<>(
+                        FLUID,
+                        INPUT,
+                        new FluidRequirementStack(FluidRegistry.WATER, filter, 10),
+                        true,
+                        1,
+                        "",
+                        false,
+                        false))
+                .build(TYPES::ordinalOf);
         RecipeExecution batch = solver.solve(r, query(inv)).execution();
         assertTrue(batch.start());
         ExecutionSlotPool.TickCost cost = batch.bind(inv);
@@ -698,9 +896,16 @@ public class ParallelSolverTransactionTest {
         for (int ignore = 0; ignore <= 2; ignore++) {
             LongEnergyStorage src = new LongEnergyStorage(10), dst = new LongEnergyStorage(10);
             src.setEnergyLong(10);
-            RecipeInventory stores = inventory().add(ENERGY, INPUT, "", 0, src).add(ENERGY, OUTPUT, "", 0, dst).build();
+            RecipeInventory stores = inventory()
+                    .add(ENERGY, INPUT, "", 0, src)
+                    .add(ENERGY, OUTPUT, "", 0, dst)
+                    .build();
             CompiledRecipe energy = RecipeBuilder.newBuilder("output", MACHINE.toString(), 10)
-                    .addEnergyPerTickInput(10).addEnergyPerTickOutput(2).setIgnoreOutputCheck(ignore == 1).definition().compile(TYPES);
+                    .addEnergyPerTickInput(10)
+                    .addEnergyPerTickOutput(2)
+                    .setIgnoreOutputCheck(ignore == 1)
+                    .definition()
+                    .compile(TYPES);
             RecipeQuery q = new RecipeQuery(stores, 0, 0, modifiers.resolved(), 1, ignore == 2, ConditionContext.EMPTY);
             RecipeExecution running = solver.solve(energy, q).execution();
             assertTrue(running.start());
@@ -713,13 +918,19 @@ public class ParallelSolverTransactionTest {
         }
     }
 
-    @Test public void groupMasksFilterAcrossWordsBeforeInputChecksAndInvalidateCache() {
-        var modes = new com.shiver.mmceu.machine.mode.ModeState(Arrays.asList("a=0","a=1","b=0","b=1","b=2"), () -> {});
+    @Test
+    public void groupMasksFilterAcrossWordsBeforeInputChecksAndInvalidateCache() {
+        var modes =
+                new com.shiver.mmceu.machine.mode.ModeState(Arrays.asList("a=0", "a=1", "b=0", "b=1", "b=2"), () -> {});
         java.util.Map<String, Integer> required = new java.util.LinkedHashMap<>();
         required.put("a", 1);
         required.put("b", 2);
         java.util.List<CompiledRecipe> recipes = new java.util.ArrayList<>();
-        for (int i = 0; i < 130; i++) recipes.add(recipe("both_" + i).controls(required, Collections.emptyList()).build(TYPES::ordinalOf));
+        for (int i = 0; i < 130; i++) {
+            recipes.add(recipe("both_" + i)
+                    .controls(required, Collections.emptyList())
+                    .build(TYPES::ordinalOf));
+        }
         CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, recipes);
         CompiledRecipeBook.Cache cache = new CompiledRecipeBook.Cache();
         RecipeQuery q = query(inventory().build());
@@ -728,10 +939,12 @@ public class ParallelSolverTransactionTest {
         assertNull(book.find(q, cache));
         modes.select("b", 2);
         long[][] shortlist = book.shortlist(q.inventory.snapshot(), 0, q.modifiers, 1, "", q.selections, null);
-        assertArrayEquals(new long[]{0, 0, 0}, shortlist[0]);
+        assertArrayEquals(new long[] {0, 0, 0}, shortlist[0]);
         q.selections = modes.snapshot();
         assertNotNull(book.find(q, cache));
-        assertArrayEquals(new long[]{-1, -1, 3}, book.shortlist(q.inventory.snapshot(), 0, q.modifiers, 1, "", q.selections, null)[0]);
+        assertArrayEquals(
+                new long[] {-1, -1, 3},
+                book.shortlist(q.inventory.snapshot(), 0, q.modifiers, 1, "", q.selections, null)[0]);
         NBTTagCompound tag = new NBTTagCompound();
         modes.write(tag);
         modes.select("a", 0);
@@ -741,17 +954,27 @@ public class ParallelSolverTransactionTest {
         assertEquals(2, modes.get("b"));
     }
 
-    @Test public void ledgerRebindsRunningEnergyOnSpeedChangesAndHonorsAttemptFactors() throws Exception {
+    @Test
+    public void ledgerRebindsRunningEnergyOnSpeedChangesAndHonorsAttemptFactors() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             LongEnergyStorage energy = f.hatches[0].storage.getEnergy();
             energy.setEnergyLong(300);
-            CompiledRecipe r = recipe("live").duration(20).parallel(1)
+            CompiledRecipe r = recipe("live")
+                    .duration(20)
+                    .parallel(1)
                     .preCheck(ctx -> ctx.multiply(ENERGY, 1, 1, .5))
-                    .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(5, true), true, 1, "primary", true, false))
+                    .add(new RecipeRequirement<>(
+                            ENERGY, INPUT, new EnergyRequirementStack(5, true), true, 1, "primary", true, false))
                     .build(f.types::ordinalOf);
-            TileController tile = attach(f, 0, new CompiledRecipeDriver(new CompiledRecipeBook(f.types, MACHINE, Collections.singletonList(r))));
+            TileController tile = attach(
+                    f,
+                    0,
+                    new CompiledRecipeDriver(new CompiledRecipeBook(f.types, MACHINE, Collections.singletonList(r))));
             f.form();
-            for (int i = 1; i <= 3; i++) { f.scheduler.tick(i); f.scheduler.awaitIdle(); }
+            for (int i = 1; i <= 3; i++) {
+                f.scheduler.tick(i);
+                f.scheduler.awaitIdle();
+            }
             assertEquals(290, energy.getEnergyLong());
             tile.modifiers().set(ModifierLedger.Layer.UPGRADE, 5, new ModifierLedger.Factor(2, 1, 1, .5));
             assertEquals(5, tile.slots().get(0).durationTicks());

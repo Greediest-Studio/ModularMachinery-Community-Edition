@@ -9,7 +9,6 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 
-/** Short-lived outline pass. Does not edit placement state, mesh queues or the preview grid. */
 final class ServerDiagnosticOverlay {
     private final BlockPos controller;
     private final ResourceLocation machine;
@@ -18,7 +17,8 @@ final class ServerDiagnosticOverlay {
     private final long expiry = Minecraft.getSystemTime() + 10_000L;
     private final int dimension = Minecraft.getMinecraft().world.provider.getDimension();
 
-    ServerDiagnosticOverlay(BlockPos controller, ResourceLocation machine, EnumFacing facing, StructureDiagnostic diagnostic) {
+    ServerDiagnosticOverlay(
+            BlockPos controller, ResourceLocation machine, EnumFacing facing, StructureDiagnostic diagnostic) {
         this.controller = controller;
         this.machine = machine;
         this.facing = facing;
@@ -31,9 +31,13 @@ final class ServerDiagnosticOverlay {
 
     boolean render(float partialTicks) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.world == null || mc.world.provider.getDimension() != dimension || Minecraft.getSystemTime() >= expiry) return false;
+        if (mc.world == null || mc.world.provider.getDimension() != dimension || Minecraft.getSystemTime() >= expiry) {
+            return false;
+        }
         Entity camera = mc.getRenderViewEntity();
-        if (camera == null) return true;
+        if (camera == null) {
+            return true;
+        }
         double cx = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * partialTicks;
         double cy = camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * partialTicks;
         double cz = camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * partialTicks;
@@ -47,10 +51,17 @@ final class ServerDiagnosticOverlay {
                 float green = 0.1F, blue = 0.1F;
                 switch (fault.kind) {
                     case WRONG_STATE:
-                    case WRONG_BLOCK: green = 0.55F; break;
-                    case WRONG_NBT: blue = 1.0F; break;
-                    case CHUNK_UNLOADED: green = 0.95F; break;
-                    default: break;
+                    case WRONG_BLOCK:
+                        green = 0.55F;
+                        break;
+                    case WRONG_NBT:
+                        blue = 1.0F;
+                        break;
+                    case CHUNK_UNLOADED:
+                        green = 0.95F;
+                        break;
+                    default:
+                        break;
                 }
                 RenderGlobal.drawBoundingBox(x, y, z, x + 1, y + 1, z + 1, 1, green, blue, 1);
             }

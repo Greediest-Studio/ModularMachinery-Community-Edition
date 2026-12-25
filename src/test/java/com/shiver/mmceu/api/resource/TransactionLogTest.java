@@ -1,8 +1,8 @@
 package com.shiver.mmceu.api.resource;
 
-import org.junit.Test;
-
 import static org.junit.Assert.*;
+
+import org.junit.Test;
 
 public class TransactionLogTest {
     private final TransactionLog tx = new TransactionLog();
@@ -10,8 +10,13 @@ public class TransactionLogTest {
 
     private void record(String name) {
         tx.record(new TransactionLog.Action() {
-            public void commit() { events.append('+').append(name); }
-            public void rollback() { events.append('-').append(name); }
+            public void commit() {
+                events.append('+').append(name);
+            }
+
+            public void rollback() {
+                events.append('-').append(name);
+            }
         });
     }
 
@@ -50,8 +55,13 @@ public class TransactionLogTest {
     public void failureUnwindsEverythingEvenWhenAnUndoThrows() {
         record("first");
         tx.record(new TransactionLog.Action() {
-            public void commit() { throw new IllegalArgumentException("commit"); }
-            public void rollback() { throw new IllegalStateException("undo"); }
+            public void commit() {
+                throw new IllegalArgumentException("commit");
+            }
+
+            public void rollback() {
+                throw new IllegalStateException("undo");
+            }
         });
         record("last");
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, tx::commit);

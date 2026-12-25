@@ -9,31 +9,65 @@ import thecodex6824.thaumicaugmentation.api.impetus.CapabilityImpetusStorage;
 import thecodex6824.thaumicaugmentation.api.impetus.IImpetusStorage;
 
 public final class ThaumicAugmentationPlugin extends MagicPlugin {
-    public ThaumicAugmentationPlugin() { super("thaumicaugmentation", "impetus"); }
-    @Override public void registerHatches(HatchRegistry registry) {
+    public ThaumicAugmentationPlugin() {
+        super("thaumicaugmentation", "impetus");
+    }
+
+    @Override
+    public void registerHatches(HatchRegistry registry) {
         pair(registry, "impetus", 1000000, Port::new);
     }
+
     private static final class Port implements HatchBehavior {
         private Adapter storage;
-        @Override public <T> T getCapability(HatchContext ctx, Capability<T> cap, EnumFacing side) {
-            if (cap == null || cap != CapabilityImpetusStorage.IMPETUS_STORAGE) return null;
-            if (storage == null) storage = new Adapter(ctx);
+
+        @Override
+        public <T> T getCapability(HatchContext ctx, Capability<T> cap, EnumFacing side) {
+            if (cap == null || cap != CapabilityImpetusStorage.IMPETUS_STORAGE) {
+                return null;
+            }
+            if (storage == null) {
+                storage = new Adapter(ctx);
+            }
             return storage.cast();
         }
     }
+
     private static final class Adapter implements IImpetusStorage {
         private final HatchContext ctx;
         private final MagicBuffer buffer;
+
         Adapter(HatchContext ctx) {
             this.ctx = ctx;
             buffer = (MagicBuffer) ctx.behavior(StorageBehavior.class).handler();
         }
-        <T> T cast() { return CapabilityImpetusStorage.IMPETUS_STORAGE.cast(this); }
-        public long receiveEnergy(long n, boolean simulate) { return canReceive() ? buffer.fill("", n, simulate) : 0; }
-        public long extractEnergy(long n, boolean simulate) { return canExtract() ? buffer.drain("", n, simulate) : 0; }
-        public long getEnergyStored() { return buffer.amount(); }
-        public long getMaxEnergyStored() { return buffer.capacity(); }
-        public boolean canReceive() { return ctx.ioRole() == HatchRole.INPUT; }
-        public boolean canExtract() { return ctx.ioRole() == HatchRole.OUTPUT; }
+
+        <T> T cast() {
+            return CapabilityImpetusStorage.IMPETUS_STORAGE.cast(this);
+        }
+
+        public long receiveEnergy(long n, boolean simulate) {
+            return canReceive() ? buffer.fill("", n, simulate) : 0;
+        }
+
+        public long extractEnergy(long n, boolean simulate) {
+            return canExtract() ? buffer.drain("", n, simulate) : 0;
+        }
+
+        public long getEnergyStored() {
+            return buffer.amount();
+        }
+
+        public long getMaxEnergyStored() {
+            return buffer.capacity();
+        }
+
+        public boolean canReceive() {
+            return ctx.ioRole() == HatchRole.INPUT;
+        }
+
+        public boolean canExtract() {
+            return ctx.ioRole() == HatchRole.OUTPUT;
+        }
     }
 }

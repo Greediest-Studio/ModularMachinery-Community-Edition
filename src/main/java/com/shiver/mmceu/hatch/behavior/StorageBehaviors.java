@@ -9,43 +9,55 @@ import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.hatch.storage.HybridMultiStorage;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Supplier;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidStack;
 
-import java.util.HashSet;
-import java.util.Objects;
-import java.util.Set;
-import java.util.function.Supplier;
-
 public final class StorageBehaviors {
     private StorageBehaviors() {}
 
     public static StorageBehavior<FlatItemStorage> items(int slots, int maxStack) {
-        if (slots <= 0 || maxStack <= 0) throw new IllegalArgumentException("Invalid item dimensions");
-        return new StorageBehavior<>(BuiltinResources.ITEM, () -> new FlatItemStorage(slots, maxStack), ITEMS, ResourceMask.ITEM);
+        if (slots <= 0 || maxStack <= 0) {
+            throw new IllegalArgumentException("Invalid item dimensions");
+        }
+        return new StorageBehavior<>(
+                BuiltinResources.ITEM, () -> new FlatItemStorage(slots, maxStack), ITEMS, ResourceMask.ITEM);
     }
 
     public static StorageBehavior<FlatFluidStorage> fluids(int tanks, int capacity, boolean oneFluidOneSlot) {
-        if (tanks <= 0 || capacity <= 0) throw new IllegalArgumentException("Invalid tank dimensions");
-        return new StorageBehavior<>(BuiltinResources.FLUID, () -> new FlatFluidStorage(tanks, capacity, oneFluidOneSlot),
-                FLUIDS, ResourceMask.FLUID);
+        if (tanks <= 0 || capacity <= 0) {
+            throw new IllegalArgumentException("Invalid tank dimensions");
+        }
+        return new StorageBehavior<>(
+                BuiltinResources.FLUID,
+                () -> new FlatFluidStorage(tanks, capacity, oneFluidOneSlot),
+                FLUIDS,
+                ResourceMask.FLUID);
     }
 
     public static StorageBehavior<LongEnergyStorage> energy(long capacity, long maxReceive, long maxExtract) {
-        if (capacity <= 0 || maxReceive < 0 || maxExtract < 0) throw new IllegalArgumentException("Invalid energy bounds");
-        return new StorageBehavior<>(BuiltinResources.ENERGY, () -> new LongEnergyStorage(capacity, maxReceive, maxExtract),
-                ENERGY, ResourceMask.ENERGY);
+        if (capacity <= 0 || maxReceive < 0 || maxExtract < 0) {
+            throw new IllegalArgumentException("Invalid energy bounds");
+        }
+        return new StorageBehavior<>(
+                BuiltinResources.ENERGY,
+                () -> new LongEnergyStorage(capacity, maxReceive, maxExtract),
+                ENERGY,
+                ResourceMask.ENERGY);
     }
 
-    /** For extension payloads use custom with a dedicated codec. */
     public static StorageBehavior<HybridMultiStorage> hybrid(Supplier<HybridMultiStorage> factory) {
         return new StorageBehavior<>(null, factory, HYBRID, ResourceMask.CUSTOM);
     }
 
-    public static <H> StorageBehavior<H> custom(ResourceType<?, ?, H> type, Supplier<? extends H> factory, NbtCodec<H> codec) {
+    public static <H> StorageBehavior<H> custom(
+            ResourceType<?, ?, H> type, Supplier<? extends H> factory, NbtCodec<H> codec) {
         return new StorageBehavior<>(Objects.requireNonNull(type), factory, codec, ResourceMask.CUSTOM);
     }
 
@@ -54,10 +66,11 @@ public final class StorageBehaviors {
             NBTTagList entries = new NBTTagList();
             for (int i = 0; i < storage.getSlots(); i++) {
                 ItemStack stack = storage.getSlotDirect(i);
-                if (stack.isEmpty()) continue;
+                if (stack.isEmpty()) {
+                    continue;
+                }
                 NBTTagCompound entry = stack.writeToNBT(new NBTTagCompound()).copy();
                 entry.setInteger("Slot", i);
-                // The vanilla Count byte cannot represent overstacked slots.
                 entry.setInteger("Size", stack.getCount());
                 entry.setByte("Count", (byte) 1);
                 entries.appendTag(entry);
@@ -72,7 +85,11 @@ public final class StorageBehaviors {
                 NBTTagCompound entry = entries.getCompoundTagAt(i);
                 int index = entry.getInteger("Slot");
                 int size = entry.getInteger("Size");
-                if (!entry.hasKey("Slot", 99) || index < 0 || index >= slots.length || slots[index] != null || size <= 0) {
+                if (!entry.hasKey("Slot", 99)
+                        || index < 0
+                        || index >= slots.length
+                        || slots[index] != null
+                        || size <= 0) {
                     MMCEUMod.LOG.warn("Skipping invalid or duplicate item slot {} (size {})", index, size);
                     continue;
                 }
@@ -82,11 +99,15 @@ public final class StorageBehaviors {
                     continue;
                 }
                 int limit = storage.getSlotLimit(index);
-                if (size > limit) MMCEUMod.LOG.warn("Clamping item slot {} from {} to {}", index, size, limit);
+                if (size > limit) {
+                    MMCEUMod.LOG.warn("Clamping item slot {} from {} to {}", index, size, limit);
+                }
                 stack.setCount(Math.min(size, limit));
                 slots[index] = stack;
             }
-            for (int i = 0; i < slots.length; i++) storage.setStackInSlot(i, slots[i] == null ? ItemStack.EMPTY : slots[i]);
+            for (int i = 0; i < slots.length; i++) {
+                storage.setStackInSlot(i, slots[i] == null ? ItemStack.EMPTY : slots[i]);
+            }
         }
     };
 
@@ -95,7 +116,9 @@ public final class StorageBehaviors {
             NBTTagList entries = new NBTTagList();
             for (int i = 0; i < storage.getTankCount(); i++) {
                 FluidStack stack = storage.getTankDirect(i);
-                if (stack == null) continue;
+                if (stack == null) {
+                    continue;
+                }
                 NBTTagCompound entry = stack.writeToNBT(new NBTTagCompound()).copy();
                 entry.setInteger("Tank", i);
                 entries.appendTag(entry);
@@ -116,7 +139,8 @@ public final class StorageBehaviors {
                 }
                 FluidStack fluid = FluidStack.loadFluidStackFromNBT(entry);
                 if (fluid == null || fluid.amount <= 0 || (seen != null && !seen.add(fluid.getFluid()))) {
-                    MMCEUMod.LOG.warn("Skipping invalid or duplicate fluid {} in tank {}", entry.getString("FluidName"), index);
+                    MMCEUMod.LOG.warn(
+                            "Skipping invalid or duplicate fluid {} in tank {}", entry.getString("FluidName"), index);
                     continue;
                 }
                 int capacity = storage.getTankCapacity(index);
@@ -131,7 +155,10 @@ public final class StorageBehaviors {
     };
 
     private static final NbtCodec<LongEnergyStorage> ENERGY = new NbtCodec<LongEnergyStorage>() {
-        public void write(LongEnergyStorage storage, NBTTagCompound tag) { tag.setLong("Energy", storage.getEnergyLong()); }
+        public void write(LongEnergyStorage storage, NBTTagCompound tag) {
+            tag.setLong("Energy", storage.getEnergyLong());
+        }
+
         public void read(LongEnergyStorage storage, NBTTagCompound tag) {
             storage.setEnergyLong(Math.max(0L, Math.min(storage.getCapacityLong(), tag.getLong("Energy"))));
         }
@@ -139,15 +166,27 @@ public final class StorageBehaviors {
 
     private static final NbtCodec<HybridMultiStorage> HYBRID = new NbtCodec<HybridMultiStorage>() {
         public void write(HybridMultiStorage storage, NBTTagCompound tag) {
-            if (storage.getItems() != null) ITEMS.write(storage.getItems(), tag);
-            if (storage.getFluids() != null) FLUIDS.write(storage.getFluids(), tag);
-            if (storage.getEnergy() != null) ENERGY.write(storage.getEnergy(), tag);
+            if (storage.getItems() != null) {
+                ITEMS.write(storage.getItems(), tag);
+            }
+            if (storage.getFluids() != null) {
+                FLUIDS.write(storage.getFluids(), tag);
+            }
+            if (storage.getEnergy() != null) {
+                ENERGY.write(storage.getEnergy(), tag);
+            }
         }
 
         public void read(HybridMultiStorage storage, NBTTagCompound tag) {
-            if (storage.getItems() != null) ITEMS.read(storage.getItems(), tag);
-            if (storage.getFluids() != null) FLUIDS.read(storage.getFluids(), tag);
-            if (storage.getEnergy() != null) ENERGY.read(storage.getEnergy(), tag);
+            if (storage.getItems() != null) {
+                ITEMS.read(storage.getItems(), tag);
+            }
+            if (storage.getFluids() != null) {
+                FLUIDS.read(storage.getFluids(), tag);
+            }
+            if (storage.getEnergy() != null) {
+                ENERGY.read(storage.getEnergy(), tag);
+            }
         }
     };
 }

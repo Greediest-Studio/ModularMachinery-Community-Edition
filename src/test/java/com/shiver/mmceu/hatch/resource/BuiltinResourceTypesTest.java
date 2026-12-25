@@ -1,11 +1,20 @@
 package com.shiver.mmceu.hatch.resource;
 
+import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
+import static java.util.Arrays.asList;
+import static java.util.Collections.singletonList;
+import static net.minecraftforge.fluids.FluidRegistry.LAVA;
+import static net.minecraftforge.fluids.FluidRegistry.WATER;
+import static org.junit.Assert.*;
+
 import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
@@ -17,16 +26,6 @@ import net.minecraftforge.items.ItemStackHandler;
 import net.minecraftforge.oredict.OreDictionary;
 import org.junit.BeforeClass;
 import org.junit.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
-import static java.util.Arrays.asList;
-import static java.util.Collections.singletonList;
-import static net.minecraftforge.fluids.FluidRegistry.LAVA;
-import static net.minecraftforge.fluids.FluidRegistry.WATER;
-import static org.junit.Assert.*;
 
 public class BuiltinResourceTypesTest {
     private final TransactionLog tx = new TransactionLog();
@@ -97,8 +96,8 @@ public class BuiltinResourceTypesTest {
         assertTrue(storage.getSlotDirect(0).isEmpty());
         tx.clear();
         ItemStackHandler external = new ItemStackHandler(1);
-        assertTrue(ITEM.reserveOutput(new ItemRequirementStack(Items.IRON_INGOT, 0, 550), 1,
-                                      asList(storage, external), tx));
+        assertTrue(ITEM.reserveOutput(
+                new ItemRequirementStack(Items.IRON_INGOT, 0, 550), 1, asList(storage, external), tx));
         tx.commit();
         assertEquals(512, storage.getSlotDirect(0).getCount());
         assertEquals(38, external.getStackInSlot(0).getCount());
@@ -197,7 +196,8 @@ public class BuiltinResourceTypesTest {
         fluids.drain(30, true);
         LongEnergyStorage nativeEnergy = new LongEnergyStorage(500, 0, 500, 500);
         EnergyStorage external = new EnergyStorage(100) {
-            @Override public int receiveEnergy(int max, boolean simulate) {
+            @Override
+            public int receiveEnergy(int max, boolean simulate) {
                 return super.receiveEnergy(simulate ? max : max / 2, simulate);
             }
         };
@@ -234,9 +234,12 @@ public class BuiltinResourceTypesTest {
         ItemStackHandler items = new ItemStackHandler(1);
         items.setStackInSlot(0, new ItemStack(Items.DIAMOND, 10));
         FluidTank tank = new FluidTank(100) {
-            @Override public int fill(FluidStack resource, boolean doFill) {
+            @Override
+            public int fill(FluidStack resource, boolean doFill) {
                 int result = super.fill(resource, doFill);
-                if (doFill) throw new IllegalStateException("after fill");
+                if (doFill) {
+                    throw new IllegalStateException("after fill");
+                }
                 return result;
             }
         };
@@ -335,7 +338,8 @@ public class BuiltinResourceTypesTest {
 
     @Test
     public void networkRoundTripPreservesTagsAndLongAmounts() {
-        ItemRequirementStack item = new ItemRequirementStack(Items.DYE, OreDictionary.WILDCARD_VALUE, tag(2), 4_000_000_000L);
+        ItemRequirementStack item =
+                new ItemRequirementStack(Items.DYE, OreDictionary.WILDCARD_VALUE, tag(2), 4_000_000_000L);
         ItemRequirementStack ore = new ItemRequirementStack("mmceuTestDyes", 5);
         FluidRequirementStack fluid = new FluidRequirementStack(WATER, tag(3), 5_000_000_000L);
         EnergyRequirementStack energy = new EnergyRequirementStack(Long.MAX_VALUE, true);

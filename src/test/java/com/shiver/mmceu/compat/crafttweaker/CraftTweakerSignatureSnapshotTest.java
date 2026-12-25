@@ -1,18 +1,10 @@
 package com.shiver.mmceu.compat.crafttweaker;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.Assert.*;
+
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import org.junit.Test;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.commons.SimpleRemapper;
-import org.objectweb.asm.signature.SignatureReader;
-import org.objectweb.asm.tree.AnnotationNode;
-import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.FieldNode;
-import org.objectweb.asm.tree.MethodNode;
-import org.objectweb.asm.util.TraceSignatureVisitor;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,9 +18,16 @@ import java.util.Map;
 import java.util.StringJoiner;
 import java.util.TreeMap;
 import java.util.stream.Stream;
-
-import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.*;
+import org.junit.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.commons.SimpleRemapper;
+import org.objectweb.asm.signature.SignatureReader;
+import org.objectweb.asm.tree.AnnotationNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.util.TraceSignatureVisitor;
 
 public class CraftTweakerSignatureSnapshotTest {
     private static final Path CLASSES = Paths.get("build/classes/java/main");
@@ -36,14 +35,13 @@ public class CraftTweakerSignatureSnapshotTest {
     private static final String REGISTER = "Lcrafttweaker/annotations/ZenRegister;";
     private static final String ZEN = "Lstanhebben/zenscript/annotations/";
     private static final String PRIMER = "mods.modularmachinery.RecipePrimer";
-    private static final List<String> MEMBERS = Arrays.asList(
-            "ZenMethod", "ZenGetter", "ZenSetter", "ZenProperty", "ZenOperator");
-    private static final Gson JSON = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
+    private static final List<String> MEMBERS =
+            Arrays.asList("ZenMethod", "ZenGetter", "ZenSetter", "ZenProperty", "ZenOperator");
+    private static final Gson JSON =
+            new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
 
-    // Both the original class and its expansion are keyed by the same script name.
     private static class Snapshot extends TreeMap<String, Map<String, List<String>>> {}
 
-    // Regenerate intentionally with gradlew "-Dmmceu.updateCtSnapshot=true" test --tests "*CraftTweakerSignatureSnapshotTest"
     @Test
     public void registeredSignaturesMatchBaseline() throws IOException {
         List<ClassNode> registrations = readRegistrations();
@@ -61,7 +59,6 @@ public class CraftTweakerSignatureSnapshotTest {
             }
         }
 
-        // Resolve all names before rendering any signature, including forward references in generics.
         SimpleRemapper remapper = new SimpleRemapper(names);
         Snapshot actual = new Snapshot();
         for (ClassNode node : registrations) {
@@ -79,10 +76,15 @@ public class CraftTweakerSignatureSnapshotTest {
         }
         assertEquals("@ZenClass count", 67, names.size());
         assertEquals("@ZenExpansion count", 1, registrations.size() - names.size());
-        assertTrue("Missing RecipePrimer expansion", actual.containsKey(PRIMER)
-                && actual.get(PRIMER).containsKey("ZenExpansion"));
-        assertEquals("RecipePrimer extension methods", 20, actual.get(PRIMER).get("ZenExpansion").stream()
-                .filter(member -> member.startsWith("@ZenMethod")).count());
+        assertTrue(
+                "Missing RecipePrimer expansion",
+                actual.containsKey(PRIMER) && actual.get(PRIMER).containsKey("ZenExpansion"));
+        assertEquals(
+                "RecipePrimer extension methods",
+                20,
+                actual.get(PRIMER).get("ZenExpansion").stream()
+                        .filter(member -> member.startsWith("@ZenMethod"))
+                        .count());
 
         if (update) {
             Files.createDirectories(SNAPSHOT.getParent());
@@ -95,8 +97,8 @@ public class CraftTweakerSignatureSnapshotTest {
         try (Stream<Path> files = Files.walk(CLASSES)) {
             for (Path file : (Iterable<Path>) files.filter(p -> p.toString().endsWith(".class"))::iterator) {
                 ClassNode node = new ClassNode();
-                new ClassReader(Files.readAllBytes(file)).accept(node,
-                        ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                new ClassReader(Files.readAllBytes(file))
+                        .accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
                 if (annotation(node, REGISTER) != null) {
                     registrations.add(node);
                 }
@@ -123,8 +125,8 @@ public class CraftTweakerSignatureSnapshotTest {
         if (annotation.values != null) {
             for (int i = 0; i < annotation.values.size(); i += 2) {
                 Object value = annotation.values.get(i + 1);
-                // ASM encodes enum values (ZenOperator) as a descriptor and a constant name.
-                values.put((String) annotation.values.get(i), value instanceof String[] ? ((String[]) value)[1] : value);
+                values.put(
+                        (String) annotation.values.get(i), value instanceof String[] ? ((String[]) value)[1] : value);
             }
         }
         return values;
@@ -140,7 +142,8 @@ public class CraftTweakerSignatureSnapshotTest {
                 String signature = method.signature == null ? method.desc : method.signature;
                 TraceSignatureVisitor trace = new TraceSignatureVisitor(method.access);
                 new SignatureReader(remapper.mapSignature(signature, false)).accept(trace);
-                String flags = modifiers(method.access) + ((method.access & Opcodes.ACC_VARARGS) != 0 ? "varargs " : "");
+                String flags =
+                        modifiers(method.access) + ((method.access & Opcodes.ACC_VARARGS) != 0 ? "varargs " : "");
                 result.add(annotation + flags + method.name + trace.getDeclaration() + " -> " + trace.getReturnType());
             }
         }
@@ -187,7 +190,6 @@ public class CraftTweakerSignatureSnapshotTest {
         }
         List<String> removed = rows(expected);
         List<String> added = rows(actual);
-        // Remove one occurrence at a time so duplicate entries cannot hide a regression.
         removed.removeIf(added::remove);
         StringBuilder diff = new StringBuilder("CraftTweaker signature changes (- baseline, + current)\n");
         removed.forEach(row -> diff.append("- ").append(row).append('\n'));

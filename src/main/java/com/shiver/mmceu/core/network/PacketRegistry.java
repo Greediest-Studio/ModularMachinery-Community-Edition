@@ -1,8 +1,7 @@
 package com.shiver.mmceu.core.network;
 
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.relauncher.Side;
+import static net.minecraftforge.fml.relauncher.Side.CLIENT;
+import static net.minecraftforge.fml.relauncher.Side.SERVER;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -11,11 +10,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Supplier;
+import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
+import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
+import net.minecraftforge.fml.relauncher.Side;
 
-import static net.minecraftforge.fml.relauncher.Side.CLIENT;
-import static net.minecraftforge.fml.relauncher.Side.SERVER;
-
-/** Immutable wire plan. Constructing a plan never initializes a channel or instantiates a handler. */
 public final class PacketRegistry {
     private final List<Entry<?>> entries;
     private final String protocolHash;
@@ -33,12 +31,12 @@ public final class PacketRegistry {
         plan.add(SERVER, PktAssemblyRequest.class);
         plan.add(SERVER, PktControllerAction.class);
         plan.add(CLIENT, PktStructureDiagnostic.class);
-        plan.add(CLIENT, com.shiver.mmceu.client.gui.PanelSnapshot.class);
-        plan.add(SERVER, com.shiver.mmceu.client.gui.HatchAction.class);
-        plan.optional(ae2, SERVER, () -> com.shiver.mmceu.compat.ae2.PktPatternAction.class);
-        plan.optional(astralSorcery, CLIENT, () -> com.shiver.mmceu.compat.magic.PktStarlight.class);
+        plan.add(CLIENT, com.shiver.mmceu.client.gui.container.PanelSnapshot.class);
+        plan.add(SERVER, com.shiver.mmceu.client.gui.container.HatchAction.class);
+        plan.optional(ae2, SERVER, () -> com.shiver.mmceu.compat.ae2.network.PktPatternAction.class);
+        plan.optional(astralSorcery, CLIENT, () -> com.shiver.mmceu.compat.magic.tile.PktStarlight.class);
         plan.add(CLIENT, PktSyncSelection.class);
-        plan.optional(ae2, SERVER, () -> com.shiver.mmceu.compat.ae2.PktMEStackSize.class);
+        plan.optional(ae2, SERVER, () -> com.shiver.mmceu.compat.ae2.network.PktMEStackSize.class);
         return new PacketRegistry(plan.entries);
     }
 
@@ -58,8 +56,8 @@ public final class PacketRegistry {
 
     @FunctionalInterface
     public interface Registrar {
-        <M extends IMessage> void register(Class<? extends IMessageHandler<M, IMessage>> handler,
-                                           Class<M> message, int discriminator, Side side);
+        <M extends IMessage> void register(
+                Class<? extends IMessageHandler<M, IMessage>> handler, Class<M> message, int discriminator, Side side);
     }
 
     public static final class Entry<M extends IMessage> {
@@ -94,8 +92,8 @@ public final class PacketRegistry {
             nextId++;
         }
 
-        <M extends IMessage & IMessageHandler<M, IMessage>> void optional(boolean enabled, Side side,
-                                                                           Supplier<Class<M>> message) {
+        <M extends IMessage & IMessageHandler<M, IMessage>> void optional(
+                boolean enabled, Side side, Supplier<Class<M>> message) {
             if (enabled) {
                 add(side, message.get());
             } else {
@@ -103,8 +101,8 @@ public final class PacketRegistry {
             }
         }
 
-        <M extends IMessage> void register(int id, Side side, Class<M> message,
-                                            Class<? extends IMessageHandler<M, IMessage>> handler) {
+        <M extends IMessage> void register(
+                int id, Side side, Class<M> message, Class<? extends IMessageHandler<M, IMessage>> handler) {
             if (id < 0 || id > 255) {
                 throw new IllegalStateException("Discriminator exceeds Forge's byte range: " + id);
             }

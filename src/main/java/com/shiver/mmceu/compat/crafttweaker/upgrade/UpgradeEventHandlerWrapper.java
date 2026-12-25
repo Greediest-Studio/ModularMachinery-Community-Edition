@@ -9,6 +9,5 @@ import stanhebben.zenscript.annotations.ZenGetter;
 @Desugar
 @ZenRegister
 @ZenClass("mods.modularmachinery.UpgradeEventHandlerWrapper")
-public record UpgradeEventHandlerWrapper(@ZenGetter("event") MachineEvent event,
-                                         @ZenGetter("upgrade") MachineUpgrade upgrade) {
-}
+public record UpgradeEventHandlerWrapper(
+        @ZenGetter("event") MachineEvent event, @ZenGetter("upgrade") MachineUpgrade upgrade) {}
