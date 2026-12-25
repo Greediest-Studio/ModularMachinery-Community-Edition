@@ -33,7 +33,7 @@ abstract class MagicPlugin implements ICompatPlugin {
             spec.behavior(StorageBehaviors.custom(type, () -> new MagicBuffer(type,
                     Math.multiplyExact(capacity, type.scale)), MagicBuffer.CODEC));
             if (behavior != null) spec.behavior(behavior);
-            if (role == HatchRole.INPUT) spec.behavior(GroupInputBehavior::new);
+            if (role == HatchRole.INPUT) GroupInputBehavior.addTo(spec);
             registry.register(spec.guiSchema(name.equals("life_essence")
                     ? HatchGuiSchema.itemSlots(1) : HatchGuiSchema.singleBarWithHeader()).build());
         }

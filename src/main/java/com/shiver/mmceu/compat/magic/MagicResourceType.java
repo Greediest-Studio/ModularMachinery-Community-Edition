@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
+import static com.shiver.mmceu.compat.top.TopLang.loc;
+
 /** Pure descriptors shared by scripts and plugins. No references to any optional API. */
 public final class MagicResourceType extends BaseResourceType<String, MagicResourceType.Cost, MagicBuffer> {
     private static final Map<String, MagicResourceType> TYPES = new ConcurrentHashMap<>();
@@ -72,6 +74,7 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
             return max != Integer.MAX_VALUE && have - moved > max ? 0 : moved;
         }
         public String key() { return id() + "/" + variant + "/" + units + "/" + min + "/" + max; }
+        @Override public String diagnosticName() { return "jei.mmceu." + id().getPath(); }
         @Override public String displayKey() { return id().getPath() + (variant.isEmpty() ? "" : " " + variant); }
         @Override public String displayAmount() { return format(units); }
         @Override public long amount() { return units; }
@@ -166,10 +169,24 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
     }
     @Override public ResourceTopFormatter<MagicBuffer> topFormatter() {
         return (buffer, out) -> {
-            String name = id().getPath();
-            if (buffer.balances().isEmpty()) out.accept(name + (detector ? " inactive" : " 0/" + format(buffer.capacity())));
-            buffer.balances().forEach((key, n) -> out.accept(name + " " + key
-                    + (detector ? " active" : " " + format(n) + "/" + format(buffer.capacity()))));
+            String name = loc("jei.mmceu." + id().getPath());
+            String capacity = format(buffer.capacity());
+            if (buffer.balances().isEmpty()) {
+                out.accept(name + " " + (detector ? loc("top.mmceu.magic.inactive") : "0/" + capacity));
+            }
+            buffer.balances().forEach((key, n) -> {
+                String label = key.isEmpty() ? name : name + " (" + variantLabel(key) + ")";
+                out.accept(label + " " + (detector ? loc("top.mmceu.magic.active") : format(n) + "/" + capacity));
+            });
         };
+    }
+
+    private String variantLabel(String key) {
+        if ("constellation".equals(id().getPath())) return loc("astralsorcery.constellation." + key);
+        if ("will".equals(id().getPath()) && key.matches("default|corrosive|destructive|vengeful|steadfast"))
+            return loc("top.mmceu.will." + key);
+        if ("aura".equals(id().getPath()) && key.matches("overworld|nether|end"))
+            return loc("top.mmceu.aura." + key);
+        return key;
     }
 }

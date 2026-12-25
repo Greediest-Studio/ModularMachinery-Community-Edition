@@ -1,6 +1,8 @@
 package com.shiver.mmceu.recipe;
 
 import com.shiver.mmceu.api.machine.MachineHandle;
+import com.shiver.mmceu.api.machine.ExecutionPreview;
+import com.shiver.mmceu.api.recipe.RecipeStack;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
@@ -338,6 +340,44 @@ public final class RecipeExecution {
                         "Cannot create dynamic outputs for " + recipe.id, failure);
             }
         }
+    }
+
+    private long total(long amount, RecipeRequirement line) {
+        long result = ResourceAmounts.required(amount, line.fixedAmount ? 1 : parallel);
+        return result < 0 ? Long.MAX_VALUE : result;
+    }
+
+    /** Use the same rounded, duration-adjusted costs as the transaction and direct debit paths. */
+    public long energyPerTick(boolean input) {
+        long sum = 0;
+        for (Line line : lines) {
+            RecipeRequirement r = line.requirement;
+            if (line.input == input && r.perTick && !r.isTriggered() && r.chance > 0
+                    && line.scaled instanceof EnergyRequirementStack energy) {
+                sum = ResourceAmounts.add(sum, total(energy.amount(), r));
+            }
+        }
+        return sum;
+    }
+
+    /** Called on demand. Never invoke providers, transforms or random rolls while inspecting a batch. */
+    public List<ExecutionPreview> outputPreview() {
+        List<ExecutionPreview> result = new ArrayList<>();
+        for (Line line : lines) {
+            RecipeRequirement r = line.requirement;
+            if (line.input || r.chance == 0 || r.isTriggered() && !due(line, triggerTick(r))) continue;
+            Object product = line.attempted && !r.perTick ? line.stack : line.scaled;
+            if (!(product instanceof RecipeStack<?> stack) || stack instanceof EnergyRequirementStack || stack.amount() == 0) continue;
+            long min = stack.amount();
+            if (!line.attempted && stack instanceof ItemRequirementStack item && item.advanced()) {
+                min = ItemProducts.amount(item.minAmount(), r.amountAdd, line.multiplier);
+            }
+            result.add(new ExecutionPreview(stack, total(min, r), total(stack.amount(), r), r.perTick));
+        }
+        if (dynamic != null) for (ItemRequirementStack stack : dynamic) {
+            result.add(new ExecutionPreview(stack, stack.amount(), stack.amount(), false));
+        }
+        return Collections.unmodifiableList(result);
     }
 
     public List<ItemStack> dynamicOutputs() {

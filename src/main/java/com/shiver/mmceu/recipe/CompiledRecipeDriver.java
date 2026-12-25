@@ -2,6 +2,7 @@ package com.shiver.mmceu.recipe;
 
 import com.shiver.mmceu.api.machine.CommitProposal;
 import com.shiver.mmceu.api.machine.ExecutionSlotView;
+import com.shiver.mmceu.api.machine.ExecutionPreview;
 import com.shiver.mmceu.api.machine.SearchProposal;
 import com.shiver.mmceu.api.machine.SearchVersionSnapshot;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
@@ -272,6 +273,16 @@ public class CompiledRecipeDriver implements RecipeDriver {
             return null;
         }
         return new Launch(pending, match, this);
+    }
+
+    @Override public long energyPerTick(int slot, boolean input) {
+        RecipeExecution batch = running.get(slot);
+        return batch == null ? 0 : batch.energyPerTick(input);
+    }
+
+    @Override public java.util.List<ExecutionPreview> outputPreview(int slot) {
+        RecipeExecution batch = running.get(slot);
+        return batch == null ? java.util.Collections.emptyList() : batch.outputPreview();
     }
 
     @Override public java.util.List<net.minecraft.item.ItemStack> dynamicOutputs(int slot) {

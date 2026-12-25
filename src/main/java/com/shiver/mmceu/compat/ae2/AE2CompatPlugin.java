@@ -6,6 +6,7 @@ import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.compat.ICompatPlugin;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.HatchRegistry;
+import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 
@@ -49,17 +50,16 @@ public final class AE2CompatPlugin implements ICompatPlugin {
                 .behavior(MEPatternProviderBehavior::new).guiSchema(HatchGuiSchema.itemGrid(9, 4));
         HatchSpec.Builder mirrorBuilder = HatchSpec.builder("me_pattern_mirror_image").role(HatchRole.INPUT)
                 .resource(BuiltinResources.ITEM).resource(BuiltinResources.FLUID)
-                .behavior(MEPatternMirrorBehavior::new).guiSchema(HatchGuiSchema.none());
+                .behavior(MEPatternMirrorBehavior::new).tooltip("tooltip.mepatternmirrorimage").guiSchema(HatchGuiSchema.none());
         if (mekanismGasPresent) {
             MEGasSupport.addGasResource(providerBuilder);
             MEGasSupport.addGasResource(mirrorBuilder);
         }
-        hatches.register(providerBuilder.build());
+        hatches.register(GroupInputBehavior.addTo(providerBuilder).build());
         hatches.register(mirrorBuilder.build());
-        hatches.register(HatchSpec.builder("me_item_input").role(HatchRole.INPUT).resource(BuiltinResources.ITEM)
+        hatches.register(GroupInputBehavior.addTo(HatchSpec.builder("me_item_input").role(HatchRole.INPUT).resource(BuiltinResources.ITEM)
                 .behavior(MEGridNodeBehavior::new).behavior(StorageBehaviors.items(16, Integer.MAX_VALUE).internalOnly())
-                .behavior(MEHatchTransferBehavior::new)
-                .behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior::new)
+                .behavior(MEHatchTransferBehavior::new))
                 .guiSchema(HatchGuiSchema.itemGrid(4, 4)).build());
         hatches.register(HatchSpec.builder("me_item_output").role(HatchRole.OUTPUT).resource(BuiltinResources.ITEM)
                 .behavior(MEGridNodeBehavior::new).behavior(StorageBehaviors.items(36, Integer.MAX_VALUE).internalOnly())
@@ -69,7 +69,7 @@ public final class AE2CompatPlugin implements ICompatPlugin {
             HatchSpec.Builder builder = HatchSpec.builder("me_fluid" + suffix).role(role).resource(BuiltinResources.FLUID)
                     .behavior(MEGridNodeBehavior::new).behavior(StorageBehaviors.fluids(9, Integer.MAX_VALUE, false).internalOnly())
                     .behavior(MEHatchTransferBehavior::new).guiSchema(HatchGuiSchema.multiFluidTanks(9));
-            if (role == HatchRole.INPUT) builder.behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior::new);
+            if (role == HatchRole.INPUT) GroupInputBehavior.addTo(builder);
             hatches.register(builder.build());
         }
         if (mekanismGasPresent) {

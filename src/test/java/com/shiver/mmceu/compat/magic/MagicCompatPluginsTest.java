@@ -139,9 +139,37 @@ public class MagicCompatPluginsTest {
         hatches.all().forEach(spec -> {
             TileHatch hatch = spec.requiresTick() ? new TileHatchTickable(spec) : new TileHatchStatic(spec);
             List<String> lines = new ArrayList<>();
-            chain.appendHatch(hatch, new TopContext(false, false, false), lines::add);
-            assertTrue(spec.id() + " " + lines, lines.size() >= 2);
-            assertTrue(lines.get(1), lines.get(1).startsWith(spec.resource().id().getPath()));
+            var context = new TopContext(false, false, false, null, false, false, "thaumcraft"::equals);
+            chain.appendHatch(hatch, context, lines::add);
+            if (spec.resource() == AspectResourceType.INSTANCE) {
+                assertTrue(lines.toString(), lines.isEmpty());
+                hatch.findStorageHandler(thaumcraft.api.aspects.AspectList.class).add(thaumcraft.api.aspects.Aspect.FIRE, 5);
+                chain.appendHatch(hatch, context, lines::add);
+                assertEquals(java.util.Collections.singletonList("{*tc.aspect.ignis*} ×5"), lines);
+            } else {
+                MagicResourceType type = (MagicResourceType) spec.resource();
+                String label = "{*jei.mmceu." + type.id().getPath() + "*} ";
+                var buffer = hatch.findStorageHandler(MagicBuffer.class);
+                assertEquals(java.util.Collections.singletonList(label + (type.detector
+                        ? "{*top.mmceu.magic.inactive*}" : "0/" + type.format(buffer.capacity()))), lines);
+                lines.clear();
+                if (buffer.live()) {
+                    buffer.attach(new MagicBuffer.LiveBackend() {
+                        public String variant() { return "naturesaura:overworld"; }
+                        public long balance() { return 1; }
+                        public void change(long delta) { fail("Probe changed world aura"); }
+                    });
+                    buffer.sample();
+                    label += "({*top.mmceu.aura.overworld*}) ";
+                } else if (type.detector) {
+                    buffer.detect(Collections.singleton(""));
+                } else {
+                    assertEquals(type.scale, buffer.fill("", type.scale, false));
+                }
+                chain.appendHatch(hatch, context, lines::add);
+                assertEquals(Collections.singletonList(label + (type.detector
+                        ? "{*top.mmceu.magic.active*}" : "1/" + type.format(buffer.capacity()))), lines);
+            }
         });
     }
 

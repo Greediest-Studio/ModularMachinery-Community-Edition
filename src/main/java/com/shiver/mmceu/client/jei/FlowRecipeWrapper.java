@@ -192,7 +192,7 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 
         String title = definition == null ? recipe.machineId.getPath()
-                : I18n.hasKey(definition.meta.translationKey) ? translate(definition.meta.translationKey) : translate(definition.meta.displayName);
+                : definition.meta.localizedName();
         String header = view.formatHeader(FlowRecipeWrapper::translate);
         mc.fontRenderer.drawString(mc.fontRenderer.trimStringToWidth(header + " · " + title, layout.header.width),
                 layout.header.x, layout.header.y + 1, 0x404040);
@@ -205,7 +205,7 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
             mc.fontRenderer.drawString(mc.fontRenderer.trimStringToWidth(hint, layout.conditions.width),
                     layout.conditions.x, layout.conditions.y + 1, 0x605080);
         }
-        if (layout.pages == 1) tiny(mc, view.time(), layout.details.x, layout.details.y + 5, layout.details.width, 0xff404040);
+        if (layout.pages == 1) tiny(mc, summary.get(0), layout.details.x, layout.details.y + 5, layout.details.width, 0xff404040);
         mc.getTextureManager().bindTexture(JEI_ICONS);
         energy(layout.energyIn);
         energy(layout.energyOut);

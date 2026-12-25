@@ -65,9 +65,10 @@ public class PanelContainer extends Container {
         if (tile instanceof TileController controller && controller.structure() == null
                 && held instanceof com.shiver.mmceu.core.item.ItemBlueprint
                 && com.shiver.mmceu.core.item.ItemBlueprint.getAssociatedMachineKey(heldStack) != null) return;
-        if (tile instanceof TileHatch
-                && tile.hasCapability(net.minecraftforge.fluids.capability.CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, event.getFace())
-                && net.minecraftforge.fluids.FluidUtil.getFluidHandler(heldStack) != null) return;
+        if (tile instanceof TileHatch hatch && !heldStack.isEmpty()
+                && net.minecraftforge.fluids.FluidUtil.getFluidHandler(heldStack) != null
+                && (hatch.manualTank() != null || hatch.hasCapability(
+                        net.minecraftforge.fluids.capability.CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, event.getFace()))) return;
         if (!world.isRemote) {
             player.openGui(MMCEUMod.instance, ID, world, pos.getX(), pos.getY(), pos.getZ());
         }

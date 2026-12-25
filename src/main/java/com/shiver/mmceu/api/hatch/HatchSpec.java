@@ -19,6 +19,20 @@ public final class HatchSpec {
     private final boolean colorable, requiresTick;
     private final String selectorTag;
     private final HatchGuiSchema guiSchema;
+    private final List<Tooltip> tooltips;
+
+    /** Translation keys and fixed ratings only. A hover must never construct a tile or its storage. */
+    public static final class Tooltip {
+        public final String key;
+        public final List<Long> values;
+
+        private Tooltip(String key, long[] values) {
+            this.key = Objects.requireNonNull(key);
+            List<Long> copy = new ArrayList<>(values.length);
+            for (long value : values) copy.add(value);
+            this.values = Collections.unmodifiableList(copy);
+        }
+    }
     private final List<ResourceType<?, ?, ?>> resources;
     private final List<Supplier<? extends HatchBehavior>> factories;
 
@@ -31,6 +45,7 @@ public final class HatchSpec {
         defaultGroupId = b.group;
         selectorTag = b.selectorTag;
         guiSchema = b.gui;
+        tooltips = Collections.unmodifiableList(new ArrayList<>(b.tooltips));
         resources = Collections.unmodifiableList(new ArrayList<>(b.resources));
         factories = Collections.unmodifiableList(new ArrayList<>(b.factories));
         boolean tick = false;
@@ -49,6 +64,7 @@ public final class HatchSpec {
     public boolean requiresTick() { return requiresTick; }
     public int defaultGroupId() { return defaultGroupId; }
     public String selectorTag() { return selectorTag; }
+    public List<Tooltip> tooltips() { return tooltips; }
     public HatchGuiSchema guiSchema() { return guiSchema; }
     public List<ResourceType<?, ?, ?>> resources() { return resources; }
     @Nullable public ResourceType<?, ?, ?> resource() { return resources.isEmpty() ? null : resources.get(0); }
@@ -73,6 +89,7 @@ public final class HatchSpec {
         private int group;
         private String selectorTag = "";
         private HatchGuiSchema gui = HatchGuiSchema.none();
+        private final List<Tooltip> tooltips = new ArrayList<>();
         private final List<ResourceType<?, ?, ?>> resources = new ArrayList<>();
         private final List<Supplier<? extends HatchBehavior>> factories = new ArrayList<>();
 
@@ -86,6 +103,10 @@ public final class HatchSpec {
         public Builder colorable(boolean value) { colorable = value; return this; }
         public Builder selectorTag(String value) { selectorTag = Objects.requireNonNull(value); return this; }
         public Builder guiSchema(HatchGuiSchema value) { gui = Objects.requireNonNull(value); return this; }
+        public Builder tooltip(String key, long... values) {
+            tooltips.add(new Tooltip(key, values));
+            return this;
+        }
         public Builder defaultGroupId(int value) { group = value; return this; }
 
         public Builder color(int value) {

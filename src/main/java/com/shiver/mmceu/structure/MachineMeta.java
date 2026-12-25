@@ -3,6 +3,7 @@ package com.shiver.mmceu.structure;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.text.translation.I18n;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -82,6 +83,21 @@ public final class MachineMeta {
         }
         this.jeiCategories = Collections.unmodifiableList(cats);
         this.coreThreads = coreThreads == null ? Collections.emptyList() : immutableStrings(coreThreads);
+    }
+
+    public String localizedName() {
+        return localizedName(id, translationKey, displayName);
+    }
+
+    /** Evaluate at display time so resource-pack and language changes take effect immediately. */
+    @SuppressWarnings("deprecation")
+    public static String localizedName(ResourceLocation id, String key, String fallback) {
+        if (!key.isEmpty() && I18n.canTranslate(key)) return I18n.translateToLocal(key);
+        String legacy = "modularmachinery." + id.getPath();
+        if (I18n.canTranslate(legacy)) return I18n.translateToLocal(legacy);
+        String current = "mmceu." + id.getPath();
+        if (I18n.canTranslate(current)) return I18n.translateToLocal(current);
+        return I18n.canTranslate(fallback) ? I18n.translateToLocal(fallback) : fallback;
     }
 
     public boolean acceptsGeneric(boolean factory) {

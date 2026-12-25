@@ -2,6 +2,7 @@ package com.shiver.mmceu.machine;
 
 import com.shiver.mmceu.api.machine.CommitProposal;
 import com.shiver.mmceu.api.machine.ExecutionSlotView;
+import com.shiver.mmceu.api.machine.ExecutionPreview;
 import com.shiver.mmceu.api.machine.SearchProposal;
 import com.shiver.mmceu.api.machine.SearchVersionSnapshot;
 import com.shiver.mmceu.api.structure.FunctionalSlot;
@@ -19,6 +20,8 @@ public interface RecipeDriver {
     default void bound(TileController tile) {}
     default void structureChanged(boolean formed) {}
     default java.util.List<net.minecraft.item.ItemStack> dynamicOutputs(int slot) { return java.util.Collections.emptyList(); }
+    default long energyPerTick(int slot, boolean input) { return 0; }
+    default java.util.List<ExecutionPreview> outputPreview(int slot) { return java.util.Collections.emptyList(); }
     default void started(ExecutionSlotView slot) {}
     default void stalled(ExecutionSlotView slot, String reason) {}
     default boolean recipeEvents(ResourceLocation recipe) { return false; }

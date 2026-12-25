@@ -84,7 +84,7 @@ public final class ItemBlueprint extends Item {
             tooltip.add(TextFormatting.GRAY + (key == null ? I18n.format("tooltip.machinery.empty") : key.toString()));
         } else {
             tooltip.add(TextFormatting.GRAY + I18n.format("tooltip.machinery.blueprint",
-                    TextFormatting.YELLOW + machine.meta.displayName));
+                    TextFormatting.YELLOW + machine.meta.localizedName()));
         }
     }
 

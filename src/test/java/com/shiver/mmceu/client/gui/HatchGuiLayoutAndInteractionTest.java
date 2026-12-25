@@ -239,6 +239,34 @@ public class HatchGuiLayoutAndInteractionTest {
         }
     }
 
+    @Test public void waterBucketsFillAndDrainBothKindsOfOrdinaryHatches() throws Exception {
+        ensureFluidItemCapability();
+        HatchRegistry registry = new HatchRegistry();
+        BuiltinHatches.registerAll(registry);
+        InventoryPlayer player = new InventoryPlayer(null);
+        // Without FML startup ForgeModContainer is null. Only substitute the empty bucket's
+        // universal-bucket lookup, retaining Forge's transfer and filled-bucket conversion.
+        var emptyBucket = new net.minecraft.item.Item() {
+            @Override public net.minecraftforge.common.capabilities.ICapabilityProvider initCapabilities(
+                    ItemStack stack, NBTTagCompound nbt) {
+                return new net.minecraftforge.fluids.capability.wrappers.FluidBucketWrapper(stack) {
+                    @Override public net.minecraftforge.fluids.FluidStack getFluid() { return null; }
+                };
+            }
+        };
+        for (String id : new String[]{"fluid_input_normal", "fluid_output_normal"}) {
+            var tank = new TileHatchStatic(registry.getById(id)).manualTank();
+            player.setItemStack(new ItemStack(Items.WATER_BUCKET));
+            assertTrue(id, HatchContainer.interactFluidTank(tank, player, null));
+            assertSame(Items.BUCKET, player.getItemStack().getItem());
+            assertEquals(1000, tank.getTankDirect(0).amount);
+            player.setItemStack(new ItemStack(emptyBucket));
+            assertTrue(id, HatchContainer.interactFluidTank(tank, player, null));
+            assertSame(Items.WATER_BUCKET, player.getItemStack().getItem());
+            assertNull(tank.getTankDirect(0));
+        }
+    }
+
     @Test public void fluidTankInteractionPreservesStackedContainers() throws Exception {
         ensureFluidItemCapability();
         net.minecraft.item.Item testCell = new net.minecraft.item.Item() {

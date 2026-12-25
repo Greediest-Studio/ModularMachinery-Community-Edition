@@ -136,9 +136,7 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
     }
 
     private static String localizeMachineTitle(MachineDefinition machine) {
-        String key = machine.meta.translationKey;
-        if (key != null && !key.isEmpty() && I18n.hasKey(key)) return I18n.format(key);
-        return machine.meta.displayName;
+        return machine.meta.localizedName();
     }
 
     private static String localizeSubCategoryTitle(MachineDefinition machine, String machineTitle,

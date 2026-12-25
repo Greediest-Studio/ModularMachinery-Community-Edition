@@ -29,14 +29,14 @@ public final class CommandBlueprint extends CommandBase {
     public static TextComponentTranslation describeMessage(MachineDefinition machine) {
         return new TextComponentTranslation("command.mmceu.blueprint.info",
                 machine.meta.id.toString(),
-                machine.meta.displayName,
+                machine.meta.localizedName(),
                 machine.blueprint.core.size(),
                 machine.blueprint.patterns.size(),
                 machine.behavior.defaultParallelLimit);
     }
 
     public static String describe(MachineDefinition machine) {
-        return machine.meta.id + " " + machine.meta.displayName
+        return machine.meta.id + " " + machine.meta.localizedName()
                 + " fixed=" + machine.blueprint.core.size()
                 + " dynamic=" + machine.blueprint.patterns.size()
                 + " parallel=" + machine.behavior.defaultParallelLimit;

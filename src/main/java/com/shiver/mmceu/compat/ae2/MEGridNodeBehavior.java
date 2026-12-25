@@ -18,6 +18,7 @@ public final class MEGridNodeBehavior implements HatchBehavior {
     @Override public void onAttach(HatchContext ctx) { host = ctx; }
     @Override public void onUnload(HatchContext ctx) { detach(); }
 
+    public boolean powered() { return bridge != null && power; }
     public boolean online() { return power && channels && bridge != null; }
     public long version() { return version; }
     @Nullable public MENetworkTransferEndpoint endpoint() { return online() ? endpoint : null; }

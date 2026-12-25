@@ -45,9 +45,16 @@ public class ConfigAndCommandsTest {
         config.client.lod1Hz = 100;
         config.compat.readLegacyConfigDirectory = false;
         config.preview.uploadMiB = 20;
+        assertEquals(0xCC54FF9F, config.top.recipeProgressBarFilledColor);
+        assertEquals(0xCCFF6347, config.top.failureProgressBarBorderColor);
+        assertTrue(config.top.showParallelControllerInfo);
+        config.top.recipeProgressBarFilledColor = 0xFD123456;
+        config.top.showParallelControllerInfo = false;
         config.save();
         MMCEUConfig copy = new MMCEUConfig(path);
         assertSame(original, MMCEUConfig.current);
+        assertEquals(0xFD123456, copy.top.recipeProgressBarFilledColor);
+        assertFalse(copy.top.showParallelControllerInfo);
         assertFalse(copy.server.enableDurationMultiplier);
         assertEquals(100, copy.server.perfTopN);
         assertEquals(1, copy.runtime.workers);

@@ -206,6 +206,37 @@ public class LocalizationParityTest {
         assertTrue("TOP zero-arg keys must not contain printf specifiers:\n" + String.join("\n", badTopKeys), badTopKeys.isEmpty());
     }
 
+    @Test public void machineNameFollowsPackPriorityAndKeepsLiteralPercentText() {
+        String keys = "pack.machine.hammer=Custom\nmodularmachinery.test_hammer=Legacy\n"
+                + "mmceu.test_hammer=Current\nmmceu.test_forge=Forge\npack.machine.fallback=Fallback\n";
+        net.minecraft.util.text.translation.LanguageMap.inject(new java.io.ByteArrayInputStream(
+                keys.getBytes(StandardCharsets.UTF_8)));
+        var hammer = new ResourceLocation("mmceu:test_hammer");
+        var forge = new ResourceLocation("mmceu:test_forge");
+        var other = new ResourceLocation("mmceu:test_unknown");
+        String fallback = "pack.machine.fallback";
+        assertEquals("Custom", com.shiver.mmceu.structure.MachineMeta.localizedName(hammer, "pack.machine.hammer", fallback));
+        assertEquals("Legacy", com.shiver.mmceu.structure.MachineMeta.localizedName(hammer, "", fallback));
+        assertEquals("Forge", com.shiver.mmceu.structure.MachineMeta.localizedName(forge, "", fallback));
+        assertEquals("Fallback", com.shiver.mmceu.structure.MachineMeta.localizedName(other, "", fallback));
+        assertEquals("100% 原文", com.shiver.mmceu.structure.MachineMeta.localizedName(other, "", "100% 原文"));
+    }
+
+    @Test public void playerFormatsEscapePercentAndTranslateEveryAssemblyOutcome() {
+        for (Map<String, String> lang : Arrays.asList(enMap, zhMap)) {
+            lang.forEach((key, value) -> assertFalse(key + "=" + value,
+                    FORMAT_SPECIFIER.matcher(value.replace("%%", "")).replaceAll("").contains("%")));
+            assertTrue(String.format(Locale.ROOT, lang.get("jei.mmceu.reuse")).contains("0%"));
+            assertTrue(String.format(Locale.ROOT, lang.get("tooltip.machinery.ingredient_array_output"), "test").contains("test"));
+            for (var status : com.shiver.mmceu.assembly.AssemblySession.Status.values())
+                assertTrue(lang.containsKey("message.mmceu.assembly.status." + status.name().toLowerCase(Locale.ROOT)));
+            for (var mode : com.shiver.mmceu.assembly.AssemblySession.Mode.values())
+                assertTrue(lang.containsKey("message.mmceu.assembly.mode." + mode.name().toLowerCase(Locale.ROOT)));
+        }
+        assertEquals("5.0s (100t)", String.format(Locale.ROOT, enMap.get("jei.mmceu.recipe.time"), 5.0, 100));
+        assertEquals("5.0 秒 (100t)", String.format(Locale.ROOT, zhMap.get("jei.mmceu.recipe.time"), 5.0, 100));
+    }
+
     @Test
     public void allLiteralTranslationKeysInSourceExistInBothLangFiles() throws IOException {
         Set<String> missing = new TreeSet<>();
@@ -261,6 +292,20 @@ public class LocalizationParityTest {
 
         for (HatchSpec spec : hatches.all()) {
             requiredKeys.add(TopLang.hatchBlockKey(spec.id()));
+            for (var tip : spec.tooltips()) {
+                requiredKeys.add(tip.key);
+                for (Map<String, String> lang : Arrays.asList(enMap, zhMap)) {
+                    String line = String.format(Locale.ROOT, lang.get(tip.key), tip.values.toArray());
+                    assertFalse(spec.id().toString(), line.isEmpty());
+                    for (long rating : tip.values) assertTrue(line, line.contains(Long.toString(rating)));
+                }
+            }
+            String id = spec.id().getPath();
+            boolean grouped = id.startsWith("smart_interface") || spec.role() == HatchRole.INPUT
+                    && !id.startsWith("energy_") && !id.equals("me_pattern_mirror_image");
+            assertEquals(id, grouped, spec.tooltips().stream().anyMatch(t -> t.key.equals("tooltip.groupinput.block")));
+            if (!(id.startsWith("me_") || spec.role() == HatchRole.OUTPUT && spec.tier() == com.shiver.mmceu.api.hatch.HatchTier.CUSTOM))
+                assertFalse(id, spec.tooltips().isEmpty());
         }
 
         // Built-in RecipeConditions

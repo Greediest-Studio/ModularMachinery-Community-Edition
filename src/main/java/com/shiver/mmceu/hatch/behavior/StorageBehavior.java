@@ -58,6 +58,12 @@ public class StorageBehavior<H> implements HatchBehavior {
         return new StorageBehavior<>(type, factory, codec, mask, false);
     }
 
+    /** Manual access is bidirectional, but never grants access to internal ME buffers. */
+    @Nullable public com.shiver.mmceu.hatch.storage.FlatFluidStorage manualTank() {
+        return exposeCapability && type == BuiltinResources.FLUID
+                && handler instanceof com.shiver.mmceu.hatch.storage.FlatFluidStorage tank ? tank : null;
+    }
+
     public H handler() { return Objects.requireNonNull(handler, "Storage has not been attached"); }
 
     @Override

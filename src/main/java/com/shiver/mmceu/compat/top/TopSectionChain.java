@@ -10,7 +10,8 @@ public final class TopSectionChain {
     private final List<ITopSectionProvider> sections = new ArrayList<>();
     public static TopSectionChain defaults() {
         return new TopSectionChain().add(new StructureStatusSection()).add(new RuntimeProgressSection())
-                .add(new ParallelSpeedSection()).add(new HatchResourceSection()).add(new PerfMicrosSection());
+                .add(new EnergySection()).add(new ParallelSpeedSection()).add(new HatchResourceSection())
+                .add(new PerfMicrosSection()).add(new OutputSection());
     }
     public TopSectionChain add(ITopSectionProvider provider) {
         sections.add(provider);
@@ -18,9 +19,15 @@ public final class TopSectionChain {
         return this;
     }
     public void appendController(TileController tile, TopContext context, TopLineSink out) {
-        for (ITopSectionProvider section : sections) section.appendController(tile, context, out);
+        if (context.client) return;
+        boolean formed = tile.structure() != null && tile.structure().structureState()
+                == com.shiver.mmceu.api.structure.StructureState.FORMED;
+        for (ITopSectionProvider section : sections) {
+            if (formed || section instanceof StructureStatusSection) section.appendController(tile, context, out);
+        }
     }
     public void appendHatch(TileHatch tile, TopContext context, TopLineSink out) {
+        if (context.client) return;
         for (ITopSectionProvider section : sections) section.appendHatch(tile, context, out);
     }
 }

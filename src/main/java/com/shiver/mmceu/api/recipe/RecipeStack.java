@@ -10,6 +10,8 @@ public interface RecipeStack<S> {
     default String displayAmount() { return Long.toString(amount()); }
     /** Optional stable discriminator for stacks sharing the same resource type. */
     default String displayKey() { return ""; }
+    /** A translation key or plain text for a missing input or blocked output. */
+    default String diagnosticName() { return displayKey(); }
     S withAmount(long amount);
     boolean sameKey(S other);
     /** Exact requirements precede wildcard and dictionary matches when spending a shared balance. */

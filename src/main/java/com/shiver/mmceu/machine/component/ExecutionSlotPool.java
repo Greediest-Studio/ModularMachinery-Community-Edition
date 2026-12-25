@@ -50,6 +50,10 @@ public final class ExecutionSlotPool {
     }
 
     public final class Slot implements ExecutionSlotView {
+        @Override public long energyPerTick(boolean input) { return driver.energyPerTick(index, input); }
+        @Override public java.util.List<com.shiver.mmceu.api.machine.ExecutionPreview> outputPreview() {
+            return driver.outputPreview(index);
+        }
         @Override public java.util.List<net.minecraft.item.ItemStack> dynamicOutputs() {
             return driver.dynamicOutputs(index);
         }

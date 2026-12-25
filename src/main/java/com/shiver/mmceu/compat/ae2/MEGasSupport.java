@@ -41,7 +41,7 @@ final class MEGasSupport {
                     .behavior(RESERVED_GAS_SLOT)
                     .behavior(MEGasTransferBehavior::new)
                     .guiSchema(HatchGuiSchema.multiFluidTanks(9));
-            if (role == HatchRole.INPUT) builder.behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior::new);
+            if (role == HatchRole.INPUT) com.shiver.mmceu.hatch.behavior.GroupInputBehavior.addTo(builder);
             hatches.register(builder.build());
         }
     }

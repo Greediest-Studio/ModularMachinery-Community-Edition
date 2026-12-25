@@ -11,7 +11,6 @@ import com.shiver.mmceu.machine.BlockController;
 import net.minecraft.block.Block;
 import net.minecraft.item.*;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.text.translation.I18n;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.GameRegistry;
@@ -224,7 +223,7 @@ public final class ModContent {
             event.getRegistry().register(new ItemBlock(dedicated) {
                 @SuppressWarnings("deprecation")
                 @Override public String getItemStackDisplayName(ItemStack stack) {
-                    return I18n.translateToLocalFormatted(dedicated.getTranslationKey() + ".name", dedicated.displayName());
+                    return dedicated.getLocalizedName();
                 }
             }.setRegistryName(dedicated.getRegistryName()));
         }

@@ -146,6 +146,11 @@ public class PreReleaseHardeningTest {
 
     private static final class CapturingWorld extends World {
         final List<ItemStack> dropped = new ArrayList<>();
+        net.minecraft.tileentity.TileEntity tile;
+
+        @Override public net.minecraft.tileentity.TileEntity getTileEntity(BlockPos pos) {
+            return tile;
+        }
 
         CapturingWorld() {
             super(null, new WorldInfo(new NBTTagCompound()), new WorldProviderSurface(), new Profiler(), false);
@@ -167,6 +172,37 @@ public class PreReleaseHardeningTest {
                 dropped.add(entityItem.getItem().copy());
             }
             return true;
+        }
+    }
+
+    @Test public void controllerDropsRestoreOriginalOwnerAndPreserveOtherDrops() {
+        var world = new CapturingWorld();
+        var owner = java.util.UUID.randomUUID();
+        var blockItems = net.minecraftforge.registries.GameData.getBlockItemMap();
+        for (var block : Arrays.asList(new com.shiver.mmceu.machine.BlockController(),
+                com.shiver.mmceu.machine.BlockController.dedicated(new ResourceLocation("mmceu:owner_test"), "Test", 0, true))) {
+            var item = new net.minecraft.item.ItemBlock(block);
+            blockItems.put(block, item);
+            try {
+                var original = new com.shiver.mmceu.machine.TileController();
+                original.setOwner(owner, "Alice");
+                world.tile = original;
+                var drops = net.minecraft.util.NonNullList.<ItemStack>create();
+                drops.add(new ItemStack(Items.APPLE));
+                block.getDrops(drops, world, BlockPos.ORIGIN, block.getDefaultState(), 0);
+                assertEquals(2, drops.size());
+                assertFalse(drops.get(0).hasTagCompound());
+                assertSame(item, drops.get(1).getItem());
+                assertEquals(owner.toString(), drops.get(1).getTagCompound().getString("owner"));
+                var restored = new com.shiver.mmceu.machine.TileController();
+                world.tile = restored;
+                block.onBlockPlacedBy(world, BlockPos.ORIGIN, block.getDefaultState(), null, drops.get(1));
+                assertEquals(owner, restored.ownerUuid());
+                drops.get(1).getTagCompound().setString("owner", "invalid");
+                assertNull(com.shiver.mmceu.machine.BlockController.stackOwner(drops.get(1)));
+            } finally {
+                blockItems.remove(block);
+            }
         }
     }
 
@@ -388,7 +424,7 @@ public class PreReleaseHardeningTest {
         assertTrue("Custom detail must use TextComponentString",
                 siblings.get(siblings.size() - 1) instanceof TextComponentString);
 
-        for (String key : Arrays.asList("mmceu.failure.heat", "craftcheck.failure.item", "script.cancelled")) {
+        for (String key : Arrays.asList("mmceu.failure.heat", "craftcheck.failure.item", "script.cancelled", "item.coal.name", "fluid.water", "gas.hydrogen", "jei.mmceu.mana")) {
             ITextComponent translated = CommandDiagnose.formatCause("craftcheck.failure.generic", key);
             List<ITextComponent> translatedSiblings = translated.getSiblings();
             assertTrue("Translation key " + key + " must use TextComponentTranslation",

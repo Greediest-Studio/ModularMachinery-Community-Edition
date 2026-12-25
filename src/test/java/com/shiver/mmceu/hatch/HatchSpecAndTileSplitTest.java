@@ -245,6 +245,29 @@ public class HatchSpecAndTileSplitTest {
             CapabilityEnergy.ENERGY = oldEnergy;
         }
     }
+    @Test public void manualBucketsUseTheSameTankWithoutChangingPipeDirections() throws Exception {
+        Capability<IFluidHandler> previous = CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY;
+        try {
+            CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY = token(IFluidHandler.class);
+            HatchRegistry registry = new HatchRegistry();
+            BuiltinHatches.registerAll(registry);
+            for (String id : new String[]{"fluid_input_normal", "fluid_output_normal"}) {
+                var tile = new TileHatchStatic(registry.getById(id));
+                var tank = tile.manualTank();
+                var pipe = tile.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, EnumFacing.NORTH);
+                FluidStack bucket = new FluidStack(WATER, 1000);
+                assertEquals(1000, tank.fill(bucket, true));
+                if (tile.ioRole() == HatchRole.INPUT) assertNull(pipe.drain(1000, true));
+                assertEquals(1000, tank.drain(1000, true).amount);
+                if (tile.ioRole() == HatchRole.OUTPUT) assertEquals(0, pipe.fill(bucket, true));
+                assertSame(pipe, tile.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, EnumFacing.NORTH));
+            }
+            var internal = new TileHatchStatic(HatchSpec.builder("private_tank")
+                    .behavior(StorageBehaviors.fluids(1, 1000, true).internalOnly()).build());
+            assertNull(internal.manualTank());
+        } finally { CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY = previous; }
+    }
+
     @Test public void cachedPipeViewsTrackRoleWithoutRestrictingRecipeStorage() throws Exception {
         Capability<IItemHandler> oldItem = CapabilityItemHandler.ITEM_HANDLER_CAPABILITY;
         Capability<IFluidHandler> oldFluid = CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY;
@@ -350,6 +373,7 @@ public class HatchSpecAndTileSplitTest {
                     assertFalse(id, hatch.hasCapability(cap, EnumFacing.EAST));
                     assertNull(id, hatch.getCapability(cap, null));
                 }
+                assertNull(id, hatch.manualTank());
                 if (id.startsWith("me_")) {
                     List<?> stores = collectStores(hatch, spec.resource());
                     assertEquals(id, 1, stores.size());

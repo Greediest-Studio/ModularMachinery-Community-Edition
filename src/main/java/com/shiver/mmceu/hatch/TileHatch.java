@@ -202,6 +202,16 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         return findStorageHandler(net.minecraftforge.items.IItemHandlerModifiable.class);
     }
 
+    @Nullable public com.shiver.mmceu.hatch.storage.FlatFluidStorage manualTank() {
+        for (HatchBehavior behavior : behaviors) {
+            if (behavior instanceof com.shiver.mmceu.hatch.behavior.StorageBehavior<?> storage) {
+                var tank = storage.manualTank();
+                if (tank != null) return tank;
+            }
+        }
+        return null;
+    }
+
     @Nullable
     public <T> T findStorageHandler(Class<T> type) {
         for (HatchBehavior behavior : behaviors) {

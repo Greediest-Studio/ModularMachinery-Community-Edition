@@ -75,6 +75,7 @@ public class RecipeDiagnosticProbeTest {
         items.setStackInSlot(0, new ItemStack(Items.COAL));
         var cause = inspect(book);
         assertEquals(RecipeDiagnosticProbe.Reason.FLUID, cause.reason);
+        assertEquals(FluidRegistry.WATER.getUnlocalizedName(), cause.detail);
         assertEquals("near", cause.recipe.getPath());
         assertEquals(1, cause.satisfied);
         assertEquals(2, cause.total);
@@ -124,8 +125,10 @@ public class RecipeDiagnosticProbeTest {
         assertEquals(NO_RECIPES, inspect(book()).reason);
         assertEquals(SMART, inspect(book(recipe("smart").controls(Collections.emptyMap(),
                 Collections.singletonList(new SmartInterfaceRequirement("heat", 2, 3))))).reason);
-        assertEquals(MAGIC, inspect(book(recipe("mana").add(new RecipeRequirement<>(
-                mana, INPUT, mana.cost("", 32, 0, Integer.MAX_VALUE))))).reason);
+        var magic = inspect(book(recipe("mana").add(new RecipeRequirement<>(
+                mana, INPUT, mana.cost("", 32, 0, Integer.MAX_VALUE)))));
+        assertEquals(MAGIC, magic.reason);
+        assertEquals("jei.mmceu.mana", magic.detail);
         assertEquals(RecipeDiagnosticProbe.Reason.ENERGY, inspect(book(recipe("energy").add(new RecipeRequirement<>(
                 ENERGY, INPUT, new EnergyRequirementStack(16, true))))).reason);
         assertEquals(RecipeDiagnosticProbe.Reason.ITEM, inspect(book(recipe("item").add(new RecipeRequirement<>(

@@ -18,6 +18,7 @@ public final class MMCEUConfig {
     public final RuntimeConfig runtime = new RuntimeConfig();
     public final ClientConfig client = new ClientConfig();
     public final PreviewConfig preview = new PreviewConfig();
+    public final TopConfig top = new TopConfig();
     public final CompatConfig compat = new CompatConfig();
     private Configuration file;
 
@@ -108,7 +109,54 @@ public final class MMCEUConfig {
         if (!Boolean.toString(next).equals(p.getString())) p.set(next);
         return next;
     }
+
+    public static final class TopConfig {
+        private static final String CATEGORY = "display.theoneprobe";
+        public int recipeProgressBarFilledColor = 0xCC54FF9F;
+        public int recipeProgressBarAlternateFilledColor = 0xCC4EEE94;
+        public int recipeProgressBarBorderColor = 0xCC43CD80;
+        public int recipeProgressBarBackgroundColor = 0xFF000000;
+        public int failureProgressBarFilledColor = 0xCCFF6347;
+        public int failureProgressBarAlternateFilledColor = 0xCCFF4500;
+        public int failureProgressBarBorderColor = 0xCCFF6347;
+        public boolean showRecipeProgressBarDecimalPoints = true;
+        public boolean showParallelControllerInfo = true;
+    }
+
+    private int topColor(boolean load, String key, int value) {
+        Property property = file.get(TopConfig.CATEGORY, key, String.format(Locale.ROOT, "%08X", value));
+        if (load) {
+            String raw = property.getString().trim().replaceFirst("^(#|0[xX])", "");
+            if (raw.matches("[0-9a-fA-F]{1,8}")) value = Integer.parseUnsignedInt(raw, 16);
+        }
+        String hex = String.format(Locale.ROOT, "%08X", value);
+        if (!hex.equals(property.getString())) property.set(hex);
+        return value;
+    }
+
+    private void syncTop(boolean load) {
+        top.recipeProgressBarFilledColor = topColor(load,
+                "RECIPE_PROGRESSBAR_FILLED_COLOR", top.recipeProgressBarFilledColor);
+        top.recipeProgressBarAlternateFilledColor = topColor(load,
+                "RECIPE_PROGRESSBAR_ALTERNATE_FILLED_COLOR", top.recipeProgressBarAlternateFilledColor);
+        top.recipeProgressBarBorderColor = topColor(load,
+                "RECIPE_PROGRESSBAR_BORDER_COLOR", top.recipeProgressBarBorderColor);
+        top.recipeProgressBarBackgroundColor = topColor(load,
+                "RECIPE_PROGRESSBAR_BACKGROUND_COLOR", top.recipeProgressBarBackgroundColor);
+        top.failureProgressBarFilledColor = topColor(load,
+                "FAILURE_PROGRESSBAR_FILLED_COLOR", top.failureProgressBarFilledColor);
+        top.failureProgressBarAlternateFilledColor = topColor(load,
+                "FAILURE_PROGRESSBAR_ALTERNATE_FILLED_COLOR", top.failureProgressBarAlternateFilledColor);
+        top.failureProgressBarBorderColor = topColor(load,
+                "FAILURE_PROGRESSBAR_BORDER_COLOR", top.failureProgressBarBorderColor);
+        top.showRecipeProgressBarDecimalPoints = flag(load, TopConfig.CATEGORY,
+                "SHOW_RECIPE_PROGRESSBAR_DECIMAL_POINTS", top.showRecipeProgressBarDecimalPoints);
+        top.showParallelControllerInfo = flag(load, TopConfig.CATEGORY,
+                "SHOW_PARALLEL_CONTROLLER_INFO", top.showParallelControllerInfo);
+    }
+
     private void sync(boolean load) {
+        syncTop(load);
         server.enableDurationMultiplier = flag(load, "server", "enableDurationMultiplier", server.enableDurationMultiplier);
         server.perfTopN = number(load, "server", "perfTopN", server.perfTopN, 1, 100);
         server.commandPermission = number(load, "server", "commandPermission", server.commandPermission, 0, 4);

@@ -7,6 +7,7 @@ import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.recipe.CompiledRecipeBook;
 import com.shiver.mmceu.recipe.CompiledRecipeDriver;
 import com.shiver.mmceu.structure.MachineDefinition;
+import com.shiver.mmceu.structure.MachineMeta;
 import net.minecraft.block.Block;
 import net.minecraft.block.SoundType;
 import net.minecraft.block.BlockHorizontal;
@@ -22,6 +23,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.NonNullList;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.translation.I18n;
@@ -29,6 +31,7 @@ import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 
 import javax.annotation.Nullable;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -57,7 +60,7 @@ public final class BlockController extends BlockHorizontal {
                 definition != null && definition.meta.maxExecutionSlots > 1,
                 definition == null ? new ResourceLocation("mmceu", "blockcontroller") : definition.meta.id,
                 definition == null ? null : definition.meta.id,
-                definition == null ? null : definition.meta.displayName,
+                null,
                 definition == null ? 0xffffff : definition.visual.displayColor,
                 "mmceu.blockcontroller");
     }
@@ -104,7 +107,7 @@ public final class BlockController extends BlockHorizontal {
     public MachineDefinition definition() { return definition; }
     public boolean isFactory() { return factory; }
     public ResourceLocation boundMachineId() { return definition != null ? definition.meta.id : boundMachineId; }
-    public String displayName() { return displayName; }
+    public String displayName() { return definition == null ? displayName : definition.meta.localizedName(); }
     public int defaultColor() { return defaultColor; }
 
     /** The shared controller accepts a blueprint or an automatic match. */
@@ -112,10 +115,13 @@ public final class BlockController extends BlockHorizontal {
 
     @SuppressWarnings("deprecation")
     @Override public String getLocalizedName() {
-        if (boundMachineId != null && displayName != null) {
-            return I18n.translateToLocalFormatted(getTranslationKey() + ".name", displayName);
-        }
-        return super.getLocalizedName();
+        if (boundMachineId == null) return super.getLocalizedName();
+        RegistrySnapshot snapshot = RegistryHolder.GLOBAL.current();
+        MachineDefinition machine = snapshot == null ? null : snapshot.machines.get(boundMachineId);
+        if (machine == null) machine = definition;
+        String name = machine != null ? machine.meta.localizedName() : MachineMeta.localizedName(
+                boundMachineId, "machine.mmceu." + boundMachineId.getPath(), displayName);
+        return I18n.translateToLocalFormatted(getTranslationKey() + ".name", name);
     }
 
     public static TileController create(ResourceLocation id, EnumFacing facing) {
@@ -252,7 +258,11 @@ public final class BlockController extends BlockHorizontal {
     @Override public void onBlockPlacedBy(World world, BlockPos pos, IBlockState state, EntityLivingBase placer, ItemStack stack) {
         super.onBlockPlacedBy(world, pos, state, placer, stack);
         if (!world.isRemote && world.getTileEntity(pos) instanceof TileController tile) {
-            if (placer instanceof EntityPlayer player) {
+            UUID owner = stackOwner(stack);
+            if (owner != null) {
+                EntityPlayer online = world.getPlayerEntityByUUID(owner);
+                tile.setOwner(owner, online == null ? null : online.getName());
+            } else if (placer instanceof EntityPlayer player) {
                 tile.setOwner(player.getUniqueID(), player.getName());
             }
             if (boundMachineId != null && tile.structure() == null) {
@@ -261,6 +271,40 @@ public final class BlockController extends BlockHorizontal {
                 tile.requestAutoForm();
             }
         }
+    }
+
+    @Nullable public static UUID stackOwner(ItemStack stack) {
+        if (!stack.hasTagCompound()) return null;
+        String owner = stack.getTagCompound().getString("owner");
+        if (owner.length() != 36) return null;
+        try {
+            return UUID.fromString(owner);
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
+    @Override public void getDrops(NonNullList<ItemStack> drops, IBlockAccess world, BlockPos pos,
+                                   IBlockState state, int fortune) {
+        int start = drops.size();
+        super.getDrops(drops, world, pos, state, fortune);
+        if (world.getTileEntity(pos) instanceof TileController tile && tile.ownerUuid() != null) {
+            for (int i = start; i < drops.size(); i++) {
+                drops.get(i).setTagInfo("owner", new net.minecraft.nbt.NBTTagString(tile.ownerUuid().toString()));
+            }
+        }
+    }
+
+    // Keep the tile available to Forge's harvest and drop hooks until the drops are collected.
+    @Override public boolean removedByPlayer(IBlockState state, World world, BlockPos pos,
+                                             EntityPlayer player, boolean willHarvest) {
+        return willHarvest || super.removedByPlayer(state, world, pos, player, false);
+    }
+
+    @Override public void harvestBlock(World world, EntityPlayer player, BlockPos pos, IBlockState state,
+                                      @Nullable TileEntity tile, ItemStack tool) {
+        super.harvestBlock(world, player, pos, state, tile, tool);
+        world.setBlockToAir(pos);
     }
 
     @Override public void breakBlock(World world, BlockPos pos, IBlockState state) {

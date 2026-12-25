@@ -28,6 +28,7 @@ public final class AspectResourceType extends BaseResourceType<Aspect, AspectRes
             this.aspect = Objects.requireNonNull(aspect);
             this.amount = ResourceAmounts.nonNegative(amount);
         }
+        @Override public String diagnosticName() { return "tc.aspect." + aspect.getTag(); }
         @Override public String displayKey() { return aspect.getTag(); }
         @Override public long amount() { return amount; }
         @Override public Cost withAmount(long value) { return new Cost(aspect, value); }
@@ -119,10 +120,10 @@ public final class AspectResourceType extends BaseResourceType<Aspect, AspectRes
     }
 
     @Override public com.shiver.mmceu.api.resource.ResourceTopFormatter<AspectList> topFormatter() {
-        return (list, out) -> {
-            if (list.visSize() == 0) out.accept("aspect 0");
-            list.aspects.forEach((a, n) -> { if (n > 0) out.accept(a.getTag() + " ×" + n); });
-        };
+        return (list, out) -> list.aspects.forEach((aspect, amount) -> {
+            if (aspect != null && amount > 0)
+                out.accept(com.shiver.mmceu.compat.top.TopLang.loc("tc.aspect." + aspect.getTag()) + " ×" + amount);
+        });
     }
     @Override public com.shiver.mmceu.api.resource.ResourceJeiRenderer<Cost> jeiRenderer() {
         return (c, x, y, ctx) -> ctx.drawText(c.aspect.getTag(), x, y, 0xff000000 | c.aspect.getColor());

@@ -46,6 +46,9 @@ public class ControllerDiagnosticModelTest {
             } finally { buf.release(); }
             ControllerDiagnosticModel data = decoded.diagnostic;
             assertEquals("wrong heat", data.bottleneckKey());
+            assertEquals("wrong heat", data.bottleneck((key, args) -> { throw new AssertionError(key); }));
+            assertEquals("能量不足 50%", com.shiver.mmceu.recipe.DiagnosticText.resolve("能量不足 50%",
+                    key -> { throw new AssertionError(key); }));
             assertEquals(50.5, data.avgMicros, .001);
             assertEquals(95, data.p95Micros, .001);
             assertEquals(99, data.p99Micros, .001);

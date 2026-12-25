@@ -38,7 +38,7 @@ public final class ThaumcraftPlugin extends MagicPlugin {
             HatchSpec.Builder builder = HatchSpec.builder(role == HatchRole.INPUT ? "aspect_input" : "aspect_output")
                     .role(role).resource(type).behavior(StorageBehaviors.custom(type, Tank::new, codec))
                     .behavior(Transport::new).guiSchema(HatchGuiSchema.singleBarWithHeader());
-            if (role == HatchRole.INPUT) builder.behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior::new);
+            if (role == HatchRole.INPUT) com.shiver.mmceu.hatch.behavior.GroupInputBehavior.addTo(builder);
             registry.register(builder.build());
         }
     }

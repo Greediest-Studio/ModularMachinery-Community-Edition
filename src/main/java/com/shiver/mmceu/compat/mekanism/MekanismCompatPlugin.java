@@ -56,9 +56,10 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
             String prefix = role == HatchRole.INPUT ? "gas_input_" : "gas_output_";
             HatchSpec.Builder builder = HatchSpec.builder(prefix + tier.getName()).role(role).tier(tier).resource(GAS)
                     .behavior(gasStorage(1, capacity, true))
-                    .behavior(gasCapability()).guiSchema(HatchGuiSchema.singleBarWithHeader());
+                    .behavior(gasCapability()).tooltip("tooltip.fluidhatch.tank.info", capacity)
+                    .tooltip("tooltip.fluidhatch.tank.mek").guiSchema(HatchGuiSchema.singleBarWithHeader());
             if (role == HatchRole.INPUT) {
-                builder.behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior::new);
+                com.shiver.mmceu.hatch.behavior.GroupInputBehavior.addTo(builder);
             }
             registry.register(builder.build());
         }

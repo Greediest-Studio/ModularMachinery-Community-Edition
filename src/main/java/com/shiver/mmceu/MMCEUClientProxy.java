@@ -198,6 +198,10 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
         }
     }
 
+    @SubscribeEvent public void blockTooltip(ItemTooltipEvent event) {
+        com.shiver.mmceu.client.BlockTooltips.append(event);
+    }
+
     @SubscribeEvent public void upgradeTooltip(ItemTooltipEvent event) {
         if (net.minecraftforge.fml.common.Loader.isModLoaded("crafttweaker")) {
             com.shiver.mmceu.compat.crafttweaker.upgrade.UpgradeDescriptions.appendTooltip(

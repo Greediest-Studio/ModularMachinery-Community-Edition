@@ -158,7 +158,7 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
         MachineDefinition bpMachine = bpStack.isEmpty() ? null : ItemBlueprint.getAssociatedMachine(bpStack);
         if (bpMachine != null) {
             lines.add(I18n.format("gui.controller.blueprint", ""));
-            lines.add(" " + bpMachine.meta.displayName);
+            lines.add(" " + bpMachine.meta.localizedName());
             lines.add("");
         } else if (tile.structure() == null || tile.structure().structureState() != StructureState.FORMED) {
             lines.add(I18n.format("gui.controller.blueprint", I18n.format("gui.controller.blueprint.none")));
@@ -167,7 +167,7 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
 
         if (tile.structure() != null && tile.structure().definition != null && tile.structure().structureState() == StructureState.FORMED) {
             lines.add(I18n.format("gui.controller.structure", ""));
-            lines.add(" " + tile.structure().definition.meta.displayName);
+            lines.add(" " + tile.structure().definition.meta.localizedName());
             if (Loader.isModLoaded("crafttweaker")) {
                 List<String> extra = CraftTweakerGuiHook.collectExtraInfo(tile);
                 if (!extra.isEmpty()) {

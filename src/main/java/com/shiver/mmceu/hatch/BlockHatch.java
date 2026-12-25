@@ -76,12 +76,17 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
     @Override
     public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player,
                                     EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ) {
-        if (!world.isRemote && !player.isSneaking() && hand == EnumHand.MAIN_HAND) {
-            TileEntity tile = world.getTileEntity(pos);
-            if (tile instanceof TileHatch
-                    && tile.hasCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, facing)
-                    && FluidUtil.interactWithFluidHandler(player, hand, world, pos, facing)) {
+        var held = player.getHeldItem(hand);
+        if (!player.isSneaking() && !held.isEmpty() && FluidUtil.getFluidHandler(held) != null
+                && world.getTileEntity(pos) instanceof TileHatch hatch) {
+            var tank = hatch.manualTank();
+            if (tank != null) {
+                // Consume even a failed transfer so the bucket cannot place fluid beside the hatch.
+                if (!world.isRemote) FluidUtil.interactWithFluidHandler(player, hand, tank);
                 return true;
+            }
+            if (hatch.hasCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, facing)) {
+                return world.isRemote || FluidUtil.interactWithFluidHandler(player, hand, world, pos, facing);
             }
         }
         return super.onBlockActivated(world, pos, state, player, hand, facing, hitX, hitY, hitZ);

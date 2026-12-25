@@ -209,17 +209,24 @@ public final class RecipeDiagnosticProbe {
     private static String describe(RecipeRequirement<?, ?, ?> line) {
         if (line.stack instanceof ItemRequirementStack s) {
             if (s.isFuel()) return s.amount() + "t";
-            if (s.item() != null) return String.valueOf(s.item().getRegistryName());
+            if (s.item() != null) return itemStack(s).getTranslationKey() + ".name";
             if (s.oreName() != null) return s.oreName();
             List<String> names = new ArrayList<>();
             for (var child : s.alternatives())
-                names.add(child.item() == null ? child.oreName() : String.valueOf(child.item().getRegistryName()));
+                names.add(child.item() == null ? child.oreName() : itemStack(child).getDisplayName());
             return String.join(" / ", names);
         }
-        if (line.stack instanceof FluidRequirementStack s) return s.fluid().getName();
+        if (line.stack instanceof FluidRequirementStack s) return s.fluid().getUnlocalizedName();
         if (line.stack instanceof EnergyRequirementStack s) return s.amount() + (line.perTick ? " FE/t" : " FE");
-        if (line.stack instanceof RecipeStack<?> s && !s.displayKey().isEmpty()) return s.displayKey();
+        if (line.stack instanceof RecipeStack<?> s && !s.diagnosticName().isEmpty()) return s.diagnosticName();
         return line.type.id().getPath();
+    }
+
+    private static net.minecraft.item.ItemStack itemStack(ItemRequirementStack item) {
+        if (item.isExact()) return item.output(1);
+        var stack = new net.minecraft.item.ItemStack(item.item());
+        stack.setTagCompound(item.tag());
+        return stack;
     }
 
     private static final class Candidate {

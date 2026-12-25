@@ -32,48 +32,46 @@ public final class BuiltinHatches {
         family(registry, HatchTier.ULTIMATE,      54,  32000,  2097152, 131072);
         family(registry, HatchTier.INSANE,        81,  64000,  8388608, 524288);
 
-        registry.register(HatchSpec.builder("parallel_controller").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
-                .behavior(new ParallelBehavior(64)).guiSchema(HatchGuiSchema.parallelControl()).build());
+        parallelTier(registry, "", HatchTier.NORMAL, 64);
         parallelTier(registry, "normal",     HatchTier.NORMAL,       4);
         parallelTier(registry, "reinforced", HatchTier.REINFORCED,  16);
         parallelTier(registry, "elite",      HatchTier.BIG,         64);
         parallelTier(registry, "super",      HatchTier.HUGE,       256);
         parallelTier(registry, "ultimate",   HatchTier.ULTIMATE,  1024);
         registry.register(HatchSpec.builder("parallel_equalizer_hatch").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
-                .behavior(ParallelEqualizerBehavior::new).guiSchema(HatchGuiSchema.none()).build());
+                .behavior(ParallelEqualizerBehavior::new).tooltip("tile.modularmachinery.parallel_equalizer_hatch.tip")
+                .guiSchema(HatchGuiSchema.none()).build());
 
-        registry.register(HatchSpec.builder("upgrade_bus").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
-                .behavior(UpgradeBehavior.upgradeBus(4)).guiSchema(HatchGuiSchema.upgradeBus(4)).build());
+        upgradeTier(registry, "", HatchTier.NORMAL, 4);
         upgradeTier(registry, "normal",     HatchTier.NORMAL,      3);
         upgradeTier(registry, "reinforced", HatchTier.REINFORCED,  6);
         upgradeTier(registry, "elite",      HatchTier.BIG,         9);
         upgradeTier(registry, "super",      HatchTier.HUGE,       12);
         upgradeTier(registry, "ultimate",   HatchTier.ULTIMATE,   18);
 
-        registry.register(HatchSpec.builder("smart_interface").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
-                .behavior(SmartInterfaceBehavior::new)
-                .behavior(GroupInputBehavior::new)
+        registry.register(GroupInputBehavior.addTo(HatchSpec.builder("smart_interface").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
+                .behavior(SmartInterfaceBehavior::new))
                 .guiSchema(HatchGuiSchema.smartInterface()).build());
-        registry.register(HatchSpec.builder("smart_interface_string").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
-                .behavior(() -> new SmartInterfaceBehavior(SmartInterfaceBehavior.ValueMode.STRING))
-                .behavior(GroupInputBehavior::new)
+        registry.register(GroupInputBehavior.addTo(HatchSpec.builder("smart_interface_string").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
+                .behavior(() -> new SmartInterfaceBehavior(SmartInterfaceBehavior.ValueMode.STRING)))
                 .guiSchema(HatchGuiSchema.smartInterface()).build());
         HatchGuiSchema group = HatchGuiSchema.groupInput();
-        registry.register(HatchSpec.builder("group_input").role(HatchRole.INPUT).tier(HatchTier.NORMAL)
+        registry.register(GroupInputBehavior.addTo(HatchSpec.builder("group_input").role(HatchRole.INPUT).tier(HatchTier.NORMAL)
                 .resource(BuiltinResources.ITEM).resource(BuiltinResources.FLUID)
                 .behavior(StorageBehaviors.items(group.filterCount(), 64))
-                .behavior(StorageBehaviors.fluids(group.groupTankCount(), 1000, true))
-                .behavior(GroupInputBehavior::new).guiSchema(group).build());
+                .behavior(StorageBehaviors.fluids(group.groupTankCount(), 1000, true))).guiSchema(group).build());
     }
 
     private static void parallelTier(HatchRegistry registry, String name, HatchTier tier, int maxParallel) {
-        registry.register(HatchSpec.builder("parallel_controller_" + name).role(HatchRole.CONTROL).tier(tier)
-                .behavior(new ParallelBehavior(maxParallel)).guiSchema(HatchGuiSchema.parallelControl()).build());
+        registry.register(HatchSpec.builder(name.isEmpty() ? "parallel_controller" : "parallel_controller_" + name).role(HatchRole.CONTROL).tier(tier)
+                .behavior(new ParallelBehavior(maxParallel)).tooltip("tile.modularmachinery.blockparallelcontroller.tip", maxParallel)
+                .guiSchema(HatchGuiSchema.parallelControl()).build());
     }
 
     private static void upgradeTier(HatchRegistry registry, String name, HatchTier tier, int slots) {
-        registry.register(HatchSpec.builder("upgrade_bus_" + name).role(HatchRole.CONTROL).tier(tier)
-                .behavior(UpgradeBehavior.upgradeBus(slots)).guiSchema(HatchGuiSchema.upgradeBus(slots)).build());
+        registry.register(HatchSpec.builder(name.isEmpty() ? "upgrade_bus" : "upgrade_bus_" + name).role(HatchRole.CONTROL).tier(tier)
+                .behavior(UpgradeBehavior.upgradeBus(slots)).tooltip("tile.modularmachinery.blockupgradebus.tip", slots)
+                .guiSchema(HatchGuiSchema.upgradeBus(slots)).build());
     }
 
     private static void family(HatchRegistry registry, HatchTier tier, int slots, int tank, long energy, long rate) {
@@ -82,15 +80,19 @@ public final class BuiltinHatches {
             HatchSpec.Builder itemBuilder = HatchSpec.builder("item" + suffix).role(role).tier(tier)
                     .resource(BuiltinResources.ITEM).behavior(StorageBehaviors.items(slots, 64))
                     .guiSchema(HatchGuiSchema.itemSlots(slots));
+            if (slots == 1) itemBuilder.tooltip("tooltip.itembus.slot");
+            else itemBuilder.tooltip("tooltip.itembus.slots", slots);
             HatchSpec.Builder fluidBuilder = HatchSpec.builder("fluid" + suffix).role(role).tier(tier)
                     .resource(BuiltinResources.FLUID).behavior(StorageBehaviors.fluids(1, tank, true))
-                    .guiSchema(HatchGuiSchema.singleFluidTank());
+                    .tooltip("tooltip.fluidhatch.tank.info", tank).guiSchema(HatchGuiSchema.singleFluidTank());
             HatchSpec.Builder energyBuilder = HatchSpec.builder("energy" + suffix).role(role).tier(tier)
                     .resource(BuiltinResources.ENERGY).behavior(StorageBehaviors.energy(energy, rate, rate))
+                    .tooltip("tooltip.energyhatch.storage", energy)
+                    .tooltip(role == HatchRole.INPUT ? "tooltip.energyhatch.in.accept" : "tooltip.energyhatch.out.transfer", rate)
                     .behavior(RedstoneBehavior::new).guiSchema(HatchGuiSchema.energyBar());
             if (role == HatchRole.INPUT) {
-                itemBuilder.behavior(GroupInputBehavior::new);
-                fluidBuilder.behavior(GroupInputBehavior::new);
+                GroupInputBehavior.addTo(itemBuilder);
+                GroupInputBehavior.addTo(fluidBuilder);
             } else {
                 itemBuilder.behavior(AutoIOBehavior.configuredItemPush());
                 energyBuilder.behavior(AutoIOBehavior.configuredEnergyPush());

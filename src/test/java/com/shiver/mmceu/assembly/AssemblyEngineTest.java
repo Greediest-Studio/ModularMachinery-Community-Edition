@@ -118,6 +118,19 @@ public class AssemblyEngineTest {
         assertEquals(6, slots.getStackInSlot(0).getCount());
     }
 
+    private static String reportJson(AssemblySession job) {
+        var wire = io.netty.buffer.Unpooled.buffer();
+        try {
+            new com.shiver.mmceu.core.network.PktAssemblyReport(job).toBytes(wire);
+            var received = new com.shiver.mmceu.core.network.PktAssemblyReport();
+            received.fromBytes(wire);
+            assertFalse(wire.isReadable());
+            wire.clear();
+            received.toBytes(wire);
+            return com.shiver.mmceu.core.network.PacketBufUtil.readUtf8(wire);
+        } finally { wire.release(); }
+    }
+
     @Test public void firstBlockedCellReportsExactItemOrPartialFluidShortfall() {
         Grid world = new Grid();
         AssemblySession item = run(world, ASSEMBLE, one(stone), new CompositeMaterialSource());
@@ -135,6 +148,12 @@ public class AssemblyEngineTest {
         };
         AssemblySession fluid = run(world, ASSEMBLE, water, partial);
         assertEquals(625, fluid.shortage().amount);
+        String itemReport = reportJson(item);
+        assertTrue(itemReport, itemReport.contains("message.mmceu.assembly.missing_item"));
+        assertTrue(itemReport, itemReport.contains(item.shortage().material.item().getTranslationKey() + ".name"));
+        String fluidReport = reportJson(fluid);
+        for (String token : new String[]{"mode.assemble", "status.stopped_missing_material", "missing_fluid",
+                "625", WATER.getUnlocalizedName()}) assertTrue(fluidReport, fluidReport.contains(token));
         assertSame(WATER, fluid.shortage().material.fluid().getFluid());
         assertEquals(0, world.attempts);
         ItemStackHandler slots = new ItemStackHandler(1);

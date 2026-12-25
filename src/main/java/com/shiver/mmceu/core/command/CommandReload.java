@@ -24,14 +24,11 @@ public final class CommandReload extends CommandBase {
 
     public static void report(ICommandSender sender, LoadReport report) {
         Logger log = Logger.getLogger("mmceu");
-        String summary = (report.valid() ? "MMCEU registry published" : "MMCEU reload rejected, registry unchanged")
-                + " (" + report.errors + " errors, " + report.warnings + " warnings)";
-        log.info(summary);
-        if (sender != null) {
-            sender.sendMessage(new TextComponentTranslation(
-                    report.valid() ? "command.mmceu.reload.success" : "command.mmceu.reload.rejected",
-                    report.errors, report.warnings));
-        }
+        TextComponentTranslation summary = new TextComponentTranslation(
+                report.valid() ? "command.mmceu.reload.success" : "command.mmceu.reload.rejected",
+                report.errors, report.warnings);
+        log.info(summary.getUnformattedText());
+        if (sender != null) sender.sendMessage(summary);
         for (int i = 0; i < report.diagnostics.size(); i++) {
             String line = report.diagnostics.get(i).toString();
             log.warning(line);

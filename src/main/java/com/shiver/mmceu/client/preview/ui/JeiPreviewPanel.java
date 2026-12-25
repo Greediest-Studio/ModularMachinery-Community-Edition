@@ -165,7 +165,7 @@ public final class JeiPreviewPanel {
         // Machine name (trimmed cleanly before dimension badge)
         int nameX = 22;
         int maxNameW = Math.max(20, dimBadgeX - nameX - 3);
-        String name = PreviewGuiTextures.trimWithEllipsis(font, machine.meta.displayName, maxNameW);
+        String name = PreviewGuiTextures.trimWithEllipsis(font, machine.meta.localizedName(), maxNameW);
         font.drawString(name, nameX, 6, PreviewGuiTextures.TEXT_DARK);
     }
 
@@ -798,7 +798,7 @@ public final class JeiPreviewPanel {
         // Dimension badge & machine name -> full machine extra info
         if (inRect(mx, my, dimBadgeX, 4, dimBadgeW, 12) || inRect(mx, my, 22, 3, dimBadgeX - 22, 14)) {
             List<String> tips = new ArrayList<>();
-            tips.add(TextFormatting.GOLD + machine.meta.displayName);
+            tips.add(TextFormatting.GOLD + machine.meta.localizedName());
             tips.addAll(controller.getMachineExtraInfoTooltip());
             return tips;
         }

@@ -36,9 +36,7 @@ public final class CommandDiagnose extends CommandBase {
     public static ITextComponent formatCause(String key, String detail) {
         TextComponentTranslation reason = new TextComponentTranslation(key);
         if (detail != null && !detail.isEmpty()) {
-            boolean translatable = detail.startsWith("mmceu.")
-                    || detail.startsWith("craftcheck.")
-                    || detail.equals("script.cancelled");
+            boolean translatable = com.shiver.mmceu.recipe.DiagnosticText.isKey(detail);
             reason.appendText(" · ");
             if (translatable) reason.appendSibling(new TextComponentTranslation(detail));
             else reason.appendText(detail);

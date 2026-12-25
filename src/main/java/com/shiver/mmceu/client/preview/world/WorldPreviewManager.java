@@ -209,7 +209,7 @@ public final class WorldPreviewManager {
 
         submitAsyncStructureBuild(machine, dynamicPatternSize, effectiveTick, EnumFacing.NORTH);
         sendTransientActionBar("mmce.world_preview.action.placing_start",
-            machine.meta.displayName, WorldPreviewInputHandler.getRotateKeyDisplayName());
+            machine.meta.localizedName(), WorldPreviewInputHandler.getRotateKeyDisplayName());
         return true;
     }
 
@@ -259,7 +259,7 @@ public final class WorldPreviewManager {
 
         submitAsyncStructureBuild(machine, dynSize, tick, facing);
         sendTransientActionBar("mmce.world_preview.action.snapped_controller",
-            machine.meta.displayName, controllerPos.getX(), controllerPos.getY(), controllerPos.getZ(), facingDisplay(facing));
+            machine.meta.localizedName(), controllerPos.getX(), controllerPos.getY(), controllerPos.getZ(), facingDisplay(facing));
     }
 
     /**
@@ -293,7 +293,7 @@ public final class WorldPreviewManager {
         }
 
         sendTransientActionBar("mmce.world_preview.action.snapped_controller",
-            placement.getMachine().meta.displayName,
+            placement.getMachine().meta.localizedName(),
             controllerPos.getX(), controllerPos.getY(), controllerPos.getZ(),
             facingDisplay(normFacing));
         return true;
@@ -682,7 +682,7 @@ public final class WorldPreviewManager {
             && inFlightCompiles.get() == 0
             && now - placedTimestampMs >= 250L
             && isEntireStructureVerifiedComplete()) {
-            String machineName = placement.getMachine().meta.displayName;
+            String machineName = placement.getMachine().meta.localizedName();
             clearInternal(true);
             sendActionBar("mmce.world_preview.action.completed", machineName);
             return;
@@ -1357,11 +1357,11 @@ public final class WorldPreviewManager {
         if (placement.isPlacing()) {
             if (placement.isSnappedToController()) {
                 sendActionBar("mmce.world_preview.action.placing_snapped_persistent",
-                    placement.getMachine().meta.displayName,
+                    placement.getMachine().meta.localizedName(),
                     o.getX(), o.getY(), o.getZ(), facingText);
             } else {
                 sendActionBar("mmce.world_preview.action.placing_persistent",
-                    placement.getMachine().meta.displayName,
+                    placement.getMachine().meta.localizedName(),
                     o.getX(), o.getY(), o.getZ(), facingText,
                     WorldPreviewInputHandler.getRotateKeyDisplayName());
             }

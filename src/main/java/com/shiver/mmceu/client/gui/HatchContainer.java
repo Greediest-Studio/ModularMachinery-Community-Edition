@@ -295,8 +295,8 @@ public final class HatchContainer extends PanelContainer {
     }
 
     private void interactFluidTank(EntityPlayerMP player) {
-        FlatFluidStorage tanks = hatch.findStorageHandler(FlatFluidStorage.class);
-        if (tanks == null || hatch.spec().id().getPath().startsWith("me_fluid_")) return;
+        FlatFluidStorage tanks = hatch.manualTank();
+        if (tanks == null) return;
         if (interactFluidTank(tanks, player.inventory, player)) {
             player.updateHeldItem();
         }

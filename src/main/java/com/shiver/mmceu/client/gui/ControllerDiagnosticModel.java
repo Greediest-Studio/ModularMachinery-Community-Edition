@@ -1,5 +1,6 @@
 package com.shiver.mmceu.client.gui;
 
+import com.shiver.mmceu.recipe.DiagnosticText;
 import com.shiver.mmceu.api.machine.MachineState;
 import com.shiver.mmceu.api.structure.StructureDiagnostic;
 import com.shiver.mmceu.core.diagnostics.RollingMicrosWindow;
@@ -214,8 +215,8 @@ public final class ControllerDiagnosticModel {
     }
 
     public String bottleneck(Translator tr) {
-        String reason = tr.format(bottleneckKey());
-        return failureDetail.isEmpty() ? reason : reason + " · " + tr.format(failureDetail);
+        String reason = DiagnosticText.resolve(bottleneckKey(), tr::format);
+        return failureDetail.isEmpty() ? reason : reason + " · " + DiagnosticText.resolve(failureDetail, tr::format);
     }
 
     public String formatModifier(ModifierEntry entry, Translator tr) {

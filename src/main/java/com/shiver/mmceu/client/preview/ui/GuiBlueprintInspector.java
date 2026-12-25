@@ -220,7 +220,7 @@ public class GuiBlueprintInspector extends GuiScreen {
         }
 
         // Title: MULTIBLOCK BLUEPRINT INSPECTOR - MachineName (WxHxD)
-        String title = I18n.format("gui.preview.inspector.title") + " - " + machine.meta.displayName
+        String title = I18n.format("gui.preview.inspector.title") + " - " + machine.meta.localizedName()
             + " (" + controller.getDimensionBadgeText() + ")";
         int maxTitleW = Math.max(40, closeX - (hx + 24) - 6);
         String trimmed = PreviewGuiTextures.trimWithEllipsis(fontRenderer, title, maxTitleW);
@@ -230,7 +230,7 @@ public class GuiBlueprintInspector extends GuiScreen {
 
         if (inRect(mx, my, hx + 22, hy + 2, maxTitleW, 16)) {
             List<String> tips = new ArrayList<>();
-            tips.add(TextFormatting.GOLD + machine.meta.displayName);
+            tips.add(TextFormatting.GOLD + machine.meta.localizedName());
             tips.addAll(controller.getMachineExtraInfoTooltip());
             pendingTooltip = tips;
         }

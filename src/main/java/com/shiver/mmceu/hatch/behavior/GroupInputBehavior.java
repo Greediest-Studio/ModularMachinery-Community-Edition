@@ -2,10 +2,15 @@ package com.shiver.mmceu.hatch.behavior;
 
 import com.shiver.mmceu.api.hatch.HatchBehavior;
 import com.shiver.mmceu.api.hatch.HatchContext;
+import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import net.minecraft.nbt.NBTTagCompound;
 
 public final class GroupInputBehavior implements HatchBehavior {
+    public static HatchSpec.Builder addTo(HatchSpec.Builder builder) {
+        return builder.behavior(GroupInputBehavior::new).tooltip("tooltip.groupinput.block");
+    }
+
     private HatchContext host;
     private int groupId;
     private boolean isolated;

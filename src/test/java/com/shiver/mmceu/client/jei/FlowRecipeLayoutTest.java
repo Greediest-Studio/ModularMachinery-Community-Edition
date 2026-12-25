@@ -285,7 +285,7 @@ public class FlowRecipeLayoutTest {
             String header = model.formatHeader(FlowRecipeLayoutTest::label);
             assertTrue(header.contains("translated.fast") && header.contains("translated.speed"));
             String details = model.details(FlowRecipeLayoutTest::label).toString();
-            for (String part : Arrays.asList("5.0s (100t)", "translated.note", "heat", "2.0, 6.0", "core", "threads[3]", "serial"))
+            for (String part : Arrays.asList("jei.mmceu.recipe.time[5.0, 100]", "translated.note", "heat", "2.0, 6.0", "core", "threads[3]", "serial"))
                 assertTrue(details, details.contains(part));
         }
         var categories = Arrays.asList(category(id, ""), category(id, "smelting"), category(new ResourceLocation("mmceu:other"), ""));

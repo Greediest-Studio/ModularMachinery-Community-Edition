@@ -76,11 +76,17 @@ public final class FlowRecipeModel {
         return tr.apply("jei.mmceu.card", new Object[]{parallel, String.join(" / ", modes)});
     }
 
-    public String time() { return recipe.durationTicks / 20.0 + "s (" + recipe.durationTicks + "t)"; }
+    public String time() {
+        return time(net.minecraft.util.text.translation.I18n::translateToLocalFormatted);
+    }
+
+    public String time(BiFunction<String, Object[], String> tr) {
+        return tr.apply("jei.mmceu.recipe.time", new Object[]{recipe.durationTicks / 20.0, recipe.durationTicks});
+    }
 
     public List<String> details(BiFunction<String, Object[], String> tr) {
         List<String> lines = new ArrayList<>();
-        lines.add(time());
+        lines.add(time(tr));
         lines.addAll(formatCustomTooltips(s -> tr.apply(s, new Object[0])));
         for (var smart : recipe.smartInterfaces)
             lines.add(tr.apply("jei.mmceu.smart", new Object[]{tr.apply(smart.type, new Object[0]), smart.minValue, smart.maxValue}));
