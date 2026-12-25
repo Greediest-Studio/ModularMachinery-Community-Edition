@@ -96,13 +96,13 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
         return amount - left;
     }
 
-    FlatGasStorage fork() {
+    public FlatGasStorage fork() {
         FlatGasStorage copy = new FlatGasStorage(tanks.length, capacity, oneGasOneSlot);
         System.arraycopy(tanks, 0, copy.tanks, 0, tanks.length);
         return copy;
     }
 
-    void swapContents(FlatGasStorage other) {
+    public void swapContents(FlatGasStorage other) {
         for (int i = 0; i < tanks.length; i++) {
             GasStack a = tanks[i], b = other.tanks[i];
             if (a == b || (a != null && b != null && a.getGas() == b.getGas() && a.amount == b.amount)) continue;

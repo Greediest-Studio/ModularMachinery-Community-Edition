@@ -97,10 +97,13 @@ public class HatchSpecAndTileSplitTest {
             assertSame(spec, registry.getById(spec.id()));
             TileHatch tile = create(spec);
             assertEquals(spec.requiresTick(), tile instanceof ITickable);
+            boolean expectedTick = spec.id().getPath().startsWith("item_output_")
+                    || spec.id().getPath().startsWith("energy_output_");
+            assertEquals("Unexpected tick policy for " + spec.id(), expectedTick, spec.requiresTick());
             if (tile instanceof ITickable) ticking++;
         }
         System.out.println("Built-in hatches static=" + (registry.size() - ticking) + " ticking=" + ticking);
-        assertEquals(0, ticking);
+        assertEquals(18, ticking);
         assertSame(registry.getById("item_input_big"), registry.getById("modularmachinery:item_input_big"));
         assertThrows(IllegalStateException.class, () -> registry.register(HatchSpec.builder("modularmagic:item_input_big").build()));
     }

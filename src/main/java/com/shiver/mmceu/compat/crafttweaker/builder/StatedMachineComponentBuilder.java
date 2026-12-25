@@ -17,5 +17,8 @@ public class StatedMachineComponentBuilder {
         return new StatedMachineComponentBuilder(registryName);
     }
     @ZenMethod public StatedMachineComponentBuilder setColoured(boolean value) { coloured = value; return this; }
-    @ZenMethod public void build() { ScriptBuilders.current().components.put(id, coloured); }
+    @ZenMethod public void build() {
+        ScriptBuilders.current().components.put(id, coloured);
+        com.shiver.mmceu.core.block.ModContent.registerStatedComponent(id, coloured);
+    }
 }

@@ -1,6 +1,7 @@
 package com.shiver.mmceu.recipe.adapter;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
+import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.PrototypeBuilder;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
@@ -32,19 +33,36 @@ public final class SharedRecipePrototype {
     public final Set<Key> inputItemMetaKeys, inputOreKeys, inputFluidKeys, outputKeys;
     final int features;
     final String idText;
+    final CompiledRecipe sourceRecipe;
     private final RecipeRequirement<?, ?, ?>[] lines;
 
     private SharedRecipePrototype(Builder b) {
+        sourceRecipe = b.sourceRecipe;
         recipeId = b.id;
         idText = recipeId.toString();
         adaptedId = new ResourceLocation(b.source.getNamespace(), "adapted/" + b.source.getPath().length()
                 + "/" + b.source.getPath() + "/" + recipeId.getNamespace() + "/" + recipeId.getPath());
         sourceModId = b.mod;
         baseDuration = b.duration;
-        baseEnergyTotal = b.rate ? Math.multiplyExact(b.energy, b.duration) : b.energy;
-        baseEnergyPerTick = b.rate ? b.energy : b.energy == 0 ? 0 : 1 + (b.energy - 1) / b.duration;
         if (b.energy > 0) b.lines.add(new RecipeRequirement<>(ENERGY, INPUT,
                 new EnergyRequirementStack(b.energy, b.rate), b.rate, 1, "", true, false));
+        long energyTotal = b.rate ? Math.multiplyExact(b.energy, b.duration) : b.energy;
+        long energyPerTick = b.rate ? b.energy : b.energy == 0 ? 0 : 1 + (b.energy - 1) / b.duration;
+        if (b.energy == 0) {
+            long sumTotal = 0;
+            for (RecipeRequirement<?, ?, ?> r : b.lines) {
+                if (r.io == INPUT && r.stack instanceof EnergyRequirementStack e) {
+                    long part = r.perTick ? Math.multiplyExact(e.amount(), b.duration) : e.amount();
+                    sumTotal = sumTotal > Long.MAX_VALUE - part ? Long.MAX_VALUE : sumTotal + part;
+                }
+            }
+            if (sumTotal > 0) {
+                energyTotal = sumTotal;
+                energyPerTick = 1 + (sumTotal - 1) / b.duration;
+            }
+        }
+        baseEnergyTotal = energyTotal;
+        baseEnergyPerTick = energyPerTick;
         Set<Key> items = new HashSet<>(), ores = new HashSet<>(), fluids = new HashSet<>(), outputs = new HashSet<>();
         int inputs = 0, products = 0, mask = 0;
         for (RecipeRequirement<?, ?, ?> r : b.lines) {
@@ -160,6 +178,7 @@ public final class SharedRecipePrototype {
         private int duration = 1;
         private long energy;
         private boolean rate, skip;
+        private CompiledRecipe sourceRecipe;
         private final List<RecipeRequirement<?, ?, ?>> lines = new ArrayList<>();
 
         Builder(ResourceLocation source, int row) {
@@ -167,6 +186,7 @@ public final class SharedRecipePrototype {
             id = new ResourceLocation(source.getNamespace(), source.getPath() + "/" + row);
             mod = source.getNamespace();
         }
+        Builder sourceRecipe(CompiledRecipe value) { sourceRecipe = value; return this; }
         @Override public Builder recipeId(ResourceLocation value) { id = NamespaceAliases.normalize(value); return this; }
         @Override public Builder sourceMod(String value) { mod = Objects.requireNonNull(value); return this; }
         @Override public Builder duration(int ticks) { duration = ticks; return this; }

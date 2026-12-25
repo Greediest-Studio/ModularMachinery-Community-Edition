@@ -193,7 +193,7 @@ public class AuditRemediationAndRestoreTest {
         Files.write(machines.resolve("legacy_faces.json"), json.getBytes(StandardCharsets.UTF_8));
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         BuiltinResources.registerAll(types);
-        DefinitionIRBundle bundle = new ParallelJsonDefinitionLoader(types, 2).loadDirectories(machines, recipes);
+        DefinitionIRBundle bundle = new ParallelJsonDefinitionLoader(types, 2).loadMachinery(machines);
         assertTrue("Expected valid parse: " + bundle.report.diagnostics, bundle.report.valid());
         assertEquals(1, bundle.machines.size());
         assertEquals(1, bundle.machines.get(0).blueprint.patterns.size());
@@ -314,7 +314,7 @@ public class AuditRemediationAndRestoreTest {
 
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         BuiltinResources.registerAll(types);
-        DefinitionIRBundle bundle = new ParallelJsonDefinitionLoader(types, 2).loadDirectories(machines, recipes);
+        DefinitionIRBundle bundle = new ParallelJsonDefinitionLoader(types, 2).loadMachinery(machines);
         assertTrue("Expected valid parse with variables: " + bundle.report.diagnostics, bundle.report.valid());
         assertEquals(1, bundle.machines.size());
         assertEquals(16, bundle.machines.get(0).behavior.defaultParallelLimit);
@@ -329,7 +329,7 @@ public class AuditRemediationAndRestoreTest {
                   "parts": [{"x": 1, "y": 0, "z": 0, "elements": "cyc_a"}]
                 }
                 """.getBytes(StandardCharsets.UTF_8));
-        DefinitionIRBundle cyclic = new ParallelJsonDefinitionLoader(types, 2).loadDirectories(machines, recipes);
+        DefinitionIRBundle cyclic = new ParallelJsonDefinitionLoader(types, 2).loadMachinery(machines);
         assertFalse("Cyclic variable must fail validation cleanly", cyclic.report.valid());
     }
 
@@ -429,7 +429,7 @@ public class AuditRemediationAndRestoreTest {
                 """.getBytes(StandardCharsets.UTF_8));
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         BuiltinResources.registerAll(types);
-        DefinitionIRBundle bundle = new ParallelJsonDefinitionLoader(types, 2).loadDirectories(machines, recipes);
+        DefinitionIRBundle bundle = new ParallelJsonDefinitionLoader(types, 2).loadMachinery(machines);
         assertTrue(bundle.report.diagnostics.toString(), bundle.report.valid());
         assertEquals(new ResourceLocation("mmceu", "textures/gui/custom_ctrl.png"),
                 bundle.machines.get(0).visual.controllerGuiBackground);

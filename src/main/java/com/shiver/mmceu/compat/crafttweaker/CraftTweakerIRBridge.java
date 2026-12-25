@@ -159,6 +159,17 @@ public final class CraftTweakerIRBridge {
         return false;
     }
 
+    void postModelEvent(ResourceLocation machineId, IMachineController controller, MachineEvent event) {
+        if (controller instanceof MachineController mc) {
+            for (MachineUpgrade upgrade : mc.installed()) {
+                for (UpgradeEventHandlerCT handler : upgrade.getEventHandlers(event.getClass())) {
+                    if (!event.isCanceled()) handler.handle(event, upgrade);
+                }
+            }
+        }
+        active.machines.post(machineId, event);
+    }
+
     public InternalMachineEvent post(MachineEventType type, MachineEvent event) {
         MachineController controller = (MachineController) event.getIMachineController();
         TileController tile = controller.getController();

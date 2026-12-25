@@ -123,8 +123,9 @@ public final class ExecutionSlotPool {
 
     private final TileController tile;
     private final RecipeDriver driver;
-    private final Slot[] slots;
-    private final List<Slot> view;
+    private final int baseCapacity;
+    private Slot[] slots;
+    private List<Slot> view;
     private boolean paused = true;
     private BlockingReason stalled = BlockingReason.NONE;
     private int searchFrom;
@@ -132,9 +133,33 @@ public final class ExecutionSlotPool {
     public ExecutionSlotPool(TileController tile, RecipeDriver driver, int capacity) {
         this.tile = tile;
         this.driver = driver;
-        slots = new Slot[capacity];
-        for (int i = 0; i < capacity; i++) slots[i] = new Slot(i);
+        this.baseCapacity = Math.max(1, capacity);
+        slots = new Slot[this.baseCapacity];
+        for (int i = 0; i < this.baseCapacity; i++) slots[i] = new Slot(i);
         view = Collections.unmodifiableList(Arrays.asList(slots));
+    }
+
+    public int baseCapacity() { return baseCapacity; }
+
+    /** Dynamically expands or shrinks extra execution slots beyond {@link #baseCapacity} without disturbing core threads. */
+    public void setExtraCapacity(int extra, MachineRuntimeScheduler scheduler) {
+        int target = baseCapacity + Math.max(0, extra);
+        if (target == slots.length) return;
+        Slot[] next = new Slot[target];
+        int keep = Math.min(slots.length, target);
+        System.arraycopy(slots, 0, next, 0, keep);
+        for (int i = keep; i < target; i++) {
+            next[i] = new Slot(i);
+        }
+        for (int i = target; i < slots.length; i++) {
+            Slot removed = slots[i];
+            if (removed.timedWait() && scheduler != null) scheduler.cancelTimedSlot(tile, removed.index);
+            removed.clear();
+        }
+        slots = next;
+        view = Collections.unmodifiableList(Arrays.asList(slots));
+        tile.slotsChanged();
+        tile.requestSearch();
     }
 
     public List<Slot> view() { return view; }
@@ -238,6 +263,7 @@ public final class ExecutionSlotPool {
                 BlockingReason reason = slot.cost == null ? BlockingReason.MISSING_INPUT : slot.cost.debit();
                 if (reason != BlockingReason.NONE) {
                     stalled = reason;
+                    applyFailurePolicy(slot);
                     driver.stalled(slot, reason.name());
                     continue;
                 }
@@ -249,6 +275,30 @@ public final class ExecutionSlotPool {
             if (slot.state == SlotState.ACTIVE_TICK && ++slot.elapsed >= slot.duration) completeSlot(slot.index);
         }
         return has(SlotState.ACTIVE_TICK);
+    }
+
+    private void applyFailurePolicy(Slot slot) {
+        com.shiver.mmceu.structure.MachineBehaviorSpec.FailurePolicy policy =
+                tile.structure() != null && tile.structure().definition != null
+                        ? tile.structure().definition.behavior.failurePolicy
+                        : com.shiver.mmceu.structure.MachineBehaviorSpec.FailurePolicy.STILL;
+        switch (policy) {
+            case RESET:
+                if (slot.elapsed != 0) {
+                    slot.elapsed = 0;
+                    tile.slotsChanged();
+                }
+                break;
+            case DECREASE:
+                if (slot.elapsed > 0) {
+                    slot.elapsed--;
+                    tile.slotsChanged();
+                }
+                break;
+            case STILL:
+            default:
+                break;
+        }
     }
 
     public void completeSlot(int index) {
@@ -330,9 +380,16 @@ public final class ExecutionSlotPool {
     public void read(NBTTagCompound tag) {
         paused = true;
         NBTTagList list = tag.getTagList("Slots", 10);
-        if (list.tagCount() != slots.length) throw new IllegalArgumentException("Slot count mismatch");
+        if (list.tagCount() > slots.length) {
+            Slot[] expanded = new Slot[list.tagCount()];
+            System.arraycopy(slots, 0, expanded, 0, slots.length);
+            for (int i = slots.length; i < list.tagCount(); i++) expanded[i] = new Slot(i);
+            slots = expanded;
+            view = Collections.unmodifiableList(Arrays.asList(slots));
+        }
         for (Slot s : slots) {
             s.clear();
+            if (s.index >= list.tagCount()) continue;
             NBTTagCompound data = list.getCompoundTagAt(s.index);
             s.last = data.hasKey("Last") ? new ResourceLocation(data.getString("Last")) : null;
             if (!data.hasKey("Recipe")) continue;

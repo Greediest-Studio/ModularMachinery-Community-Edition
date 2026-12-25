@@ -36,15 +36,37 @@ public abstract class ControllerSync extends TileEntity {
     }
 
     private ItemStack blueprint = ItemStack.EMPTY;
+    private boolean dedicated;
     private UUID ownerUuid;
     private String ownerName;
     private NBTTagCompound pendingNbt;
     private boolean pendingListener;
 
+    public void markDedicated() { dedicated = true; }
+
+    public boolean isDedicatedController() {
+        if (dedicated) return true;
+        return world != null && world.getBlockState(pos).getBlock() instanceof BlockController bc
+                && bc.boundMachineId() != null;
+    }
+
+    public boolean hasRequiredBlueprint(ResourceLocation machineId) {
+        if (isDedicatedController()) return true;
+        if (blueprint.isEmpty() || !blueprint.hasTagCompound()) return false;
+        String raw = blueprint.getTagCompound().getString("dynamicmachine");
+        if (raw.isEmpty()) return false;
+        try {
+            return NamespaceAliases.normalize(machineId).equals(NamespaceAliases.parse(raw));
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
     public boolean hasPendingNbt() { return pendingNbt != null; }
     protected void storePendingNbt(NBTTagCompound tag) { pendingNbt = tag.copy(); }
     protected void clearPendingNbt() { pendingNbt = null; }
     void deferDedicatedBinding(ResourceLocation machineId, EnumFacing facing, int color) {
+        dedicated = true;
         NBTTagCompound tag = new NBTTagCompound();
         tag.setString("Machine", NamespaceAliases.normalize(machineId).toString());
         tag.setInteger("Facing", facing.getHorizontalIndex());

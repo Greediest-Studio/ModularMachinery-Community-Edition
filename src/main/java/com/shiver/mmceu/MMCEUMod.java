@@ -17,7 +17,6 @@ import com.shiver.mmceu.core.command.MMCEUCommands;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.network.MMCEUNetwork;
 import com.shiver.mmceu.core.registry.*;
-import com.shiver.mmceu.hatch.HatchJsonLoader;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.builtin.BuiltinHatches;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
@@ -39,7 +38,6 @@ import java.nio.file.Path;
                 "required-after:crafttweaker@[4.0.4,);" +
                 "after:zenutils@[1.12.8,);" +
                 "after:jei@[4.13.1.222,);" +
-                "after:gregtech@[2.7.4-beta,);" +
                 "after:appliedenergistics2@[rv6-stable-7,);" +
                 "after:fluxnetworks@[4.1.0,);" +
                 "after:tconstruct@[1.12.2-2.12.0.157,);" +
@@ -74,7 +72,6 @@ public final class MMCEUMod {
         MMCEUConfig.current = new MMCEUConfig(configFile.toFile());
         MMCEUConfig.current.save();
         Path machines = Files.createDirectories(root.resolve("machinery"));
-        Path recipes = Files.createDirectories(root.resolve("recipes"));
         ResourceTypeRegistry types = ResourceTypeRegistry.GLOBAL;
         HatchRegistry hatches = HatchRegistry.GLOBAL;
         BuiltinResources.registerAll(types);
@@ -82,19 +79,18 @@ public final class MMCEUMod {
         CompatPluginManager plugins = new CompatPluginManager().registerDefaults();
         plugins.load(types, hatches);
         plugins.failures().forEach((id, error) -> LOG.error("Cannot initialize " + id, error));
-        Path hatchesDir = Files.createDirectories(root.resolve("hatches"));
-        HatchJsonLoader.load(hatchesDir, hatches);
-        syntaxCommand = new com.shiver.mmceu.core.command.CommandSyntax(machines, recipes, hatchesDir);
+        boolean ct = Loader.isModLoaded("crafttweaker");
+        java.util.function.Supplier<DefinitionIRBundle> ctSupplier = ct
+                ? CraftTweakerIRBridge.GLOBAL::snapshot : () -> new DefinitionIRBundle.Builder().build();
+        syntaxCommand = new com.shiver.mmceu.core.command.CommandSyntax(machines, ctSupplier);
         ModContent.discoverDedicatedControllers(MMCEUConfig.current.inputDirectory(machines));
         MinecraftForge.EVENT_BUS.register(new ModContent());
         MMCEUNetwork.register(Loader.isModLoaded("appliedenergistics2"), Loader.isModLoaded("astralsorcery"));
         AdapterRegistry adapters = new AdapterRegistry();
         new BuiltinAdapterPlugin().register(adapters, types);
-        boolean ct = Loader.isModLoaded("crafttweaker");
-        reload = ReloadCoordinator.forDirectories(types, adapters,
+        reload = ReloadCoordinator.forMachinery(types, adapters,
                 () -> MMCEUConfig.current.inputDirectory(machines),
-                () -> MMCEUConfig.current.inputDirectory(recipes),
-                ct ? CraftTweakerIRBridge.GLOBAL::snapshot : () -> new DefinitionIRBundle.Builder().build());
+                ctSupplier);
         if (ct) {
             com.shiver.mmceu.machine.BlockController.setDriverFactory(CraftTweakerIRBridge.GLOBAL::driver);
             ZenUtilsReloadBridge bridge = new ZenUtilsReloadBridge(CraftTweakerIRBridge.GLOBAL, reload);

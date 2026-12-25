@@ -165,6 +165,19 @@ public final class IncrementalStructureValidator {
                 continue;
             }
             if (!available(world, r)) continue;
+            if (!r.host.canFormStructure()) {
+                StructureDiagnostic.Builder b = new StructureDiagnostic.Builder();
+                b.add(r.host.originX(), r.host.originY(), r.host.originZ(),
+                        StructureDiagnostic.FaultKind.WRONG_BLOCK, "blueprint");
+                broken(r, b.build());
+                if (r.requests != null) {
+                    java.util.Map<java.util.UUID, java.util.function.Consumer<StructureDiagnostic>> reqs = r.requests;
+                    r.requests = null;
+                    StructureDiagnostic diag = b.build();
+                    reqs.values().forEach(cb -> cb.accept(diag));
+                }
+                continue;
+            }
             if (r.scan == null) r.scan = new SlicedScanSession(r.host, r.diagnostic);
             SlicedScanSession scan = r.scan;
             remaining -= scan.advance(world, remaining);

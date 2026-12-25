@@ -29,6 +29,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         void topologyChanged(boolean broken);
         void diagnosticChanged();
         ModifierLedger.Factor modifier(FunctionalSlot slot, Object tile);
+        default boolean hasRequiredBlueprint(ResourceLocation machineId) { return true; }
     }
 
     public final ResourceLocation machineId;
@@ -194,6 +195,10 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
             if (apply) casing.applyMachineColor(rgb);
             else casing.clearMachineColor();
         }
+    }
+
+    @Override public boolean canFormStructure() {
+        return definition == null || !definition.meta.requiresBlueprint || listener.hasRequiredBlueprint(definition.meta.id);
     }
 
     @Override public void onStructureFormed(int[] counts) {

@@ -1,6 +1,5 @@
 package com.shiver.mmceu.api.resource;
 
-import com.google.gson.JsonObject;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.util.ResourceLocation;
 
@@ -55,8 +54,6 @@ public interface ResourceType<K, S, H> {
     default void commit(TransactionLog tx) { tx.commit(); }
 
     default void rollback(TransactionLog tx) { tx.rollback(); }
-
-    S deserializeFromJson(JsonObject json);
 
     void writeStack(ByteBuf buf, S stack);
 

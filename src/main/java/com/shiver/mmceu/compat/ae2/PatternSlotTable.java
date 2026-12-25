@@ -27,6 +27,7 @@ public final class PatternSlotTable {
     private final FlatItemStorage singleItems;
     private FlatItemStorage sharedItems;
     private FlatFluidStorage sharedFluids;
+    @Nullable private PatternGasBuffer sharedGases;
     private boolean loading;
     private int generation;
 
@@ -137,11 +138,19 @@ public final class PatternSlotTable {
 
     @Nullable public FlatItemStorage existingItems() { return sharedItems; }
     @Nullable public FlatFluidStorage existingFluids() { return sharedFluids; }
+    @Nullable public PatternGasBuffer existingGases() { return sharedGases; }
+
+    @Nullable public PatternGasBuffer sharedGases() {
+        if (sharedGases == null) {
+            sharedGases = PatternGasBuffer.create(() -> notifyChange(ResourceMask.CUSTOM));
+        }
+        return sharedGases;
+    }
 
     private void notifyChange(int mask) { if (!loading) changed.accept(mask); }
 
     public boolean isSlotEmpty(int index) { return slots[index] == null || slots[index].isEmpty(); }
-    public boolean isSharedEmpty() { return empty(sharedItems, sharedFluids); }
+    public boolean isSharedEmpty() { return empty(sharedItems, sharedFluids, sharedGases); }
 
     public boolean isEmpty() {
         if (!isSharedEmpty()) return false;
@@ -149,14 +158,14 @@ public final class PatternSlotTable {
         return true;
     }
 
-    private static boolean empty(FlatItemStorage items, FlatFluidStorage fluids) {
+    private static boolean empty(FlatItemStorage items, FlatFluidStorage fluids, @Nullable PatternGasBuffer gases) {
         if (items != null) {
             for (int i = 0; i < items.getSlots(); i++) if (!items.getSlotDirect(i).isEmpty()) return false;
         }
         if (fluids != null) {
             for (int i = 0; i < fluids.getTankCount(); i++) if (fluids.getTankDirect(i) != null) return false;
         }
-        return true;
+        return gases == null || gases.isEmpty();
     }
 
     public ItemStack pushItem(int index, ItemStack stack) {
@@ -168,9 +177,21 @@ public final class PatternSlotTable {
         return stack == null || stack.amount <= 0 ? 0 : allocate(index).fluids().fill(stack, true);
     }
 
-    /** Preflight a whole crafting push. The two stores must both fit before either one is written. */
+    public boolean pushGas(int index, Object gas) {
+        if (gas == null) return false;
+        PatternGasBuffer buffer = allocate(index).gases();
+        return buffer != null && buffer.acceptOne(gas);
+    }
+
+    /** Preflight a whole crafting push. All stores must fit before any one is written. */
     boolean push(int index, boolean isolated, List<ItemStack> items, List<FluidStack> fluids) {
+        return push(index, isolated, items, fluids, java.util.Collections.emptyList());
+    }
+
+    /** Preflight a whole crafting push (items, fluids, and optional Mekanism gases). */
+    boolean push(int index, boolean isolated, List<ItemStack> items, List<FluidStack> fluids, List<?> gases) {
         SlotBuffer slot = isolated ? slots[index] : null;
+        if (isolated && slot == null) return false;
         FlatItemStorage target = isolated ? slot.items : sharedItems;
         FlatFluidStorage tanks = isolated ? slot.fluids : sharedFluids;
         ItemStack[] pending = null;
@@ -197,12 +218,19 @@ public final class PatternSlotTable {
             }
             if (fluidProbe.fill(stack, true) != stack.amount) return false;
         }
-        if (pending == null && fluidProbe == null) return false;
+        boolean hasGases = gases != null && !gases.isEmpty();
+        PatternGasBuffer gasTarget = null;
+        if (hasGases) {
+            gasTarget = isolated ? slot.gases() : sharedGases();
+            if (gasTarget == null || !gasTarget.canAcceptAll(gases)) return false;
+        }
+        if (pending == null && fluidProbe == null && !hasGases) return false;
         if (pending != null) {
             target = isolated ? slot.items() : sharedItems();
             for (int i = 0; i < pending.length; i++) if (pending[i] != null) target.setStackInSlot(i, pending[i]);
         }
         if (fluidProbe != null) tanks.swapContents(fluidProbe);
+        if (hasGases) gasTarget.acceptAll(gases);
         return true;
     }
 
@@ -212,11 +240,13 @@ public final class PatternSlotTable {
         private String key;
         private FlatItemStorage items;
         private FlatFluidStorage fluids;
+        @Nullable private PatternGasBuffer gases;
 
         private SlotBuffer(int index) { this.index = index; }
-        public boolean isEmpty() { return empty(items, fluids); }
+        public boolean isEmpty() { return empty(items, fluids, gases); }
         @Nullable public FlatItemStorage itemStorage() { return items; }
         @Nullable public FlatFluidStorage fluidStorage() { return fluids; }
+        @Nullable public PatternGasBuffer gasStorage() { return gases; }
 
         private FlatItemStorage items() {
             if (items == null) {
@@ -232,6 +262,14 @@ public final class PatternSlotTable {
                 fluids.setChangeListener(() -> onChanged(ResourceMask.FLUID));
             }
             return fluids;
+        }
+
+        @Nullable
+        private PatternGasBuffer gases() {
+            if (gases == null) {
+                gases = PatternGasBuffer.create(() -> onChanged(ResourceMask.CUSTOM));
+            }
+            return gases;
         }
 
         private void onChanged(int mask) {
@@ -256,18 +294,21 @@ public final class PatternSlotTable {
         private void detach() {
             if (items != null) items.setChangeListener(null);
             if (fluids != null) fluids.setChangeListener(null);
+            if (gases != null) gases.setChangeListener(null);
         }
     }
 
-    private static void writeStores(NBTTagCompound tag, FlatItemStorage items, FlatFluidStorage fluids) {
-        if (!empty(items, null)) StorageBehaviors.ITEMS.write(items, tag);
-        if (!empty(null, fluids)) StorageBehaviors.FLUIDS.write(fluids, tag);
+    private static void writeStores(NBTTagCompound tag, FlatItemStorage items, FlatFluidStorage fluids,
+                                    @Nullable PatternGasBuffer gases) {
+        if (!empty(items, null, null)) StorageBehaviors.ITEMS.write(items, tag);
+        if (!empty(null, fluids, null)) StorageBehaviors.FLUIDS.write(fluids, tag);
+        if (gases != null && !gases.isEmpty()) gases.writeToNbt(tag);
     }
 
     public NBTTagCompound writeToNbt() {
         NBTTagCompound root = new NBTTagCompound();
-        writeStores(root, sharedItems, sharedFluids);
-        if (!empty(singleItems, null)) {
+        writeStores(root, sharedItems, sharedFluids, sharedGases);
+        if (!empty(singleItems, null, null)) {
             NBTTagCompound singleTag = new NBTTagCompound();
             StorageBehaviors.ITEMS.write(singleItems, singleTag);
             root.setTag("SingleItems", singleTag);
@@ -279,7 +320,7 @@ public final class PatternSlotTable {
             NBTTagCompound tag = new NBTTagCompound();
             tag.setInteger("Index", i);
             if (slot.key != null) tag.setString("Pattern", slot.key);
-            writeStores(tag, slot.items, slot.fluids);
+            writeStores(tag, slot.items, slot.fluids, slot.gases);
             entries.appendTag(tag);
         }
         root.setTag("Slots", entries);
@@ -296,6 +337,10 @@ public final class PatternSlotTable {
             }
             if (sharedItems != null || root.hasKey("Items")) StorageBehaviors.ITEMS.read(sharedItems(), root);
             if (sharedFluids != null || root.hasKey("Fluids")) StorageBehaviors.FLUIDS.read(sharedFluids(), root);
+            if (sharedGases != null || root.hasKey("Gases")) {
+                PatternGasBuffer g = sharedGases();
+                if (g != null) g.readFromNbt(root);
+            }
             if (root.hasKey("SingleItems")) StorageBehaviors.ITEMS.read(singleItems, root.getCompoundTag("SingleItems"));
             else {
                 for (int i = 0; i < singleItems.getSlots(); i++) singleItems.setStackInSlot(i, ItemStack.EMPTY);
@@ -310,6 +355,10 @@ public final class PatternSlotTable {
                 if (tag.hasKey("Pattern")) setPattern(index, tag.getString("Pattern"));
                 if (tag.hasKey("Items")) StorageBehaviors.ITEMS.read(allocate(index).items(), tag);
                 if (tag.hasKey("Fluids")) StorageBehaviors.FLUIDS.read(allocate(index).fluids(), tag);
+                if (tag.hasKey("Gases")) {
+                    PatternGasBuffer g = allocate(index).gases();
+                    if (g != null) g.readFromNbt(tag);
+                }
                 if (slots[index] != null) slots[index].releaseIfEmpty();
             }
         } finally {

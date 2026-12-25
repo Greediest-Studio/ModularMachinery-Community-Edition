@@ -33,6 +33,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
     private final ResourceLocation machineId;
     private final Function<TileController, ConditionContext> environment;
     private final Map<Integer, RecipeExecution> running = new HashMap<>();
+    private final Map<Integer, RecipeInventory> boundInventories = new HashMap<>();
     private final Map<Integer, CompiledRecipeBook.Cache> caches = new HashMap<>();
     private RecipeInventory inventory;
 
@@ -84,6 +85,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
             migrated.put(entry.getKey(), new RecipeExecution(recipe, old.parallel, data, replacement.registry));
         }
         running.clear();
+        boundInventories.clear();
         if (keep) running.putAll(migrated);
         invalidateInventory();
         book = replacement;
@@ -274,9 +276,12 @@ public class CompiledRecipeDriver implements RecipeDriver {
         return ((Launch) proposal).execution.bind(inventory(tile));
     }
     @Override public boolean commit(TileController tile, Start proposal) {
+        RecipeInventory inv = inventory(tile);
         RecipeExecution execution = ((Launch) proposal).execution;
         if (!execution.start()) return false;
         running.put(proposal.slotIndex, execution);
+        boundInventories.put(proposal.slotIndex, inv);
+        inv.notifyRecipeStarted(execution.group);
         return true;
     }
     @Override public TickCost bind(TileController tile, ResourceLocation recipe, int slot, int parallelism) {
@@ -290,7 +295,14 @@ public class CompiledRecipeDriver implements RecipeDriver {
         }
         return true;
     }
-    @Override public void release(int slot) { running.remove(slot); }
+    @Override public void release(int slot) {
+        RecipeExecution removed = running.remove(slot);
+        RecipeInventory inv = boundInventories.remove(slot);
+        if (removed != null) {
+            RecipeInventory target = inv != null ? inv : inventory;
+            if (target != null) target.notifyRecipeFinished(removed.group, running.isEmpty());
+        }
+    }
     @Override public void save(int slot, NBTTagCompound tag) { running.get(slot).save(tag); }
     @Override public void restore(int slot, ResourceLocation id, int parallel, NBTTagCompound tag) {
         running.put(slot, new RecipeExecution(Objects.requireNonNull(book.get(id), "Missing recipe " + id), parallel, tag, book.registry));

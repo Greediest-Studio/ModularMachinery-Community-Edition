@@ -46,7 +46,8 @@ public class MagicCompatPluginsTest {
         CompatPluginManager plugins = new CompatPluginManager(id -> { checked.add(id); return false; }, spy).registerDefaults();
         plugins.load(types, hatches);
         assertTrue(checked.containsAll(MODS));
-        assertTrue(checked.containsAll(Arrays.asList("theoneprobe", "gregtech", "fluxnetworks")));
+        assertTrue(checked.containsAll(Arrays.asList("theoneprobe", "fluxnetworks", "redstoneflux")));
+        assertFalse(checked.contains("gregtech"));
         assertTrue(plugins.failures().isEmpty());
         assertTrue(plugins.active().isEmpty());
         assertEquals(0, types.size() + hatches.size());

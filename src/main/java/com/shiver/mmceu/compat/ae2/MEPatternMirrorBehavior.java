@@ -2,6 +2,7 @@ package com.shiver.mmceu.compat.ae2;
 
 import com.shiver.mmceu.api.hatch.HatchBehavior;
 import com.shiver.mmceu.api.hatch.HatchContext;
+import com.shiver.mmceu.api.hatch.IsolatedSlotProvider;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.api.hatch.RevisionListener;
 import com.shiver.mmceu.api.resource.ResourceType;
@@ -19,7 +20,7 @@ import java.util.Objects;
  * Mirrors an {@link MEPatternProviderBehavior} at a Memory-Card-bound coordinate in the same dimension.
  * Subscribes to the bound provider's revision bus so AE2 pattern pushes wake up mirrored controllers.
  */
-public final class MEPatternMirrorBehavior implements HatchBehavior {
+public final class MEPatternMirrorBehavior implements HatchBehavior, IsolatedSlotProvider {
     private HatchContext host;
     @Nullable private BlockPos providerPos;
     @Nullable private TileHatch subscribedProvider;
@@ -109,6 +110,52 @@ public final class MEPatternMirrorBehavior implements HatchBehavior {
         if (provider != null) {
             provider.collectResourceHandlers(type, out);
         }
+    }
+
+    @Nullable
+    private MEPatternProviderBehavior resolveProviderBehavior() {
+        TileHatch provider = host == null ? null : resolveProvider(host);
+        return provider == null ? null : provider.behavior(MEPatternProviderBehavior.class);
+    }
+
+    @Override public boolean isIsolatedMode() {
+        MEPatternProviderBehavior b = resolveProviderBehavior();
+        return b != null && b.isIsolatedMode();
+    }
+
+    @Override public int isolatedSlotCount() {
+        MEPatternProviderBehavior b = resolveProviderBehavior();
+        return b == null ? 0 : b.isolatedSlotCount();
+    }
+
+    @Override public boolean hasIsolatedSlotContent(int slot) {
+        MEPatternProviderBehavior b = resolveProviderBehavior();
+        return b != null && b.hasIsolatedSlotContent(slot);
+    }
+
+    @Override public long isolatedOccupancySignature() {
+        MEPatternProviderBehavior b = resolveProviderBehavior();
+        return b == null ? 0L : b.isolatedOccupancySignature();
+    }
+
+    @Override public <H> void collectIsolatedSlotHandlers(int slot, ResourceType<?, ?, H> type, List<H> out) {
+        MEPatternProviderBehavior b = resolveProviderBehavior();
+        if (b != null) b.collectIsolatedSlotHandlers(slot, type, out);
+    }
+
+    @Override public void onControllerRecipeStarted(int isolatedSlot) {
+        MEPatternProviderBehavior b = resolveProviderBehavior();
+        if (b != null) b.onControllerRecipeStarted(isolatedSlot);
+    }
+
+    @Override public void onControllerRecipeFinished(int isolatedSlot) {
+        MEPatternProviderBehavior b = resolveProviderBehavior();
+        if (b != null) b.onControllerRecipeFinished(isolatedSlot);
+    }
+
+    @Override public void onControllerIdle() {
+        MEPatternProviderBehavior b = resolveProviderBehavior();
+        if (b != null) b.onControllerIdle();
     }
 
     @Override

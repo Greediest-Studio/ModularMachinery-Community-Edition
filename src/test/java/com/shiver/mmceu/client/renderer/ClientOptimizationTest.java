@@ -92,23 +92,28 @@ public class ClientOptimizationTest {
     }
 
     @Test
-    public void modelBufferSizeTracksDynamicStaticAndBloomCubes() {
+    public void emissiveAndBloomNamedBonesRemainInRegularStaticAndDynamicGeometry() {
         GeoBone staticBloom = bone("bloom_static_leaf");
         staticBloom.childCubes.add(cube(0.0F, 0.0F, 0.0F));
+        GeoBone staticEmissive = bone("emissive_core");
+        staticEmissive.childCubes.add(cube(0.0F, 0.0F, 0.0F));
 
         GeoModel staticOnlyModel = new GeoModel();
         staticOnlyModel.topLevelBones.add(staticBloom);
+        staticOnlyModel.topLevelBones.add(staticEmissive);
         StaticModelBones staticOnlyBones = StaticModelBones.compile(staticOnlyModel, null);
         GeckoGeometry fixed = GeckoGeometry.classify(staticOnlyModel, staticOnlyBones, EnumFacing.NORTH);
-        assertEquals(1, fixed.partCount(false));
+        assertEquals(2, fixed.partCount(false));
         assertEquals(0, fixed.partCount(true));
-        assertTrue(fixed.emissive(false, 0));
 
         GeoBone animatedBloom = bone("bloom_rotator");
         animatedBloom.childCubes.add(cube(0.0F, 0.0F, 0.0F));
+        GeoBone animatedEmissive = bone("emissive_ring");
+        animatedEmissive.childCubes.add(cube(0.0F, 0.0F, 0.0F));
         GeoModel dynamicModel = new GeoModel();
         dynamicModel.topLevelBones.add(staticBloom);
         dynamicModel.topLevelBones.add(animatedBloom);
+        dynamicModel.topLevelBones.add(animatedEmissive);
 
         AnimationFile animFile = new AnimationFile();
         Animation anim = new Animation();
@@ -116,14 +121,15 @@ public class ClientOptimizationTest {
         BoneAnimation boneAnim = new BoneAnimation();
         boneAnim.boneName = "bloom_rotator";
         anim.boneAnimations.add(boneAnim);
+        BoneAnimation emissiveAnim = new BoneAnimation();
+        emissiveAnim.boneName = "emissive_ring";
+        anim.boneAnimations.add(emissiveAnim);
         animFile.putAnimation("spin", anim);
 
         StaticModelBones dynamicBones = StaticModelBones.compile(dynamicModel, animFile);
         GeckoGeometry mixed = GeckoGeometry.classify(dynamicModel, dynamicBones, EnumFacing.NORTH);
         assertEquals(1, mixed.partCount(false));
-        assertEquals(1, mixed.partCount(true));
-        assertTrue(mixed.emissive(false, 0));
-        assertTrue(mixed.emissive(true, 0));
+        assertEquals(2, mixed.partCount(true));
     }
 
     @Test

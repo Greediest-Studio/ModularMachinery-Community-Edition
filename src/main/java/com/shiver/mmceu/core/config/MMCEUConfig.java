@@ -25,6 +25,10 @@ public final class MMCEUConfig {
         public int perfTopN = 10;
         public int commandPermission = 2;
         public boolean resetCasingColorOnUnform = true;
+        public boolean outputHatchAutoPush = true;
+        public int itemOutputPushInterval = 10;
+        public int energyOutputPushInterval = 1;
+        public boolean controllerComparatorOutput = true;
     }
     public static final class RuntimeConfig {
         public int workers = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1));
@@ -33,7 +37,7 @@ public final class MMCEUConfig {
     }
     public static final class ClientConfig {
         public int lod0Distance = 48, lod1Distance = 112, lod1Hz = 20;
-        public boolean bloom = true, asyncControllerModelRender;
+        public boolean asyncControllerModelRender;
         public int generalCasingColor = 0xFFFFFF;
     }
     public static final class PreviewConfig {
@@ -51,7 +55,6 @@ public final class MMCEUConfig {
     }
     public static final class CompatConfig {
         public boolean readLegacyConfigDirectory = true;
-        public int fePerEu = 4;
     }
     private MMCEUConfig() {}
     public MMCEUConfig(File path) { this(independent(path)); }
@@ -108,6 +111,10 @@ public final class MMCEUConfig {
         server.perfTopN = number(load, "server", "perfTopN", server.perfTopN, 1, 100);
         server.commandPermission = number(load, "server", "commandPermission", server.commandPermission, 0, 4);
         server.resetCasingColorOnUnform = flag(load, "server", "resetCasingColorOnUnform", server.resetCasingColorOnUnform);
+        server.outputHatchAutoPush = flag(load, "server", "outputHatchAutoPush", server.outputHatchAutoPush);
+        server.itemOutputPushInterval = number(load, "server", "itemOutputPushInterval", server.itemOutputPushInterval, 1, 1200);
+        server.energyOutputPushInterval = number(load, "server", "energyOutputPushInterval", server.energyOutputPushInterval, 1, 1200);
+        server.controllerComparatorOutput = flag(load, "server", "controllerComparatorOutput", server.controllerComparatorOutput);
         runtime.workers = number(load, "runtime", "workers", runtime.workers, 1, 64);
         runtime.commitBudgetNanos = number(load, "runtime", "commitBudgetNanos", runtime.commitBudgetNanos, 10000, 50000000);
         runtime.structureCellsPerTick = number(load, "runtime", "structureCellsPerTick", runtime.structureCellsPerTick, 1, 1048576);
@@ -121,7 +128,6 @@ public final class MMCEUConfig {
         client.lod0Distance = number(load, "client", "lod0Distance", client.lod0Distance, 1, 511);
         client.lod1Distance = number(load, "client", "lod1Distance", client.lod1Distance, client.lod0Distance + 1, 512);
         client.lod1Hz = number(load, "client", "lod1Hz", client.lod1Hz, 1, 60);
-        client.bloom = flag(load, "client", "bloom", client.bloom);
         preview.snapshotsPerFrame = number(load, "preview", "snapshotsPerFrame", preview.snapshotsPerFrame, 1, 256);
         preview.uploadMiB = number(load, "preview", "uploadMiB", preview.uploadMiB, 1, 128);
         client.asyncControllerModelRender = flag(load, "client", "async-controller-model-render", client.asyncControllerModelRender);
@@ -154,6 +160,5 @@ public final class MMCEUConfig {
         boolean legacy = file.get("general", "read-legacy-config-directory", true).getBoolean(true);
         compat.readLegacyConfigDirectory = flag(load, "compat", "readLegacyConfigDirectory",
                 load ? legacy : compat.readLegacyConfigDirectory);
-        compat.fePerEu = number(load, "compat", "fePerEu", compat.fePerEu, 1, 1000000);
     }
 }

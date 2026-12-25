@@ -46,9 +46,36 @@ public final class RecipeAdapterEngine {
         return Collections.unmodifiableList(result);
     }
 
+    public List<SharedRecipePrototype> prototypesFromMachine(ResourceLocation sourceMachineId, CompiledRecipeBook sourceBook) {
+        ResourceLocation normalized = NamespaceAliases.normalize(sourceMachineId);
+        List<SharedRecipePrototype> result = new ArrayList<>(sourceBook.size());
+        for (int row = 0; row < sourceBook.size(); row++) {
+            CompiledRecipe recipe = sourceBook.at(row);
+            SharedRecipePrototype.Builder out = new SharedRecipePrototype.Builder(normalized, row)
+                    .sourceRecipe(recipe)
+                    .recipeId(recipe.id)
+                    .sourceMod(normalized.getNamespace())
+                    .duration(recipe.durationTicks);
+            for (int b = 0; b < recipe.inputCount(); b++) {
+                CompiledRecipe.Bucket bucket = recipe.input(b);
+                for (int i = 0; i < bucket.size(); i++) out.add(bucket.get(i));
+            }
+            for (int b = 0; b < recipe.outputCount(); b++) {
+                CompiledRecipe.Bucket bucket = recipe.output(b);
+                for (int i = 0; i < bucket.size(); i++) out.add(bucket.get(i));
+            }
+            SharedRecipePrototype p = out.freeze();
+            if (p != null) result.add(p);
+        }
+        return Collections.unmodifiableList(result);
+    }
+
     public List<CompiledRecipe> adapt(AdapterBinding binding) {
+        return adapt(binding, prototypes(binding.source));
+    }
+
+    public List<CompiledRecipe> adapt(AdapterBinding binding, List<SharedRecipePrototype> rows) {
         CompiledRulePipeline pipeline = new CompiledRulePipeline(binding, types);
-        List<SharedRecipePrototype> rows = prototypes(binding.source);
         List<CompiledRecipe> result = new ArrayList<>(rows.size());
         for (SharedRecipePrototype p : rows) {
             CompiledRecipe recipe = pipeline.apply(p);

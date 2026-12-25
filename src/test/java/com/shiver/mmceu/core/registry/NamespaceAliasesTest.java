@@ -6,7 +6,6 @@ import java.nio.file.*;
 import org.junit.Rule;
 import org.junit.rules.TemporaryFolder;
 
-import com.google.gson.JsonObject;
 import net.minecraft.util.ResourceLocation;
 import org.junit.Test;
 
@@ -45,19 +44,20 @@ public class NamespaceAliasesTest {
 
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
 
-    @Test public void jsonAdaptersAcceptLegacyAndUnqualifiedNames() throws Exception {
-        JsonObject json = new JsonObject();
-        json.addProperty("machine", "modularmachinery:kiln");
+    @Test public void machineJsonAndCtAdaptersAcceptLegacyAndUnqualifiedNames() throws Exception {
+        net.minecraft.init.Bootstrap.register();
         Path root = folder.getRoot().toPath();
-        Path file = Files.createDirectories(root.resolve("recipes")).resolve("adapter.json");
+        Path file = Files.createDirectories(root.resolve("machinery")).resolve("kiln.json");
+        String json = "{\"registryname\":\"modularmachinery:kiln\",\"parts\":[{\"x\":1,\"elements\":\"minecraft:stone\"}]}";
+        Files.write(file, json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        DefinitionIRBundle parsed = new ParallelJsonDefinitionLoader(new ResourceTypeRegistry(), 1).load(root);
+        assertEquals(1, parsed.machines.size());
+        assertEquals("mmceu:kiln", parsed.machines.get(0).meta.id.toString());
+
         for (String source : new String[]{"modularmagic:source", "source"}) {
-            json.addProperty("adapter", source);
-            Files.write(file, json.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            DefinitionIRBundle parsed = new ParallelJsonDefinitionLoader(new ResourceTypeRegistry(), 1).load(root);
-            assertEquals(1, parsed.adapters.size());
-            AdapterBindingIR binding = parsed.adapters.get(0);
-            assertEquals("mmceu:kiln", binding.machineId.toString());
-            assertEquals("mmceu:source", binding.sourceId.toString());
+            RecipeDefinitionIR adapter = RecipeAdapterBuilder.create("modularmachinery:kiln", source).definition();
+            assertEquals("mmceu:kiln", adapter.machineId.toString());
+            assertEquals("mmceu:source", adapter.id.toString());
         }
     }
 }

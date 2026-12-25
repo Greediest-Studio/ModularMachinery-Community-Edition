@@ -1,6 +1,5 @@
 package com.shiver.mmceu.compat.magic;
 
-import com.google.gson.JsonObject;
 import com.shiver.mmceu.api.recipe.RecipeStack;
 import com.shiver.mmceu.api.resource.*;
 import com.shiver.mmceu.core.network.PacketBufUtil;
@@ -140,12 +139,6 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
     @Override protected long amount(Cost cost) { return cost.units; }
     @Override protected long stage(MagicBuffer h, Cost cost, long n, boolean output, TransactionLog tx) {
         return h.type == this ? h.reserve(cost, n, output, tx) : 0;
-    }
-    @Override public Cost deserializeFromJson(JsonObject json) {
-        return cost(json.has("variant") ? json.get("variant").getAsString() : "",
-                detector ? BigDecimal.ONE : json.get("amount").getAsBigDecimal(),
-                json.has("min") ? json.get("min").getAsInt() : Integer.MIN_VALUE,
-                json.has("max") ? json.get("max").getAsInt() : Integer.MAX_VALUE);
     }
     @Override public void writeStack(ByteBuf buf, Cost c) {
         PacketBufUtil.writeUtf8(buf, c.variant);

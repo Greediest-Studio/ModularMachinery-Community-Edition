@@ -1,6 +1,5 @@
 package com.shiver.mmceu.compat.adapter;
 
-import com.google.gson.JsonObject;
 import com.shiver.mmceu.api.recipe.RecipeStack;
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
 import com.shiver.mmceu.api.resource.TransactionLog;
@@ -129,9 +128,6 @@ public final class AspectResourceType extends BaseResourceType<Aspect, AspectRes
         return (c, x, y, ctx) -> ctx.drawText(c.aspect.getTag(), x, y, 0xff000000 | c.aspect.getColor());
     }
 
-    @Override public Cost deserializeFromJson(JsonObject json) {
-        return new Cost(Aspect.getAspect(json.get("aspect").getAsString()), ResourceAmounts.read(json));
-    }
     @Override public void writeStack(ByteBuf buf, Cost cost) {
         PacketBufUtil.writeUtf8(buf, cost.aspect.getTag());
         PacketBufUtil.writeVarLong(buf, cost.amount);

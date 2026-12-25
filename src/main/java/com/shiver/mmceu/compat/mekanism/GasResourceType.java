@@ -1,6 +1,5 @@
 package com.shiver.mmceu.compat.mekanism;
 
-import com.google.gson.JsonObject;
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
 import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.core.network.PacketBufUtil;
@@ -90,17 +89,6 @@ public final class GasResourceType extends BaseResourceType<Gas, GasRequirementS
         Gas gas = GasRegistry.getGas(name);
         if (gas == null) throw new IllegalArgumentException("Unknown gas " + name);
         return gas;
-    }
-
-    public JsonObject serializeToJson(GasRequirementStack stack) {
-        JsonObject json = new JsonObject();
-        json.addProperty("gas", stack.gas().getName());
-        json.addProperty("amount", stack.amount());
-        return json;
-    }
-
-    @Override public GasRequirementStack deserializeFromJson(JsonObject json) {
-        return new GasRequirementStack(resolve(json.get("gas").getAsString()), ResourceAmounts.read(json));
     }
 
     @Override public void writeStack(ByteBuf buf, GasRequirementStack stack) {

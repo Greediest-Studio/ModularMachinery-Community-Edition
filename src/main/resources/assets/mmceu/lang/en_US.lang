@@ -339,10 +339,6 @@ tooltip.energyhatch.ic2.out.transfer=EU Output Transfer: %s %s
 tooltip.energyhatch.ic2.in.voltage=EU Input Voltage: %s
 tooltip.energyhatch.ic2.in.transfer=EU Input Transfer: %s %s
 
-tooltip.energyhatch.gregtech.voltage.in=Voltage IN: §a%s §7(§a%s§7)
-tooltip.energyhatch.gregtech.voltage.out=Voltage OUT: §a%s §7(§a%s§7)
-tooltip.energyhatch.gregtech.amperage=Amperage: §e%s
-tooltip.energyhatch.gregtech.storage=Internal Energy Capacity: §9%s
 
 tooltip.ic2.powertier.0.name=ULV
 tooltip.ic2.powertier.1.name=LV
@@ -853,7 +849,7 @@ message.constructtool.cleared=Selection cleared
 message.constructtool.too_large=Selection exceeds maximum volume (%s blocks)
 message.constructtool.exported=Exported %s blocks as machine JSON and copied to clipboard
 command.mmceu.syntax.usage=/mm-syntax
-command.mmceu.syntax.ok=MMCEU syntax OK: %s machines, %s recipes, %s hatches (%s errors, %s warnings)
-command.mmceu.syntax.failed=MMCEU syntax failed: %s machines, %s recipes, %s hatches (%s errors, %s warnings)
+command.mmceu.syntax.ok=MMCEU syntax OK: %s machines, %s CT recipes (%s errors, %s warnings)
+command.mmceu.syntax.failed=MMCEU syntax failed: %s machines, %s CT recipes (%s errors, %s warnings)
 command.mmceu.syntax.diagnostic=%s
 gui.meitembus.stack_size.back=Back

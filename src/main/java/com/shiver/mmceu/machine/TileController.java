@@ -79,6 +79,8 @@ public final class TileController extends ControllerSync implements ScheduledMac
     @Override public int mode() { return modes.current().bitIndex; }
     @Override public long modeVersion() { return modes.version(); }
     @Override public List<ExecutionSlotPool.Slot> slots() { return pool.view(); }
+    public int baseExecutionSlots() { return pool == null ? 0 : pool.baseCapacity(); }
+    public void setExtraThreadCount(int extra) { if (pool != null) pool.setExtraCapacity(extra, scheduler); }
     @Override public long schedulerId() { return pos.toLong(); }
     @Override public long[] sharedHatchIds() { return hatches.sharedHatchIds(); }
     @Override public boolean hasMachineTickEvent() { return driver.machineTickEvent(); }

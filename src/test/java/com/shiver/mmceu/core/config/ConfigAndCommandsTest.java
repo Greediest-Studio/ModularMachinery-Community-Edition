@@ -41,9 +41,7 @@ public class ConfigAndCommandsTest {
         config.client.lod0Distance = 128;
         config.client.lod1Distance = 96;
         config.client.lod1Hz = 100;
-        config.client.bloom = false;
         config.compat.readLegacyConfigDirectory = false;
-        config.compat.fePerEu = 8;
         config.preview.uploadMiB = 20;
         config.save();
         MMCEUConfig copy = new MMCEUConfig(path);
@@ -57,21 +55,18 @@ public class ConfigAndCommandsTest {
         assertEquals(128, copy.client.lod0Distance);
         assertEquals(129, copy.client.lod1Distance);
         assertEquals(60, copy.client.lod1Hz);
-        assertFalse(copy.client.bloom);
         assertEquals(20, copy.preview.uploadMiB);
         assertFalse(copy.compat.readLegacyConfigDirectory);
-        assertEquals(8, copy.compat.fePerEu);
     }
 
     @Test public void invalidFileValuesAndLegacyDirectoryFlag() throws Exception {
         File path = folder.newFile("mmceu.cfg");
         Files.write(path.toPath(), Arrays.asList("runtime {", " I:workers=-5", " S:reloadPolicy=unknown", "}",
-                "general {", " B:read-legacy-config-directory=false", "}", "compat {", " I:fePerEu=0", "}"),
+                "general {", " B:read-legacy-config-directory=false", "}"),
                 StandardCharsets.UTF_8);
         MMCEUConfig loaded = new MMCEUConfig(path);
         assertEquals(1, loaded.runtime.workers);
         assertEquals(ReloadPolicy.MIGRATE_IF_COMPATIBLE, loaded.runtime.reloadPolicy);
-        assertEquals(1, loaded.compat.fePerEu);
         assertFalse(loaded.compat.readLegacyConfigDirectory);
     }
 

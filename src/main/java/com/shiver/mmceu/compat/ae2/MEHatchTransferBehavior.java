@@ -234,6 +234,12 @@ public final class MEHatchTransferBehavior implements MEFlushable {
         if (node.online()) push(node.endpoint(), inventory, tanks, false);
     }
 
+    void flushGas(@Nullable PatternGasBuffer gases) {
+        if (gases != null && !gases.isEmpty() && node.online()) {
+            gases.flushTo(node.endpoint());
+        }
+    }
+
     /** An explicit return bypasses normal filters and the negative result cache. */
     public boolean flushResidualsToNetwork() {
         if (providerOnly) return host.behavior(MEPatternProviderBehavior.class).flushResidualsToNetwork();

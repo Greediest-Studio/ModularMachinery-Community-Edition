@@ -322,28 +322,17 @@ public class PhaseBFeaturesTest {
         // Verify exported JSON parses cleanly through ParallelJsonDefinitionLoader AND CommandSyntax
         Path tmp = Files.createTempDirectory("mmceu-b4-syntax");
         Path machinery = Files.createDirectories(tmp.resolve("machinery"));
-        Path recipes = Files.createDirectories(tmp.resolve("recipes"));
-        Path hatches = Files.createDirectories(tmp.resolve("hatches"));
         Files.write(machinery.resolve("exported_east.json"), exported.json.getBytes(StandardCharsets.UTF_8));
-        Files.write(hatches.resolve("custom_item.json"), """
-                {
-                  "id": "custom_b4_item",
-                  "role": "INPUT",
-                  "resource": "item",
-                  "slots": 4
-                }
-                """.getBytes(StandardCharsets.UTF_8));
 
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         BuiltinResources.registerAll(types);
-        CommandSyntax.ValidationResult ok = CommandSyntax.validate(types, machinery, recipes, hatches);
+        CommandSyntax.ValidationResult ok = CommandSyntax.validate(types, machinery);
         assertTrue("Expected clean syntax validation: " + ok.diagnostics, ok.valid());
         assertEquals(1, ok.machines);
-        assertEquals(1, ok.hatches);
 
-        // Add malformed hatch JSON and confirm CommandSyntax catches it cleanly
-        Files.write(hatches.resolve("broken_hatch.json"), "{ \"id\": \"bad\", \"role\": \"NOPE\" }".getBytes(StandardCharsets.UTF_8));
-        CommandSyntax.ValidationResult bad = CommandSyntax.validate(types, machinery, recipes, hatches);
+        // Add malformed machine JSON and confirm CommandSyntax catches it cleanly
+        Files.write(machinery.resolve("broken_machine.json"), "{ \"registryname\": \"bad\", \"parts\": \"not_array\" }".getBytes(StandardCharsets.UTF_8));
+        CommandSyntax.ValidationResult bad = CommandSyntax.validate(types, machinery);
         assertFalse(bad.valid());
         assertTrue(bad.errors >= 1);
 

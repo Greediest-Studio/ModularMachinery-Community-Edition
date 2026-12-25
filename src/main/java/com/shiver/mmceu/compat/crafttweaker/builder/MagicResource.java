@@ -1,6 +1,5 @@
 package com.shiver.mmceu.compat.crafttweaker.builder;
 
-import com.google.gson.JsonObject;
 import com.shiver.mmceu.api.recipe.RecipeStack;
 import com.shiver.mmceu.api.resource.*;
 import com.shiver.mmceu.hatch.resource.BaseResourceType;
@@ -73,11 +72,6 @@ public final class MagicResource extends BaseResourceType<String, MagicResource.
     @Override protected long amount(Cost cost) { return cost.units; }
     @Override protected long stage(Provider handler, Cost cost, long units, boolean output, TransactionLog log) {
         return handler.stage(cost, units, output, log);
-    }
-    @Override public Cost deserializeFromJson(JsonObject json) {
-        return new Cost(json.get("kind").getAsString(), json.has("variant") ? json.get("variant").getAsString() : "",
-                json.get("amount").getAsDouble(), json.has("min") ? json.get("min").getAsInt() : Integer.MIN_VALUE,
-                json.has("max") ? json.get("max").getAsInt() : Integer.MAX_VALUE);
     }
     @Override public void writeStack(ByteBuf buf, Cost cost) {
         ByteBufUtils.writeUTF8String(buf, cost.kind);

@@ -1,7 +1,6 @@
 package com.shiver.mmceu.benchmark;
 
 import com.shiver.mmceu.client.preview.render.PreviewFrustum;
-import com.shiver.mmceu.client.renderer.BloomBridge;
 import com.shiver.mmceu.client.renderer.ControllerLodRenderer;
 import com.shiver.mmceu.client.renderer.GeoStaticVboCache;
 import com.shiver.mmceu.client.renderer.GpuVboBackend;
@@ -75,8 +74,7 @@ public class ControllerRenderLodBenchmarkTest {
         Gpu gpu = new Gpu();
         GeoStaticVboCache cache = new GeoStaticVboCache(gpu);
         ExecutorService worker = Executors.newSingleThreadExecutor();
-        BloomBridge bloom = new BloomBridge(() -> false, () -> callback -> {});
-        ControllerLodRenderer renderer = new ControllerLodRenderer(cache, new RenderLodPolicy(), worker, bloom);
+        ControllerLodRenderer renderer = new ControllerLodRenderer(cache, new RenderLodPolicy(), worker);
         List<ControllerLodRenderer.Controller> controllers = new ArrayList<>();
         List<Animated> models = new ArrayList<>();
         ResourceLocation id = new ResourceLocation("mmceu", "large_press.geo.json");
@@ -113,7 +111,6 @@ public class ControllerRenderLodBenchmarkTest {
                 assertEquals(40, stats.lod0Count);
                 assertEquals(35, stats.lod1Count);
                 assertEquals(25, stats.lod2Count);
-                assertEquals(40, bloom.size());
                 assertEquals(frame % 3 == 0 ? 75 : 40, stats.dynamicBuildsTriggered);
                 assertEquals(100, stats.staticVboDraws);
                 assertEquals(1, stats.sharedVboCount);

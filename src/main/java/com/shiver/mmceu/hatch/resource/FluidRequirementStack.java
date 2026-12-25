@@ -1,5 +1,6 @@
 package com.shiver.mmceu.hatch.resource;
 
+import com.shiver.mmceu.api.nbt.NbtMatcher;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidStack;
@@ -28,6 +29,8 @@ public final class FluidRequirementStack implements com.shiver.mmceu.api.recipe.
         return fluid == other.fluid && Objects.equals(tag, other.tag);
     }
     @Override public FluidRequirementStack withAmount(long count) { return new FluidRequirementStack(fluid, tag, count); }
-    boolean matches(NBTTagCompound other) { return Objects.equals(tag, other); }
+    boolean matches(NBTTagCompound other) {
+        return tag == null ? other == null : NbtMatcher.match(tag, other);
+    }
     FluidStack stack(int size) { return new FluidStack(fluid, size, tag); }
 }

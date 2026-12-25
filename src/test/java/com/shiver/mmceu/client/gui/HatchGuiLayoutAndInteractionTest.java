@@ -3,7 +3,7 @@ package com.shiver.mmceu.client.gui;
 import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.api.structure.FunctionalSlotKind;
 import com.shiver.mmceu.api.structure.StructureAccess;
-import com.shiver.mmceu.hatch.HatchJsonLoader;
+import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
 import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.structure.MachineDefinition;
@@ -115,9 +115,12 @@ public class HatchGuiLayoutAndInteractionTest {
         assertThrows(IllegalArgumentException.class, () -> panel.add(new UiProgressBar(new UiRect(0, 17, 20, 10))));
     }
 
-    @Test public void jsonAndLiveDirectionChangesRefreshTheControllerIndex() {
-        HatchSpec spec = HatchJsonLoader.parse(new java.io.StringReader(
-                "{id:'custom_bus',role:'INPUT',resource:'item',slots:81}"));
+    @Test public void customSpecAndLiveDirectionChangesRefreshTheControllerIndex() {
+        HatchSpec spec = HatchSpec.builder("custom_bus")
+                .role(HatchRole.INPUT)
+                .guiSchema(HatchGuiSchema.itemSlots(81))
+                .behavior(StorageBehaviors.items(81, 64))
+                .build();
         check(spec.guiSchema());
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             TileController tile = f.attach(0, new ControllerFixture.Driver());
@@ -167,8 +170,11 @@ public class HatchGuiLayoutAndInteractionTest {
     }
 
     @Test public void realSlotsPreserveInPlaceMergesAndPageIndices() {
-        HatchSpec spec = HatchJsonLoader.parse(new java.io.StringReader(
-                "{id:'large_bus',role:'INPUT',resource:'item',slots:81}"));
+        HatchSpec spec = HatchSpec.builder("large_bus")
+                .role(HatchRole.INPUT)
+                .guiSchema(HatchGuiSchema.itemSlots(81))
+                .behavior(StorageBehaviors.items(81, 64))
+                .build();
         TileHatchStatic tile = new TileHatchStatic(spec);
         HatchContainer panel = new HatchContainer(tile, new InventoryPlayer(null));
         assertEquals(117, panel.inventorySlots.size());

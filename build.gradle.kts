@@ -132,9 +132,6 @@ listOf(configurations.runtimeClasspath, configurations.testRuntimeClasspath).for
 
 // Dependencies
 repositories {
-    flatDir {
-        dirs("libs")
-    }
     maven {
         url = uri("https://maven.aliyun.com/nexus/content/groups/public/")
     }
@@ -234,10 +231,6 @@ dependencies {
 
     // GeckoLib
     implementation("software.bernie.geckolib:geckolib-forge-1.12.2:3.0.31")
-    // GTCEu / Bloom Effect Support
-    compileOnly(rfg.deobf("curse.maven:gregtech-ce-unofficial-557242:5322654"))
-    // Bloom Effect Support
-    implementation(rfg.deobf("kasuminova:lumenized:1.0.3:dev"))
 
     // Multiblocked
     implementation(rfg.deobf("curse.maven:multiblocked-604054:4753960"))
@@ -248,7 +241,6 @@ dependencies {
     compileOnly(rfg.deobf("curse.maven:thaumcraft-223628:2629023"))
     // Exercise the real aspect lists and energy interfaces without shipping optional mods.
     testImplementation(rfg.deobf("curse.maven:thaumcraft-223628:2629023"))
-    testImplementation(rfg.deobf("curse.maven:gregtech-ce-unofficial-557242:5322654"))
     testImplementation(rfg.deobf("curse.maven:flux-networks-248020:3178199"))
     testImplementation(rfg.deobf("curse.maven:botania-225643:3330934"))
     compileOnly(rfg.deobf("curse.maven:extrautils2-225561:2678374"))

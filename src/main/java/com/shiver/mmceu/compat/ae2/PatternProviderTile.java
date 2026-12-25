@@ -55,10 +55,14 @@ public final class PatternProviderTile extends TileHatchStatic implements Patter
         if (link == null) return;
         try {
             var storage = appeng.api.AEApi.instance().storage();
-            link.connect(new AE2GridBridge(proxy.getNode(), this),
-                    new AE2MonitorEndpoint(proxy.getEnergy(), new appeng.me.helpers.MachineSource(this),
-                            proxy.getStorage().getInventory(storage.getStorageChannel(appeng.api.storage.channels.IItemStorageChannel.class)),
-                            proxy.getStorage().getInventory(storage.getStorageChannel(appeng.api.storage.channels.IFluidStorageChannel.class))));
+            appeng.me.helpers.MachineSource source = new appeng.me.helpers.MachineSource(this);
+            MENetworkTransferEndpoint endpoint = new AE2MonitorEndpoint(proxy.getEnergy(), source,
+                    proxy.getStorage().getInventory(storage.getStorageChannel(appeng.api.storage.channels.IItemStorageChannel.class)),
+                    proxy.getStorage().getInventory(storage.getStorageChannel(appeng.api.storage.channels.IFluidStorageChannel.class)));
+            if (isOptionalModAvailable("mekeng", "com.mekeng.github.common.me.storage.IGasStorageChannel")) {
+                endpoint = MekEngGasBridge.wrap(endpoint, proxy.getEnergy(), source, proxy.getStorage());
+            }
+            link.connect(new AE2GridBridge(proxy.getNode(), this), endpoint);
         } catch (appeng.me.GridAccessException offline) {
             link.disconnect();
         }
@@ -122,16 +126,64 @@ public final class PatternProviderTile extends TileHatchStatic implements Patter
         ItemStack stack = patterns.getStackInSlot(slot);
         provider().table().setPattern(slot, stack.isEmpty() ? null : stack.serializeNBT().toString());
     }
+    private static boolean isOptionalModAvailable(String modId, String probeClass) {
+        try {
+            if (net.minecraftforge.fml.common.Loader.instance() != null) {
+                return net.minecraftforge.fml.common.Loader.isModLoaded(modId);
+            }
+        } catch (Throwable ignored) {}
+        try {
+            Class.forName(probeClass, false, PatternProviderTile.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError ignored) {
+            return false;
+        }
+    }
+
     @Override public boolean pushPattern(ICraftingPatternDetails pattern, InventoryCrafting input) {
         String key = pattern.getPattern().serializeNBT().toString();
         for (int slot = 0; slot < patterns.getSlots(); slot++) {
             if (!key.equals(provider().table().pattern(slot))) continue;
-            List<ItemStack> items = new ArrayList<>();
-            for (int i = 0; i < input.getSizeInventory(); i++)
-                if (!input.getStackInSlot(i).isEmpty()) items.add(input.getStackInSlot(i).copy());
-            return provider().pushPattern(slot, key, items, Collections.emptyList());
+            List<ItemStack> raw = new ArrayList<>();
+            for (int i = 0; i < input.getSizeInventory(); i++) {
+                ItemStack s = input.getStackInSlot(i);
+                if (!s.isEmpty()) raw.add(s);
+            }
+            return unpackAndPush(provider(), slot, key, raw,
+                    isOptionalModAvailable("ae2fc", "com.glodblock.github.common.item.fake.FakeFluids"),
+                    isOptionalModAvailable("mekeng", "com.glodblock.github.integration.mek.FakeGases"));
         }
         return false;
+    }
+
+    static boolean unpackAndPush(MEPatternProviderBehavior behavior, int slot, String key, List<ItemStack> rawInputs,
+                                 boolean ae2fcPresent, boolean mekEngPresent) {
+        return unpackAndPush(behavior, slot, key, rawInputs,
+                ae2fcPresent ? AE2FluidCraftingBridge::unpack : s -> null,
+                mekEngPresent ? AE2MekGasFakeBridge::unpackGas : s -> null);
+    }
+
+    static boolean unpackAndPush(MEPatternProviderBehavior behavior, int slot, String key, List<ItemStack> rawInputs,
+                                 java.util.function.Function<ItemStack, net.minecraftforge.fluids.FluidStack> fluidUnpacker,
+                                 java.util.function.Function<ItemStack, Object> gasUnpacker) {
+        List<ItemStack> items = new ArrayList<>();
+        List<net.minecraftforge.fluids.FluidStack> fluids = new ArrayList<>();
+        List<Object> gases = new ArrayList<>();
+        for (ItemStack stack : rawInputs) {
+            if (stack == null || stack.isEmpty()) continue;
+            net.minecraftforge.fluids.FluidStack fluid = fluidUnpacker.apply(stack);
+            if (fluid != null) {
+                fluids.add(fluid);
+                continue;
+            }
+            Object gas = gasUnpacker.apply(stack);
+            if (gas != null) {
+                gases.add(gas);
+                continue;
+            }
+            items.add(stack.copy());
+        }
+        return behavior.pushPattern(slot, key, items, fluids, gases);
     }
     @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         super.writeToNBT(tag);

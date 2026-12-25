@@ -23,6 +23,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 @Mod.EventBusSubscriber(modid = "mmceu")
 public class PanelContainer extends Container {
     public static final int ID = 6102;
+    public static final int GROUP_CONFIG_ID = 6103;
     final TileEntity tile;
     ControllerDiagnosticModel diagnostic;
     private int ticks;
@@ -38,10 +39,22 @@ public class PanelContainer extends Container {
 
     @SubscribeEvent public static void open(PlayerInteractEvent.RightClickBlock event) {
         EntityPlayer player = event.getEntityPlayer();
-        if (event.getHand() != EnumHand.MAIN_HAND || player.isSneaking() || player.isSpectator()) return;
+        if (event.getHand() != EnumHand.MAIN_HAND || player.isSpectator()) return;
         World world = event.getWorld();
         BlockPos pos = event.getPos();
         TileEntity tile = world.getTileEntity(pos);
+        if (player.isSneaking()) {
+            if (tile instanceof TileHatch hatch
+                    && hatch.behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior.class) != null
+                    && player.getHeldItemMainhand().isEmpty() && player.getHeldItemOffhand().isEmpty()) {
+                if (!world.isRemote) {
+                    player.openGui(MMCEUMod.instance, GROUP_CONFIG_ID, world, pos.getX(), pos.getY(), pos.getZ());
+                }
+                event.setCancellationResult(EnumActionResult.SUCCESS);
+                event.setCanceled(true);
+            }
+            return;
+        }
         if (!(tile instanceof TileHatch || tile instanceof TileController)) return;
         if (tile instanceof TileHatch hatch
                 && hatch.spec().guiSchema().kind() == com.shiver.mmceu.api.hatch.HatchGuiSchema.Kind.NONE) return;

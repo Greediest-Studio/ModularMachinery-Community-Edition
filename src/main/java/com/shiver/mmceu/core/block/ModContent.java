@@ -37,9 +37,25 @@ public final class ModContent {
     public static final BlockController FACTORY_CONTROLLER = new BlockController(true);
     public static final List<BlockController> DEDICATED_CONTROLLERS = new ArrayList<>();
     public static final Map<ResourceLocation, BlockController> DEDICATED_CONTROLLER_MAP = new LinkedHashMap<>();
+    public static final List<BlockStatedComponent> STATED_COMPONENTS = new ArrayList<>();
+    public static final Map<ResourceLocation, BlockStatedComponent> STATED_COMPONENT_MAP = new LinkedHashMap<>();
     public static final List<BlockHatch> HATCHES = new ArrayList<>();
     public static final ItemModularium MODULARIUM = new ItemModularium();
     public static final Item[] TOOLS = {new ItemBlueprint(), MODULARIUM, new ItemConstructTool(), new ItemMachineProjector()};
+
+    static {
+        registerStatedComponent(new ResourceLocation("mmceu", "crushing_wheels"), false);
+    }
+
+    public static BlockStatedComponent registerStatedComponent(ResourceLocation id, boolean colourable) {
+        ResourceLocation normalized = NamespaceAliases.normalize(id);
+        BlockStatedComponent existing = STATED_COMPONENT_MAP.get(normalized);
+        if (existing != null) return existing;
+        BlockStatedComponent block = new BlockStatedComponent(normalized, colourable);
+        STATED_COMPONENT_MAP.put(normalized, block);
+        STATED_COMPONENTS.add(block);
+        return block;
+    }
 
     public static Item blueprint() { return Item.REGISTRY.getObject(new ResourceLocation("mmceu", "itemblueprint")); }
 
@@ -152,12 +168,18 @@ public final class ModContent {
     }
 
     @SubscribeEvent public void registerBlocks(RegistryEvent.Register<Block> event) {
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("crafttweaker")) {
+            com.shiver.mmceu.compat.crafttweaker.builder.ScriptBuilders.syncPreInitBlocks();
+        }
         event.getRegistry().registerAll(
                 CASING.setCreativeTab(TAB),
                 CONTROLLER.setCreativeTab(TAB),
                 FACTORY_CONTROLLER.setCreativeTab(TAB));
         for (BlockController dedicated : DEDICATED_CONTROLLERS) {
             event.getRegistry().register(dedicated.setCreativeTab(TAB));
+        }
+        for (BlockStatedComponent component : STATED_COMPONENTS) {
+            event.getRegistry().register(component.setCreativeTab(TAB));
         }
         if (net.minecraftforge.fml.common.Loader.isModLoaded("appliedenergistics2"))
             com.shiver.mmceu.compat.ae2.AE2CompatPlugin.registerTile();
@@ -196,6 +218,9 @@ public final class ModContent {
                     return I18n.translateToLocalFormatted(dedicated.getTranslationKey() + ".name", dedicated.displayName());
                 }
             }.setRegistryName(dedicated.getRegistryName()));
+        }
+        for (BlockStatedComponent component : STATED_COMPONENTS) {
+            event.getRegistry().register(new ItemBlock(component).setRegistryName(component.getRegistryName()));
         }
         for (BlockHatch block : HATCHES) event.getRegistry().register(new ItemBlock(block).setRegistryName(block.getRegistryName()));
         for (Item item : TOOLS) event.getRegistry().register(item.setCreativeTab(TAB));

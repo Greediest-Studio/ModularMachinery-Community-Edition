@@ -3,7 +3,6 @@ package com.shiver.mmceu.client.renderer;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.structure.CompiledStructure;
 import com.shiver.mmceu.core.config.MMCEUConfig;
-import net.minecraftforge.fml.common.Loader;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
@@ -37,21 +36,16 @@ public final class GeckoControllerPipeline {
     }
 
     private final GeoStaticVboCache cache = new GeoStaticVboCache(new OpenGlVboBackend());
-    private final BloomBridge bloom = new BloomBridge(
-            () -> !com.shiver.mmceu.core.config.MMCEUConfig.current.client.bloom || ShaderCompat.isOptifineShaderPackLoaded(),
-            () -> Loader.isModLoaded("lumenized") || Loader.isModLoaded("gregtech") ? GeckoBloomChannel::register : null);
     private final ControllerLodRenderer renderer = new ControllerLodRenderer(cache, configuredLod(), job -> {
         if (MMCEUConfig.current.client.asyncControllerModelRender) ForkJoinPool.commonPool().execute(job);
         else job.run();
-    }, bloom);
+    });
     private final Map<TileController, Instance> active = new IdentityHashMap<>();
     private final List<ControllerLodRenderer.Controller> batch = new ArrayList<>();
     private long frame;
     private ControllerLodRenderer.Stats stats;
 
     private GeckoControllerPipeline() {}
-
-    boolean hasBloom() { return bloom.size() != 0; }
 
     public ControllerLodRenderer.Stats stats() { return stats; }
 
@@ -108,7 +102,6 @@ public final class GeckoControllerPipeline {
             Minecraft.getMinecraft().addScheduledTask(this::clear);
             return;
         }
-        bloom.beginFrame();
         batch.clear();
         for (Instance instance : active.values()) instance.controller.close();
         active.clear();
@@ -174,10 +167,6 @@ public final class GeckoControllerPipeline {
 
         @Override public void attached(GeoStaticVboCache.Lease mesh) { geometry = (GeckoGeometry) mesh.layout(); }
 
-        @Override public boolean hasBloom() {
-            return geometry.fixedGlow() != 0 || geometry.movingGlow() != 0;
-        }
-
         @Override public void capture() {
             if (pose == null) pose = geometry.new Pose();
             if (actor == null) actor = new GeoModelRegistry.Actor(tile, provider);
@@ -196,13 +185,6 @@ public final class GeckoControllerPipeline {
 
         @Override public void drawDynamic(ByteBuffer data, double x, double y, double z) {
             OpenGlVboBackend.draw(0, data, data.remaining() / GeoStaticVboCache.STRIDE, x, y, z);
-        }
-
-        @Override public void drawBloom(GeoStaticVboCache.Lease mesh, ByteBuffer data, double x, double y, double z) {
-            Minecraft.getMinecraft().getTextureManager().bindTexture(provider.getTextureLocation());
-            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
-            mesh.drawGlow(x, y, z);
-            if (data != null) OpenGlVboBackend.draw(0, data, geometry.movingGlow(), x, y, z);
         }
     }
 }

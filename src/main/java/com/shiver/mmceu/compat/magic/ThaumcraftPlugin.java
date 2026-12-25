@@ -33,9 +33,11 @@ public final class ThaumcraftPlugin extends MagicPlugin {
             public void read(AspectList list, NBTTagCompound tag) { list.readFromNBT(tag); }
         };
         for (HatchRole role : new HatchRole[]{HatchRole.INPUT, HatchRole.OUTPUT}) {
-            registry.register(HatchSpec.builder(role == HatchRole.INPUT ? "aspect_input" : "aspect_output")
+            HatchSpec.Builder builder = HatchSpec.builder(role == HatchRole.INPUT ? "aspect_input" : "aspect_output")
                     .role(role).resource(type).behavior(StorageBehaviors.custom(type, Tank::new, codec))
-                    .behavior(Transport::new).guiSchema(HatchGuiSchema.singleBarWithHeader()).build());
+                    .behavior(Transport::new).guiSchema(HatchGuiSchema.singleBarWithHeader());
+            if (role == HatchRole.INPUT) builder.behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior::new);
+            registry.register(builder.build());
         }
     }
     private static final class Tank extends AspectList implements ChangeSource, com.shiver.mmceu.api.resource.ResourceHandler.Gauge {

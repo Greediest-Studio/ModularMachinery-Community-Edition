@@ -11,6 +11,7 @@ import com.shiver.mmceu.client.renderer.GeoModelRegistry;
 import com.shiver.mmceu.client.renderer.HatchModelMapper;
 import com.shiver.mmceu.client.renderer.StructureVisibility;
 import com.shiver.mmceu.core.block.BlockCasing;
+import com.shiver.mmceu.core.block.BlockStatedComponent;
 import com.shiver.mmceu.core.block.ModContent;
 import com.shiver.mmceu.core.block.TileCasing;
 import com.shiver.mmceu.core.registry.RegistryHolder;
@@ -71,14 +72,21 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
         Minecraft mc = Minecraft.getMinecraft();
         ((IReloadableResourceManager) mc.getResourceManager()).registerReloadListener(resources -> reload());
         RegistryHolder.GLOBAL.register(next -> mc.addScheduledTask(this::reload));
-        if (GeoModelRegistry.available()) ClientRegistry.bindTileEntitySpecialRenderer(TileController.class,
+        if (GeoModelRegistry.available()) {
+            if (net.minecraftforge.fml.common.Loader.isModLoaded("crafttweaker")) {
+                com.shiver.mmceu.compat.crafttweaker.GeckoModelEventBridge.install();
+            }
+            ClientRegistry.bindTileEntitySpecialRenderer(TileController.class,
                 new TileEntitySpecialRenderer<TileController>() {
                     @Override public boolean isGlobalRenderer(TileController tile) { return StructureVisibility.visible(tile); }
                     @Override public void render(TileController tile, double x, double y, double z, float ticks, int stage, float alpha) {
-                        if (StructureVisibility.visible(tile))
-                            GeckoControllerPipeline.INSTANCE.collect(tile, GeoModelRegistry.model(tile.structure().definition));
+                        if (StructureVisibility.visible(tile)) {
+                            GeoModelRegistry.Model resolved = GeoModelRegistry.model(tile);
+                            if (resolved != null) GeckoControllerPipeline.INSTANCE.collect(tile, resolved);
+                        }
                     }
                 });
+        }
         if (net.minecraftforge.fml.common.Loader.isModLoaded("thaumcraft")) MagicRenderers.bindThaumcraft();
         if (net.minecraftforge.fml.common.Loader.isModLoaded("bloodmagic")) MagicRenderers.bindBloodMagic();
     }
@@ -114,10 +122,19 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
         for (BlockController dedicated : ModContent.DEDICATED_CONTROLLERS) {
             registerControllerColors(blocks, items, dedicated);
         }
+        for (BlockStatedComponent component : ModContent.STATED_COMPONENTS) {
+            if (!component.isColourable()) continue;
+            blocks.registerBlockColorHandler((state, world, pos, tint) -> tint == 1 ? casingColor() : -1, component);
+            items.registerItemColorHandler((stack, tint) -> tint == 1 ? casingColor() : -1, component);
+        }
 
         items.registerItemColorHandler((stack, tint) ->
                 tint == 0 ? casingColor() : -1, ModContent.MODULARIUM);
 
+        for (BlockStatedComponent component : ModContent.STATED_COMPONENTS) {
+            ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(component), 0,
+                    new ModelResourceLocation(component.getRegistryName(), "inventory"));
+        }
         for (BlockHatch hatch : ModContent.HATCHES) {
             blocks.registerBlockColorHandler((state, world, pos, tint) -> {
                 if (tint != 1) return -1;
@@ -173,6 +190,10 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
                 });
                 return states;
             });
+        }
+        for (BlockStatedComponent component : ModContent.STATED_COMPONENTS) {
+            ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(component), 0,
+                    new ModelResourceLocation(component.getRegistryName(), "inventory"));
         }
         for (BlockHatch hatch : ModContent.HATCHES) {
             HatchModelMapper.ModelBinding binding = HatchModelMapper.resolve(hatch.spec());

@@ -339,10 +339,6 @@ tooltip.energyhatch.ic2.out.transfer=输出功率：%s %s
 tooltip.energyhatch.ic2.in.voltage=输入电压：%s
 tooltip.energyhatch.ic2.in.transfer=输入功率：%s %s
 
-tooltip.energyhatch.gregtech.voltage.in=Voltage IN: §a%s §7(§a%s§7)
-tooltip.energyhatch.gregtech.voltage.out=Voltage OUT: §a%s §7(§a%s§7)
-tooltip.energyhatch.gregtech.amperage=Amperage: §e%s
-tooltip.energyhatch.gregtech.storage=Internal Energy Capacity: §9%s
 
 tooltip.ic2.powertier.0.name=ULV
 tooltip.ic2.powertier.1.name=LV
@@ -851,7 +847,7 @@ message.constructtool.cleared=已清空选区
 message.constructtool.too_large=选区体积超过上限（%s 格）
 message.constructtool.exported=已导出 %s 个方块为机械结构 JSON 并复制到剪贴板
 command.mmceu.syntax.usage=/mm-syntax
-command.mmceu.syntax.ok=MMCEU 语法校验通过：%s 台机械，%s 条配方，%s 个仓室（%s 个错误，%s 个警告）
-command.mmceu.syntax.failed=MMCEU 语法校验失败：%s 台机械，%s 条配方，%s 个仓室（%s 个错误，%s 个警告）
+command.mmceu.syntax.ok=MMCEU 语法校验通过：%s 台机械，%s 条 CT 配方（%s 个错误，%s 个警告）
+command.mmceu.syntax.failed=MMCEU 语法校验失败：%s 台机械，%s 条 CT 配方（%s 个错误，%s 个警告）
 command.mmceu.syntax.diagnostic=%s
 gui.meitembus.stack_size.back=返回

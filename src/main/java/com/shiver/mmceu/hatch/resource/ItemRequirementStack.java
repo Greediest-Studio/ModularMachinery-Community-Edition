@@ -1,9 +1,11 @@
 package com.shiver.mmceu.hatch.resource;
 
+import com.shiver.mmceu.api.nbt.NbtMatcher;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.tileentity.TileEntityFurnace;
 import net.minecraftforge.oredict.OreDictionary;
 
 import javax.annotation.Nullable;
@@ -12,13 +14,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Objects;
 
-/** A missing input tag permits any NBT. Wildcards and ore names describe inputs only. */
+/** A missing input tag permits any NBT. Wildcards, ore names, and cumulative fuel describe inputs only. */
 public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.RecipeStack<ItemRequirementStack> {
     private final Item item;
     private final int meta;
     private final NBTTagCompound tag;
     private final String oreName;
     private final List<ItemRequirementStack> alternatives;
+    private final boolean fuel;
     private final long amount;
 
     public ItemRequirementStack(Item item, int meta, long amount) { this(item, meta, null, amount); }
@@ -30,6 +33,7 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
         this.tag = StackTags.copy(tag);
         this.amount = ResourceAmounts.nonNegative(amount);
         this.oreName = null;
+        this.fuel = false;
         alternatives = Collections.emptyList();
     }
 
@@ -38,6 +42,7 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
         this.oreName = oreName;
         alternatives = Collections.emptyList();
         this.amount = ResourceAmounts.nonNegative(amount);
+        this.fuel = false;
         item = null;
         meta = OreDictionary.WILDCARD_VALUE;
         tag = null;
@@ -47,15 +52,37 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
     public ItemRequirementStack(List<ItemRequirementStack> choices, long amount) {
         if (choices.isEmpty()) throw new IllegalArgumentException("Missing ingredient choices");
         for (ItemRequirementStack choice : choices) {
-            if (!choice.alternatives.isEmpty()) throw new IllegalArgumentException("Nested choices");
+            if (!choice.alternatives.isEmpty() || choice.fuel) throw new IllegalArgumentException("Nested or fuel choices");
         }
         alternatives = Collections.unmodifiableList(new ArrayList<>(choices));
         this.amount = ResourceAmounts.nonNegative(amount);
+        this.fuel = false;
         item = null;
         meta = OreDictionary.WILDCARD_VALUE;
         tag = null;
         oreName = null;
     }
+
+    private ItemRequirementStack(long requiredTotalBurnTime, boolean fuelMarker) {
+        this.amount = ResourceAmounts.nonNegative(requiredTotalBurnTime);
+        this.fuel = fuelMarker;
+        this.item = null;
+        this.meta = OreDictionary.WILDCARD_VALUE;
+        this.tag = null;
+        this.oreName = null;
+        this.alternatives = Collections.emptyList();
+    }
+
+    /** Cumulative furnace fuel requirement measured in total burn ticks (accumulated across multiple fuel items). */
+    public static ItemRequirementStack fuel(long requiredTotalBurnTime) {
+        return new ItemRequirementStack(requiredTotalBurnTime, true);
+    }
+
+    public static int burnTime(ItemStack stack) {
+        return stack == null || stack.isEmpty() ? 0 : Math.max(0, TileEntityFurnace.getItemBurnTime(stack));
+    }
+
+    public boolean isFuel() { return fuel; }
     public List<ItemRequirementStack> alternatives() { return alternatives; }
     @Nullable public Item item() { return item; }
     public int meta() { return meta; }
@@ -63,13 +90,15 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
     @Nullable public String oreName() { return oreName; }
     public long amount() { return amount; }
 
-    public boolean isExact() { return item != null && meta != OreDictionary.WILDCARD_VALUE; }
+    public boolean isExact() { return !fuel && item != null && meta != OreDictionary.WILDCARD_VALUE; }
 
-    @Override public int specificity() { return item == null ? 0 : !isExact() ? 1 : tag == null ? 2 : 3; }
+    @Override public int specificity() { return fuel || item == null ? 0 : !isExact() ? 1 : tag == null ? 2 : 3; }
     @Override public boolean sameKey(ItemRequirementStack other) {
+        if (fuel || other.fuel) return fuel && other.fuel;
         return isExact() && item == other.item && meta == other.meta && Objects.equals(tag, other.tag);
     }
     @Override public ItemRequirementStack withAmount(long count) {
+        if (fuel) return fuel(count);
         if (!alternatives.isEmpty()) return new ItemRequirementStack(alternatives, count);
         return oreName == null ? new ItemRequirementStack(item, meta, tag, count) : new ItemRequirementStack(oreName, count);
     }
@@ -77,15 +106,24 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
     boolean hasTag() { return tag != null; }
 
     public boolean matches(ItemStack stack) {
-        return !stack.isEmpty() && matches(FlatItemStorage.key(stack.getItem(), stack.getMetadata()), stack.getTagCompound());
+        if (stack.isEmpty()) return false;
+        if (fuel) return burnTime(stack) > 0;
+        return matches(FlatItemStorage.key(stack.getItem(), stack.getMetadata()), stack.getTagCompound());
     }
 
     boolean matches(int key, NBTTagCompound actualTag) {
+        if (fuel) {
+            Item candidate = Item.getItemById(key >>> 16);
+            if (candidate == null) return false;
+            ItemStack probe = new ItemStack(candidate, 1, key & 0xffff);
+            if (actualTag != null) probe.setTagCompound(actualTag);
+            return burnTime(probe) > 0;
+        }
         if (!alternatives.isEmpty()) {
             for (int i = 0; i < alternatives.size(); i++) if (alternatives.get(i).matches(key, actualTag)) return true;
             return false;
         }
-        if (tag != null && !tag.equals(actualTag)) return false;
+        if (tag != null && !NbtMatcher.match(tag, actualTag)) return false;
         if (item != null) return matches(key, item, meta);
         List<ItemStack> ores = OreDictionary.getOres(oreName, false);
         for (int i = 0; i < ores.size(); i++) {

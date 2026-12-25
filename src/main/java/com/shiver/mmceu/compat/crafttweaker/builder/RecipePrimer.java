@@ -535,12 +535,11 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer addFuelItemInput(int requiredTotalBurnTime) {
-        List<ItemRequirementStack> fuels = new ArrayList<>();
-        for (Item fuel : Item.REGISTRY) {
-            int burn = TileEntityFurnace.getItemBurnTime(new ItemStack(fuel));
-            if (burn >= requiredTotalBurnTime) fuels.add(new ItemRequirementStack(fuel, 0, 1));
-        }
-        return item(new ItemRequirementStack(fuels, 1), INPUT);
+        if (requiredTotalBurnTime < 0) throw new IllegalArgumentException("Negative fuel burn time");
+        requirements.add(new RecipeRequirement<>(ITEM, INPUT, ItemRequirementStack.fuel(requiredTotalBurnTime),
+                false, 1, "", false, requiredTotalBurnTime == 0));
+        options.add(new RecipeOptions());
+        return this;
     }
 
     @ZenMethod

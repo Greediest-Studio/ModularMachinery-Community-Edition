@@ -50,9 +50,13 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
     private static void family(HatchRegistry registry, HatchTier tier, int capacity) {
         for (HatchRole role : new HatchRole[]{HatchRole.INPUT, HatchRole.OUTPUT}) {
             String prefix = role == HatchRole.INPUT ? "gas_input_" : "gas_output_";
-            registry.register(HatchSpec.builder(prefix + tier.getName()).role(role).tier(tier).resource(GAS)
+            HatchSpec.Builder builder = HatchSpec.builder(prefix + tier.getName()).role(role).tier(tier).resource(GAS)
                     .behavior(gasStorage(1, capacity, true))
-                    .behavior(gasCapability()).guiSchema(HatchGuiSchema.singleBarWithHeader()).build());
+                    .behavior(gasCapability()).guiSchema(HatchGuiSchema.singleBarWithHeader());
+            if (role == HatchRole.INPUT) {
+                builder.behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior::new);
+            }
+            registry.register(builder.build());
         }
     }
 

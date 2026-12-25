@@ -98,6 +98,10 @@ public class MachineBuilder {
     public List<FactoryRecipeThread> threads() { return Collections.unmodifiableList(threads); }
     public boolean evenDistribution() { return even; }
     public Collection<MachineJEICategory> categories() { return Collections.unmodifiableCollection(categories.values()); }
+    public String localizedName() { return name; }
+    public int machineColor() { return color; }
+    public boolean hasFactory() { return factory; }
+    public boolean factoryOnly() { return onlyFactory; }
 
     @ZenMethod
     public static void registerMachine(String registryName, String localizedName, boolean hasFactory, boolean factoryOnly) {
@@ -117,6 +121,7 @@ public class MachineBuilder {
                 .setHasFactory(hasFactory).setFactoryOnly(factoryOnly);
         if (ScriptBuilders.current().machines.putIfAbsent(id, builder) != null)
             throw new IllegalArgumentException("Duplicate machine " + id);
+        com.shiver.mmceu.core.block.ModContent.registerDedicatedController(id, localizedName, color, hasFactory, factoryOnly);
     }
 
     @ZenMethod
@@ -282,12 +287,18 @@ public class MachineBuilder {
     @ZenMethod
     public MachineBuilder setHasFactory(boolean hasFactory) {
         factory = hasFactory;
+        if (hasFactory) {
+            com.shiver.mmceu.core.block.ModContent.registerDedicatedController(id, name, color, true, onlyFactory);
+        }
         return this;
     }
 
     @ZenMethod
     public MachineBuilder setFactoryOnly(boolean factoryOnly) {
         onlyFactory = factoryOnly;
+        if (factoryOnly) {
+            com.shiver.mmceu.core.block.ModContent.registerDedicatedController(id, name, color, factory, true);
+        }
         return this;
     }
 

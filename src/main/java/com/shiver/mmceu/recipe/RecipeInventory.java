@@ -1,6 +1,7 @@
 package com.shiver.mmceu.recipe;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
+import com.shiver.mmceu.api.hatch.IsolatedSlotProvider;
 import com.shiver.mmceu.api.resource.ResourceHandler;
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
 import com.shiver.mmceu.api.resource.ResourceType;
@@ -9,7 +10,9 @@ import com.shiver.mmceu.machine.component.HatchBusIndex;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 
 /** A fixed topology. Refresh balances on the owner thread, never while a worker is reading them. */
@@ -51,6 +54,16 @@ public final class RecipeInventory {
         public RecipeInventory build() { return new RecipeInventory(registry, sources); }
     }
 
+    static final class IsolatedSlotRef {
+        final IsolatedSlotProvider provider;
+        final int slot;
+
+        IsolatedSlotRef(IsolatedSlotProvider provider, int slot) {
+            this.provider = provider;
+            this.slot = slot;
+        }
+    }
+
     public static RecipeInventory from(ResourceTypeRegistry registry, HatchBusIndex bus) {
         Builder builder = new Builder(registry);
         for (int i = 0; i < registry.size(); i++) {
@@ -63,7 +76,32 @@ public final class RecipeInventory {
                 }
             }
         }
-        return builder.build();
+        List<HatchBusIndex.IsolatedProviderEntry> entries = bus.isolatedProviders();
+        Map<Integer, IsolatedSlotRef> isolatedMap = entries.isEmpty() ? Collections.emptyMap() : new HashMap<>();
+        List<IsolatedSlotProvider> providers = entries.isEmpty() ? Collections.emptyList() : new ArrayList<>(entries.size());
+        List<Object> tmp = entries.isEmpty() ? null : new ArrayList<>(4);
+        for (int p = 0; p < entries.size(); p++) {
+            HatchBusIndex.IsolatedProviderEntry entry = entries.get(p);
+            providers.add(entry.provider);
+            if (!entry.provider.isIsolatedMode() || entry.role == HatchRole.CONTROL) continue;
+            int slotCount = entry.provider.isolatedSlotCount();
+            for (int slot = 0; slot < slotCount; slot++) {
+                if (!entry.provider.hasIsolatedSlotContent(slot)) continue;
+                int isolatedGroupId = -(p * 1024 + slot + 1);
+                boolean addedAny = false;
+                for (int i = 0; i < registry.size(); i++) {
+                    tmp.clear();
+                    ResourceType type = registry.getByOrdinal(i);
+                    entry.provider.collectIsolatedSlotHandlers(slot, type, tmp);
+                    for (int k = 0; k < tmp.size(); k++) {
+                        builder.add(type, entry.role, entry.selector, isolatedGroupId, false, tmp.get(k));
+                        addedAny = true;
+                    }
+                }
+                if (addedAny) isolatedMap.put(isolatedGroupId, new IsolatedSlotRef(entry.provider, slot));
+            }
+        }
+        return new RecipeInventory(registry, builder.sources, isolatedMap, providers);
     }
 
     static final class Scope {
@@ -114,13 +152,24 @@ public final class RecipeInventory {
     }
 
     final Scope[] scopes;
+    private final Scope sharedScope;
     private final int localOnlyScopes;
     private final ResourceHandler[] tracked;
     private final boolean untracked;
     private final long[] revisions;
+    private final Map<Integer, IsolatedSlotRef> isolatedGroups;
+    private final List<IsolatedSlotProvider> isolatedProviders;
     private long version;
 
     private RecipeInventory(ResourceTypeRegistry registry, List<Source> all) {
+        this(registry, all, Collections.emptyMap(), Collections.emptyList());
+    }
+
+    private RecipeInventory(ResourceTypeRegistry registry, List<Source> all,
+                            Map<Integer, IsolatedSlotRef> isolatedGroups,
+                            List<IsolatedSlotProvider> isolatedProviders) {
+        this.isolatedGroups = isolatedGroups;
+        this.isolatedProviders = isolatedProviders;
         Source[] sources = all.toArray(new Source[0]);
         revisions = new long[sources.length];
         List<ResourceHandler> handlers = new ArrayList<>();
@@ -151,6 +200,9 @@ public final class RecipeInventory {
             }
         }
         scopes = built.toArray(new Scope[0]);
+        List<Source> sharedOnly = new ArrayList<>();
+        for (Source s : sources) if (s.shared) sharedOnly.add(s);
+        sharedScope = new Scope(registry, 0, sharedOnly);
         refresh();
     }
 
@@ -191,6 +243,35 @@ public final class RecipeInventory {
     }
     Scope group(int id) {
         for (int i = scopes.length - 1; i >= 0; i--) if (scopes[i].group == id) return scopes[i];
-        return null;
+        return id < 0 ? sharedScope : null;
+    }
+
+    void notifyRecipeStarted(int groupId) {
+        if (isolatedProviders.isEmpty()) return;
+        IsolatedSlotRef ref = isolatedGroups.get(groupId);
+        if (ref != null) {
+            ref.provider.onControllerRecipeStarted(ref.slot);
+        } else {
+            for (int i = 0; i < isolatedProviders.size(); i++) {
+                isolatedProviders.get(i).onControllerRecipeStarted(-1);
+            }
+        }
+    }
+
+    void notifyRecipeFinished(int groupId, boolean controllerIdle) {
+        if (isolatedProviders.isEmpty()) return;
+        IsolatedSlotRef ref = isolatedGroups.get(groupId);
+        if (ref != null) {
+            ref.provider.onControllerRecipeFinished(ref.slot);
+        } else {
+            for (int i = 0; i < isolatedProviders.size(); i++) {
+                isolatedProviders.get(i).onControllerRecipeFinished(-1);
+            }
+        }
+        if (controllerIdle) {
+            for (int i = 0; i < isolatedProviders.size(); i++) {
+                isolatedProviders.get(i).onControllerIdle();
+            }
+        }
     }
 }

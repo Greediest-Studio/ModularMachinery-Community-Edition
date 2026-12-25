@@ -24,12 +24,12 @@ public final class ReloadCoordinator {
         this.scripts = scripts;
     }
 
-    public static ReloadCoordinator forDirectories(ResourceTypeRegistry types, AdapterRegistry adapters,
-            Supplier<Path> machinery, Supplier<Path> recipes, Supplier<DefinitionIRBundle> scripts) {
+    public static ReloadCoordinator forMachinery(ResourceTypeRegistry types, AdapterRegistry adapters,
+            Supplier<Path> machinery, Supplier<DefinitionIRBundle> scripts) {
         int workers = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 1));
         ParallelJsonDefinitionLoader loader = new ParallelJsonDefinitionLoader(types, workers);
         return new ReloadCoordinator(RegistryHolder.GLOBAL, types, adapters, workers,
-                () -> loader.loadDirectories(machinery.get(), recipes.get()), scripts);
+                () -> loader.loadMachinery(machinery.get()), scripts);
     }
 
     public LoadReport reload() { return reload(() -> {}); }

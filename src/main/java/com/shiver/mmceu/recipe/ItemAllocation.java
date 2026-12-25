@@ -21,6 +21,9 @@ final class ItemAllocation {
         if (b.size() < 2 || !(b.type instanceof ItemResourceType)) return false;
         int flexible = 0;
         for (int i = 0; i < b.size(); i++) {
+            if (((ItemRequirementStack) b.get(i).stack).isFuel()) return false;
+        }
+        for (int i = 0; i < b.size(); i++) {
             if (!b.get(i).selectorTag.isEmpty()) return true;
             if (b.get(i).specificity() < 2 && ++flexible > 1) return true;
         }

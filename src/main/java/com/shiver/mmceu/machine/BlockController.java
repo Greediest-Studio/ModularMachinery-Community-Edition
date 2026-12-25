@@ -21,10 +21,13 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.translation.I18n;
+import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 
+import javax.annotation.Nullable;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -138,7 +141,7 @@ public final class BlockController extends BlockHorizontal {
         return false;
     }
 
-    @Override public IBlockState getActualState(IBlockState state, net.minecraft.world.IBlockAccess worldIn, BlockPos pos) {
+    @Override public IBlockState getActualState(IBlockState state, IBlockAccess worldIn, BlockPos pos) {
         TileEntity tile = worldIn.getTileEntity(pos);
         if (tile instanceof TileController controller) {
             boolean formed = controller.structure() != null
@@ -146,6 +149,83 @@ public final class BlockController extends BlockHorizontal {
             return state.withProperty(FORMED, formed);
         }
         return state.withProperty(FORMED, false);
+    }
+
+    @Nullable
+    private AxisAlignedBB defaultBounds() {
+        if (definition != null && definition.visual.controllerBounds != null) {
+            return definition.visual.controllerBounds;
+        }
+        if (boundMachineId != null) {
+            RegistrySnapshot snap = RegistryHolder.GLOBAL.current();
+            if (snap != null) {
+                MachineDefinition def = snap.machines.get(boundMachineId);
+                if (def != null && def.visual.controllerBounds != null) return def.visual.controllerBounds;
+            }
+        }
+        return null;
+    }
+
+    public static AxisAlignedBB resolveBoundingBox(@Nullable TileController tile, @Nullable AxisAlignedBB fallback) {
+        if (tile != null && tile.structure() != null && tile.structure().definition != null
+                && tile.structure().definition.visual.controllerBounds != null) {
+            return tile.structure().definition.visual.controllerBounds;
+        }
+        return fallback != null ? fallback : FULL_BLOCK_AABB;
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess source, BlockPos pos) {
+        TileEntity tile = source == null || pos == null ? null : source.getTileEntity(pos);
+        return resolveBoundingBox(tile instanceof TileController ? (TileController) tile : null, defaultBounds());
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public boolean isOpaqueCube(IBlockState state) { return false; }
+
+    @SuppressWarnings("deprecation")
+    @Override public boolean isFullCube(IBlockState state) {
+        AxisAlignedBB custom = defaultBounds();
+        return custom == null || FULL_BLOCK_AABB.equals(custom);
+    }
+
+    @Override public boolean canConnectRedstone(IBlockState state, IBlockAccess world, BlockPos pos, @Nullable EnumFacing side) {
+        return true;
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public boolean hasComparatorInputOverride(IBlockState state) {
+        return com.shiver.mmceu.core.config.MMCEUConfig.current.server.controllerComparatorOutput;
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public int getComparatorInputOverride(IBlockState blockState, World worldIn, BlockPos pos) {
+        if (worldIn == null || pos == null) return 0;
+        TileEntity tile = worldIn.getTileEntity(pos);
+        return tile instanceof TileController ctrl ? computeComparatorSignal(ctrl) : 0;
+    }
+
+    /**
+     * Computes comparator redstone output (0..15): 0 when disabled or unformed, 1 when formed and idle,
+     * and 1..15 scaled by highest active slot progress when running.
+     */
+    public static int computeComparatorSignal(@Nullable TileController ctrl) {
+        if (!com.shiver.mmceu.core.config.MMCEUConfig.current.server.controllerComparatorOutput) return 0;
+        if (ctrl == null || ctrl.structure() == null
+                || ctrl.structure().structureState() != com.shiver.mmceu.api.structure.StructureState.FORMED) {
+            return 0;
+        }
+        boolean anyActive = false;
+        double maxProgress = 0.0;
+        for (com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot slot : ctrl.slots()) {
+            if (!slot.active()) continue;
+            anyActive = true;
+            long dur = Math.max(1L, slot.durationTicks());
+            double ratio = Math.max(0.0, Math.min(1.0, (double) slot.elapsedTicks() / (double) dur));
+            if (ratio > maxProgress) maxProgress = ratio;
+        }
+        if (!anyActive) return 1;
+        return Math.max(1, Math.min(15, 1 + (int) Math.floor(maxProgress * 14.0)));
     }
 
     @Override public boolean canRenderInLayer(IBlockState state, BlockRenderLayer layer) {
@@ -191,10 +271,13 @@ public final class BlockController extends BlockHorizontal {
 
     @Override public TileController createTileEntity(World world, IBlockState state) {
         if (definition != null) {
-            return new TileController(definition, state.getValue(FACING), types, drivers.get());
+            TileController tile = new TileController(definition, state.getValue(FACING), types, drivers.get());
+            tile.markDedicated();
+            return tile;
         }
         TileController tile = new TileController();
         if (boundMachineId != null) {
+            tile.markDedicated();
             EnumFacing facing = state.getValue(FACING);
             if (!bind(tile, boundMachineId, facing)) {
                 tile.deferDedicatedBinding(boundMachineId, facing, defaultColor);

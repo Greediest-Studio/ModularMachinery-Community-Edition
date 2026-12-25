@@ -43,24 +43,34 @@ public final class AE2CompatPlugin implements ICompatPlugin {
 
     @Override
     public void registerHatches(HatchRegistry hatches) {
-        hatches.register(HatchSpec.builder("me_pattern_provider").role(HatchRole.INPUT)
+        HatchSpec.Builder providerBuilder = HatchSpec.builder("me_pattern_provider").role(HatchRole.INPUT)
                 .resource(BuiltinResources.ITEM).resource(BuiltinResources.FLUID)
                 .behavior(MEGridNodeBehavior::new).behavior(() -> new MEHatchTransferBehavior(true))
-                .behavior(MEPatternProviderBehavior::new).guiSchema(HatchGuiSchema.itemGrid(9, 4)).build());
-        hatches.register(HatchSpec.builder("me_pattern_mirror_image").role(HatchRole.INPUT)
+                .behavior(MEPatternProviderBehavior::new).guiSchema(HatchGuiSchema.itemGrid(9, 4));
+        HatchSpec.Builder mirrorBuilder = HatchSpec.builder("me_pattern_mirror_image").role(HatchRole.INPUT)
                 .resource(BuiltinResources.ITEM).resource(BuiltinResources.FLUID)
-                .behavior(MEPatternMirrorBehavior::new).guiSchema(HatchGuiSchema.none()).build());
+                .behavior(MEPatternMirrorBehavior::new).guiSchema(HatchGuiSchema.none());
+        if (mekanismGasPresent) {
+            MEGasSupport.addGasResource(providerBuilder);
+            MEGasSupport.addGasResource(mirrorBuilder);
+        }
+        hatches.register(providerBuilder.build());
+        hatches.register(mirrorBuilder.build());
         hatches.register(HatchSpec.builder("me_item_input").role(HatchRole.INPUT).resource(BuiltinResources.ITEM)
                 .behavior(MEGridNodeBehavior::new).behavior(StorageBehaviors.items(16, Integer.MAX_VALUE))
-                .behavior(MEHatchTransferBehavior::new).guiSchema(HatchGuiSchema.itemGrid(4, 4)).build());
+                .behavior(MEHatchTransferBehavior::new)
+                .behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior::new)
+                .guiSchema(HatchGuiSchema.itemGrid(4, 4)).build());
         hatches.register(HatchSpec.builder("me_item_output").role(HatchRole.OUTPUT).resource(BuiltinResources.ITEM)
                 .behavior(MEGridNodeBehavior::new).behavior(StorageBehaviors.items(36, Integer.MAX_VALUE))
                 .behavior(MEHatchTransferBehavior::new).guiSchema(HatchGuiSchema.itemGrid(9, 4)).build());
         for (HatchRole role : new HatchRole[]{HatchRole.INPUT, HatchRole.OUTPUT}) {
             String suffix = role == HatchRole.INPUT ? "_input" : "_output";
-            hatches.register(HatchSpec.builder("me_fluid" + suffix).role(role).resource(BuiltinResources.FLUID)
+            HatchSpec.Builder builder = HatchSpec.builder("me_fluid" + suffix).role(role).resource(BuiltinResources.FLUID)
                     .behavior(MEGridNodeBehavior::new).behavior(StorageBehaviors.fluids(9, Integer.MAX_VALUE, false))
-                    .behavior(MEHatchTransferBehavior::new).guiSchema(HatchGuiSchema.multiFluidTanks(9)).build());
+                    .behavior(MEHatchTransferBehavior::new).guiSchema(HatchGuiSchema.multiFluidTanks(9));
+            if (role == HatchRole.INPUT) builder.behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior::new);
+            hatches.register(builder.build());
         }
         if (mekanismGasPresent) {
             MEGasSupport.registerHatches(hatches);

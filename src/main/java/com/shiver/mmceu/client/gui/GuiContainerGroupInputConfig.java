@@ -22,10 +22,14 @@ public final class GuiContainerGroupInputConfig extends GuiContainerBase<HatchCo
     private final boolean hasItemSlots;
 
     public GuiContainerGroupInputConfig(HatchContainer container) {
+        this(container, container.hatchItemSlots() > 0);
+    }
+
+    public GuiContainerGroupInputConfig(HatchContainer container, boolean showItemSlots) {
         super(container);
         this.xSize = 176;
         this.ySize = 166;
-        int slots = Math.min(9, container.hatchItemSlots());
+        int slots = showItemSlots ? Math.min(9, container.hatchItemSlots()) : 0;
         this.hasItemSlots = slots > 0;
         if (hasItemSlots) {
             int[][] coords = new int[slots][2];

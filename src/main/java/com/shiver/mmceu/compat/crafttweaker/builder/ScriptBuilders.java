@@ -14,6 +14,17 @@ public final class ScriptBuilders {
     public static ScriptBuilders current() { return CraftTweakerIRBridge.GLOBAL.builders(); }
     public Map<ResourceLocation, Boolean> components() { return Collections.unmodifiableMap(components); }
 
+    /** Syncs preinit-registered CraftTweaker stated components and dedicated controllers into {@link com.shiver.mmceu.core.block.ModContent}. */
+    public static void syncPreInitBlocks() {
+        ScriptBuilders current = current();
+        current.components.forEach(com.shiver.mmceu.core.block.ModContent::registerStatedComponent);
+        for (MachineBuilder builder : current.machines.values()) {
+            com.shiver.mmceu.core.block.ModContent.registerDedicatedController(
+                    builder.id, builder.localizedName(), builder.machineColor(),
+                    builder.hasFactory(), builder.factoryOnly());
+        }
+    }
+
     public List<MultiBlockModifierReplacement> modifiers(ResourceLocation id) {
         MachineBuilder builder = machines.get(id);
         return builder == null ? Collections.emptyList() : builder.modifiers();

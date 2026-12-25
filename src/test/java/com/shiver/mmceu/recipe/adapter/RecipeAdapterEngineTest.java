@@ -1,6 +1,5 @@
 package com.shiver.mmceu.recipe.adapter;
 
-import com.google.gson.JsonParser;
 import com.shiver.mmceu.api.recipe.*;
 import com.shiver.mmceu.compat.adapter.VanillaFurnaceAdapter;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
@@ -292,10 +291,7 @@ public class RecipeAdapterEngineTest {
         OreDictionary.registerOre("mmceu4bCopper", new ItemStack(Items.GOLD_INGOT));
         ItemRequirementStack choices = new ItemRequirementStack(Arrays.asList(first, second), 2);
         tag.setInteger("grade", 8);
-        ItemRequirementStack parsed = ITEM.deserializeFromJson(new JsonParser().parse(
-                "{'amount':2,'alternatives':[{'item':'minecraft:diamond','amount':1},{'ore':'mmceu4bCopper','amount':1}]}")
-                .getAsJsonObject());
-        assertEquals(2, parsed.alternatives().size());
+        assertEquals(2, choices.alternatives().size());
         ByteBuf buf = Unpooled.buffer();
         try {
             for (ItemRequirementStack stack : Arrays.asList(first, second, choices)) ITEM.writeStack(buf, stack);

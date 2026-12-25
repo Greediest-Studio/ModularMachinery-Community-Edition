@@ -68,6 +68,8 @@ public final class CompiledRecipe {
         return java.util.Collections.unmodifiableList(java.util.Arrays.asList(conditions));
     }
     public boolean conditional() { return conditions.length != 0; }
+    public int conditionCount() { return conditions.length; }
+    public RecipeCondition condition(int index) { return conditions[index]; }
     public String failure(ConditionContext context) {
         for (RecipeCondition condition : conditions) if (!condition.test(context)) return condition.failureKey();
         return null;

@@ -356,7 +356,8 @@ public class PhaseDFeaturesTest {
         assertEquals(1, revisions.get());
 
         // Output hatch rejects RF receive and allows RF extract
-        TileRFEnergyHatch rfOut = new TileRFEnergyHatch(hatches.getById("mmceu:energy_output_ultimate"));
+        com.shiver.mmceu.compat.rf.TileRFEnergyHatchTickable rfOut =
+                new com.shiver.mmceu.compat.rf.TileRFEnergyHatchTickable(hatches.getById("mmceu:energy_output_ultimate"));
         rfOut.findStorageHandler(LongEnergyStorage.class).setEnergyLong(10000);
         AtomicInteger outRevs = new AtomicInteger();
         rfOut.subscribe((rev, mask) -> outRevs.incrementAndGet());

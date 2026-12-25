@@ -1,17 +1,11 @@
 package com.shiver.mmceu.hatch.resource;
 
-import com.google.gson.JsonObject;
-
 public final class ResourceAmounts {
     private ResourceAmounts() {}
 
     public static long nonNegative(long amount) {
         if (amount < 0) throw new IllegalArgumentException("Negative resource amount");
         return amount;
-    }
-
-    public static long read(JsonObject json) {
-        return nonNegative(json.getAsJsonPrimitive("amount").getAsBigDecimal().longValueExact());
     }
 
     public static long add(long a, long b) {

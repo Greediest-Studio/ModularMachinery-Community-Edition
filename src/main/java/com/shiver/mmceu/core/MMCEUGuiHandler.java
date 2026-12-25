@@ -15,7 +15,7 @@ import java.util.Locale;
 
 public final class MMCEUGuiHandler implements IGuiHandler {
     @Override public PanelContainer getServerGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
-        if (id != PanelContainer.ID) return null;
+        if (id != PanelContainer.ID && id != PanelContainer.GROUP_CONFIG_ID) return null;
         PanelContainer panel = PanelContainer.create(player, world, new BlockPos(x, y, z));
         return panel != null && panel.canInteractWith(player) ? panel : null;
     }
@@ -24,6 +24,10 @@ public final class MMCEUGuiHandler implements IGuiHandler {
     public Object getClientGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
         PanelContainer panel = getServerGuiElement(id, player, world, x, y, z);
         if (panel == null) return null;
+        if (id == PanelContainer.GROUP_CONFIG_ID && panel instanceof HatchContainer hatch) {
+            String path = NamespaceAliases.normalize(hatch.hatch().spec().id()).getPath().toLowerCase(Locale.ROOT);
+            return new GuiContainerGroupInputConfig(hatch, "group_input".equals(path));
+        }
         if (panel instanceof ControllerContainer ctrl) {
             return ctrl.isFactory() ? new GuiFactoryController(ctrl) : new GuiMachineController(ctrl);
         }

@@ -2,8 +2,10 @@ package com.shiver.mmceu;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.api.recipe.RecipeCallbacks;
 import com.shiver.mmceu.api.recipe.RecipeCommandContainer;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
+import com.shiver.mmceu.recipe.loader.RecipeDefinitionIR;
 import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.api.structure.FunctionalSlotKind;
 import com.shiver.mmceu.api.structure.StructureAccess;
@@ -57,7 +59,8 @@ public class PhaseCFeaturesTest {
     @BeforeClass public static void init() { Bootstrap.register(); }
 
     private static TileController attachWithHatches(ControllerFixture f, MachineDefinition def,
-                                                    CompiledRecipeBook book, TileHatchStatic inBus, TileHatchStatic outBus) {
+                                                    CompiledRecipeBook book, com.shiver.mmceu.hatch.TileHatch inBus,
+                                                    com.shiver.mmceu.hatch.TileHatch outBus) {
         CompiledRecipeDriver driver = new CompiledRecipeDriver(book);
         TileController ctrl = new TileController(def, EnumFacing.NORTH, f.types, driver);
         StructureAccess world = new StructureAccess() {
@@ -80,7 +83,7 @@ public class PhaseCFeaturesTest {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
         TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
-        TileHatchStatic outBus = new TileHatchStatic(hatches.getById("mmceu:item_output_normal"));
+        com.shiver.mmceu.hatch.TileHatchTickable outBus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_output_normal"));
         FlatItemStorage inStore = inBus.findStorageHandler(FlatItemStorage.class);
         FlatItemStorage outStore = outBus.findStorageHandler(FlatItemStorage.class);
 
@@ -137,7 +140,7 @@ public class PhaseCFeaturesTest {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
         TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
-        TileHatchStatic outBus = new TileHatchStatic(hatches.getById("mmceu:item_output_normal"));
+        com.shiver.mmceu.hatch.TileHatchTickable outBus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_output_normal"));
         FlatItemStorage inStore = inBus.findStorageHandler(FlatItemStorage.class);
 
         try (ControllerFixture f = new ControllerFixture(1, 2, 6)) {
@@ -194,7 +197,7 @@ public class PhaseCFeaturesTest {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
         TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_tiny"));
-        TileHatchStatic outBus = new TileHatchStatic(hatches.getById("mmceu:item_output_tiny")); // 1 slot
+        com.shiver.mmceu.hatch.TileHatchTickable outBus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_output_tiny")); // 1 slot
         FlatItemStorage inStore = inBus.findStorageHandler(FlatItemStorage.class);
         FlatItemStorage outStore = outBus.findStorageHandler(FlatItemStorage.class);
 
@@ -281,10 +284,9 @@ public class PhaseCFeaturesTest {
         assertEquals(Arrays.asList("[tip.line.1]", "[tip.line.2]"),
                 model.formatCustomTooltips(s -> "[" + s + "]"));
 
-        // JSON loader path + live execution of start / processing / finish inline commands
+        // JSON machine loader + CT RecipeDefinitionIR + live execution of start / processing / finish inline commands
         Path tmp = Files.createTempDirectory("mmceu-c-json");
         Path machines = Files.createDirectories(tmp.resolve("machinery"));
-        Path recipes = Files.createDirectories(tmp.resolve("recipes"));
         Files.write(machines.resolve("cmd_machine.json"), """
                 {
                   "registryname": "cmd_machine",
@@ -293,30 +295,26 @@ public class PhaseCFeaturesTest {
                   "parts": [{"x": 1, "y": 0, "z": 0, "elements": "minecraft:stone"}]
                 }
                 """.getBytes(StandardCharsets.UTF_8));
-        Files.write(recipes.resolve("cmd_recipe.json"), """
-                {
-                  "machine": "cmd_machine",
-                  "registryname": "cmd_recipe",
-                  "recipeTime": 4,
-                  "load-jei": false,
-                  "thread-name": "alpha",
-                  "tooltips": ["Custom Line"],
-                  "commands": {
-                    "start": ["/say started {machine}"],
-                    "processing": [{"command": "say step {x},{y},{z}", "tick": 2, "repeatable": true}],
-                    "finish": ["say done {owner}"]
-                  },
-                  "requirements": [
-                    {"type": "item", "io-type": "input", "item": "minecraft:iron_ingot", "amount": 1},
-                    {"type": "item", "io-type": "output", "item": "minecraft:gold_ingot", "amount": 1, "ignore-output-check": true}
-                  ]
-                }
-                """.getBytes(StandardCharsets.UTF_8));
 
-        DefinitionIRBundle bundle = new ParallelJsonDefinitionLoader(types, 2).loadDirectories(machines, recipes);
+        DefinitionIRBundle bundle = new ParallelJsonDefinitionLoader(types, 2).loadMachinery(machines);
         assertTrue("JSON parse errors: " + bundle.report.diagnostics, bundle.report.valid());
         assertEquals(Collections.singletonList("alpha"), bundle.machines.get(0).meta.coreThreads);
-        CompiledRecipe compiled = bundle.recipes.get(0).compile(types);
+
+        RecipeCommandContainer cmdContainer = new RecipeCommandContainer(
+                Collections.singletonList("/say started {machine}"),
+                Collections.singletonList(new RecipeCommandContainer.ProcessingCommand("say step {x},{y},{z}", 2, true)),
+                Collections.singletonList("say done {owner}"));
+        RecipeDefinitionIR cmdRecipeIr = new RecipeDefinitionIR(
+                "crafttweaker", "cmd_recipe", "cmd_machine", 4, 0, 1, ~0,
+                Arrays.asList(
+                        new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.INPUT,
+                                new ItemRequirementStack(Items.IRON_INGOT, 0, 1), false, 1f, "", true, false),
+                        new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.OUTPUT,
+                                new ItemRequirementStack(Items.GOLD_INGOT, 0, 1), false, 1f, "", true, false,
+                                false, 0, false, true)),
+                Collections.emptyList(), Collections.emptyList(), false, false, "", RecipeCallbacks.EMPTY,
+                false, "alpha", Collections.singletonList("Custom Line"), cmdContainer);
+        CompiledRecipe compiled = cmdRecipeIr.compile(types);
         assertFalse(compiled.visibleInJei);
         assertEquals("alpha", compiled.threadName);
         assertEquals(Collections.singletonList("Custom Line"), compiled.tooltips);
@@ -328,7 +326,7 @@ public class PhaseCFeaturesTest {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
         TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
-        TileHatchStatic outBus = new TileHatchStatic(hatches.getById("mmceu:item_output_normal"));
+        com.shiver.mmceu.hatch.TileHatchTickable outBus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_output_normal"));
         inBus.findStorageHandler(FlatItemStorage.class).insertItem(0, new ItemStack(Items.IRON_INGOT, 1), false);
 
         List<String> executed = new ArrayList<>();
@@ -378,7 +376,7 @@ public class PhaseCFeaturesTest {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
         TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
-        TileHatchStatic outBus = new TileHatchStatic(hatches.getById("mmceu:item_output_normal"));
+        com.shiver.mmceu.hatch.TileHatchTickable outBus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_output_normal"));
         FlatItemStorage inStore = inBus.findStorageHandler(FlatItemStorage.class);
 
         try (ControllerFixture f = new ControllerFixture(1, 2, 6)) {
@@ -446,7 +444,7 @@ public class PhaseCFeaturesTest {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
         TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
-        TileHatchStatic outBus = new TileHatchStatic(hatches.getById("mmceu:item_output_normal"));
+        com.shiver.mmceu.hatch.TileHatchTickable outBus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_output_normal"));
         FlatItemStorage inStore = inBus.findStorageHandler(FlatItemStorage.class);
         FlatItemStorage outStore = outBus.findStorageHandler(FlatItemStorage.class);
 
@@ -520,7 +518,7 @@ public class PhaseCFeaturesTest {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
         TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
-        TileHatchStatic outBus = new TileHatchStatic(hatches.getById("mmceu:item_output_normal"));
+        com.shiver.mmceu.hatch.TileHatchTickable outBus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_output_normal"));
         FlatItemStorage inStore = inBus.findStorageHandler(FlatItemStorage.class);
         FlatItemStorage outStore = outBus.findStorageHandler(FlatItemStorage.class);
 

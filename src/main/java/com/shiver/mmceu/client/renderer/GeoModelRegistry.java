@@ -10,37 +10,99 @@ import net.minecraftforge.fml.common.Loader;
 import software.bernie.geckolib3.core.*;
 import software.bernie.geckolib3.core.builder.*;
 import software.bernie.geckolib3.core.controller.AnimationController;
+import software.bernie.geckolib3.core.event.predicate.AnimationEvent;
 import software.bernie.geckolib3.core.manager.*;
 import software.bernie.geckolib3.file.*;
 import software.bernie.geckolib3.geo.render.built.*;
 import software.bernie.geckolib3.model.AnimatedGeoModel;
 import software.bernie.shadowed.eliotlash.molang.MolangParser;
+
+import javax.annotation.Nullable;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Descriptors survive resource reload. Gecko types are loaded only by the client model path. */
 public final class GeoModelRegistry {
+    /** Optional script callback bridge; null or unhandled machines stay on the zero-allocation default path. */
+    public interface ScriptEventBridge {
+        @Nullable ResourceLocation resolveModelOverride(TileController tile);
+
+        @Nullable AnimationDecision resolveAnimation(TileController tile, String currentModelName, AnimationEvent<?> event);
+    }
+
+    public static final class AnimationDecision {
+        public final List<AnimationStep> steps;
+        public final boolean stop;
+
+        public AnimationDecision(List<AnimationStep> steps, boolean stop) {
+            this.steps = steps;
+            this.stop = stop;
+        }
+    }
+
+    public static final class AnimationStep {
+        public final String name;
+        public final boolean loop;
+
+        public AnimationStep(String name, boolean loop) {
+            this.name = name;
+            this.loop = loop;
+        }
+    }
+
     private static final Map<ResourceLocation, Descriptor> MODELS = new ConcurrentHashMap<>();
+    private static volatile ScriptEventBridge eventBridge;
+
     private GeoModelRegistry() {}
+
+    public static void setEventBridge(@Nullable ScriptEventBridge bridge) {
+        eventBridge = bridge;
+    }
+
     public static boolean available() { return Loader.isModLoaded("geckolib3"); }
     public static void register(String name, ResourceLocation model, ResourceLocation texture, ResourceLocation animation) {
-        MODELS.put(NamespaceAliases.parse(name), new Descriptor(model, texture, animation));
+        ResourceLocation key = NamespaceAliases.parse(name);
+        MODELS.put(key, new Descriptor(key, model, texture, animation));
     }
+
+    @Nullable
+    public static ResourceLocation resolveModelId(TileController tile) {
+        if (tile == null || tile.structure() == null || tile.structure().definition == null) return null;
+        ScriptEventBridge bridge = eventBridge;
+        if (bridge != null) {
+            ResourceLocation override = bridge.resolveModelOverride(tile);
+            if (override != null) return override;
+        }
+        return tile.structure().definition.visual.modelId;
+    }
+
+    public static Model model(TileController tile) {
+        if (!available()) return null;
+        ResourceLocation id = resolveModelId(tile);
+        if (id == null) return null;
+        Descriptor entry = MODELS.get(id);
+        return entry == null ? null : entry.load();
+    }
+
     public static Model model(MachineDefinition machine) {
         if (machine == null || machine.visual.modelId == null || !available()) return null;
         Descriptor entry = MODELS.get(machine.visual.modelId);
         return entry == null ? null : entry.load();
     }
+
     public static void reload() {
         if (!available()) return;
         GeckoControllerPipeline.INSTANCE.clear();
-        MODELS.replaceAll((id, d) -> new Descriptor(d.model, d.texture, d.animation));
+        MODELS.replaceAll((id, d) -> new Descriptor(d.id, d.model, d.texture, d.animation));
     }
+
     private static final class Descriptor {
-        final ResourceLocation model, texture, animation;
+        final ResourceLocation id, model, texture, animation;
         private Model loaded;
         private boolean attempted;
-        Descriptor(ResourceLocation model, ResourceLocation texture, ResourceLocation animation) {
+        Descriptor(ResourceLocation id, ResourceLocation model, ResourceLocation texture, ResourceLocation animation) {
+            this.id = id;
             this.model = model;
             this.texture = texture;
             this.animation = animation;
@@ -55,6 +117,30 @@ public final class GeoModelRegistry {
         }
     }
 
+    static PlayState evaluateAnimation(TileController tile, String modelName, AnimationFile animations,
+                                       AnimationEvent<?> event) {
+        ScriptEventBridge bridge = eventBridge;
+        if (bridge != null) {
+            AnimationDecision decision = bridge.resolveAnimation(tile, modelName, event);
+            if (decision != null) {
+                if (!decision.steps.isEmpty()) {
+                    AnimationBuilder builder = new AnimationBuilder();
+                    for (AnimationStep step : decision.steps) {
+                        if (animations == null || animations.getAnimation(step.name) != null) {
+                            builder.addAnimation(step.name, step.loop);
+                        }
+                    }
+                    event.getController().setAnimation(builder);
+                }
+                return decision.stop ? PlayState.STOP : PlayState.CONTINUE;
+            }
+        }
+        String state = tile.animationRunning() ? "working" : "idle";
+        if (animations == null || animations.getAnimation(state) == null) return PlayState.STOP;
+        event.getController().setAnimation(new AnimationBuilder().addAnimation(state, true));
+        return PlayState.CONTINUE;
+    }
+
     static final class Actor implements IAnimatable {
         private final AnimationFactory factory = new AnimationFactory(this);
         private final TileController tile;
@@ -62,12 +148,8 @@ public final class GeoModelRegistry {
         Actor(TileController tile, Model model) { this.tile = tile; this.model = model; }
         @Override public AnimationFactory getFactory() { return factory; }
         @Override public void registerControllers(AnimationData data) {
-            data.addAnimationController(new AnimationController<>(this, "controller", 0, event -> {
-                String state = tile.animationRunning() ? "working" : "idle";
-                if (model.animations.getAnimation(state) == null) return PlayState.STOP;
-                event.getController().setAnimation(new AnimationBuilder().addAnimation(state, true));
-                return PlayState.CONTINUE;
-            }));
+            data.addAnimationController(new AnimationController<>(this, "controller", 0,
+                    event -> evaluateAnimation(tile, model.registeredName(), model.animations, event)));
         }
     }
 
@@ -83,6 +165,7 @@ public final class GeoModelRegistry {
             animations = descriptor.animation == null ? null : new AnimationFileLoader().loadAllAnimations(
                     new MolangParser(), descriptor.animation, Minecraft.getMinecraft().getResourceManager());
         }
+        String registeredName() { return descriptor.id.getPath(); }
         GeoModel rest() {
             return new GeoModelLoader().loadModel(Minecraft.getMinecraft().getResourceManager(), descriptor.model);
         }

@@ -35,6 +35,28 @@ public final class CompiledRulePipeline {
         for (AdapterRuleSpec r : removals) if (r.matches(p)) return null;
         CompiledRecipe.Builder out = new CompiledRecipe.Builder(binding.machine, p.adaptedId);
         Modifiers mods = new Modifiers(out);
+        CompiledRecipe inherited = p.sourceRecipe;
+        if (inherited != null) {
+            mods.priority = inherited.priority;
+            mods.modes = inherited.requiredModeMask;
+            mods.category = inherited.jeiCategory;
+            mods.recipeTick = inherited.recipeTick;
+            mods.factoryTick = inherited.factoryTick;
+            if (inherited.callbacks != RecipeCallbacks.EMPTY) {
+                mods.callbacks = new RecipeCallbacks.Builder();
+                mods.callbacks.addAll(inherited.callbacks);
+            }
+            if (inherited.preCheck != null) {
+                mods.checks = new ArrayList<>();
+                mods.checks.add(inherited.preCheck);
+            }
+            for (int c = 0; c < inherited.conditionCount(); c++) out.when(inherited.condition(c));
+            out.parallel(inherited.maxParallel)
+                    .visibleInJei(inherited.visibleInJei)
+                    .threadName(inherited.threadName)
+                    .tooltips(inherited.tooltips)
+                    .commands(inherited.commands);
+        }
         mods.apply(binding.global);
         for (AdapterRuleSpec r : changes) if (r.matches(p)) mods.apply(r);
         if (mods.callbacks != null) out.callbacks(mods.callbacks.build());

@@ -24,13 +24,11 @@ final class GeckoGeometry implements GeoStaticVboCache.Layout {
     private static final class Part {
         final GeoCube cube;
         final int bone;
-        final boolean glow;
         final int count;
 
-        Part(GeoCube cube, int bone, boolean glow) {
+        Part(GeoCube cube, int bone) {
             this.cube = cube;
             this.bone = bone;
-            this.glow = glow;
             int n = 0;
             for (GeoQuad q : cube.quads) if (q != null) n += q.vertices.length;
             count = n;
@@ -49,7 +47,6 @@ final class GeckoGeometry implements GeoStaticVboCache.Layout {
     // A fully static subtree can be skipped as a unit after the bind pose is baked.
     private int[] subtreeEnds = new int[32];
     private int bones;
-    private int fixedGlow, movingGlow;
 
     private GeckoGeometry(EnumFacing facing) {
         this.facing = facing;
@@ -63,14 +60,8 @@ final class GeckoGeometry implements GeoStaticVboCache.Layout {
                 ? null : provider.animations);
         GeckoGeometry geometry = classify(rest, classifier, facing);
         int staticCount = 0, dynamicCount = 0;
-        for (Part part : geometry.fixed) {
-            staticCount += part.count;
-            if (part.glow) geometry.fixedGlow += part.count;
-        }
-        for (Part part : geometry.moving) {
-            dynamicCount += part.count;
-            if (part.glow) geometry.movingGlow += part.count;
-        }
+        for (Part part : geometry.fixed) staticCount += part.count;
+        for (Part part : geometry.moving) dynamicCount += part.count;
         ByteBuffer bytes = ByteBuffer.allocateDirect((staticCount + dynamicCount) * STRIDE).order(ByteOrder.nativeOrder());
         Pose bind = geometry.new Pose();
         bind.capture(rest, false);
@@ -78,32 +69,25 @@ final class GeckoGeometry implements GeoStaticVboCache.Layout {
         bind.write(bytes, geometry.moving);
         bytes.flip();
         geometry.fixed.clear();
-        return new GeoStaticVboCache.Mesh(bytes, staticCount, geometry.fixedGlow, geometry);
+        return new GeoStaticVboCache.Mesh(bytes, staticCount, geometry);
     }
 
     static GeckoGeometry classify(GeoModel rest, StaticModelBones classifier, EnumFacing facing) {
         GeckoGeometry geometry = new GeckoGeometry(facing);
-        for (GeoBone bone : rest.topLevelBones) geometry.collect(bone, classifier, false);
-        geometry.fixed.sort((a, b) -> Boolean.compare(b.glow, a.glow));
-        geometry.moving.sort((a, b) -> Boolean.compare(b.glow, a.glow));
+        for (GeoBone bone : rest.topLevelBones) geometry.collect(bone, classifier);
         return geometry;
     }
 
     int partCount(boolean dynamic) { return (dynamic ? moving : fixed).size(); }
-    boolean emissive(boolean dynamic, int index) { return (dynamic ? moving : fixed).get(index).glow; }
 
-    private void collect(GeoBone bone, StaticModelBones classifier, boolean glow) {
-        glow |= bone.name.startsWith("emissive") || bone.name.startsWith("bloom");
+    private void collect(GeoBone bone, StaticModelBones classifier) {
         int index = bones++;
         if (index == subtreeEnds.length) subtreeEnds = Arrays.copyOf(subtreeEnds, index * 2);
         List<Part> parts = classifier.isStaticBone(bone.name) ? fixed : moving;
-        for (GeoCube cube : bone.childCubes) parts.add(new Part(cube, index, glow));
-        for (GeoBone child : bone.childBones) collect(child, classifier, glow);
+        for (GeoCube cube : bone.childCubes) parts.add(new Part(cube, index));
+        for (GeoBone child : bone.childBones) collect(child, classifier);
         if (classifier.isStaticSubtree(bone.name)) subtreeEnds[index] = bones;
     }
-
-    int fixedGlow() { return fixedGlow; }
-    int movingGlow() { return movingGlow; }
 
     final class Pose {
         private final Transform[] transforms = new Transform[bones];

@@ -19,18 +19,16 @@ public final class GeoStaticVboCache implements AutoCloseable {
     /** Static quads first, followed by the moving bones in their rest pose. */
     public static final class Mesh {
         final ByteBuffer vertices;
-        final int staticCount, glowCount;
+        final int staticCount;
         final Layout layout;
 
         public Mesh(ByteBuffer vertices, int staticCount) {
-            this(vertices, staticCount, 0, null);
+            this(vertices, staticCount, null);
         }
 
-        Mesh(ByteBuffer vertices, int staticCount, int glowCount, Layout layout) {
+        Mesh(ByteBuffer vertices, int staticCount, Layout layout) {
             this.layout = layout;
-            this.glowCount = glowCount;
-            if (glowCount < 0 || glowCount > staticCount || glowCount % 4 != 0
-                    || vertices.remaining() % (4 * STRIDE) != 0 || staticCount < 0
+            if (vertices.remaining() % (4 * STRIDE) != 0 || staticCount < 0
                     || staticCount % 4 != 0 || staticCount > vertices.remaining() / STRIDE) {
                 throw new IllegalArgumentException("Invalid quad ranges");
             }
@@ -64,13 +62,12 @@ public final class GeoStaticVboCache implements AutoCloseable {
     private static final class Entry {
         final Key key;
         final Layout layout;
-        final int handle, staticCount, totalCount, glowCount;
+        final int handle, staticCount, totalCount;
         int references;
 
         Entry(Key key, Mesh mesh, GpuVboBackend backend) {
             this.key = key;
             layout = mesh.layout;
-            glowCount = mesh.glowCount;
             staticCount = mesh.staticCount;
             totalCount = mesh.vertices.remaining() / STRIDE;
             handle = backend.upload(mesh.vertices);
@@ -85,12 +82,6 @@ public final class GeoStaticVboCache implements AutoCloseable {
         }
 
         Layout layout() { return entry.layout; }
-
-        void drawGlow(double x, double y, double z) {
-            if (valid() && entry.glowCount > 0) {
-                backend.draw(entry.handle, entry.glowCount, x, y, z);
-            }
-        }
 
         public boolean valid() { return entry != null && entry.references > 0; }
         public int references() { return valid() ? entry.references : 0; }

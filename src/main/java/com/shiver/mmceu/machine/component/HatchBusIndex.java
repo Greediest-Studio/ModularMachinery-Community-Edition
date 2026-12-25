@@ -1,6 +1,7 @@
 package com.shiver.mmceu.machine.component;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
+import com.shiver.mmceu.api.hatch.IsolatedSlotProvider;
 import com.shiver.mmceu.api.hatch.RevisionListener;
 import com.shiver.mmceu.api.machine.SearchVersionSnapshot.HatchVersions;
 import com.shiver.mmceu.api.resource.ResourceHandler;
@@ -37,6 +38,19 @@ public final class HatchBusIndex {
     private List<UpgradeBehavior> upgradeBuses = Collections.emptyList();
     private List<SmartInterfaceBehavior> smartInterfaces = Collections.emptyList();
     private List<TileHatch> smartInterfaceTiles = Collections.emptyList();
+    private List<IsolatedProviderEntry> isolatedProviders = Collections.emptyList();
+
+    public static final class IsolatedProviderEntry {
+        public final IsolatedSlotProvider provider;
+        public final HatchRole role;
+        public final String selector;
+
+        IsolatedProviderEntry(IsolatedSlotProvider provider, HatchRole role, String selector) {
+            this.provider = provider;
+            this.role = role;
+            this.selector = selector;
+        }
+    }
 
     public HatchBusIndex(ResourceTypeRegistry registry, Runnable wakeup) {
         this.registry = registry;
@@ -52,7 +66,9 @@ public final class HatchBusIndex {
         final TileHatch tile;
         final String selector;
         final GroupInputBehavior selectedGroup;
+        final IsolatedSlotProvider isolatedProvider;
         int group, index;
+        long isolatedSig;
         HatchRole role;
 
         Binding(TileHatch tile, FunctionalSlot slot) {
@@ -62,16 +78,21 @@ public final class HatchBusIndex {
             selectedGroup = slot.groupId == null ? tile.behavior(GroupInputBehavior.class) : null;
             group = selectedGroup != null ? selectedGroup.groupId()
                     : slot.groupId == null ? tile.spec().defaultGroupId() : slot.groupId;
+            isolatedProvider = tile.behavior(IsolatedSlotProvider.class);
+            isolatedSig = isolatedProvider == null ? 0L : isolatedProvider.isolatedOccupancySignature();
         }
 
         @Override public void onHatchChanged(long revision, int mask) {
             if (index >= live.length || live[index] != this) return;
             int nextGroup = selectedGroup == null ? group : selectedGroup.groupId();
             long nextPhysicalId = tile.physicalHatchId();
-            if (role != tile.ioRole() || group != nextGroup || ids[index] != nextPhysicalId) {
+            long nextIsolatedSig = isolatedProvider == null ? 0L : isolatedProvider.isolatedOccupancySignature();
+            if (role != tile.ioRole() || group != nextGroup || ids[index] != nextPhysicalId
+                    || isolatedSig != nextIsolatedSig) {
                 group = nextGroup;
                 role = tile.ioRole();
                 ids[index] = nextPhysicalId;
+                isolatedSig = nextIsolatedSig;
                 rebuildBuckets();
             }
             versions.set(index, revision);
@@ -111,6 +132,7 @@ public final class HatchBusIndex {
         upgradeBuses = Collections.emptyList();
         smartInterfaces = Collections.emptyList();
         smartInterfaceTiles = Collections.emptyList();
+        isolatedProviders = Collections.emptyList();
     }
 
     private static <H> void collect(TileHatch tile, ResourceType<?, ?, H> type, List<Object> values) {
@@ -171,6 +193,7 @@ public final class HatchBusIndex {
         List<UpgradeBehavior> upgrades = new ArrayList<>();
         List<SmartInterfaceBehavior> smarts = new ArrayList<>();
         List<TileHatch> smartTiles = new ArrayList<>();
+        List<IsolatedProviderEntry> isolated = new ArrayList<>();
         for (Binding binding : live) {
             ParallelBehavior p = binding.tile.behavior(ParallelBehavior.class);
             if (p != null) parallels.add(p);
@@ -183,12 +206,17 @@ public final class HatchBusIndex {
                 smarts.add(s);
                 smartTiles.add(binding.tile);
             }
+            if (binding.isolatedProvider != null) {
+                binding.isolatedSig = binding.isolatedProvider.isolatedOccupancySignature();
+                isolated.add(new IsolatedProviderEntry(binding.isolatedProvider, binding.role, binding.selector));
+            }
         }
         parallelHatches = parallels.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(parallels);
         equalizerHatches = equalizers.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(equalizers);
         upgradeBuses = upgrades.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(upgrades);
         smartInterfaces = smarts.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(smarts);
         smartInterfaceTiles = smartTiles.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(smartTiles);
+        isolatedProviders = isolated.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(isolated);
     }
 
     /** When Parallel Controllers are attached, sum their configured parallel limits, capped by the machine limit. */
@@ -209,6 +237,7 @@ public final class HatchBusIndex {
     public List<UpgradeBehavior> upgradeBuses() { return upgradeBuses; }
     public List<SmartInterfaceBehavior> smartInterfaces() { return smartInterfaces; }
     public List<TileHatch> smartInterfaceTiles() { return smartInterfaceTiles; }
+    public List<IsolatedProviderEntry> isolatedProviders() { return isolatedProviders; }
 
     public int first(int ordinal, HatchRole role) { return offsets[ordinal * ROLES + role.ordinal()]; }
     public int end(int ordinal, HatchRole role) { return offsets[ordinal * ROLES + role.ordinal() + 1]; }

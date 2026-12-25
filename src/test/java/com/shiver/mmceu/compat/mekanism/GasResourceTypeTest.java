@@ -1,6 +1,5 @@
 package com.shiver.mmceu.compat.mekanism;
 
-import com.google.gson.JsonObject;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.HatchTier;
@@ -155,15 +154,11 @@ public class GasResourceTypeTest {
         assertEquals(50, tank.stored(b));
     }
 
-    @Test public void roundTripsAndRejectsUnknownOrInvalidGas() {
+    @Test public void roundTripsAndRejectsInvalidGas() {
         GasRequirementStack stack = new GasRequirementStack(a, Long.MAX_VALUE);
-        JsonObject json = TYPE.serializeToJson(stack);
-        GasRequirementStack decoded = TYPE.deserializeFromJson(json);
-        assertSame(a, decoded.gas());
-        assertEquals(Long.MAX_VALUE, decoded.amount());
         ByteBuf buf = Unpooled.buffer();
         try {
-            TYPE.writeStack(buf, decoded);
+            TYPE.writeStack(buf, stack);
             GasRequirementStack result = TYPE.readStack(buf);
             assertSame(a, result.gas());
             assertEquals(Long.MAX_VALUE, result.amount());
@@ -171,11 +166,7 @@ public class GasResourceTypeTest {
         } finally {
             buf.release();
         }
-        json.addProperty("gas", "mmceu_missing");
-        assertThrows(IllegalArgumentException.class, () -> TYPE.deserializeFromJson(json));
-        json.addProperty("gas", a.getName());
-        json.addProperty("amount", -1);
-        assertThrows(IllegalArgumentException.class, () -> TYPE.deserializeFromJson(json));
+        assertThrows(IllegalArgumentException.class, () -> new GasRequirementStack(a, -1));
     }
 
     @Test public void allTiersArePassiveAndRestoreStorage() {

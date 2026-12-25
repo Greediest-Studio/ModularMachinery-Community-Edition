@@ -115,7 +115,14 @@ public final class MachineController implements IMachineController {
     }
     @Override public boolean isWorking() { return getActiveRecipe() != null; }
     @Override public int getExtraThreadCount() { return extra; }
-    @Override public void setExtraThreadCount(int value) { extra = Math.max(0, value); tile.requestSearch(); }
+    @Override public void setExtraThreadCount(int value) {
+        int clamped = Math.max(0, value);
+        if (extra == clamped && tile.slots().size() == tile.baseExecutionSlots() + clamped) return;
+        extra = clamped;
+        tile.setExtraThreadCount(extra);
+        threads = null;
+        tile.markDirty();
+    }
     @Override public IData getCustomData() { return data; }
     @Override public void setCustomData(IData value) { data = ScriptData.read(ScriptData.write(value)); tile.markDirty(); }
     @Override public void overrideStatusInfo(String info) { status = info; }
@@ -155,7 +162,9 @@ public final class MachineController implements IMachineController {
     }
     public void read(NBTTagCompound tag) {
         data = ScriptData.read(tag.getCompoundTag("ScriptData"));
-        extra = tag.getInteger("ExtraThreads");
+        extra = Math.max(0, tag.getInteger("ExtraThreads"));
+        tile.setExtraThreadCount(extra);
+        threads = null;
         NBTTagCompound keys = tag.getCompoundTag("ScriptKeys");
         ids.clear();
         for (String key : keys.getKeySet()) ids.put(key, keys.getLong(key));

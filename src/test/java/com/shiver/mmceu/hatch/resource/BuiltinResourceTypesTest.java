@@ -1,7 +1,5 @@
 package com.shiver.mmceu.hatch.resource;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
@@ -335,14 +333,12 @@ public class BuiltinResourceTypesTest {
         assertEquals(34, tank.getFluidAmount());
     }
 
-    private static JsonObject json(String value) { return new JsonParser().parse(value).getAsJsonObject(); }
-
     @Test
-    public void jsonAndNetworkRoundTripPreserveTagsAndLongAmounts() {
-        ItemRequirementStack item = ITEM.deserializeFromJson(json("{item:'minecraft:dye',meta:'*',amount:4000000000,nbt:{grade:2}}"));
-        ItemRequirementStack ore = ITEM.deserializeFromJson(json("{ore:'mmceuTestDyes',amount:5}"));
-        FluidRequirementStack fluid = FLUID.deserializeFromJson(json("{fluid:'water',amount:5000000000,nbt:'{grade:3}'}"));
-        EnergyRequirementStack energy = ENERGY.deserializeFromJson(json("{amount:9223372036854775807,perTick:true}"));
+    public void networkRoundTripPreservesTagsAndLongAmounts() {
+        ItemRequirementStack item = new ItemRequirementStack(Items.DYE, OreDictionary.WILDCARD_VALUE, tag(2), 4_000_000_000L);
+        ItemRequirementStack ore = new ItemRequirementStack("mmceuTestDyes", 5);
+        FluidRequirementStack fluid = new FluidRequirementStack(WATER, tag(3), 5_000_000_000L);
+        EnergyRequirementStack energy = new EnergyRequirementStack(Long.MAX_VALUE, true);
         item.tag().setInteger("grade", 999);
         fluid.tag().setInteger("grade", 999);
         ByteBuf buf = Unpooled.buffer();
@@ -368,8 +364,6 @@ public class BuiltinResourceTypesTest {
         } finally {
             buf.release();
         }
-        assertThrows(IllegalArgumentException.class, () -> ITEM.deserializeFromJson(json("{item:'mmceu:missing',amount:1}")));
-        assertThrows(IllegalArgumentException.class, () -> FLUID.deserializeFromJson(json("{fluid:'missing',amount:1}")));
-        assertThrows(IllegalArgumentException.class, () -> ENERGY.deserializeFromJson(json("{amount:-1}")));
+        assertThrows(IllegalArgumentException.class, () -> new EnergyRequirementStack(-1, false));
     }
 }

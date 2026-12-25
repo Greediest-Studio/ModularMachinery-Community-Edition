@@ -44,19 +44,18 @@ public final class ParallelJsonDefinitionLoader {
 
     public DefinitionIRBundle load(Path root) { return load(root, null); }
 
-    /** Fallback is selected per missing subtree. No implicit overlay of duplicate old files. */
+    /** Fallback is selected when the primary machinery directory is missing. */
     public DefinitionIRBundle load(Path root, Path fallback) {
-        return loadDirectories(directory(root, fallback, "machinery"), directory(root, fallback, "recipes"));
+        return loadMachinery(directory(root, fallback, "machinery"));
     }
 
-    public DefinitionIRBundle loadDirectories(Path machinery, Path recipes) {
+    public DefinitionIRBundle loadMachinery(Path machinery) {
         DefinitionIRBundle.Builder out = new DefinitionIRBundle.Builder();
         ExecutorService pool = new ThreadPoolExecutor(workers, workers, 0L, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(workers * 4), new ThreadPoolExecutor.CallerRunsPolicy());
         try {
-            Map<ResourceLocation, List<String>> modes = new HashMap<>();
-            if (Files.notExists(machinery) && Files.notExists(recipes)) {
-                out.report.error(machinery.toString(), "$", "No definition directories found");
+            if (Files.notExists(machinery)) {
+                out.report.error(machinery.toString(), "$", "Machinery directory not found");
                 return out.build();
             }
             Map<String, List<String>> variables = Collections.unmodifiableMap(loadVariables(machinery, out));
@@ -64,10 +63,6 @@ public final class ParallelJsonDefinitionLoader {
                 MachineDefinitionIR ir = new MachineJsonParser(types, variables).parse(file.path, new JsonField("$", file.value));
                 result.add(ir);
             });
-            DefinitionIRBundle machines = out.build();
-            for (MachineDefinitionIR m : machines.machines) modes.putIfAbsent(m.meta.id, m.meta.modes);
-            RecipeJsonParser parser = new RecipeJsonParser(types, modes);
-            scan(pool, out, recipes, path -> true, parser::parse);
             return out.build();
         } finally { pool.shutdown(); }
     }

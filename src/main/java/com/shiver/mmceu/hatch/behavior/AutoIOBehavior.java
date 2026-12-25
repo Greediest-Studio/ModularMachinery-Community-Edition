@@ -4,7 +4,11 @@ import com.shiver.mmceu.api.hatch.HatchBehavior;
 import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.resource.ResourceType;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
+import com.shiver.mmceu.hatch.storage.FlatItemStorage;
+import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumFacing;
 import net.minecraftforge.common.capabilities.ICapabilityProvider;
@@ -20,29 +24,64 @@ import net.minecraftforge.items.ItemHandlerHelper;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Server-side automation. Move at most one batch per resource per interval across loaded neighbors. */
+/**
+ * Server-side automation. Empty output hatches short-circuit before scanning any neighbor
+ * so large numbers of idle output hatches incur zero world/TE lookup overhead.
+ */
 public final class AutoIOBehavior implements HatchBehavior {
+    @FunctionalInterface
+    public interface EnergyPushHook {
+        /** Push energy from {@code local} into {@code neighbor} on {@code face}; return moved FE (0 if unsupported). */
+        long push(LongEnergyStorage local, ICapabilityProvider neighbor, EnumFacing face);
+    }
+
+    private enum PushMode { FIXED, CONFIGURED_ITEM, CONFIGURED_ENERGY }
+
+    private static final CopyOnWriteArrayList<EnergyPushHook> ENERGY_PUSH_HOOKS = new CopyOnWriteArrayList<>();
+
+    public static void registerEnergyPushHook(EnergyPushHook hook) {
+        Objects.requireNonNull(hook);
+        if (!ENERGY_PUSH_HOOKS.contains(hook)) ENERGY_PUSH_HOOKS.add(hook);
+    }
+
+    public static void unregisterEnergyPushHook(EnergyPushHook hook) {
+        ENERGY_PUSH_HOOKS.remove(hook);
+    }
+
     private final int interval;
     private final HatchRole direction;
+    private final PushMode mode;
     private final List<IItemHandler> items = new ArrayList<>();
     private final List<IFluidHandler> fluids = new ArrayList<>();
     private final List<IEnergyStorage> energies = new ArrayList<>();
     private boolean ready;
+    private long cachedEmptyItemRev = Long.MIN_VALUE;
+    private boolean cachedEmptyItem;
 
-    public AutoIOBehavior(int interval) { this(interval, null); }
+    public AutoIOBehavior(int interval) { this(interval, null, PushMode.FIXED); }
 
-    private AutoIOBehavior(int interval, HatchRole direction) {
+    private AutoIOBehavior(int interval, HatchRole direction, PushMode mode) {
         if (interval < 1) throw new IllegalArgumentException("Invalid autoIOInterval");
         this.interval = interval;
         this.direction = direction;
+        this.mode = mode;
     }
 
-    public static AutoIOBehavior pullFromNeighbors(int n) { return new AutoIOBehavior(n, HatchRole.INPUT); }
-    public static AutoIOBehavior pushToNeighbors(int n) { return new AutoIOBehavior(n, HatchRole.OUTPUT); }
-    @Override public AutoIOBehavior newInstance() { return new AutoIOBehavior(interval, direction); }
+    public static AutoIOBehavior pullFromNeighbors(int n) { return new AutoIOBehavior(n, HatchRole.INPUT, PushMode.FIXED); }
+    public static AutoIOBehavior pushToNeighbors(int n) { return new AutoIOBehavior(n, HatchRole.OUTPUT, PushMode.FIXED); }
+    public static AutoIOBehavior configuredItemPush() { return new AutoIOBehavior(10, HatchRole.OUTPUT, PushMode.CONFIGURED_ITEM); }
+    public static AutoIOBehavior configuredEnergyPush() { return new AutoIOBehavior(1, HatchRole.OUTPUT, PushMode.CONFIGURED_ENERGY); }
+
+    @Override public AutoIOBehavior newInstance() { return new AutoIOBehavior(interval, direction, mode); }
     @Override public boolean requiresTick() { return true; }
-    public int interval() { return interval; }
+    public int interval() {
+        if (mode == PushMode.CONFIGURED_ITEM) return Math.max(1, MMCEUConfig.current.server.itemOutputPushInterval);
+        if (mode == PushMode.CONFIGURED_ENERGY) return Math.max(1, MMCEUConfig.current.server.energyOutputPushInterval);
+        return interval;
+    }
 
     /** Use the declared Forge transport while keeping the recipe key of the custom resource. */
     private <H> void collectCustom(HatchContext ctx, ResourceType<?, ?, H> type) {
@@ -62,11 +101,69 @@ public final class AutoIOBehavior implements HatchBehavior {
         fluids.clear();
         energies.clear();
         ready = false;
+        cachedEmptyItemRev = Long.MIN_VALUE;
+        cachedEmptyItem = false;
+    }
+
+    private boolean allItemsEmpty() {
+        if (items.size() == 1 && items.get(0) instanceof FlatItemStorage flat) {
+            long rev = flat.getRevision();
+            if (rev == cachedEmptyItemRev) return cachedEmptyItem;
+            boolean empty = true;
+            for (int i = 0; i < flat.getSlots(); i++) {
+                if (!flat.getSlotDirect(i).isEmpty()) {
+                    empty = false;
+                    break;
+                }
+            }
+            cachedEmptyItemRev = rev;
+            cachedEmptyItem = empty;
+            return empty;
+        }
+        for (int h = 0; h < items.size(); h++) {
+            IItemHandler inv = items.get(h);
+            for (int i = 0; i < inv.getSlots(); i++) {
+                if (!inv.getStackInSlot(i).isEmpty()) return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean allFluidsEmpty() {
+        for (int h = 0; h < fluids.size(); h++) {
+            IFluidHandler fh = fluids.get(h);
+            if (fh instanceof FlatFluidStorage flat) {
+                for (int i = 0; i < flat.getTankCount(); i++) {
+                    if (flat.getTankDirect(i) != null) return false;
+                }
+            } else {
+                for (IFluidTankProperties p : fh.getTankProperties()) {
+                    FluidStack s = p.getContents();
+                    if (s != null && s.amount > 0) return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private boolean allEnergiesEmpty() {
+        for (int h = 0; h < energies.size(); h++) {
+            IEnergyStorage es = energies.get(h);
+            if (es instanceof LongEnergyStorage les) {
+                if (les.getEnergyLong() > 0L) return false;
+            } else if (es.getEnergyStored() > 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
     public void onTick(HatchContext ctx) {
-        if ((ctx.world() != null && ctx.world().isRemote) || ctx.currentTick() % interval != 0) return;
+        if (ctx.world() != null && ctx.world().isRemote) return;
+        if (mode != PushMode.FIXED && !MMCEUConfig.current.server.outputHatchAutoPush) return;
+        int step = interval();
+        if (ctx.currentTick() % step != 0) return;
         HatchRole role = direction == null ? ctx.ioRole() : direction;
         if (role != HatchRole.INPUT && role != HatchRole.OUTPUT) return;
         RedstoneBehavior gate = ctx.behavior(RedstoneBehavior.class);
@@ -79,7 +176,11 @@ public final class AutoIOBehavior implements HatchBehavior {
             ready = true;
         }
         boolean pull = role == HatchRole.INPUT;
-        boolean itemDone = items.isEmpty(), fluidDone = fluids.isEmpty(), energyDone = energies.isEmpty();
+        boolean itemDone = items.isEmpty() || (!pull && allItemsEmpty());
+        boolean fluidDone = fluids.isEmpty() || (!pull && allFluidsEmpty());
+        boolean energyDone = energies.isEmpty() || (!pull && allEnergiesEmpty());
+        if (itemDone && fluidDone && energyDone) return;
+
         for (EnumFacing side : EnumFacing.VALUES) {
             if (itemDone && fluidDone && energyDone) break;
             ICapabilityProvider neighbor = ctx.neighbor(side);
@@ -99,11 +200,31 @@ public final class AutoIOBehavior implements HatchBehavior {
                     fluidDone = pull ? moveFluid(other, local) : moveFluid(local, other);
                 }
             }
-            if (!energyDone && CapabilityEnergy.ENERGY != null) {
-                IEnergyStorage other = neighbor.getCapability(CapabilityEnergy.ENERGY, face);
-                for (int i = 0; other != null && !energyDone && i < energies.size(); i++) {
+            if (!energyDone) {
+                for (int i = 0; !energyDone && i < energies.size(); i++) {
                     IEnergyStorage local = energies.get(i);
-                    energyDone = pull ? moveEnergy(other, local) : moveEnergy(local, other);
+                    boolean moved = false;
+                    if (CapabilityEnergy.ENERGY != null) {
+                        IEnergyStorage other = neighbor.getCapability(CapabilityEnergy.ENERGY, face);
+                        if (other != null) {
+                            moved = pull ? moveEnergy(other, local) : moveEnergy(local, other);
+                        }
+                    }
+                    if (!pull && !moved && local instanceof LongEnergyStorage les && les.getEnergyLong() > 0L) {
+                        for (int h = 0; h < ENERGY_PUSH_HOOKS.size(); h++) {
+                            if (ENERGY_PUSH_HOOKS.get(h).push(les, neighbor, face) > 0L) {
+                                moved = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (moved) {
+                        if (mode == PushMode.CONFIGURED_ENERGY) {
+                            energyDone = allEnergiesEmpty();
+                        } else {
+                            energyDone = true;
+                        }
+                    }
                 }
             }
         }

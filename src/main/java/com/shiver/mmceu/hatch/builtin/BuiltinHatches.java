@@ -5,6 +5,7 @@ import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.HatchTier;
 import com.shiver.mmceu.hatch.HatchRegistry;
+import com.shiver.mmceu.hatch.behavior.AutoIOBehavior;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelEqualizerBehavior;
@@ -75,13 +76,25 @@ public final class BuiltinHatches {
     private static void family(HatchRegistry registry, HatchTier tier, int slots, int tank, long energy, long rate) {
         for (HatchRole role : new HatchRole[]{HatchRole.INPUT, HatchRole.OUTPUT}) {
             String suffix = "_" + role.name().toLowerCase(Locale.ROOT) + "_" + tier.getName();
-            registry.register(HatchSpec.builder("item" + suffix).role(role).tier(tier).resource(BuiltinResources.ITEM)
-                    .behavior(StorageBehaviors.items(slots, 64)).guiSchema(HatchGuiSchema.itemSlots(slots)).build());
-            registry.register(HatchSpec.builder("fluid" + suffix).role(role).tier(tier).resource(BuiltinResources.FLUID)
-                    .behavior(StorageBehaviors.fluids(1, tank, true)).guiSchema(HatchGuiSchema.singleFluidTank()).build());
-            registry.register(HatchSpec.builder("energy" + suffix).role(role).tier(tier).resource(BuiltinResources.ENERGY)
-                    .behavior(StorageBehaviors.energy(energy, rate, rate)).behavior(RedstoneBehavior::new)
-                    .guiSchema(HatchGuiSchema.energyBar()).build());
+            HatchSpec.Builder itemBuilder = HatchSpec.builder("item" + suffix).role(role).tier(tier)
+                    .resource(BuiltinResources.ITEM).behavior(StorageBehaviors.items(slots, 64))
+                    .guiSchema(HatchGuiSchema.itemSlots(slots));
+            HatchSpec.Builder fluidBuilder = HatchSpec.builder("fluid" + suffix).role(role).tier(tier)
+                    .resource(BuiltinResources.FLUID).behavior(StorageBehaviors.fluids(1, tank, true))
+                    .guiSchema(HatchGuiSchema.singleFluidTank());
+            HatchSpec.Builder energyBuilder = HatchSpec.builder("energy" + suffix).role(role).tier(tier)
+                    .resource(BuiltinResources.ENERGY).behavior(StorageBehaviors.energy(energy, rate, rate))
+                    .behavior(RedstoneBehavior::new).guiSchema(HatchGuiSchema.energyBar());
+            if (role == HatchRole.INPUT) {
+                itemBuilder.behavior(GroupInputBehavior::new);
+                fluidBuilder.behavior(GroupInputBehavior::new);
+            } else {
+                itemBuilder.behavior(AutoIOBehavior.configuredItemPush());
+                energyBuilder.behavior(AutoIOBehavior.configuredEnergyPush());
+            }
+            registry.register(itemBuilder.build());
+            registry.register(fluidBuilder.build());
+            registry.register(energyBuilder.build());
         }
     }
 }

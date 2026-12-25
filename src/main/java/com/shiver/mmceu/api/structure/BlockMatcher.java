@@ -1,10 +1,10 @@
 package com.shiver.mmceu.api.structure;
 
+import com.shiver.mmceu.api.nbt.NbtMatcher;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTUtil;
 import net.minecraft.util.Rotation;
 
 import javax.annotation.Nullable;
@@ -130,7 +130,7 @@ public final class BlockMatcher {
             }
             return MatchFailure.WRONG_BLOCK;
         }
-        if (subset != null && !NBTUtil.areNBTEquals(subset, tileNbt, true)) return MatchFailure.WRONG_NBT;
+        if (subset != null && !NbtMatcher.match(subset, tileNbt)) return MatchFailure.WRONG_NBT;
         if (predicate != null && !predicate.test(access, x, y, z, state, tileNbt)) {
             return predicate.requiresTileNbt() ? MatchFailure.WRONG_NBT : MatchFailure.WRONG_STATE;
         }

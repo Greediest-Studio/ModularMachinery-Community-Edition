@@ -1,6 +1,5 @@
 package com.shiver.mmceu.hatch.resource;
 
-import com.google.gson.JsonObject;
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
 import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.core.network.PacketBufUtil;
@@ -105,6 +104,19 @@ public final class FluidResourceType extends BaseResourceType<Fluid, FluidRequir
                 requested = Math.min(requested, inputs.available(stack));
             }
             long left = requested;
+            if (!output && stack.tag() != null) {
+                for (int i = 0; i < working.getTankCount() && left > 0; i++) {
+                    FluidStack tank = working.getTankDirect(i);
+                    if (tank == null || tank.getFluid() != stack.fluid() || !stack.matches(tank.tag)) continue;
+                    int take = ResourceAmounts.narrow(Math.min(left, tank.amount));
+                    int moved = transfer(working, new FluidStack(tank.getFluid(), take, tank.tag), false, true);
+                    if (moved > 0) {
+                        check(inputs.tryDeduct(new FluidRequirementStack(tank.getFluid(), tank.tag, moved), 1));
+                        left -= moved;
+                    }
+                }
+                return requested - left;
+            }
             while (left > 0) {
                 int chunk = ResourceAmounts.narrow(left);
                 int moved = transfer(working, stack.stack(chunk), output, true);
@@ -147,6 +159,25 @@ public final class FluidResourceType extends BaseResourceType<Fluid, FluidRequir
         }
 
         int stage(FluidRequirementStack stack, int requested, boolean output, TransactionLog tx) {
+            if (!output && stack.tag() != null) {
+                int left = requested;
+                for (int i = 0; i < tanks.length && left > 0; i++) {
+                    if (before[i] == null || before[i].getFluid() != stack.fluid() || !stack.matches(before[i].tag)) continue;
+                    if (!reversible(tanks[i], before[i])) continue;
+                    int avail = Math.max(0, before[i].amount - consumed[i]);
+                    int want = Math.min(left, avail);
+                    if (want <= 0) continue;
+                    int total = ResourceAmounts.narrow((long) consumed[i] + want);
+                    int sim = transfer(handler, new FluidStack(before[i].getFluid(), total, before[i].tag), false, false);
+                    int moved = Math.max(0, Math.min(want, sim - consumed[i]));
+                    if (moved > 0) {
+                        consumed[i] += moved;
+                        left -= moved;
+                        tx.record(new ForgeTransfer(handler, new FluidStack(before[i].getFluid(), moved, before[i].tag), false));
+                    }
+                }
+                return requested - left;
+            }
             FluidStack type = stack.stack(1);
             int already = 0;
             for (int i = 0; i < tanks.length; i++) {
@@ -244,11 +275,6 @@ public final class FluidResourceType extends BaseResourceType<Fluid, FluidRequir
         Fluid fluid = FluidRegistry.getFluid(name);
         if (fluid == null) throw new IllegalArgumentException("Unknown fluid " + name);
         return fluid;
-    }
-
-    @Override
-    public FluidRequirementStack deserializeFromJson(JsonObject json) {
-        return new FluidRequirementStack(fluid(json.get("fluid").getAsString()), StackTags.read(json), ResourceAmounts.read(json));
     }
 
     @Override

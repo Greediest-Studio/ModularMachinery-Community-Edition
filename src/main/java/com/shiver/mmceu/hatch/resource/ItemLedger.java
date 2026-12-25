@@ -17,6 +17,7 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     private int sourceCount;
     private long[] amounts = new long[16];
     private NBTTagCompound[] tags = new NBTTagCompound[16];
+    private int[] burnTimes = new int[16];
     private int size;
 
     private void ensure(int length) {
@@ -27,6 +28,7 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         slots = Arrays.copyOf(slots, capacity);
         amounts = Arrays.copyOf(amounts, capacity);
         tags = Arrays.copyOf(tags, capacity);
+        burnTimes = Arrays.copyOf(burnTimes, capacity);
     }
 
     void beginSource() { sourceCount++; }
@@ -39,8 +41,24 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         slots[size] = slot;
         sourceIds[size] = sourceCount - 1;
         amounts[size] = stack.getCount();
+        burnTimes[size] = -1; // Lazily computed only if a cumulative fuel requirement is evaluated.
         tags[size++] = StackTags.copy(stack.getTagCompound());
         totals.addTo(key, stack.getCount());
+    }
+
+    private int burnTimeAt(int index) {
+        int cached = burnTimes[index];
+        if (cached >= 0) return cached;
+        net.minecraft.item.Item item = net.minecraft.item.Item.getItemById(keys[index] >>> 16);
+        if (item == null) {
+            burnTimes[index] = 0;
+            return 0;
+        }
+        ItemStack probe = new ItemStack(item, 1, keys[index] & 0xffff);
+        if (tags[index] != null) probe.setTagCompound(tags[index]);
+        int computed = ItemRequirementStack.burnTime(probe);
+        burnTimes[index] = computed;
+        return computed;
     }
 
     @Override
@@ -73,6 +91,17 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     }
 
     public long available(ItemRequirementStack cost) {
+        if (cost.isFuel()) {
+            long totalBurn = 0;
+            for (int i = 0; i < size; i++) {
+                if (amounts[i] == 0) continue;
+                int burn = burnTimeAt(i);
+                if (burn <= 0) continue;
+                long add = amounts[i] > Long.MAX_VALUE / burn ? Long.MAX_VALUE : amounts[i] * burn;
+                totalBurn = ResourceAmounts.add(totalBurn, add);
+            }
+            return totalBurn;
+        }
         if (cost.isExact() && !cost.hasTag()) return totals.get(FlatItemStorage.key(cost.item(), cost.meta()));
         long sum = 0;
         for (int i = 0; i < size; i++) {
@@ -94,11 +123,30 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         System.arraycopy(keys, 0, other.keys, 0, size);
         System.arraycopy(tags, 0, other.tags, 0, size);
         System.arraycopy(amounts, 0, other.amounts, 0, size);
+        System.arraycopy(burnTimes, 0, other.burnTimes, 0, size);
         other.totals.putAll(totals);
     }
 
     @Override
     public boolean tryDeduct(ItemRequirementStack cost, int parallel) {
+        if (cost.isFuel()) {
+            long neededBurn = ResourceAmounts.required(cost.amount(), parallel);
+            if (neededBurn < 0 || neededBurn > available(cost)) return false;
+            for (int i = 0; i < size && neededBurn > 0; i++) {
+                if (amounts[i] == 0) continue;
+                int burn = burnTimeAt(i);
+                if (burn <= 0) continue;
+                long maxItems = neededBurn / burn + (neededBurn % burn == 0 ? 0 : 1);
+                long used = Math.min(amounts[i], maxItems);
+                amounts[i] -= used;
+                long provided = used > Long.MAX_VALUE / burn ? Long.MAX_VALUE : used * burn;
+                neededBurn = Math.max(0L, neededBurn - provided);
+                long left = totals.get(keys[i]) - used;
+                if (left == 0) totals.remove(keys[i]);
+                else totals.put(keys[i], left);
+            }
+            return neededBurn <= 0;
+        }
         long needed = ResourceAmounts.required(cost.amount(), parallel);
         if (needed < 0 || needed > available(cost)) return false;
         for (int i = 0; i < size && needed > 0; i++) {

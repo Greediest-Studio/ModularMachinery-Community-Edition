@@ -46,7 +46,7 @@ public class ControllerRendererPipelineTest {
     }
 
     private static final class Model implements ControllerLodRenderer.Model {
-        int bakes, writes, draws, glow, last;
+        int bakes, writes, draws, last;
 
         @Override public GeoStaticVboCache.Mesh get() {
             bakes++;
@@ -61,10 +61,6 @@ public class ControllerRendererPipelineTest {
         @Override public void drawDynamic(ByteBuffer data, double x, double y, double z) {
             last = data.getInt(0);
             draws++;
-        }
-
-        @Override public void drawBloom(GeoStaticVboCache.Lease mesh, ByteBuffer data, double x, double y, double z) {
-            glow++;
         }
     }
 
@@ -172,17 +168,15 @@ public class ControllerRendererPipelineTest {
                 new AxisAlignedBB(x - 8, -8, -8, x + 8, 8, 8));
     }
 
-    @Test public void boundsBeforeBakeAndDistanceCadenceIncludingRestPoseAndBloom() {
+    @Test public void boundsBeforeBakeAndDistanceCadenceIncludingRestPose() {
         Backend gpu = new Backend();
-        AtomicReference<Runnable> channel = new AtomicReference<>();
-        BloomBridge glow = new BloomBridge(() -> false, () -> channel::set);
         RenderLodPolicy policy = new RenderLodPolicy();
         assertEquals(0, policy.level(48 * 48));
         assertEquals(1, policy.level(48 * 48 + 1));
         assertEquals(1, policy.level(112 * 112));
         assertEquals(2, policy.level(112 * 112 + 1));
         assertEquals(2, new RenderLodPolicy(10, 30, 60_000_000).level(901));
-        ControllerLodRenderer renderer = new ControllerLodRenderer(new GeoStaticVboCache(gpu), policy, Runnable::run, glow);
+        ControllerLodRenderer renderer = new ControllerLodRenderer(new GeoStaticVboCache(gpu), policy, Runnable::run);
         Model near = new Model(), mid = new Model(), far = new Model(), outside = new Model();
         Predicate<AxisAlignedBB> camera = box -> box.minX < 120;
         List<ControllerLodRenderer.Controller> culled = Collections.singletonList(controller(outside, 130));
@@ -201,10 +195,6 @@ public class ControllerRendererPipelineTest {
         assertEquals(3, first.staticVboDraws);
         assertEquals(3, gpu.rest);
         assertEquals(1, first.sharedVboCount);
-        assertEquals(1, glow.size());
-        channel.get().run();
-        assertEquals(1, near.glow);
-        assertEquals(0, mid.glow + far.glow + outside.glow);
         for (int i = 1; i <= 4; i++) {
             renderer.render(all, camera, 0, 0, 0, i * 1_000_000_000L / 60);
             assertEquals(i == 4 ? 2 : 1, mid.last);
@@ -216,8 +206,6 @@ public class ControllerRendererPipelineTest {
         assertEquals(7, gpu.rest);
         assertEquals(15, gpu.draws);
         renderer.render(all, box -> false, 0, 0, 0, 500_000_000);
-        channel.get().run();
-        assertEquals(1, near.glow);
         assertEquals(15, gpu.draws);
         assertEquals(5, near.writes);
     }
@@ -227,7 +215,7 @@ public class ControllerRendererPipelineTest {
         GeoStaticVboCache cache = new GeoStaticVboCache(gpu);
         AtomicReference<Runnable> pending = new AtomicReference<>();
         ControllerLodRenderer renderer = new ControllerLodRenderer(cache, new RenderLodPolicy(),
-                task -> assertTrue(pending.compareAndSet(null, task)), new BloomBridge(() -> false, () -> null));
+                task -> assertTrue(pending.compareAndSet(null, task)));
         Model model = new Model();
         List<ControllerLodRenderer.Controller> tiles = Collections.singletonList(controller(model, 20));
         assertEquals(1, renderer.render(tiles, box -> true, 0, 0, 0, 0).dynamicBuildsTriggered);
@@ -279,21 +267,10 @@ public class ControllerRendererPipelineTest {
         assertFalse(hider.isHidden(0, 31, 16));
     }
 
-    @Test public void bloomAbsentBrokenOrShaderDisabledNeverLoadsOrDrawsUnexpectedly() {
-        AtomicInteger probes = new AtomicInteger();
-        BloomBridge shader = new BloomBridge(() -> true, () -> { probes.incrementAndGet(); return null; });
-        BloomBridge missing = new BloomBridge(() -> false, () -> { probes.incrementAndGet(); return null; });
-        BloomBridge broken = new BloomBridge(() -> false, () -> {
-            probes.incrementAndGet();
-            throw new NoClassDefFoundError("optional");
-        });
-        for (BloomBridge bridge : Arrays.asList(shader, missing, broken)) {
-            for (int n = 0; n < 3; n++) {
-                bridge.beginFrame();
-                bridge.collect(() -> fail("unexpected glow"));
-                assertEquals(0, bridge.size());
-            }
-        }
-        assertEquals(2, probes.get());
+    @Test public void bloomAndGtceuClassesAreCompletelyRemoved() {
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("com.shiver.mmceu.client.renderer.BloomBridge"));
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("com.shiver.mmceu.client.renderer.GeckoBloomChannel"));
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("com.shiver.mmceu.compat.gtceu.GTCEuCompatPlugin"));
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("com.shiver.mmceu.compat.gtceu.GTCEuEnergyBridge"));
     }
 }

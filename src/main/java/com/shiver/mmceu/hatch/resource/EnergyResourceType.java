@@ -1,6 +1,5 @@
 package com.shiver.mmceu.hatch.resource;
 
-import com.google.gson.JsonObject;
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
 import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.core.network.PacketBufUtil;
@@ -130,11 +129,6 @@ public final class EnergyResourceType extends BaseResourceType<ResourceLocation,
             }
             check(stored(handler) == before);
         }
-    }
-
-    @Override
-    public EnergyRequirementStack deserializeFromJson(JsonObject json) {
-        return new EnergyRequirementStack(ResourceAmounts.read(json), json.has("perTick") && json.get("perTick").getAsBoolean());
     }
 
     @Override
