@@ -250,6 +250,7 @@ dependencies {
     testImplementation(rfg.deobf("curse.maven:thaumcraft-223628:2629023"))
     testImplementation(rfg.deobf("curse.maven:gregtech-ce-unofficial-557242:5322654"))
     testImplementation(rfg.deobf("curse.maven:flux-networks-248020:3178199"))
+    testImplementation(rfg.deobf("curse.maven:botania-225643:3330934"))
     compileOnly(rfg.deobf("curse.maven:extrautils2-225561:2678374"))
     compileOnly(rfg.deobf("curse.maven:naturesaura-306626:2882138"))
     compileOnly(rfg.deobf("curse.maven:botania-225643:3330934"))

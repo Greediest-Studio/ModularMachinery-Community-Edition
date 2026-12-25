@@ -10,13 +10,17 @@ import com.shiver.mmceu.api.hatch.RevisionListener;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.hatch.behavior.RevisionBus;
+import net.minecraft.inventory.InventoryHelper;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.NetworkManager;
+import net.minecraft.network.play.server.SPacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ITickable;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.items.IItemHandler;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -45,6 +49,10 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         revisions.resetCoalescingWindow();
         notifyContentChanged(ResourceMask.CONTROL);
     }
+
+    /** Extra persistent GUI inventory slots (e.g., ME Pattern Provider's 2 single-inventory slots). */
+    @Nullable
+    public net.minecraftforge.items.IItemHandlerModifiable extraGuiItemHandler() { return null; }
 
     public NBTTagCompound filterData() { return filters == null ? new NBTTagCompound() : filters.copy(); }
 
@@ -146,6 +154,22 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         }
     }
 
+    @Nullable
+    public net.minecraftforge.items.IItemHandlerModifiable guiItemHandler() {
+        return findStorageHandler(net.minecraftforge.items.IItemHandlerModifiable.class);
+    }
+
+    @Nullable
+    public <T> T findStorageHandler(Class<T> type) {
+        for (HatchBehavior behavior : behaviors) {
+            if (behavior instanceof com.shiver.mmceu.hatch.behavior.StorageBehavior<?> storage
+                    && type.isInstance(storage.handler())) {
+                return type.cast(storage.handler());
+            }
+        }
+        return null;
+    }
+
     @Override
     @Nullable
     public <B extends HatchBehavior> B behavior(Class<B> type) {
@@ -166,8 +190,21 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         for (HatchBehavior behavior : behaviors) behavior.onLoad(this);
     }
 
-    void placedBy(net.minecraft.entity.EntityLivingBase placer) {
+    public void placedBy(net.minecraft.entity.EntityLivingBase placer) {
         for (HatchBehavior behavior : behaviors) behavior.onPlaced(this, placer);
+    }
+
+    public void dropContents(World world, BlockPos pos) {
+        if (behaviors == null) return;
+        for (HatchBehavior behavior : behaviors) {
+            if (behavior instanceof com.shiver.mmceu.hatch.behavior.StorageBehavior<?> storage
+                    && storage.handler() instanceof IItemHandler items) {
+                for (int i = 0; i < items.getSlots(); i++) {
+                    ItemStack stack = items.getStackInSlot(i);
+                    if (!stack.isEmpty()) InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack.copy());
+                }
+            }
+        }
     }
 
     protected final void tickBehaviors() {
@@ -233,6 +270,22 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     }
 
     @Override public NBTTagCompound getUpdateTag() { return writeToNBT(new NBTTagCompound()); }
+
+    @Override public SPacketUpdateTileEntity getUpdatePacket() {
+        return new SPacketUpdateTileEntity(pos, 0, getUpdateTag());
+    }
+
+    @Override public void handleUpdateTag(NBTTagCompound tag) {
+        int previousColor = color;
+        readFromNBT(tag);
+        if (world != null && world.isRemote && previousColor != color) {
+            world.markBlockRangeForRenderUpdate(pos, pos);
+        }
+    }
+
+    @Override public void onDataPacket(NetworkManager net, SPacketUpdateTileEntity pkt) {
+        handleUpdateTag(pkt.getNbtCompound());
+    }
 
     @Override
     public void readFromNBT(NBTTagCompound tag) {

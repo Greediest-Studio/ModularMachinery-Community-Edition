@@ -53,8 +53,11 @@ public class CompatPluginManagerTest {
         assertNull(hatches.getById("mmceu:partial"));
         assertEquals(1, resources.size());
         assertNotNull(resources.getById(new ResourceLocation("mmceu:gas")));
-        assertEquals(23, hatches.size());
+        assertEquals(26, hatches.size());
         assertNotNull(hatches.getById("mmceu:me_pattern_provider"));
+        assertNotNull(hatches.getById("mmceu:me_pattern_mirror_image"));
+        assertNotNull(hatches.getById("mmceu:me_gas_input"));
+        assertNotNull(hatches.getById("mmceu:me_gas_output"));
     }
 
     @Test public void optionalPluginsAreIndependentlySelectable() {
@@ -67,7 +70,9 @@ public class CompatPluginManagerTest {
             assertTrue(manager.failures().toString(), manager.failures().isEmpty());
             assertEquals(1, manager.active().size());
             assertTrue(manager.active().containsKey(mod));
-            assertEquals(mod.equals("mekanism") ? 18 : 5, hatches.size());
+            assertEquals(mod.equals("mekanism") ? 18 : 6, hatches.size());
+            assertNull(hatches.getById("mmceu:me_gas_input"));
+            assertNull(hatches.getById("mmceu:me_gas_output"));
             assertSame(BuiltinResources.ITEM, types.getByOrdinal(0));
             assertEquals(mod.equals("mekanism") ? 4 : 3, types.size());
         }

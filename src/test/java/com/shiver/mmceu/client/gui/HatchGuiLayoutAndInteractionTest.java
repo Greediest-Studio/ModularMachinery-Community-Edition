@@ -56,7 +56,7 @@ public class HatchGuiLayoutAndInteractionTest {
     @Test public void allBuiltinsAndAllSchemaKindsFitIncludingCustomSizes() {
         HatchRegistry registry = new HatchRegistry();
         BuiltinHatches.registerAll(registry);
-        assertEquals(58, registry.size());
+        assertEquals(70, registry.size());
         for (HatchSpec spec : registry.all()) check(spec.guiSchema());
         List<HatchGuiSchema> layouts = Arrays.asList(HatchGuiSchema.itemGrid(9, 9), HatchGuiSchema.itemGrid(15, 17),
                 HatchGuiSchema.singleFluidTank(), HatchGuiSchema.multiFluidTanks(33), HatchGuiSchema.energyBar(),
@@ -205,5 +205,101 @@ public class HatchGuiLayoutAndInteractionTest {
         assertFalse(copy.acceptsFilter(80, new ItemStack(Items.GOLD_INGOT)));
         assertEquals(32, copy.filterData().getCompoundTag("80").getInteger("Target"));
         assertEquals(HatchRole.OUTPUT, copy.ioRole());
+    }
+
+    @Test public void smartInterfacePreservesFloatPrecisionOverHatchAction() {
+        HatchRegistry registry = new HatchRegistry();
+        BuiltinHatches.registerAll(registry);
+        TileHatchStatic smart = new TileHatchStatic(registry.getById("mmceu:smart_interface"));
+        HatchContainer panel = new HatchContainer(smart, new InventoryPlayer(null));
+        panel.change(HatchAction.Kind.CONTROL, 2, Float.floatToRawIntBits(12.375f), ItemStack.EMPTY);
+        assertEquals(12.375, panel.status().getDouble("SmartValue"), 1e-5);
+        panel.change(HatchAction.Kind.CONTROL, 2, Float.floatToRawIntBits(-0.25f), ItemStack.EMPTY);
+        assertEquals(-0.25, panel.status().getDouble("SmartValue"), 1e-5);
+    }
+
+    @Test public void fluidTankInteractionPreservesStackedContainers() throws Exception {
+        if (net.minecraftforge.fluids.capability.CapabilityFluidHandler.FLUID_HANDLER_ITEM_CAPABILITY == null) {
+            net.minecraftforge.fluids.capability.CapabilityFluidHandler.register();
+            java.lang.reflect.Field providersField = net.minecraftforge.common.capabilities.CapabilityManager.class.getDeclaredField("providers");
+            providersField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            java.util.IdentityHashMap<String, net.minecraftforge.common.capabilities.Capability<?>> providers =
+                    (java.util.IdentityHashMap<String, net.minecraftforge.common.capabilities.Capability<?>>)
+                            providersField.get(net.minecraftforge.common.capabilities.CapabilityManager.INSTANCE);
+            net.minecraftforge.fluids.capability.CapabilityFluidHandler.FLUID_HANDLER_ITEM_CAPABILITY =
+                    (net.minecraftforge.common.capabilities.Capability<net.minecraftforge.fluids.capability.IFluidHandlerItem>)
+                            providers.get(net.minecraftforge.fluids.capability.IFluidHandlerItem.class.getName().intern());
+        }
+        net.minecraft.item.Item testCell = new net.minecraft.item.Item() {
+            @Override
+            public net.minecraftforge.common.capabilities.ICapabilityProvider initCapabilities(
+                    ItemStack stack, net.minecraft.nbt.NBTTagCompound nbt) {
+                return new net.minecraftforge.fluids.capability.templates.FluidHandlerItemStack(stack, 1000);
+            }
+        };
+        com.shiver.mmceu.hatch.storage.FlatFluidStorage tank =
+                new com.shiver.mmceu.hatch.storage.FlatFluidStorage(new int[]{4000}, false);
+        tank.fill(new net.minecraftforge.fluids.FluidStack(net.minecraftforge.fluids.FluidRegistry.WATER, 1000), true);
+
+        // Holding 16 stacked empty fluid cells and clicking a filled tank fills 1 cell and keeps 15 on cursor.
+        InventoryPlayer inv = new InventoryPlayer(null);
+        inv.setItemStack(new ItemStack(testCell, 16));
+        assertTrue(HatchContainer.interactFluidTank(tank, inv, null));
+        assertEquals(0, tank.getTankDirect(0) == null ? 0 : tank.getTankDirect(0).amount);
+        assertSame(testCell, inv.getItemStack().getItem());
+        assertEquals(15, inv.getItemStack().getCount());
+        ItemStack stowed = ItemStack.EMPTY;
+        for (int i = 0; i < inv.mainInventory.size(); i++) {
+            ItemStack s = inv.mainInventory.get(i);
+            if (!s.isEmpty() && s.getItem() == testCell) {
+                stowed = s;
+                break;
+            }
+        }
+        assertFalse("Filled cell must be stowed in inventory without deleting the remaining 15 cells", stowed.isEmpty());
+        assertEquals(1, stowed.getCount());
+        assertEquals(1000, net.minecraftforge.fluids.FluidUtil.getFluidContained(stowed).amount);
+
+        // Single filled cell empties back into tank and replaces cursor with 1 empty cell.
+        inv.setItemStack(stowed.copy());
+        assertTrue(HatchContainer.interactFluidTank(tank, inv, null));
+        assertEquals(1000, tank.getTankDirect(0).amount);
+        assertSame(testCell, inv.getItemStack().getItem());
+        assertEquals(1, inv.getItemStack().getCount());
+        assertNull(net.minecraftforge.fluids.FluidUtil.getFluidContained(inv.getItemStack()));
+    }
+
+    @Test public void gasHatchAndPatternProviderStatusSyncWithoutLoaderNpeAndBeyond18CachedStacks() {
+        com.shiver.mmceu.core.registry.ResourceTypeRegistry types = new com.shiver.mmceu.core.registry.ResourceTypeRegistry();
+        com.shiver.mmceu.hatch.resource.BuiltinResources.registerAll(types);
+        HatchRegistry registry = new HatchRegistry();
+        BuiltinHatches.registerAll(registry);
+        new com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin().registerResources(types);
+        new com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin().registerHatches(registry);
+        com.shiver.mmceu.compat.ae2.AE2CompatPlugin ae2 = new com.shiver.mmceu.compat.ae2.AE2CompatPlugin();
+        ae2.registerResources(types);
+        ae2.registerHatches(registry);
+
+        mekanism.api.gas.Gas h2 = mekanism.api.gas.GasRegistry.getGas("mmceu_gui_h2");
+        if (h2 == null) h2 = mekanism.api.gas.GasRegistry.register(new mekanism.api.gas.Gas("mmceu_gui_h2", 0xFFFFFF));
+
+        com.shiver.mmceu.hatch.TileHatchTickable meGas = new com.shiver.mmceu.hatch.TileHatchTickable(registry.getById("mmceu:me_gas_input"));
+        meGas.findStorageHandler(com.shiver.mmceu.compat.mekanism.FlatGasStorage.class).fill(h2, 500, true);
+        meGas.behavior(com.shiver.mmceu.compat.ae2.MEGasTransferBehavior.class)
+                .setGasFilter(0, new mekanism.api.gas.GasStack(h2, 16000));
+        HatchContainer gasContainer = new HatchContainer(meGas, new InventoryPlayer(null));
+        assertEquals("mmceu_gui_h2", gasContainer.syncedData().getString("Gas0"));
+        assertEquals(500L, gasContainer.syncedData().getLong("Amount0"));
+        assertEquals("mmceu_gui_h2", gasContainer.syncedData().getString("GasFilter0"));
+
+        TileHatchStatic provider = new TileHatchStatic(registry.getById("mmceu:me_pattern_provider"));
+        com.shiver.mmceu.compat.ae2.PatternSlotTable table =
+                provider.behavior(com.shiver.mmceu.compat.ae2.MEPatternProviderBehavior.class).table();
+        for (int i = 0; i < 24; i++) {
+            table.sharedItems().setStackInSlot(i, new ItemStack(Items.IRON_INGOT, i + 1));
+        }
+        HatchContainer providerContainer = new HatchContainer(provider, new InventoryPlayer(null));
+        assertEquals(24, providerContainer.syncedData().getTagList("CachedItems", 10).tagCount());
     }
 }

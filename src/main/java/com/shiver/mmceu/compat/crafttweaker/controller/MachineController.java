@@ -94,8 +94,11 @@ public final class MachineController implements IMachineController {
     public RecipeThread thread(int index) {
         if (threads == null || threads.length != tile.slots().size()) threads = new RecipeThread[tile.slots().size()];
         Slot slot = tile.slots().get(index);
-        if (threads[index] == null || threads[index].slot() != slot)
-            threads[index] = threads.length == 1 ? new MachineRecipeThread(slot) : new FactoryRecipeThread(slot, null);
+        if (threads[index] == null || threads[index].slot() != slot) {
+            String coreName = slot.threadName().isEmpty() ? null : slot.threadName();
+            threads[index] = threads.length == 1 && coreName == null
+                    ? new MachineRecipeThread(slot) : new FactoryRecipeThread(slot, coreName);
+        }
         return threads[index];
     }
     @Override public RecipeThread[] getRecipeThreadList() {
@@ -217,6 +220,11 @@ public final class MachineController implements IMachineController {
     }
     public void uninstall(MachineUpgrade upgrade) {
         if (upgrades.remove(upgrade)) rebuildUpgrades();
+    }
+    public void syncBusUpgrades(List<MachineUpgrade> busUpgrades) {
+        upgrades.clear();
+        upgrades.addAll(busUpgrades);
+        rebuildUpgrades();
     }
     private void rebuildUpgrades() {
         for (String key : new ArrayList<>(upgradeFactors.keySet())) put(upgradeFactors, key, null, ModifierLedger.Layer.UPGRADE);

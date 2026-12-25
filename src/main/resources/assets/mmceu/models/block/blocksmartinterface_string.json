@@ -2,6 +2,6 @@
   "parent": "mmceu:block/blockmodel_overlay_all",
   "textures": {
     "bg_all": "mmceu:blocks/blockcasing_plain",
-    "ov_all": "mmceu:blocks/overlay_smartinterface_string"
+    "ov_all": "mmceu:blocks/overlay_smartinterface_number"
   }
 }

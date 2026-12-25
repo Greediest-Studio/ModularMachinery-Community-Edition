@@ -1,7 +1,6 @@
 {
     "result": {
-        "item": "mmceu:blockfluidinputhatch",
-        "data": 1
+        "item": "mmceu:fluid_input_small"
     },
     "pattern": [
         " h ",
@@ -20,8 +19,7 @@
             "item": "mmceu:itemmodularium"
         },
         "b": {
-            "item": "mmceu:blockfluidinputhatch",
-            "data": 0
+            "item": "mmceu:fluid_input_tiny"
         }
     }
 }

@@ -24,6 +24,7 @@ public final class MMCEUConfig {
     public static final class ServerConfig {
         public int perfTopN = 10;
         public int commandPermission = 2;
+        public boolean resetCasingColorOnUnform = true;
     }
     public static final class RuntimeConfig {
         public int workers = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1));
@@ -33,6 +34,7 @@ public final class MMCEUConfig {
     public static final class ClientConfig {
         public int lod0Distance = 48, lod1Distance = 112, lod1Hz = 20;
         public boolean bloom = true, asyncControllerModelRender;
+        public int generalCasingColor = 0xFFFFFF;
     }
     public static final class PreviewConfig {
         public int snapshotsPerFrame = 12, uploadMiB = 6;
@@ -105,6 +107,7 @@ public final class MMCEUConfig {
     private void sync(boolean load) {
         server.perfTopN = number(load, "server", "perfTopN", server.perfTopN, 1, 100);
         server.commandPermission = number(load, "server", "commandPermission", server.commandPermission, 0, 4);
+        server.resetCasingColorOnUnform = flag(load, "server", "resetCasingColorOnUnform", server.resetCasingColorOnUnform);
         runtime.workers = number(load, "runtime", "workers", runtime.workers, 1, 64);
         runtime.commitBudgetNanos = number(load, "runtime", "commitBudgetNanos", runtime.commitBudgetNanos, 10000, 50000000);
         runtime.structureCellsPerTick = number(load, "runtime", "structureCellsPerTick", runtime.structureCellsPerTick, 1, 1048576);
@@ -135,6 +138,19 @@ public final class MMCEUConfig {
         double opacity = load ? alpha.getDouble(.6) : preview.worldPreviewGhostAlpha;
         preview.worldPreviewGhostAlpha = Double.isFinite(opacity) ? (float) Math.max(.15, Math.min(1, opacity)) : .6f;
         alpha.set(Float.toString(preview.worldPreviewGhostAlpha));
+        Property casingColor = file.get("general", "general-casing-color", "FFFFFF",
+                "Defines the default color for machine casings as items or blocks. (Hex color without alpha)");
+        if (load) {
+            String raw = casingColor.getString().trim().replaceFirst("^(#|0[xX])", "");
+            try {
+                int parsed = Integer.parseInt(raw, 16);
+                client.generalCasingColor = (parsed & 0xff000000) == 0 ? parsed : 0xFFFFFF;
+            } catch (NumberFormatException ignored) {
+                client.generalCasingColor = 0xFFFFFF;
+            }
+        }
+        String colorHex = String.format(Locale.ROOT, "%06X", client.generalCasingColor & 0xFFFFFF);
+        if (!colorHex.equalsIgnoreCase(casingColor.getString().trim())) casingColor.set(colorHex);
         boolean legacy = file.get("general", "read-legacy-config-directory", true).getBoolean(true);
         compat.readLegacyConfigDirectory = flag(load, "compat", "readLegacyConfigDirectory",
                 load ? legacy : compat.readLegacyConfigDirectory);

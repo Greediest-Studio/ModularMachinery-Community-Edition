@@ -76,9 +76,19 @@ public class MachineBuilder {
     public MachineDefinitionIR definition() {
         int slots = Math.max(maxSlots, threads.size());
         if (factory || onlyFactory) slots = Math.max(2, slots);
-        MachineMeta meta = new MachineMeta(id, prefix + id.getPath(), name, color, modeIds(), slots, requires);
+        List<MachineJEICategory> ordered = new ArrayList<>(categories.values());
+        ordered.sort(Comparator.comparingInt(MachineJEICategory::getPriority).reversed());
+        List<MachineMeta.JeiCategorySpec> jeiSpecs = new ArrayList<>(ordered.size());
+        for (MachineJEICategory cat : ordered) {
+            jeiSpecs.add(new MachineMeta.JeiCategorySpec(cat.getKey(), cat.getDisplayName(), cat.getIcon(), cat.getPriority()));
+        }
+        List<String> coreThreadNames = new ArrayList<>(threads.size());
+        for (FactoryRecipeThread t : threads) {
+            coreThreadNames.add(t.getThreadName() == null ? "" : t.getThreadName());
+        }
+        MachineMeta meta = new MachineMeta(id, prefix + id.getPath(), name, color, modeIds(), slots, requires, jeiSpecs, coreThreadNames);
         MachineBehaviorSpec behavior = new MachineBehaviorSpec(parallel ? Math.max(limit, internal) : 1,
-                MachineBehaviorSpec.FailurePolicy.valueOf(failure.name()), new ArrayList<>(interfaces.keySet()), false);
+                MachineBehaviorSpec.FailurePolicy.valueOf(failure.name()), new ArrayList<>(interfaces.keySet()), false, even);
         return new MachineDefinitionIR("CT " + id, meta, getBlockArray().blueprint(modifiers), behavior,
                 new MachineVisualSpec(model, false, bounds, color));
     }

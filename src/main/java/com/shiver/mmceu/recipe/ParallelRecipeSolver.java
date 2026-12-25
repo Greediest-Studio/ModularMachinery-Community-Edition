@@ -78,6 +78,7 @@ public final class ParallelRecipeSolver {
 
     Match solve(CompiledRecipe recipe, RecipeQuery q, RecipeInventory.Scope scope) {
         if ((recipe.requiredModeMask & (1 << q.mode)) == 0 || recipe.failure(q.context) != null) return null;
+        if (!recipe.threadName.isEmpty() && !recipe.threadName.equals(q.threadName == null ? "" : q.threadName)) return null;
         RecipeCheck check = null;
         if (recipe.hasPreCheckMutator || q.hooks != null) {
             check = new RecipeCheck(q, scope);
@@ -110,10 +111,15 @@ public final class ParallelRecipeSolver {
                 else {
                     List<Object> outputs = new ArrayList<>(b.size());
                     for (int j = 0; j < b.size(); j++) {
-                        if (b.get(j).chance > 0) outputs.add(scaled(b.get(j), factor));
+                        RecipeRequirement line = b.get(j);
+                        if (line.chance > 0 && !line.ignoreOutputCheck && !line.isTriggered()) {
+                            outputs.add(scaled(line, factor));
+                        }
                     }
-                    ResourceType type = b.type;
-                    cap = type.computeMaxOutputParallel(outputs, cap, scope.handlers(b.ordinal, false, ""));
+                    if (!outputs.isEmpty()) {
+                        ResourceType type = b.type;
+                        cap = type.computeMaxOutputParallel(outputs, cap, scope.handlers(b.ordinal, false, ""));
+                    }
                 }
             }
         }
@@ -132,6 +138,7 @@ public final class ParallelRecipeSolver {
             ResourceLedgerView ledger = balances[b.ordinal];
             for (int j = 0; j < b.size(); j++) {
                 RecipeRequirement line = b.get(j);
+                if (line.isTriggered()) continue;
                 Object cost = scaled(line, multiplier);
                 if (line.chance == 0 || line.fixedAmount) {
                     if (type.computeMaxInputParallel(cost, 1, ledger) < 1) return 0;
@@ -166,6 +173,7 @@ public final class ParallelRecipeSolver {
         src.copyResidualsTo(scratch);
         for (int k = 0; k < bucket.size(); k++) {
             RecipeRequirement r = bucket.get(k);
+            if (r.isTriggered()) continue;
             if (!scratch.tryDeduct(scaled(r, factor), r.chance == 0 || r.fixedAmount ? 1 : p)) return false;
         }
         return true;
@@ -183,6 +191,8 @@ public final class ParallelRecipeSolver {
             try {
                 for (int i = 0; i < b.size() && fits; i++) {
                     RecipeRequirement line = b.get(i);
+                    if (line.isTriggered()) continue;
+                    if (!input && line.ignoreOutputCheck) continue;
                     Object stack = scaled(line, factor);
                     List handlers = scope.handlers(b.ordinal, input, line.selectorTag);
                     fits = input ? type.reserveInput(stack, line.chance == 0 || line.fixedAmount ? 1 : p, handlers, tx)

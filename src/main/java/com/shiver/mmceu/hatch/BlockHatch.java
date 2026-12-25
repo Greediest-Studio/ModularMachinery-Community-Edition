@@ -9,18 +9,24 @@ import net.minecraft.block.material.Material;
 import net.minecraft.block.state.BlockStateContainer;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.EnumDyeColor;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.EnumHand;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
+import net.minecraftforge.fluids.FluidUtil;
+import net.minecraftforge.fluids.capability.CapabilityFluidHandler;
 
 public final class BlockHatch extends BlockHorizontal {
     private final HatchSpec spec;
-    private static final java.util.Map<net.minecraft.util.ResourceLocation, java.util.function.Function<HatchSpec, TileHatch>>
+    private static final java.util.Map<ResourceLocation, java.util.function.Function<HatchSpec, TileHatch>>
             FACTORIES = new java.util.HashMap<>();
 
-    public static void registerFactory(net.minecraft.util.ResourceLocation id,
+    public static void registerFactory(ResourceLocation id,
                                        java.util.function.Function<HatchSpec, TileHatch> factory) {
         if (FACTORIES.putIfAbsent(id, factory) != null) throw new IllegalStateException("Duplicate hatch factory " + id);
     }
@@ -28,12 +34,19 @@ public final class BlockHatch extends BlockHorizontal {
     public BlockHatch(HatchSpec spec) {
         super(Material.IRON);
         this.spec = spec;
-        setRegistryName(NamespaceAliases.normalize(spec.id()));
+        ResourceLocation id = NamespaceAliases.normalize(spec.id());
+        setRegistryName(id);
+        setTranslationKey(id.getNamespace() + "." + id.getPath());
         setHardness(3.0F);
         setDefaultState(blockState.getBaseState().withProperty(FACING, EnumFacing.NORTH));
     }
 
     public HatchSpec spec() { return spec; }
+
+    @Override public boolean canRenderInLayer(IBlockState state, BlockRenderLayer layer) {
+        return layer == BlockRenderLayer.CUTOUT;
+    }
+
     @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this, FACING); }
     @Override public int getMetaFromState(IBlockState state) { return state.getValue(FACING).getHorizontalIndex(); }
     @Override public IBlockState getStateFromMeta(int meta) {
@@ -50,6 +63,31 @@ public final class BlockHatch extends BlockHorizontal {
                                           net.minecraft.item.ItemStack stack) {
         super.onBlockPlacedBy(world, pos, state, placer, stack);
         if (!world.isRemote && world.getTileEntity(pos) instanceof TileHatch hatch) hatch.placedBy(placer);
+    }
+
+    @Override
+    public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player,
+                                    EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ) {
+        if (!world.isRemote && !player.isSneaking() && hand == EnumHand.MAIN_HAND) {
+            TileEntity tile = world.getTileEntity(pos);
+            if (tile instanceof TileHatch
+                    && tile.hasCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, facing)
+                    && FluidUtil.interactWithFluidHandler(player, hand, world, pos, facing)) {
+                return true;
+            }
+        }
+        return super.onBlockActivated(world, pos, state, player, hand, facing, hitX, hitY, hitZ);
+    }
+
+    @Override
+    public void breakBlock(World world, BlockPos pos, IBlockState state) {
+        if (!world.isRemote) {
+            TileEntity tile = world.getTileEntity(pos);
+            if (tile instanceof TileHatch hatch) {
+                hatch.dropContents(world, pos);
+            }
+        }
+        super.breakBlock(world, pos, state);
     }
 
     @Override public boolean hasTileEntity(IBlockState state) { return true; }

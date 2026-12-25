@@ -10,14 +10,28 @@ import WayofTime.bloodmagic.orb.IBloodOrb;
 import WayofTime.bloodmagic.soul.EnumDemonWillType;
 import WayofTime.bloodmagic.util.helper.NetworkHelper;
 import com.shiver.mmceu.api.hatch.HatchContext;
+import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.UpgradeBehavior;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.fml.common.registry.GameRegistry;
 
 public final class BloodMagicPlugin extends MagicPlugin {
     public BloodMagicPlugin() { super("bloodmagic", "life_essence", "will"); }
+
+    public static boolean isBloodOrb(ItemStack stack) {
+        return stack != null && !stack.isEmpty() && stack.getItem() instanceof IBloodOrb;
+    }
+
+    public static void registerTiles() {
+        BlockHatch.registerFactory(new ResourceLocation("mmceu", "life_essence_input"), TileLifeEssenceHatch::new);
+        BlockHatch.registerFactory(new ResourceLocation("mmceu", "life_essence_output"), TileLifeEssenceHatch::new);
+        GameRegistry.registerTileEntity(TileLifeEssenceHatch.class, new ResourceLocation("mmceu", "life_essence_hatch"));
+    }
+
     @Override public void registerHatches(HatchRegistry registry) {
-        pair(registry, "life_essence", 100000, Orb::new);
+        pair(registry, "life_essence", 100000, Orb::new, BloodMagicPlugin::isBloodOrb);
         pair(registry, "will", 10000, Will::new);
     }
     private static final class Orb extends Exchange {

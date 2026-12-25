@@ -23,15 +23,17 @@ import static org.junit.Assert.*;
 public class NativeAssemblyTest {
     @BeforeClass public static void setup() { Bootstrap.register(); }
 
-    @Test public void unboundControllerBindsOnlyAfterBlueprintSelection() {
+    @Test public void controllerAlwaysHasTileEntityAndRoundTripsFormedMeta() {
         com.shiver.mmceu.machine.BlockController controller = new com.shiver.mmceu.machine.BlockController();
         for (EnumFacing facing : EnumFacing.HORIZONTALS) {
-            net.minecraft.block.state.IBlockState unset = controller.getDefaultState()
+            net.minecraft.block.state.IBlockState unformed = controller.getDefaultState()
                     .withProperty(com.shiver.mmceu.machine.BlockController.FACING, facing);
-            assertFalse(controller.hasTileEntity(unset));
-            net.minecraft.block.state.IBlockState bound = unset.withProperty(com.shiver.mmceu.machine.BlockController.FORMED, true);
-            assertTrue(controller.hasTileEntity(bound));
-            assertSame(bound, controller.getStateFromMeta(controller.getMetaFromState(bound)));
+            assertFalse(unformed.getValue(com.shiver.mmceu.machine.BlockController.FORMED));
+            assertTrue(controller.hasTileEntity(unformed));
+            assertSame(unformed, controller.getStateFromMeta(controller.getMetaFromState(unformed)));
+            net.minecraft.block.state.IBlockState formed = unformed.withProperty(com.shiver.mmceu.machine.BlockController.FORMED, true);
+            assertTrue(controller.hasTileEntity(formed));
+            assertSame(formed, controller.getStateFromMeta(controller.getMetaFromState(formed)));
         }
     }
 

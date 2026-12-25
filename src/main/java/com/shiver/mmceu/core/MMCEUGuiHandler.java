@@ -1,12 +1,17 @@
 package com.shiver.mmceu.core;
 
+import com.shiver.mmceu.api.hatch.HatchGuiSchema;
 import com.shiver.mmceu.client.gui.*;
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
+import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.network.IGuiHandler;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
+
+import java.util.Locale;
 
 public final class MMCEUGuiHandler implements IGuiHandler {
     @Override public PanelContainer getServerGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
@@ -19,6 +24,37 @@ public final class MMCEUGuiHandler implements IGuiHandler {
     public Object getClientGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
         PanelContainer panel = getServerGuiElement(id, player, world, x, y, z);
         if (panel == null) return null;
-        return panel instanceof HatchContainer ? new HatchGui((HatchContainer) panel) : new ControllerDiagnosticGui(panel);
+        if (panel instanceof ControllerContainer ctrl) {
+            return ctrl.isFactory() ? new GuiFactoryController(ctrl) : new GuiMachineController(ctrl);
+        }
+        if (panel instanceof HatchContainer hatch) {
+            return openOriginalHatchGui(hatch);
+        }
+        return new ControllerDiagnosticGui(panel);
+    }
+
+    @SideOnly(Side.CLIENT)
+    private static Object openOriginalHatchGui(HatchContainer hatch) {
+        String path = NamespaceAliases.normalize(hatch.hatch().spec().id()).getPath().toLowerCase(Locale.ROOT);
+        if (Loader.isModLoaded("appliedenergistics2")) {
+            if ("me_pattern_provider".equals(path)) return new GuiMEPatternProvider(hatch);
+            if ("me_item_input".equals(path) || "me_item_output".equals(path)) return new GuiMEItemBus(hatch);
+            if ("me_fluid_input".equals(path) || "me_fluid_output".equals(path)) return new GuiMEFluidBus(hatch);
+            if (Loader.isModLoaded("mekanism") && ("me_gas_input".equals(path) || "me_gas_output".equals(path))) {
+                return new GuiMEGasBus(hatch);
+            }
+        }
+        if (path.startsWith("life_essence_")) return new GuiContainerLifeEssence(hatch);
+        HatchGuiSchema.Kind kind = hatch.schema().kind();
+        return switch (kind) {
+            case PARALLEL -> new GuiContainerParallelController(hatch);
+            case SMART -> new GuiContainerSmartInterface(hatch);
+            case UPGRADES -> new GuiContainerUpgradeBus(hatch);
+            case GROUP -> new GuiContainerGroupInputConfig(hatch);
+            case FLUID_TANKS -> new GuiContainerFluidHatch(hatch);
+            case ENERGY_BAR, HEADER_BAR -> path.startsWith("gas_")
+                    ? new GuiContainerFluidHatch(hatch) : new GuiContainerEnergyHatch(hatch);
+            case ITEM_GRID, NONE -> new GuiContainerItemBus(hatch);
+        };
     }
 }

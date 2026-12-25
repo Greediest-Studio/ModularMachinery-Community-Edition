@@ -16,6 +16,7 @@ public final class RecipeQuery {
     }
     Hooks hooks;
     com.shiver.mmceu.api.machine.MachineHandle machine;
+    public String threadName = "";
 
     public RecipeQuery(RecipeInventory inventory, int mode, long modeVersion, ResolvedModifiers modifiers,
                        int cap, boolean ignoreOverflow, ConditionContext context) {

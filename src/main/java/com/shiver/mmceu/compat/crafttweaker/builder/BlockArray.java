@@ -47,7 +47,8 @@ public class BlockArray {
                 tag = replacement.name;
                 data.setString("Modifier", tag);
             }
-            if (kind == null && tag != null) kind = FunctionalSlotKind.HATCH;
+            if (kind == null && (tag != null || com.shiver.mmceu.core.registry.LegacyBlockAliases.containsHatch(matcher)))
+                kind = FunctionalSlotKind.HATCH;
             if (kind == null) out.place(x, y, z, matcher);
             else out.slot(x, y, z, matcher, kind, tag, null, data.isEmpty() ? null : data);
         });

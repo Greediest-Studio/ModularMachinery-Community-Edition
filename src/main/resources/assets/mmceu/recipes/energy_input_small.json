@@ -1,7 +1,6 @@
 {
     "result": {
-        "item": "mmceu:blockenergyinputhatch",
-        "data": 1
+        "item": "mmceu:energy_input_small"
     },
     "pattern": [
         "ded",
@@ -22,8 +21,7 @@
             "ore" : "dustRedstone"
         },
         "m": {
-            "item": "mmceu:blockenergyinputhatch",
-            "data": 0
+            "item": "mmceu:energy_input_tiny"
         }
     }
 }

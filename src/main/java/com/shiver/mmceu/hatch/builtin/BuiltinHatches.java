@@ -7,6 +7,7 @@ import com.shiver.mmceu.api.hatch.HatchTier;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
+import com.shiver.mmceu.hatch.behavior.ParallelEqualizerBehavior;
 import com.shiver.mmceu.hatch.behavior.RedstoneBehavior;
 import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
@@ -32,16 +33,43 @@ public final class BuiltinHatches {
 
         registry.register(HatchSpec.builder("parallel_controller").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
                 .behavior(new ParallelBehavior(64)).guiSchema(HatchGuiSchema.parallelControl()).build());
+        parallelTier(registry, "normal",     HatchTier.NORMAL,       4);
+        parallelTier(registry, "reinforced", HatchTier.REINFORCED,  16);
+        parallelTier(registry, "elite",      HatchTier.BIG,         64);
+        parallelTier(registry, "super",      HatchTier.HUGE,       256);
+        parallelTier(registry, "ultimate",   HatchTier.ULTIMATE,  1024);
+        registry.register(HatchSpec.builder("parallel_equalizer_hatch").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
+                .behavior(ParallelEqualizerBehavior::new).guiSchema(HatchGuiSchema.none()).build());
+
         registry.register(HatchSpec.builder("upgrade_bus").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
                 .behavior(new UpgradeBehavior(4)).guiSchema(HatchGuiSchema.upgradeBus(4)).build());
+        upgradeTier(registry, "normal",     HatchTier.NORMAL,      3);
+        upgradeTier(registry, "reinforced", HatchTier.REINFORCED,  6);
+        upgradeTier(registry, "elite",      HatchTier.BIG,         9);
+        upgradeTier(registry, "super",      HatchTier.HUGE,       12);
+        upgradeTier(registry, "ultimate",   HatchTier.ULTIMATE,   18);
+
         registry.register(HatchSpec.builder("smart_interface").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
                 .behavior(SmartInterfaceBehavior::new).guiSchema(HatchGuiSchema.smartInterface()).build());
+        registry.register(HatchSpec.builder("smart_interface_string").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
+                .behavior(() -> new SmartInterfaceBehavior(SmartInterfaceBehavior.ValueMode.STRING))
+                .guiSchema(HatchGuiSchema.smartInterface()).build());
         HatchGuiSchema group = HatchGuiSchema.groupInput();
         registry.register(HatchSpec.builder("group_input").role(HatchRole.INPUT).tier(HatchTier.NORMAL)
                 .resource(BuiltinResources.ITEM).resource(BuiltinResources.FLUID)
                 .behavior(StorageBehaviors.items(group.filterCount(), 64))
                 .behavior(StorageBehaviors.fluids(group.groupTankCount(), 1000, true))
                 .behavior(GroupInputBehavior::new).guiSchema(group).build());
+    }
+
+    private static void parallelTier(HatchRegistry registry, String name, HatchTier tier, int maxParallel) {
+        registry.register(HatchSpec.builder("parallel_controller_" + name).role(HatchRole.CONTROL).tier(tier)
+                .behavior(new ParallelBehavior(maxParallel)).guiSchema(HatchGuiSchema.parallelControl()).build());
+    }
+
+    private static void upgradeTier(HatchRegistry registry, String name, HatchTier tier, int slots) {
+        registry.register(HatchSpec.builder("upgrade_bus_" + name).role(HatchRole.CONTROL).tier(tier)
+                .behavior(new UpgradeBehavior(slots)).guiSchema(HatchGuiSchema.upgradeBus(slots)).build());
     }
 
     private static void family(HatchRegistry registry, HatchTier tier, int slots, int tank, long energy, long rate) {

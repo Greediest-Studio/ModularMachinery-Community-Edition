@@ -10,15 +10,24 @@ import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehavior;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraftforge.fluids.FluidActionResult;
 import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidUtil;
+import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.items.IItemHandlerModifiable;
 import net.minecraftforge.items.SlotItemHandler;
 
-/** All indices stay stable on the wire. Switching pages only relocates client slots. */
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+
+/** All indices stay stable on the wire. Original textured screens reposition slots to match PNG frames. */
 public final class HatchContainer extends PanelContainer {
     final TileHatch hatch;
     final HatchGuiSchema schema;
@@ -36,56 +45,18 @@ public final class HatchContainer extends PanelContainer {
                 ? GhostFilterModel.Mode.OUTPUT : GhostFilterModel.Mode.INPUT);
         StorageBehavior<?> behavior = hatch.behavior(StorageBehavior.class);
         storage = behavior == null ? null : behavior.handler();
+        IItemHandlerModifiable guiHandler = hatch.guiItemHandler();
         HatchGuiLayout layout = new HatchGuiLayout(schema, 0);
-        if (storage instanceof IItemHandlerModifiable && (!layout.bar || !layout.groupItems.isEmpty())) {
-            IItemHandlerModifiable handler = (IItemHandlerModifiable) storage;
-            for (int i = 0; i < Math.min(handler.getSlots(), filterCount); i++) {
-                final int index = i;
-                addSlotToContainer(new SlotItemHandler(handler, i, 0, 0) {
-                    // Flat storage returns defensive copies. Vanilla grows the returned stack in place
-                    // and then invokes onSlotChanged. Keep one edit view until the next storage change.
-                    private ItemStack view = ItemStack.EMPTY;
-                    private ItemStack previous = ItemStack.EMPTY;
-
-                    @Override public ItemStack getStack() {
-                        ItemStack stored = handler.getStackInSlot(index);
-                        if (!ItemStack.areItemStacksEqual(previous, stored)) {
-                            previous = stored.copy();
-                            view = stored.copy();
-                        }
-                        return view;
-                    }
-
-                    @Override public void onSlotChanged() {
-                        ItemStack stored = handler.getStackInSlot(index);
-                        if (ItemStack.areItemStacksEqual(previous, stored)
-                                && !ItemStack.areItemStacksEqual(previous, view)) {
-                            handler.setStackInSlot(index, view.copy());
-                        }
-                        previous = handler.getStackInSlot(index).copy();
-                        view = previous.copy();
-                        super.onSlotChanged();
-                    }
-
-                    @Override public void putStack(ItemStack value) {
-                        handler.setStackInSlot(index, value.copy());
-                        view = value.copy();
-                        previous = view.copy();
-                        super.onSlotChanged();
-                    }
-
-                    @Override public boolean isItemValid(ItemStack stack) {
-                        if (stack.isEmpty() || !handler.isItemValid(index, stack)) return false;
-                        if (hatch.getWorld() == null || !hatch.getWorld().isRemote) return hatch.acceptsFilter(index, stack);
-                        ItemStack filter = filters.template(index);
-                        return filter == null || ItemStack.areItemsEqual(filter, stack)
-                                && ItemStack.areItemStackTagsEqual(filter, stack);
-                    }
-                    @Override public int getItemStackLimit(ItemStack stack) {
-                        return Math.min(handler.getSlotLimit(index), stack.getMaxStackSize());
-                    }
-                    @Override public boolean isEnabled() { return xPos >= 0; }
-                });
+        if (guiHandler != null && (!layout.bar || !layout.groupItems.isEmpty())) {
+            int maxSlots = Math.min(guiHandler.getSlots(), filterCount);
+            for (int i = 0; i < maxSlots; i++) {
+                addSyncedSlot(guiHandler, i, 0, 0, true);
+            }
+        }
+        IItemHandlerModifiable extraHandler = hatch.extraGuiItemHandler();
+        if (extraHandler != null) {
+            for (int i = 0; i < extraHandler.getSlots(); i++) {
+                addSyncedSlot(extraHandler, i, -10000, -10000, false);
             }
         }
         itemSlots = inventorySlots.size();
@@ -97,6 +68,62 @@ public final class HatchContainer extends PanelContainer {
         if (hatch.getWorld() == null || hatch.getWorld().isRemote) accept(status());
     }
 
+    private void addSyncedSlot(IItemHandlerModifiable handler, int index, int x, int y, boolean checkFilter) {
+        addSlotToContainer(new SlotItemHandler(handler, index, x, y) {
+            private ItemStack view = ItemStack.EMPTY;
+            private ItemStack previous = ItemStack.EMPTY;
+
+            @Override public ItemStack getStack() {
+                ItemStack stored = handler.getStackInSlot(index);
+                if (!ItemStack.areItemStacksEqual(previous, stored)) {
+                    previous = stored.copy();
+                    view = stored.copy();
+                }
+                return view;
+            }
+
+            @Override public void onSlotChanged() {
+                ItemStack stored = handler.getStackInSlot(index);
+                if (ItemStack.areItemStacksEqual(previous, stored)
+                        && !ItemStack.areItemStacksEqual(previous, view)) {
+                    handler.setStackInSlot(index, view.copy());
+                }
+                previous = handler.getStackInSlot(index).copy();
+                view = previous.copy();
+                super.onSlotChanged();
+            }
+
+            @Override public void putStack(ItemStack value) {
+                handler.setStackInSlot(index, value.copy());
+                view = value.copy();
+                previous = view.copy();
+                super.onSlotChanged();
+            }
+
+            @Override public boolean isItemValid(ItemStack stack) {
+                if (stack.isEmpty() || !handler.isItemValid(index, stack)) return false;
+                if (!checkFilter) return true;
+                if (hatch.getWorld() == null || !hatch.getWorld().isRemote) return hatch.acceptsFilter(index, stack);
+                ItemStack filter = filters.template(index);
+                return filter == null || ItemStack.areItemsEqual(filter, stack)
+                        && ItemStack.areItemStackTagsEqual(filter, stack);
+            }
+
+            @Override public int getItemStackLimit(ItemStack stack) {
+                return Math.min(handler.getSlotLimit(index), stack.getMaxStackSize());
+            }
+
+            @Override public boolean isEnabled() { return xPos >= 0; }
+        });
+    }
+
+    public TileHatch hatch() { return hatch; }
+    public HatchGuiSchema schema() { return schema; }
+    public NBTTagCompound syncedData() { return data; }
+    public int hatchItemSlots() { return itemSlots; }
+    @Nullable public ItemStack filterTemplate(int slot) { return slot >= 0 && slot < filterCount ? filters.template(slot) : null; }
+    public int filterTarget(int slot) { return slot >= 0 && slot < filterCount ? filters.count(slot) : 0; }
+
     void position(HatchGuiLayout layout) {
         for (int i = 0; i < itemSlots; i++) {
             int local = i - layout.first;
@@ -107,49 +134,195 @@ public final class HatchContainer extends PanelContainer {
         }
     }
 
+    /** Reposition hatch item slots and 36 player inventory slots to match original MMCE PNG textures. */
+    public void positionOriginal(int[][] slotCoords, int pageOffset, int invX, int invY) {
+        for (int i = 0; i < itemSlots; i++) {
+            Slot slot = getSlot(i);
+            int local = i - pageOffset;
+            if (slotCoords != null && local >= 0 && local < slotCoords.length) {
+                slot.xPos = slotCoords[local][0];
+                slot.yPos = slotCoords[local][1];
+            } else {
+                slot.xPos = -10000;
+                slot.yPos = -10000;
+            }
+        }
+        for (int i = 0; i < 27; i++) {
+            Slot slot = getSlot(itemSlots + i);
+            slot.xPos = invX + (i % 9) * 18;
+            slot.yPos = invY + (i / 9) * 18;
+        }
+        for (int i = 0; i < 9; i++) {
+            Slot slot = getSlot(itemSlots + 27 + i);
+            slot.xPos = invX + i * 18;
+            slot.yPos = invY + 58;
+        }
+    }
+
+    @Nonnull
+    @Override
+    public ItemStack transferStackInSlot(@Nonnull EntityPlayer playerIn, int index) {
+        ItemStack original = ItemStack.EMPTY;
+        Slot slot = this.inventorySlots.get(index);
+        if (slot != null && slot.getHasStack()) {
+            ItemStack stack = slot.getStack();
+            original = stack.copy();
+            int playerStart = itemSlots;
+            int hotbarStart = itemSlots + 27;
+            int total = inventorySlots.size();
+
+            if (index < itemSlots) {
+                if (!this.mergeItemStack(stack, playerStart, total, true)) return ItemStack.EMPTY;
+            } else {
+                boolean moved = itemSlots > 0 && this.mergeItemStack(stack, 0, itemSlots, false);
+                if (!moved) {
+                    if (index < hotbarStart) {
+                        if (!this.mergeItemStack(stack, hotbarStart, total, false)) return ItemStack.EMPTY;
+                    } else {
+                        if (!this.mergeItemStack(stack, playerStart, hotbarStart, false)) return ItemStack.EMPTY;
+                    }
+                }
+            }
+
+            if (stack.isEmpty()) slot.putStack(ItemStack.EMPTY);
+            else slot.onSlotChanged();
+            if (stack.getCount() == original.getCount()) return ItemStack.EMPTY;
+            slot.onTake(playerIn, stack);
+        }
+        return original;
+    }
+
+    void changeText(int index, String text) {
+        SmartInterfaceBehavior smart = hatch.behavior(SmartInterfaceBehavior.class);
+        if (smart == null) return;
+        String safe = text == null ? "" : text.trim();
+        if (index == 0) {
+            smart.setTypeKey(safe);
+        } else if (index == 1) {
+            if (smart.isStringMode()) {
+                smart.setString(smart.typeKey(), text == null ? "" : text);
+            } else {
+                try {
+                    float parsed = Float.parseFloat(safe);
+                    if (Float.isFinite(parsed)) smart.set(smart.typeKey(), parsed);
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+    }
+
     void change(HatchAction.Kind kind, int index, int amount, ItemStack stack) {
+        change(null, kind, index, amount, stack);
+    }
+
+    void change(@Nullable EntityPlayerMP player, HatchAction.Kind kind, int index, int amount, ItemStack stack) {
         if (kind == HatchAction.Kind.MODE) {
             if (amount == 0 || amount == 1) hatch.setIoRole(amount == 0 ? HatchRole.INPUT : HatchRole.OUTPUT);
         } else if (kind == HatchAction.Kind.TEMPLATE) {
             if (index < 0 || index >= filterCount || amount < 0 || amount > 65535) return;
             hatch.setFilter(index, stack, amount);
         } else {
+            if (index == 10 && player != null) {
+                interactFluidTank(player);
+                return;
+            }
+            boolean exact = index == 1;
             int step = Integer.signum(amount);
             ParallelBehavior parallel = hatch.behavior(ParallelBehavior.class);
             GroupInputBehavior group = hatch.behavior(GroupInputBehavior.class);
             SmartInterfaceBehavior smart = hatch.behavior(SmartInterfaceBehavior.class);
-            if (parallel != null) parallel.setParallel(Math.min(parallel.maxParallel(), Math.max(1, parallel.parallel() + step)));
+            if (parallel != null) {
+                int target = exact ? amount : parallel.parallel() + step;
+                parallel.setParallel(Math.min(parallel.maxParallel(), Math.max(1, target)));
+            }
             if (group != null) {
-                int next = (int) Math.min(Integer.MAX_VALUE, Math.max(0L, (long) group.groupId() + step));
-                if (next != group.groupId()) {
-                    hatch.resetCoalescingWindow();
-                    group.setGroupId(next);
+                if (index == 3) {
+                    group.setIsolated(amount != 0);
+                } else {
+                    int next = exact ? Math.max(0, amount)
+                            : (int) Math.min(Integer.MAX_VALUE, Math.max(0L, (long) group.groupId() + step));
+                    if (next != group.groupId()) {
+                        hatch.resetCoalescingWindow();
+                        group.setGroupId(next);
+                    }
                 }
             }
-            if (smart != null) smart.set(smart.typeKey(), smart.value() + step);
+            if (smart != null) {
+                float next;
+                if (index == 2) {
+                    float decoded = Float.intBitsToFloat(amount);
+                    next = Float.isFinite(decoded) ? decoded : smart.value();
+                } else {
+                    next = exact ? (float) amount : smart.value() + step;
+                }
+                smart.set(smart.typeKey(), next);
+            }
+        }
+    }
+
+    private void interactFluidTank(EntityPlayerMP player) {
+        FlatFluidStorage tanks = hatch.findStorageHandler(FlatFluidStorage.class);
+        if (tanks == null) return;
+        if (interactFluidTank(tanks, player.inventory, player)) {
+            player.updateHeldItem();
+        }
+    }
+
+    static boolean interactFluidTank(FlatFluidStorage tanks, InventoryPlayer inventory, @Nullable EntityPlayer player) {
+        ItemStack carried = inventory.getItemStack();
+        if (carried.isEmpty() || FluidUtil.getFluidHandler(carried) == null) return false;
+        ItemStack single = carried.copy();
+        single.setCount(1);
+        FluidActionResult result = FluidUtil.tryEmptyContainer(single, tanks, Integer.MAX_VALUE, player, true);
+        if (!result.isSuccess()) {
+            result = FluidUtil.tryFillContainer(single, tanks, Integer.MAX_VALUE, player, true);
+        }
+        if (!result.isSuccess()) return false;
+        ItemStack out = result.getResult();
+        if (carried.getCount() == 1) {
+            inventory.setItemStack(out);
+        } else {
+            ItemStack remaining = carried.copy();
+            remaining.shrink(1);
+            inventory.setItemStack(remaining);
+            if (!out.isEmpty() && !inventory.addItemStackToInventory(out) && player != null) {
+                player.dropItem(out, false);
+            }
+        }
+        return true;
+    }
+
+    private static boolean isModAvailable(String modId) {
+        try {
+            return Loader.isModLoaded(modId);
+        } catch (NullPointerException uninitializedLoader) {
+            return true;
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
         }
     }
 
     NBTTagCompound status() {
         NBTTagCompound tag = hatch.filterData();
         tag.setBoolean("Output", hatch.ioRole() == HatchRole.OUTPUT);
-        if (storage instanceof LongEnergyStorage) {
-            LongEnergyStorage energy = (LongEnergyStorage) storage;
+        LongEnergyStorage energy = hatch.findStorageHandler(LongEnergyStorage.class);
+        ResourceHandler.Gauge gauge = energy != null ? null : hatch.findStorageHandler(ResourceHandler.Gauge.class);
+        if (energy != null) {
             tag.setLong("Amount", energy.getEnergyLong());
             tag.setLong("Capacity", energy.getCapacityLong());
             tag.setString("Unit", "FE");
-        } else if (storage instanceof ResourceHandler.Gauge gauge) {
+        } else if (gauge != null) {
             tag.setLong("Amount", gauge.amount());
             tag.setLong("Capacity", gauge.capacity());
             tag.setString("Unit", gauge.unit());
         }
-        FlatFluidStorage tanks = storage instanceof FlatFluidStorage ? (FlatFluidStorage) storage : null;
-        if (schema.kind() == HatchGuiSchema.Kind.GROUP) {
+        FlatFluidStorage tanks = hatch.findStorageHandler(FlatFluidStorage.class);
+        if (tanks == null && schema.kind() == HatchGuiSchema.Kind.GROUP) {
             java.util.List<net.minecraftforge.fluids.capability.IFluidHandler> fluids = new java.util.ArrayList<>();
             hatch.collectResourceHandlers(com.shiver.mmceu.hatch.resource.BuiltinResources.FLUID, fluids);
             if (!fluids.isEmpty() && fluids.get(0) instanceof FlatFluidStorage) tanks = (FlatFluidStorage) fluids.get(0);
         }
         if (tanks != null) {
+            tag.setInteger("TankCount", tanks.getTankCount());
             for (int i = 0; i < tanks.getTankCount(); i++) {
                 FluidStack fluid = tanks.getTankDirect(i);
                 tag.setLong("Capacity" + i, tanks.getTankCapacity(i));
@@ -159,17 +332,129 @@ public final class HatchContainer extends PanelContainer {
                 }
             }
         }
+        String specPath = hatch.spec().id().getPath();
+        if (specPath.contains("gas") && isModAvailable("mekanism")) {
+            try {
+                MekGasStatus.append(hatch, tag);
+            } catch (LinkageError | RuntimeException ignored) {}
+        }
         ParallelBehavior parallel = hatch.behavior(ParallelBehavior.class);
         GroupInputBehavior group = hatch.behavior(GroupInputBehavior.class);
         SmartInterfaceBehavior smart = hatch.behavior(SmartInterfaceBehavior.class);
         if (parallel != null) {
             tag.setLong("Amount", parallel.parallel());
             tag.setLong("Capacity", parallel.maxParallel());
-            tag.setString("Unit", "并行");
+            tag.setInteger("Parallel", parallel.parallel());
+            tag.setInteger("MaxParallel", parallel.maxParallel());
+            tag.setString("UnitKey", "gui.hatch.unit.parallel");
         }
-        if (group != null) tag.setString("Value", "分组 " + group.groupId());
-        if (smart != null) tag.setString("Value", smart.typeKey() + "  " + smart.value());
+        if (group != null) {
+            tag.setInteger("GroupId", group.groupId());
+            tag.setBoolean("GroupIsolated", group.isolated());
+            tag.setString("ValueKey", "gui.hatch.group_id");
+        }
+        if (smart != null) {
+            tag.setString("SmartType", smart.typeKey() == null ? "" : smart.typeKey());
+            tag.setDouble("SmartValue", smart.value());
+            tag.setBoolean("SmartStringMode", smart.isStringMode());
+            tag.setString("SmartStringValue", smart.stringValue() == null ? "" : smart.stringValue());
+            String displayVal = smart.isStringMode() ? smart.stringValue() : Float.toString(smart.value());
+            tag.setString("Value", smart.typeKey() + "  " + displayVal);
+        }
+        if (specPath.startsWith("me_")) {
+            try {
+                AE2Status.append(hatch, tag);
+            } catch (LinkageError | RuntimeException ignored) {}
+        }
         return tag;
+    }
+
+    private static final class MekGasStatus {
+        static void append(TileHatch hatch, NBTTagCompound tag) {
+            com.shiver.mmceu.compat.mekanism.FlatGasStorage gasStorage =
+                    hatch.findStorageHandler(com.shiver.mmceu.compat.mekanism.FlatGasStorage.class);
+            if (gasStorage != null) {
+                tag.setInteger("TankCount", gasStorage.getTankCount());
+                for (int i = 0; i < gasStorage.getTankCount(); i++) {
+                    tag.setLong("Capacity" + i, gasStorage.getCapacity());
+                    mekanism.api.gas.GasStack gs = gasStorage.getTank(i);
+                    if (gs != null && gs.getGas() != null && gs.amount > 0) {
+                        tag.setString("Gas" + i, gs.getGas().getName());
+                        tag.setLong("Amount" + i, gs.amount);
+                    }
+                }
+            }
+            if (isModAvailable("appliedenergistics2")) {
+                com.shiver.mmceu.compat.ae2.MEGasTransferBehavior gasTransfer =
+                        hatch.behavior(com.shiver.mmceu.compat.ae2.MEGasTransferBehavior.class);
+                if (gasTransfer != null) {
+                    for (int i = 0; i < 9; i++) {
+                        mekanism.api.gas.GasStack f = gasTransfer.getGasFilter(i);
+                        if (f != null && f.getGas() != null) {
+                            tag.setString("GasFilter" + i, f.getGas().getName());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static final class AE2Status {
+        static void append(TileHatch hatch, NBTTagCompound tag) {
+            com.shiver.mmceu.compat.ae2.MEPatternProviderBehavior provider =
+                    hatch.behavior(com.shiver.mmceu.compat.ae2.MEPatternProviderBehavior.class);
+            if (provider != null) {
+                tag.setInteger("PatternMode", provider.state().mode().ordinal());
+                tag.setBoolean("PatternReturning", provider.state().returning());
+                NBTTagList cachedItems = new NBTTagList();
+                NBTTagList cachedFluids = new NBTTagList();
+                com.shiver.mmceu.compat.ae2.PatternSlotTable table = provider.table();
+                appendItems(table.existingItems(), cachedItems);
+                appendFluids(table.existingFluids(), cachedFluids);
+                for (int i = 0; i < table.size(); i++) {
+                    com.shiver.mmceu.compat.ae2.PatternSlotTable.SlotBuffer buf = table.get(i);
+                    if (buf != null) {
+                        appendItems(buf.itemStorage(), cachedItems);
+                        appendFluids(buf.fluidStorage(), cachedFluids);
+                    }
+                }
+                if (!cachedItems.isEmpty()) tag.setTag("CachedItems", cachedItems);
+                if (!cachedFluids.isEmpty()) tag.setTag("CachedFluids", cachedFluids);
+            }
+            com.shiver.mmceu.compat.ae2.MEHatchTransferBehavior transfer =
+                    hatch.behavior(com.shiver.mmceu.compat.ae2.MEHatchTransferBehavior.class);
+            if (transfer != null && hatch.spec().role() == HatchRole.OUTPUT) {
+                tag.setInteger("MEOutputStackSize", transfer.outputMaxStackSize());
+            }
+            com.shiver.mmceu.compat.ae2.MEGridNodeBehavior node =
+                    hatch.behavior(com.shiver.mmceu.compat.ae2.MEGridNodeBehavior.class);
+            if (node != null) {
+                tag.setBoolean("MEOnline", node.online());
+            }
+        }
+
+        private static void appendItems(@Nullable com.shiver.mmceu.hatch.storage.FlatItemStorage inv, NBTTagList out) {
+            if (inv == null) return;
+            for (int i = 0; i < inv.getSlots() && out.tagCount() < 128; i++) {
+                ItemStack stack = inv.getSlotDirect(i);
+                if (stack.isEmpty()) continue;
+                NBTTagCompound entry = stack.writeToNBT(new NBTTagCompound());
+                entry.setInteger("RealCount", stack.getCount());
+                out.appendTag(entry);
+            }
+        }
+
+        private static void appendFluids(@Nullable FlatFluidStorage tanks, NBTTagList out) {
+            if (tanks == null) return;
+            for (int i = 0; i < tanks.getTankCount() && out.tagCount() < 128; i++) {
+                FluidStack fluid = tanks.getTankDirect(i);
+                if (fluid == null || fluid.amount <= 0) continue;
+                NBTTagCompound entry = new NBTTagCompound();
+                entry.setString("FluidName", fluid.getFluid().getName());
+                entry.setInteger("Amount", fluid.amount);
+                out.appendTag(entry);
+            }
+        }
     }
 
     void accept(NBTTagCompound tag) {
@@ -183,7 +468,6 @@ public final class HatchContainer extends PanelContainer {
             }
             NBTTagCompound entry = tag.getCompoundTag(key);
             ItemStack stack = new ItemStack(entry);
-            // Localized display names are resolved by the screen, never on the server.
             filters.drop(i, stack, String.valueOf(stack.getItem().getRegistryName()), entry.getInteger("Target"));
         }
     }

@@ -2,19 +2,24 @@ package com.shiver.mmceu.recipe.loader;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import net.minecraft.util.ResourceLocation;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -23,6 +28,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 public final class ParallelJsonDefinitionLoader {
@@ -53,16 +59,92 @@ public final class ParallelJsonDefinitionLoader {
                 out.report.error(machinery.toString(), "$", "No definition directories found");
                 return out.build();
             }
-            scan(pool, out, machinery, (file, result) -> {
-                MachineDefinitionIR ir = new MachineJsonParser(types).parse(file.path, new JsonField("$", file.value));
+            Map<String, List<String>> variables = Collections.unmodifiableMap(loadVariables(machinery, out));
+            scan(pool, out, machinery, path -> !isVariableFile(machinery, path), (file, result) -> {
+                MachineDefinitionIR ir = new MachineJsonParser(types, variables).parse(file.path, new JsonField("$", file.value));
                 result.add(ir);
             });
             DefinitionIRBundle machines = out.build();
             for (MachineDefinitionIR m : machines.machines) modes.putIfAbsent(m.meta.id, m.meta.modes);
             RecipeJsonParser parser = new RecipeJsonParser(types, modes);
-            scan(pool, out, recipes, parser::parse);
+            scan(pool, out, recipes, path -> true, parser::parse);
             return out.build();
         } finally { pool.shutdown(); }
+    }
+
+    private static boolean isVariableFile(Path machineryRoot, Path file) {
+        String fileName = file.getFileName().toString();
+        if (fileName.endsWith(".var.json")) return true;
+        Path rel = machineryRoot.relativize(file);
+        for (int i = 0; i < rel.getNameCount() - 1; i++) {
+            if ("variables".equalsIgnoreCase(rel.getName(i).toString())) return true;
+        }
+        return false;
+    }
+
+    private static Map<String, List<String>> loadVariables(Path machinery, DefinitionIRBundle.Builder out) {
+        Map<String, List<String>> vars = new LinkedHashMap<>();
+        // Load bundled default casing variables as defaults (user files override them).
+        try (InputStream stream = ParallelJsonDefinitionLoader.class.getResourceAsStream(
+                "/assets/mmceu/default_variables/casings.var.json")) {
+            if (stream != null) {
+                try (JsonReader reader = new JsonReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                    reader.setLenient(false);
+                    parseVariableElement(GSON.getAdapter(JsonElement.class).read(reader), vars);
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {}
+
+        List<Path> candidates = new ArrayList<>();
+        if (Files.isDirectory(machinery)) {
+            try (Stream<Path> paths = Files.walk(machinery)) {
+                paths.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(".json")
+                                && isVariableFile(machinery, p))
+                        .sorted(Comparator.comparing(p -> machinery.relativize(p).toString().replace('\\', '/')))
+                        .forEach(candidates::add);
+            } catch (IOException | UncheckedIOException ex) {
+                out.report.warning(machinery.toString(), "$", "Failed to scan variables: " + ex);
+            }
+            Path siblingVars = machinery.getParent() == null ? null : machinery.getParent().resolve("variables");
+            if (siblingVars != null && Files.isDirectory(siblingVars)) {
+                try (Stream<Path> paths = Files.walk(siblingVars)) {
+                    paths.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(".json"))
+                            .sorted(Comparator.comparing(p -> siblingVars.relativize(p).toString().replace('\\', '/')))
+                            .forEach(candidates::add);
+                } catch (IOException | UncheckedIOException ex) {
+                    out.report.warning(siblingVars.toString(), "$", "Failed to scan variables: " + ex);
+                }
+            }
+        }
+        for (Path path : candidates) {
+            try (JsonReader reader = new JsonReader(Files.newBufferedReader(path, StandardCharsets.UTF_8))) {
+                reader.setLenient(false);
+                JsonElement element = GSON.getAdapter(JsonElement.class).read(reader);
+                parseVariableElement(element, vars);
+            } catch (IOException | RuntimeException ex) {
+                out.report.warning(path.toAbsolutePath().normalize().toString(), "$", "Invalid variable file: " + ex);
+            }
+        }
+        return vars;
+    }
+
+    private static void parseVariableElement(JsonElement element, Map<String, List<String>> out) {
+        if (element == null || !element.isJsonObject()) return;
+        JsonObject obj = element.getAsJsonObject();
+        for (Map.Entry<String, JsonElement> entry : obj.entrySet()) {
+            List<String> values = new ArrayList<>();
+            JsonElement val = entry.getValue();
+            if (val.isJsonPrimitive() && val.getAsJsonPrimitive().isString()) {
+                values.add(val.getAsString());
+            } else if (val.isJsonArray()) {
+                for (JsonElement item : val.getAsJsonArray()) {
+                    if (item.isJsonPrimitive() && item.getAsJsonPrimitive().isString()) {
+                        values.add(item.getAsString());
+                    }
+                }
+            }
+            if (!values.isEmpty()) out.put(entry.getKey(), Collections.unmodifiableList(values));
+        }
     }
 
     private static Path directory(Path root, Path fallback, String name) {
@@ -71,7 +153,7 @@ public final class ParallelJsonDefinitionLoader {
     }
 
     private void scan(ExecutorService pool, DefinitionIRBundle.Builder out, Path directory,
-                      BiConsumer<JsonField, DefinitionIRBundle.Builder> parse) {
+                      Predicate<Path> filter, BiConsumer<JsonField, DefinitionIRBundle.Builder> parse) {
         if (Files.notExists(directory)) {
             out.report.warning(directory.toString(), "$", "Directory missing");
             return;
@@ -82,7 +164,8 @@ public final class ParallelJsonDefinitionLoader {
         }
         List<CompletableFuture<DefinitionIRBundle>> jobs = new ArrayList<>();
         try (Stream<Path> paths = Files.walk(directory)) {
-            paths.filter(path -> Files.isRegularFile(path) && path.getFileName().toString().endsWith(".json"))
+            paths.filter(path -> Files.isRegularFile(path) && path.getFileName().toString().endsWith(".json")
+                            && filter.test(path))
                     .sorted(Comparator.comparing(p -> directory.relativize(p).toString().replace('\\', '/')))
                     .forEach(p -> jobs.add(CompletableFuture.supplyAsync(() -> read(p, parse), pool)));
         } catch (IOException | UncheckedIOException ex) {

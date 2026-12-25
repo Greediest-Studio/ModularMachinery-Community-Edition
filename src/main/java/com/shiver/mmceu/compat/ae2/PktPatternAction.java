@@ -14,9 +14,15 @@ public final class PktPatternAction extends TileRequest<PktPatternAction> {
     @Override protected void apply(EntityPlayerMP player, TileEntity target) {
         if (!(target instanceof TileHatch hatch)) return;
         MEPatternProviderBehavior provider = hatch.behavior(MEPatternProviderBehavior.class);
-        if (provider == null) return;
-        if (action == RETURN_RESIDUAL) provider.flushResidualsToNetwork();
-        else if (action >= 0 && action < PatternBlockingStateMachine.Mode.values().length)
-            provider.setMode(PatternBlockingStateMachine.Mode.values()[action]);
+        if (provider != null) {
+            if (action == RETURN_RESIDUAL) provider.flushResidualsToNetwork();
+            else if (action >= 0 && action < PatternBlockingStateMachine.Mode.values().length)
+                provider.setMode(PatternBlockingStateMachine.Mode.values()[action]);
+            return;
+        }
+        if (action == RETURN_RESIDUAL) {
+            MEFlushable transfer = hatch.behavior(MEFlushable.class);
+            if (transfer != null) transfer.flushResidualsToNetwork();
+        }
     }
 }

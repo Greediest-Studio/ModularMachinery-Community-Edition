@@ -2,9 +2,12 @@ package com.shiver.mmceu.client.gui;
 
 import com.shiver.mmceu.api.hatch.HatchGuiSchema;
 import com.shiver.mmceu.core.network.MMCEUNetwork;
+import com.shiver.mmceu.core.registry.NamespaceAliases;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.resources.I18n;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,11 +33,11 @@ public final class HatchGui extends PixelGuiHost implements UiSlotWidget.Input {
         panel = new UiPanel(layout.panel);
         slots.clear();
         bars.clear();
-        if (search == null) search = new UiSearchField(layout.search, this::find);
+        if (search == null) search = new UiSearchField(layout.search, () -> I18n.format("gui.hatch.search_placeholder"), this::find);
         panel.add(search);
         panel.add(new UiButton(layout.previous, () -> "<", () -> page(page - 1))).enabled = page > 0;
         panel.add(new UiButton(layout.next, () -> ">", () -> page(page + 1))).enabled = page + 1 < layout.pages;
-        panel.add(new UiButton(layout.io, () -> filters.mode() == GhostFilterModel.Mode.INPUT ? "输入" : "输出", () -> {
+        panel.add(new UiButton(layout.io, () -> I18n.format(filters.mode() == GhostFilterModel.Mode.INPUT ? "craftcheck.item.input" : "craftcheck.item.output"), () -> {
             filters.toggle();
             send(HatchAction.Kind.MODE, 0, filters.mode().ordinal(), ItemStack.EMPTY);
         }));
@@ -115,7 +118,8 @@ public final class HatchGui extends PixelGuiHost implements UiSlotWidget.Input {
             if (!layout.filterSlots().get(i).contains(x - guiLeft, y - guiTop)) continue;
             int index = layout.first + i;
             if (filters.template(index) != null) {
-                drawHoveringText("过滤  " + filters.template(index).getDisplayName() + " ×" + filters.count(index), x, y);
+                drawHoveringText(I18n.format("gui.hatch.filter_tooltip",
+                        filters.template(index).getDisplayName(), filters.count(index)), x, y);
                 return;
             }
             break;
@@ -131,15 +135,27 @@ public final class HatchGui extends PixelGuiHost implements UiSlotWidget.Input {
             String suffix = layout.kind == HatchGuiSchema.Kind.FLUID_TANKS ? Integer.toString(layout.first + i) : "";
             if (!layout.groupTanks.isEmpty() && i > 0) suffix = Integer.toString(i - 1);
             long value = data.getLong("Amount" + suffix), limit = data.getLong("Capacity" + suffix);
-            String unit = suffix.isEmpty() ? data.getString("Unit") : data.getString("Fluid" + suffix) + " mB";
-            bars.get(i).update(value, limit, suffix.isEmpty() && data.hasKey("Value") ? data.getString("Value") : value + "/" + limit + " " + unit);
+            String unit = suffix.isEmpty()
+                    ? (data.hasKey("UnitKey") ? I18n.format(data.getString("UnitKey")) : data.getString("Unit"))
+                    : data.getString("Fluid" + suffix) + " mB";
+            String label;
+            if (suffix.isEmpty() && data.hasKey("ValueKey")) {
+                label = I18n.format(data.getString("ValueKey"), data.getInteger("GroupId"));
+            } else if (suffix.isEmpty() && data.hasKey("Value")) {
+                label = data.getString("Value");
+            } else {
+                label = value + "/" + limit + " " + unit;
+            }
+            bars.get(i).update(value, limit, label);
         }
         for (UiSlotWidget slot : slots) {
             slot.highlighted = !search.text().isEmpty() && (search.matches(label(slot.index)) || filters.matches(slot.index, search.text()));
         }
         super.drawGuiContainerBackgroundLayer(ticks, x, y);
         PixelCanvas canvas = new PixelCanvas(fontRenderer, guiLeft, guiTop);
-        canvas.text(layout.title, container.hatch.spec().id().getPath(), PixelTheme.INK);
+        ResourceLocation hatchId = NamespaceAliases.normalize(container.hatch.spec().id());
+        String titleKey = "tile." + hatchId.getNamespace() + "." + hatchId.getPath() + ".name";
+        canvas.text(layout.title, I18n.hasKey(titleKey) ? I18n.format(titleKey) : hatchId.getPath(), PixelTheme.INK);
         canvas.text(layout.pageLabel, (layout.page + 1) + "/" + layout.pages, PixelTheme.INK);
         for (UiRect r : layout.inventory) canvas.bevel(r, true, PixelTheme.WELL);
         for (int i = 0; i < layout.filterSlots().size(); i++) {

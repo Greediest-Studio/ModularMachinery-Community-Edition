@@ -123,7 +123,10 @@ public class ConfigAndCommandsTest {
             MachineDefinition found = CommandBlueprint.find(holder, "modularmachinery:test_controller");
             assertNotNull(found);
             assertSame(found, CommandBlueprint.find(holder, "mmceu:test_controller"));
-            assertTrue(CommandBlueprint.describe(found).contains("并行上限 16"));
+            assertTrue(CommandBlueprint.describe(found).contains("parallel=16"));
+            net.minecraft.util.text.TextComponentTranslation bpMsg = CommandBlueprint.describeMessage(found);
+            assertEquals("command.mmceu.blueprint.info", bpMsg.getKey());
+            assertEquals(16, bpMsg.getFormatArgs()[4]);
             assertNull(CommandBlueprint.find(holder, "unknown"));
         }
     }
@@ -136,6 +139,8 @@ public class ConfigAndCommandsTest {
         String text = CommandHand.format(stack);
         assertTrue(text, text.contains("<minecraft:stone:1> * 2"));
         assertTrue(text, text.contains("tier:9") && text.contains("Block minecraft:stone"));
+        assertEquals("command.mmceu.hand.block", CommandHand.formatMessage(stack).getKey());
+        assertEquals("command.mmceu.hand.empty", CommandHand.formatMessage(ItemStack.EMPTY).getKey());
         MMCEUCommands tree = new MMCEUCommands(new CommandReload(s -> null));
         for (String name : new String[]{"hand", "perf", "diagnose", "blueprint", "reload"})
             assertTrue(tree.getUsage(null).contains(name));

@@ -10,8 +10,6 @@ import com.shiver.mmceu.machine.component.ExecutionSlotPool.SlotState;
 import com.shiver.mmceu.machine.mode.ModeState;
 import com.shiver.mmceu.runtime.MachineRuntimeScheduler;
 import com.shiver.mmceu.structure.MachineDefinition;
-import com.shiver.mmceu.structure.StructureEventHook;
-import com.shiver.mmceu.structure.WorldStructureAccess;
 import com.shiver.mmceu.structure.WorldStructureIndex;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
@@ -36,7 +34,7 @@ public final class TileController extends ControllerSync implements ScheduledMac
     private RegistryHolder registry = RegistryHolder.GLOBAL;
     private ReloadPolicy policy = com.shiver.mmceu.core.config.MMCEUConfig.current.runtime.reloadPolicy;
     private long generation;
-    private int color;
+    private int color = 0xffffff;
     private boolean disabled, processing, loading;
     public TileController() {}
     public TileController(MachineDefinition definition, EnumFacing facing, ResourceTypeRegistry types, RecipeDriver driver) {
@@ -61,6 +59,19 @@ public final class TileController extends ControllerSync implements ScheduledMac
     public DiagnosticMetrics metrics() { return metrics; }
     public DeltaSyncTracker sync() { return sync; }
     public int color() { return color; }
+    void unbindBlueprint() {
+        clearPendingNbt(); clearPendingListener(this, registry); detach();
+        structure = null; driver = null; hatches = null; modifiers = null; pool = null; modes = null; color = 0xffffff;
+        syncFormedState();
+    }
+    void rebindBlueprint(ResourceLocation target, EnumFacing dir) {
+        unbindBlueprint();
+        if (BlockController.bind(this, target, dir) && world != null && !world.isRemote) {
+            disabled = world.isBlockPowered(pos);
+            attachBoundToWorld(this);
+            syncFormedState();
+        }
+    }
     public long currentTick() { return scheduler == null ? 0 : scheduler.currentTick(); }
     @Override public ResourceLocation machineId() { return structure.machineId; }
     @Override public EnumFacing facing() { return structure.facing; }
@@ -85,6 +96,19 @@ public final class TileController extends ControllerSync implements ScheduledMac
     @Override public void onRegistryReloaded(RegistrySnapshot next) { onRegistryReloaded(next, policy); }
     public void onRegistryReloaded(RegistrySnapshot next, ReloadPolicy requested) {
         if (!next.report.valid()) throw new IllegalArgumentException("Invalid registry");
+        if (structure == null) {
+            NBTTagCompound saved = bindPendingNbt(this, next);
+            if (saved == null) return;
+            if (!saved.getBoolean("DedicatedFresh")) restoreBoundState(saved);
+            generation = next.snapshotVersion;
+            if (world != null && !world.isRemote && scheduler == null) {
+                clearPendingListener(this, registry);
+                disabled = world.isBlockPowered(pos);
+                attachBoundToWorld(this, registry);
+                syncVisual();
+            }
+            return;
+        }
         if (next.snapshotVersion <= generation) return;
         MachineDefinition replacement = next.machines.get(machineId());
         ResourceTypeRegistry types = replacement == null ? null : next.books.get(machineId()).resources();
@@ -130,23 +154,22 @@ public final class TileController extends ControllerSync implements ScheduledMac
         } else if (current != null) onRegistryReloaded(current);
     }
     @Override public void onLoad() {
-        super.onLoad();
-        visualChanged(true);
-        if (structure == null || world == null || world.isRemote || scheduler != null) return;
-        disabled = world.isBlockPowered(pos);
-        attach(ControllerWorld.scheduler(world), StructureEventHook.forWorld(world).index(), new WorldStructureAccess(world));
+        super.onLoad(); visualChanged(true);
+        if (world == null || world.isRemote || scheduler != null) return;
+        if (structure == null && hasPendingNbt()) {
+            NBTTagCompound saved = bindPendingNbt(this, registry.current());
+            if (saved != null) { if (!saved.getBoolean("DedicatedFresh")) restoreBoundState(saved); }
+            else { registerPendingListener(this, registry); syncFormedState(); return; }
+        }
+        if (structure == null) { syncFormedState(); return; }
+        disabled = world.isBlockPowered(pos); attachBoundToWorld(this); syncFormedState();
     }
     public void detach() {
-        visualChanged(false);
+        visualChanged(false); clearPendingListener(this, registry);
         if (scheduler == null) return;
-        registry.unregister(this);
-        pool.unbind();
-        index.unregister(structure);
-        scheduler.unregister(this);
-        structure.detach();
-        driver.invalidateInventory();
-        scheduler = null;
-        index = null;
+        registry.unregister(this); pool.unbind(); index.unregister(structure);
+        scheduler.unregister(this); structure.detach(); driver.invalidateInventory();
+        scheduler = null; index = null;
     }
     @Override public void onChunkUnload() { detach(); super.onChunkUnload(); }
     @Override public void invalidate() { detach(); super.invalidate(); }
@@ -154,34 +177,17 @@ public final class TileController extends ControllerSync implements ScheduledMac
     public boolean selectMode(int mode) { return modes.select(mode); }
     public void setColor(int value) {
         if ((value & 0xff000000) != 0) throw new IllegalArgumentException("Invalid RGB");
-        if (value != color) {
-            color = value;
-            dirty(COLOR);
-        }
+        if (value != color) { color = value; dirty(COLOR); }
     }
-
     public void setDisabled(boolean next) {
         if (disabled == next) return;
-        disabled = next;
-        pool.pause(!canRun());
-        updateState();
-        changed(STATE | SLOTS);
+        disabled = next; pool.pause(!canRun()); updateState(); changed(STATE | SLOTS);
     }
-
-    private void dirty(int mask) {
-        if (mask == 0 || loading) return;
-        sync.mark(mask);
-        markDirty();
-    }
-
-    private void changed(int mask) {
-        dirty(mask);
-        requestSearch();
-    }
-
+    private void dirty(int mask) { if (mask != 0 && !loading) { sync.mark(mask); markDirty(); } }
+    private void changed(int mask) { dirty(mask); requestSearch(); }
     private void hatchChanged() { if (!processing) requestSearch(); }
-
-    public void requestSearch() { if (scheduler != null) scheduler.notifyWakeup(this); }
+    public void requestSearch() { if (pool != null) pool.resetSearchCursor(); if (scheduler != null) scheduler.notifyWakeup(this); }
+    public void continueThreadSearch(int nextSlot) { if (pool != null) pool.advanceSearchCursor(nextSlot); if (scheduler != null) scheduler.notifyWakeup(this); }
     @Override public void topologyChanged(boolean broken) {
         if (scheduler == null) return;
         driver.invalidateInventory();
@@ -250,47 +256,37 @@ public final class TileController extends ControllerSync implements ScheduledMac
     }
 
     @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
-        if (getKey(getClass()) != null) super.writeToNBT(tag);
-        else {
-            tag.setInteger("x", pos.getX());
-            tag.setInteger("y", pos.getY());
-            tag.setInteger("z", pos.getZ());
-        }
-        if (structure == null) return tag;
-        tag.setString("Machine", machineId().toString());
-        tag.setInteger("Facing", facing().getHorizontalIndex());
-        tag.setInteger("Color", color);
-        tag.setBoolean("Disabled", disabled);
-        writeVisual(tag);
-        modes.write(tag);
-        structure.write(tag);
-        modifiers.write(tag);
-        driver.saveController(tag);
-        pool.write(tag);
+        writeBaseNbt(tag);
+        if (structure == null) { writePendingNbt(tag); return tag; }
+        tag.setString("Machine", machineId().toString()); tag.setInteger("Facing", facing().getHorizontalIndex());
+        tag.setInteger("Color", color); tag.setBoolean("Disabled", disabled);
+        writeVisual(tag); modes.write(tag); structure.write(tag); modifiers.write(tag); driver.saveController(tag); pool.write(tag);
         return tag;
     }
 
     @Override public void readFromNBT(NBTTagCompound tag) {
         if (scheduler != null) throw new IllegalStateException("Detach before loading a controller");
-        super.readFromNBT(tag);
+        super.readFromNBT(tag); readMetaNbt(tag); clearPendingNbt();
         if (!tag.hasKey("Machine")) return;
         ResourceLocation id = NamespaceAliases.parse(tag.getString("Machine"));
         EnumFacing direction = EnumFacing.byHorizontalIndex(tag.getInteger("Facing"));
         if (structure == null) {
-            BlockController.bind(this, id, direction);
+            if (!BlockController.bind(this, id, direction)) {
+                storePendingNbt(tag);
+                if (tag.hasKey("Color")) color = tag.getInteger("Color") & 0xffffff;
+                disabled = tag.getBoolean("Disabled"); readVisual(tag);
+                return;
+            }
         } else if (!machineId().equals(id) || direction != facing()) throw new IllegalArgumentException("Wrong controller");
+        restoreBoundState(tag);
+    }
+
+    private void restoreBoundState(NBTTagCompound tag) {
         loading = true;
         try {
-            color = tag.getInteger("Color") & 0xffffff;
-            disabled = tag.getBoolean("Disabled");
-            readVisual(tag);
-            modes.read(tag);
-            structure.read(tag);
-            modifiers.read(tag);
-            driver.restoreController(tag);
-            pool.read(tag);
-            driver.restored();
-            updateState();
+            color = tag.getInteger("Color") & 0xffffff; disabled = tag.getBoolean("Disabled");
+            readVisual(tag); modes.read(tag); structure.read(tag); modifiers.read(tag);
+            driver.restoreController(tag); pool.read(tag); driver.restored(); updateState();
         } finally { loading = false; }
     }
 }

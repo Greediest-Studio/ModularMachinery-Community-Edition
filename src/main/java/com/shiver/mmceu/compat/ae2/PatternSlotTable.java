@@ -19,10 +19,12 @@ import java.util.function.IntConsumer;
 /** A pattern owns a stable recipe key. Material stores are allocated independently on first use. */
 public final class PatternSlotTable {
     public static final int DEFAULT_SLOTS = 36;
+    public static final int SINGLE_SLOTS = 2;
     private static final int MATERIAL_SLOTS = 36;
     private final SlotBuffer[] slots;
     private final IntConsumer changed;
     private final Runnable patternsChanged;
+    private final FlatItemStorage singleItems;
     private FlatItemStorage sharedItems;
     private FlatFluidStorage sharedFluids;
     private boolean loading;
@@ -36,6 +38,55 @@ public final class PatternSlotTable {
         slots = new SlotBuffer[size];
         this.changed = changed;
         this.patternsChanged = patternsChanged;
+        this.singleItems = new FlatItemStorage(SINGLE_SLOTS, 64);
+        this.singleItems.setChangeListener(() -> notifyChange(ResourceMask.ITEM));
+    }
+
+    /** 2-slot persistent single inventory (bottom-right of ME Pattern Provider GUI); never cleared by Return Items. */
+    public FlatItemStorage singleItems() { return singleItems; }
+
+    /**
+     * Unified shared item handler exposing {@link #sharedItems()} (slots {@code 0..35}) followed by
+     * the 2 persistent single-inv slots ({@code 36..37}) to machine recipe queries.
+     */
+    public net.minecraftforge.items.IItemHandlerModifiable sharedItemHandler() {
+        FlatItemStorage shared = sharedItems();
+        return new SharedWithSingleView(shared, singleItems);
+    }
+
+    private static final class SharedWithSingleView implements net.minecraftforge.items.IItemHandlerModifiable,
+            com.shiver.mmceu.api.resource.ResourceHandler {
+        private final FlatItemStorage shared;
+        private final FlatItemStorage single;
+        private final int split;
+
+        SharedWithSingleView(FlatItemStorage shared, FlatItemStorage single) {
+            this.shared = shared;
+            this.single = single;
+            this.split = shared.getSlots();
+        }
+
+        @Override public long getRevision() { return shared.getRevision() + single.getRevision(); }
+        @Override public int getSlots() { return split + single.getSlots(); }
+        @Override public ItemStack getStackInSlot(int slot) {
+            return slot < split ? shared.getStackInSlot(slot) : single.getStackInSlot(slot - split);
+        }
+        @Override public void setStackInSlot(int slot, ItemStack stack) {
+            if (slot < split) shared.setStackInSlot(slot, stack);
+            else single.setStackInSlot(slot - split, stack);
+        }
+        @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            return slot < split ? shared.insertItem(slot, stack, simulate) : single.insertItem(slot - split, stack, simulate);
+        }
+        @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            return slot < split ? shared.extractItem(slot, amount, simulate) : single.extractItem(slot - split, amount, simulate);
+        }
+        @Override public int getSlotLimit(int slot) {
+            return slot < split ? shared.getSlotLimit(slot) : single.getSlotLimit(slot - split);
+        }
+        @Override public boolean isItemValid(int slot, ItemStack stack) {
+            return slot < split ? shared.isItemValid(slot, stack) : single.isItemValid(slot - split, stack);
+        }
     }
 
     public int size() { return slots.length; }
@@ -84,8 +135,8 @@ public final class PatternSlotTable {
         return sharedFluids;
     }
 
-    @Nullable FlatItemStorage existingItems() { return sharedItems; }
-    @Nullable FlatFluidStorage existingFluids() { return sharedFluids; }
+    @Nullable public FlatItemStorage existingItems() { return sharedItems; }
+    @Nullable public FlatFluidStorage existingFluids() { return sharedFluids; }
 
     private void notifyChange(int mask) { if (!loading) changed.accept(mask); }
 
@@ -216,6 +267,11 @@ public final class PatternSlotTable {
     public NBTTagCompound writeToNbt() {
         NBTTagCompound root = new NBTTagCompound();
         writeStores(root, sharedItems, sharedFluids);
+        if (!empty(singleItems, null)) {
+            NBTTagCompound singleTag = new NBTTagCompound();
+            StorageBehaviors.ITEMS.write(singleItems, singleTag);
+            root.setTag("SingleItems", singleTag);
+        }
         NBTTagList entries = new NBTTagList();
         for (int i = 0; i < slots.length; i++) {
             SlotBuffer slot = slots[i];
@@ -240,6 +296,10 @@ public final class PatternSlotTable {
             }
             if (sharedItems != null || root.hasKey("Items")) StorageBehaviors.ITEMS.read(sharedItems(), root);
             if (sharedFluids != null || root.hasKey("Fluids")) StorageBehaviors.FLUIDS.read(sharedFluids(), root);
+            if (root.hasKey("SingleItems")) StorageBehaviors.ITEMS.read(singleItems, root.getCompoundTag("SingleItems"));
+            else {
+                for (int i = 0; i < singleItems.getSlots(); i++) singleItems.setStackInSlot(i, ItemStack.EMPTY);
+            }
             NBTTagList entries = root.getTagList("Slots", 10);
             for (int i = 0; i < entries.tagCount(); i++) {
                 NBTTagCompound tag = entries.getCompoundTagAt(i);

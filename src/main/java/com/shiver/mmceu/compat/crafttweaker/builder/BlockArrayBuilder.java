@@ -3,6 +3,7 @@ package com.shiver.mmceu.compat.crafttweaker.builder;
 import com.shiver.mmceu.api.structure.*;
 import com.shiver.mmceu.compat.crafttweaker.ScriptData;
 import com.shiver.mmceu.compat.crafttweaker.callback.AdvancedBlockCheckerCT;
+import com.shiver.mmceu.core.registry.LegacyBlockAliases;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import crafttweaker.annotations.ZenRegister;
 import com.shiver.mmceu.api.structure.StructureAccess;
@@ -34,31 +35,50 @@ public class BlockArrayBuilder {
         return last;
     }
 
-    private static net.minecraft.block.state.IBlockState state(Object value) {
-        if (value instanceof IBlockState) return CraftTweakerMC.getBlockState((IBlockState) value);
+    private static java.util.List<net.minecraft.block.state.IBlockState> states(Object value) {
+        if (value instanceof IBlockState) return java.util.Collections.singletonList(CraftTweakerMC.getBlockState((IBlockState) value));
         if (value instanceof IItemStack) {
             ItemStack stack = (ItemStack) ((IItemStack) value).getInternal();
-            return Block.getBlockFromItem(stack.getItem()).getStateFromMeta(stack.getMetadata());
+            Block block = Block.getBlockFromItem(stack.getItem());
+            if (block instanceof com.shiver.mmceu.hatch.BlockHatch) {
+                return block.getBlockState().getValidStates();
+            }
+            return java.util.Collections.singletonList(block.getStateFromMeta(stack.getMetadata()));
         }
         String text = (String) value;
         int split = text.lastIndexOf('@');
         if (split < 0 && text.indexOf(':') != text.lastIndexOf(':')) split = text.lastIndexOf(':');
         String id = split < 0 ? text : text.substring(0, split);
         ResourceLocation key = NamespaceAliases.parse(id);
-        if (!Block.REGISTRY.containsKey(key)) throw new IllegalArgumentException("Unknown block " + key);
+        int meta = split < 0 ? -1 : Integer.parseInt(text.substring(split + 1));
+        if (!Block.REGISTRY.containsKey(key)) {
+            java.util.List<Block> resolved = LegacyBlockAliases.resolveBlocks(key, meta);
+            if (resolved.isEmpty()) throw new IllegalArgumentException("Unknown block " + key);
+            java.util.List<net.minecraft.block.state.IBlockState> out = new java.util.ArrayList<>();
+            for (Block b : resolved) out.addAll(b.getBlockState().getValidStates());
+            return out;
+        }
         Block block = Block.REGISTRY.getObject(key);
-        return split < 0 ? block.getDefaultState() : block.getStateFromMeta(Integer.parseInt(text.substring(split + 1)));
+        if (split < 0) return block.getBlockState().getValidStates();
+        return java.util.Collections.singletonList(block.getStateFromMeta(meta));
     }
 
     private BlockArrayBuilder add(int x, int y, int z, Object[] choices) {
         BlockPos pos = new BlockPos(x, y, z);
-        net.minecraft.block.state.IBlockState[] states = Arrays.stream(choices).map(BlockArrayBuilder::state)
-                .toArray(net.minecraft.block.state.IBlockState[]::new);
+        java.util.List<net.minecraft.block.state.IBlockState> collected = new java.util.ArrayList<>();
+        for (Object choice : choices) collected.addAll(states(choice));
+        net.minecraft.block.state.IBlockState[] states = collected.toArray(new net.minecraft.block.state.IBlockState[0]);
         last = new BlockArray.Cell(BlockMatcher.of(states));
         for (net.minecraft.block.state.IBlockState state : states) {
-            ResourceLocation key = state.getBlock().getRegistryName();
-            if (key != null && "mmceu".equals(key.getNamespace()) && state.getBlock().hasTileEntity(state))
+            if (state.getBlock() instanceof com.shiver.mmceu.hatch.BlockHatch) {
                 last.kind = FunctionalSlotKind.HATCH;
+                break;
+            }
+            ResourceLocation key = state.getBlock().getRegistryName();
+            if (key != null && "mmceu".equals(key.getNamespace()) && state.getBlock().hasTileEntity(state)) {
+                last.kind = FunctionalSlotKind.HATCH;
+                break;
+            }
         }
         array.cells.put(pos, last);
         return this;

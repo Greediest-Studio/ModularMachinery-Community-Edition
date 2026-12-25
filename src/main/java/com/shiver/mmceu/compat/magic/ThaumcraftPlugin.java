@@ -3,15 +3,24 @@ package com.shiver.mmceu.compat.magic;
 import com.shiver.mmceu.api.hatch.*;
 import com.shiver.mmceu.compat.adapter.AspectResourceType;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
+import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.StorageBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.fml.common.registry.GameRegistry;
 import thaumcraft.api.aspects.*;
 
 public final class ThaumcraftPlugin extends MagicPlugin {
     public ThaumcraftPlugin() { super("thaumcraft"); }
+
+    public static void registerTiles() {
+        BlockHatch.registerFactory(new ResourceLocation("mmceu", "aspect_input"), TileAspectHatch::new);
+        BlockHatch.registerFactory(new ResourceLocation("mmceu", "aspect_output"), TileAspectHatch::new);
+        GameRegistry.registerTileEntity(TileAspectHatch.class, new ResourceLocation("mmceu", "aspect_hatch"));
+    }
     @Override public void registerResources(ResourceTypeRegistry types) {
         AspectResourceType type = AspectResourceType.INSTANCE;
         if (types.ordinalOf(type) < 0) types.register(type);

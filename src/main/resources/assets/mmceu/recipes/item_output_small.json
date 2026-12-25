@@ -1,7 +1,6 @@
 {
     "result": {
-        "item": "mmceu:blockoutputbus",
-        "data": 1
+        "item": "mmceu:item_output_small"
     },
     "pattern": [
         "cmc",
@@ -20,8 +19,7 @@
             "item": "mmceu:itemmodularium"
         },
         "b": {
-            "item": "mmceu:blockoutputbus",
-            "data": 0
+            "item": "mmceu:item_output_tiny"
         }
     }
 }

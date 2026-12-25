@@ -15,8 +15,8 @@ import net.minecraftforge.items.ItemHandlerHelper;
 
 import javax.annotation.Nullable;
 
-/** Filter amounts are target stock per slot on input. Outputs send the full matching stacks. */
-public final class MEHatchTransferBehavior implements HatchBehavior {
+/** Filter amounts are target stock per slot on input. Outputs auto-export all stacks unless filtered. */
+public final class MEHatchTransferBehavior implements MEFlushable {
     private final boolean providerOnly;
     private HatchContext host;
     private MEGridNodeBehavior node;
@@ -24,6 +24,7 @@ public final class MEHatchTransferBehavior implements HatchBehavior {
     private FlatFluidStorage fluids, fluidFilters;
     private long lastNetwork = -1, lastLocal = -1;
     private HatchRole lastRole;
+    private int outputMaxStackSize = Integer.MAX_VALUE;
     private boolean configured, dirty = true, busy;
 
     public MEHatchTransferBehavior() { this(false); }
@@ -54,6 +55,19 @@ public final class MEHatchTransferBehavior implements HatchBehavior {
             setFluidFilter(slot, fluid == null ? null : new FluidStack(fluid, target));
         }
     }
+
+    public int outputMaxStackSize() { return outputMaxStackSize; }
+
+    public void setOutputMaxStackSize(int limit) {
+        if (limit <= 0) throw new IllegalArgumentException("Stack size must be positive");
+        if (outputMaxStackSize == limit && (items == null || items.maxSlotStackSize() == limit)) return;
+        outputMaxStackSize = limit;
+        if (items != null) items.setMaxSlotStackSize(limit);
+        if (host != null) host.notifyContentChanged(ResourceMask.CONTROL);
+    }
+
+    @Nullable public FlatItemStorage itemFilters() { return itemFilters; }
+    @Nullable public FlatFluidStorage fluidFilters() { return fluidFilters; }
 
     public void setItemFilter(int slot, ItemStack filter) {
         long before = itemFilters.getRevision();
@@ -90,12 +104,17 @@ public final class MEHatchTransferBehavior implements HatchBehavior {
     public void writeToNbt(HatchContext ctx, NBTTagCompound tag) {
         if (itemFilters != null) StorageBehaviors.ITEMS.write(itemFilters, tag);
         if (fluidFilters != null) StorageBehaviors.FLUIDS.write(fluidFilters, tag);
+        if (items != null && outputMaxStackSize != Integer.MAX_VALUE) {
+            tag.setInteger("OutputMaxStackSize", outputMaxStackSize);
+        }
     }
 
     @Override
     public void readFromNbt(HatchContext ctx, NBTTagCompound tag) {
         if (itemFilters != null) StorageBehaviors.ITEMS.read(itemFilters, tag);
         if (fluidFilters != null) StorageBehaviors.FLUIDS.read(fluidFilters, tag);
+        outputMaxStackSize = tag.hasKey("OutputMaxStackSize") ? Math.max(1, tag.getInteger("OutputMaxStackSize")) : Integer.MAX_VALUE;
+        if (items != null) items.setMaxSlotStackSize(outputMaxStackSize);
         refreshFilters();
     }
 
@@ -103,17 +122,19 @@ public final class MEHatchTransferBehavior implements HatchBehavior {
 
     @Override
     public void onTick(HatchContext ctx) {
-        if (busy || providerOnly || !configured || !node.online()) return;
-        if (!dirty && lastRole == ctx.ioRole() && lastNetwork == node.version() && lastLocal == localRevision()) return;
+        HatchRole role = ctx.ioRole();
+        if (busy || providerOnly || !node.online()) return;
+        if (role == HatchRole.INPUT && !configured) return;
+        if (!dirty && lastRole == role && lastNetwork == node.version() && lastLocal == localRevision()) return;
         busy = true;
         try {
             MENetworkTransferEndpoint endpoint = node.endpoint();
             dirty = false;
             lastNetwork = node.version();
-            lastRole = ctx.ioRole();
+            lastRole = role;
             ctx.batchChanges(() -> {
                 if (lastRole == HatchRole.INPUT) pull(endpoint);
-                else push(endpoint, items, fluids, true);
+                else push(endpoint, items, fluids, configured);
                 lastLocal = localRevision();
             });
         } catch (RuntimeException ex) {
@@ -191,7 +212,7 @@ public final class MEHatchTransferBehavior implements HatchBehavior {
                 if (stack.isEmpty() || (filtered && !matches(stack))) continue;
                 int moved = endpoint.pushItem(stack.copy());
                 checkAmount(moved, stack.getCount());
-                if (moved > 0) inventory.setStackInSlot(i, ItemHandlerHelper.copyStackWithSize(stack, stack.getCount() - moved));
+                if (moved > 0) inventory.shrinkSlot(i, moved);
             }
         }
         if (tanks != null) {

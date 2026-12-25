@@ -8,11 +8,17 @@ import java.util.*;
 public final class MMCEUCommands extends CommandBase {
     private final Map<String, ICommand> commands = new LinkedHashMap<>();
     public MMCEUCommands(CommandReload reload) {
+        this(reload, new CommandSyntax());
+    }
+    public MMCEUCommands(CommandReload reload, CommandSyntax syntax) {
         for (ICommand cmd : Arrays.asList(new CommandPerf(), new CommandDiagnose(), new CommandBlueprint(),
-                new CommandHand(), reload)) commands.put(cmd.getName().substring(3), cmd);
+                new CommandHand(), syntax, reload)) commands.put(cmd.getName().substring(3), cmd);
     }
     public static void register(FMLServerStartingEvent event, CommandReload reload) {
-        MMCEUCommands tree = new MMCEUCommands(reload);
+        register(event, reload, new CommandSyntax());
+    }
+    public static void register(FMLServerStartingEvent event, CommandReload reload, CommandSyntax syntax) {
+        MMCEUCommands tree = new MMCEUCommands(reload, syntax);
         event.registerServerCommand(tree);
         tree.commands.values().forEach(event::registerServerCommand);
     }

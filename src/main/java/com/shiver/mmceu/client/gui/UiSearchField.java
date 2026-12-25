@@ -2,13 +2,23 @@ package com.shiver.mmceu.client.gui;
 
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 public final class UiSearchField extends UiWidget {
     private final Consumer<String> changed;
+    private final Supplier<String> placeholder;
     private String text = "";
     private boolean focused;
 
-    public UiSearchField(UiRect rect, Consumer<String> changed) { super(rect); this.changed = changed; }
+    public UiSearchField(UiRect rect, Consumer<String> changed) {
+        this(rect, () -> "...", changed);
+    }
+
+    public UiSearchField(UiRect rect, Supplier<String> placeholder, Consumer<String> changed) {
+        super(rect);
+        this.placeholder = placeholder;
+        this.changed = changed;
+    }
     @Override public void blur() { focused = false; }
     public String text() { return text; }
     public boolean matches(String name) { return name.toLowerCase(Locale.ROOT).contains(text.toLowerCase(Locale.ROOT)); }
@@ -30,6 +40,6 @@ public final class UiSearchField extends UiWidget {
     }
     @Override public void draw(PixelTheme.Canvas canvas, int x, int y) {
         canvas.bevel(bounds, true, 0xff323232);
-        canvas.text(bounds, focused ? text + "_" : text.isEmpty() ? "搜索物品" : text, PixelTheme.LIGHT);
+        canvas.text(bounds, focused ? text + "_" : text.isEmpty() ? placeholder.get() : text, PixelTheme.LIGHT);
     }
 }

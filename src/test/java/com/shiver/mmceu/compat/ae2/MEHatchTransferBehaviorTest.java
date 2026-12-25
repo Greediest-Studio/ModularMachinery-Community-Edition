@@ -36,11 +36,15 @@ public class MEHatchTransferBehaviorTest {
 
     @BeforeClass public static void init() {
         Bootstrap.register();
-        new AE2CompatPlugin().registerHatches(SPECS);
+        com.shiver.mmceu.core.registry.ResourceTypeRegistry types = new com.shiver.mmceu.core.registry.ResourceTypeRegistry();
+        new com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin().registerResources(types);
+        AE2CompatPlugin ae2 = new AE2CompatPlugin();
+        ae2.registerResources(types);
+        ae2.registerHatches(SPECS);
     }
 
     private static final class Network implements MEGridBridge, MENetworkTransferEndpoint {
-        int queries, patterns, itemsSent, fluidSent, limit = Integer.MAX_VALUE;
+        int queries, patterns, itemsSent, fluidSent, gasSent, limit = Integer.MAX_VALUE;
         Runnable listener;
         @Override public boolean powered() { return true; }
         @Override public boolean hasChannels() { return true; }
@@ -65,6 +69,18 @@ public class MEHatchTransferBehaviorTest {
             queries++;
             int count = Math.min(offer.amount, limit);
             fluidSent += count;
+            return count;
+        }
+        @Override public Object pullGas(Object request) {
+            queries++;
+            mekanism.api.gas.GasStack gs = (mekanism.api.gas.GasStack) request;
+            return new mekanism.api.gas.GasStack(gs.getGas(), Math.min(gs.amount, limit));
+        }
+        @Override public int pushGas(Object offer) {
+            queries++;
+            mekanism.api.gas.GasStack gs = (mekanism.api.gas.GasStack) offer;
+            int count = Math.min(gs.amount, limit);
+            gasSent += count;
             return count;
         }
     }
@@ -200,16 +216,99 @@ public class MEHatchTransferBehaviorTest {
         FlatFluidStorage out = (FlatFluidStorage) output.behavior(StorageBehavior.class).handler();
         out.fill(new FluidStack(WATER, 400), true);
         out.fill(new FluidStack(LAVA, 300), true);
+        // Unconfigured ME fluid output bus automatically exports all buffered fluids without manual flush.
         output.update();
-        assertEquals(2, network.queries);
+        output.update();
+        assertEquals(700, network.fluidSent);
+        assertEquals(4, network.queries);
+        assertNull(out.getTankDirect(0));
+        assertNull(out.getTankDirect(1));
+
+        // Explicit filter restricts auto-export to matching fluids while leaving others for explicit flush.
         MEHatchTransferBehavior send = output.behavior(MEHatchTransferBehavior.class);
         send.setFluidFilter(0, new FluidStack(LAVA, 1));
+        out.fill(new FluidStack(WATER, 400), true);
+        out.fill(new FluidStack(LAVA, 300), true);
         output.update();
-        assertEquals(300, network.fluidSent);
+        assertEquals(1000, network.fluidSent);
+        assertEquals(400, out.getTankDirect(0).amount);
         assertTrue(send.flushResidualsToNetwork());
-        assertEquals(700, network.fluidSent);
+        assertEquals(1400, network.fluidSent);
         output.update();
-        assertEquals(4, network.queries);
+        assertEquals(6, network.queries);
+    }
+
+    @Test public void unconfiguredItemOutputAutoExportsAndStopsPollingWhenEmpty() {
+        TileHatchTickable tile = bus("item_output");
+        FlatItemStorage items = (FlatItemStorage) tile.behavior(StorageBehavior.class).handler();
+        tile.update();
+        tile.update();
+        assertEquals(0, network.queries);
+        items.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 12));
+        items.setStackInSlot(5, new ItemStack(Items.GOLD_INGOT, 8));
+        network.limit = 10;
+        tile.update();
+        tile.update();
+        assertEquals(2, network.queries);
+        assertEquals(18, network.itemsSent);
+        assertEquals(2, items.getSlotDirect(0).getCount());
+        assertTrue(items.getSlotDirect(5).isEmpty());
+        network.limit = Integer.MAX_VALUE;
+        network.listener.run();
+        tile.update();
+        tile.update();
+        assertEquals(3, network.queries);
+        assertEquals(20, network.itemsSent);
+        assertTrue(items.getSlotDirect(0).isEmpty());
+    }
+
+    @Test public void meGasOutputAutoExportsWithoutFilterAndRespectsExplicitFilter() {
+        mekanism.api.gas.Gas hydrogen = mekanism.api.gas.GasRegistry.getGas("mmceu_test_h2");
+        if (hydrogen == null) hydrogen = mekanism.api.gas.GasRegistry.register(new mekanism.api.gas.Gas("mmceu_test_h2", 0xFFFFFF));
+        mekanism.api.gas.Gas oxygen = mekanism.api.gas.GasRegistry.getGas("mmceu_test_o2");
+        if (oxygen == null) oxygen = mekanism.api.gas.GasRegistry.register(new mekanism.api.gas.Gas("mmceu_test_o2", 0x80C0FF));
+
+        TileHatchTickable input = bus("gas_input");
+        MEGasTransferBehavior pull = input.behavior(MEGasTransferBehavior.class);
+        com.shiver.mmceu.compat.mekanism.FlatGasStorage inStore =
+                input.findStorageHandler(com.shiver.mmceu.compat.mekanism.FlatGasStorage.class);
+        input.update();
+        assertEquals(0, network.queries);
+        pull.setGasFilter(0, new mekanism.api.gas.GasStack(hydrogen, 250));
+        input.update();
+        assertEquals(250, inStore.stored(hydrogen));
+
+        TileHatchTickable output = bus("gas_output");
+        MEGasTransferBehavior push = output.behavior(MEGasTransferBehavior.class);
+        com.shiver.mmceu.compat.mekanism.FlatGasStorage outStore =
+                output.findStorageHandler(com.shiver.mmceu.compat.mekanism.FlatGasStorage.class);
+        outStore.fill(hydrogen, 300, true);
+        outStore.fill(oxygen, 200, true);
+        output.update();
+        output.update();
+        assertEquals(500, network.gasSent);
+        assertEquals(0, outStore.stored(hydrogen));
+        assertEquals(0, outStore.stored(oxygen));
+
+        push.setGasFilter(0, new mekanism.api.gas.GasStack(oxygen, 1));
+        outStore.fill(hydrogen, 150, true);
+        outStore.fill(oxygen, 100, true);
+        output.update();
+        assertEquals(600, network.gasSent);
+        assertEquals(150, outStore.stored(hydrogen));
+        assertEquals(0, outStore.stored(oxygen));
+        assertTrue(push.flushResidualsToNetwork());
+        assertEquals(750, network.gasSent);
+        assertEquals(0, outStore.stored(hydrogen));
+
+        PatternMirrorTile mirror = new PatternMirrorTile(SPECS.getById("mmceu:me_pattern_mirror_image"));
+        MEPatternMirrorBehavior mirrorBehavior = mirror.behavior(MEPatternMirrorBehavior.class);
+        net.minecraft.util.math.BlockPos targetPos = new net.minecraft.util.math.BlockPos(12, 64, -34);
+        mirrorBehavior.setProviderPos(targetPos);
+        NBTTagCompound saved = mirror.writeToNBT(new NBTTagCompound());
+        PatternMirrorTile restored = new PatternMirrorTile(SPECS.getById("mmceu:me_pattern_mirror_image"));
+        restored.readFromNBT(saved);
+        assertEquals(targetPos, restored.behavior(MEPatternMirrorBehavior.class).providerPos());
     }
 
     @Test public void patternsPublishOnReconnectAndPushIsAtomicEvenInsideOuterBatch() {
@@ -287,5 +386,83 @@ public class MEHatchTransferBehaviorTest {
         assertNull(table.get(0));
         assertEquals("b", table.pattern(2));
         assertTrue(table.isEmpty());
+    }
+
+    @Test public void patternMirrorSubscribesToProviderAndRebuildsBusIndexOnRebind() {
+        net.minecraft.util.math.BlockPos providerPos = new net.minecraft.util.math.BlockPos(10, 64, 20);
+        net.minecraft.util.math.BlockPos mirrorPos = new net.minecraft.util.math.BlockPos(12, 64, 20);
+        TileHatchStatic providerTile = provider();
+        PatternMirrorTile mirrorTile = new PatternMirrorTile(SPECS.getById("mmceu:me_pattern_mirror_image"));
+
+        net.minecraft.world.World stubWorld = new net.minecraft.world.World(
+                new net.minecraft.world.storage.SaveHandlerMP(),
+                new net.minecraft.world.storage.WorldInfo(new NBTTagCompound()),
+                new net.minecraft.world.WorldProviderSurface(),
+                new net.minecraft.profiler.Profiler(), false) {
+            @Override protected net.minecraft.world.chunk.IChunkProvider createChunkProvider() { return null; }
+            @Override protected boolean isChunkLoaded(int x, int z, boolean allowEmpty) { return true; }
+            @Override public boolean isBlockLoaded(net.minecraft.util.math.BlockPos pos) { return true; }
+            @Override public net.minecraft.block.state.IBlockState getBlockState(net.minecraft.util.math.BlockPos pos) {
+                return net.minecraft.init.Blocks.AIR.getDefaultState();
+            }
+            @Override public void markChunkDirty(net.minecraft.util.math.BlockPos pos, net.minecraft.tileentity.TileEntity tile) {}
+            @Override public net.minecraft.tileentity.TileEntity getTileEntity(net.minecraft.util.math.BlockPos pos) {
+                if (providerPos.equals(pos)) return providerTile;
+                if (mirrorPos.equals(pos)) return mirrorTile;
+                return null;
+            }
+        };
+        providerTile.setWorld(stubWorld);
+        providerTile.setPos(providerPos);
+        mirrorTile.setWorld(stubWorld);
+        mirrorTile.setPos(mirrorPos);
+        mirrorTile.onLoad();
+
+        // Bind mirror into a Controller's HatchBusIndex BEFORE binding it to the provider.
+        com.shiver.mmceu.core.registry.ResourceTypeRegistry types = new com.shiver.mmceu.core.registry.ResourceTypeRegistry();
+        BuiltinResources.registerAll(types);
+        AtomicInteger wakeups = new AtomicInteger();
+        try (com.shiver.mmceu.machine.ControllerFixture f = new com.shiver.mmceu.machine.ControllerFixture(1, 1, 6)) {
+            com.shiver.mmceu.structure.StructureBlueprint bp = com.shiver.mmceu.structure.StructureBlueprint.builder()
+                    .slot(1, 0, 0, com.shiver.mmceu.api.structure.BlockMatcher.wildcard(net.minecraft.init.Blocks.STONE),
+                            com.shiver.mmceu.api.structure.FunctionalSlotKind.HATCH).build();
+            com.shiver.mmceu.machine.TileController ctrl = new com.shiver.mmceu.machine.TileController(
+                    new com.shiver.mmceu.structure.MachineDefinition(f.definition.meta, bp, f.definition.behavior, f.definition.visual),
+                    net.minecraft.util.EnumFacing.NORTH, f.types, new com.shiver.mmceu.machine.ControllerFixture.Driver());
+            com.shiver.mmceu.api.structure.StructureAccess world = new com.shiver.mmceu.api.structure.StructureAccess() {
+                public boolean isChunkLoaded(int x, int z) { return true; }
+                public net.minecraft.block.state.IBlockState getBlockState(int x, int y, int z) { return f.getBlockState(x, y, z); }
+                public NBTTagCompound getTileNbt(int x, int y, int z) { return null; }
+                public Object getTileEntity(int x, int y, int z) { return mirrorTile; }
+            };
+            ctrl.attach(f.scheduler, f.index, world);
+            while (f.index.pendingCount() > 0) assertTrue(f.validator.tick(world) > 0);
+            assertEquals(mirrorTile.physicalHatchId(), ctrl.sharedHatchIds()[0]);
+            long beforeRouting = ctrl.hatches().routingVersion();
+
+            // Memory Card binds the mirror to the provider while the machine is already formed.
+            mirrorTile.behavior(MEPatternMirrorBehavior.class).setProviderPos(providerPos);
+            assertEquals(providerTile.physicalHatchId(), ctrl.sharedHatchIds()[0]);
+            assertTrue("Binding mirror must rebuild HatchBusIndex buckets",
+                    ctrl.hatches().routingVersion() > beforeRouting);
+
+            // AE2 pushes a pattern into the provider -> mirror MUST forward revision and wake up the controller.
+            MEPatternProviderBehavior providerBehavior = providerTile.behavior(MEPatternProviderBehavior.class);
+            providerBehavior.table().setPattern(0, "mirrored_recipe");
+            long mirrorRevBefore = mirrorTile.getRevision();
+            mirrorTile.subscribe((rev, mask) -> wakeups.incrementAndGet());
+            assertTrue(providerBehavior.pushPattern(0, "mirrored_recipe",
+                    singletonList(new ItemStack(Items.APPLE, 4)), emptyList()));
+            assertTrue("Mirror revision must advance when provider receives pattern",
+                    mirrorTile.getRevision() > mirrorRevBefore);
+            assertTrue("Mirror listener must fire when provider receives pattern", wakeups.get() > 0);
+
+            // Clean detach on unload stops forwarding.
+            int beforeUnload = wakeups.get();
+            mirrorTile.onChunkUnload();
+            providerBehavior.table().sharedItems().extractItem(0, 4, false);
+            assertEquals(beforeUnload, wakeups.get());
+            ctrl.detach();
+        }
     }
 }

@@ -9,6 +9,7 @@ import net.minecraftforge.items.IItemHandlerModifiable;
 import net.minecraftforge.items.ItemHandlerHelper;
 
 import java.util.Arrays;
+import java.util.function.Predicate;
 
 /** Main-thread storage. Internal stacks are replaced, never edited in place. */
 public final class FlatItemStorage implements IItemHandlerModifiable, ResourceHandler, ChangeSource {
@@ -24,16 +25,35 @@ public final class FlatItemStorage implements IItemHandlerModifiable, ResourceHa
 
     private final ItemStack[] slots;
     private final Int2LongOpenHashMap aggregateByItemMeta = new Int2LongOpenHashMap();
-    private final int maxSlotStackSize;
+    private final Predicate<ItemStack> validator;
+    private int maxSlotStackSize;
     private long revision;
 
-    public FlatItemStorage(int size) { this(size, 64); }
+    public FlatItemStorage(int size) { this(size, 64, null); }
 
-    public FlatItemStorage(int size, int maxSlotStackSize) {
+    public FlatItemStorage(int size, int maxSlotStackSize) { this(size, maxSlotStackSize, null); }
+
+    public FlatItemStorage(int size, int maxSlotStackSize, Predicate<ItemStack> validator) {
         if (size < 0 || maxSlotStackSize <= 0) throw new IllegalArgumentException("Invalid item storage size");
         this.maxSlotStackSize = maxSlotStackSize;
+        this.validator = validator;
         slots = new ItemStack[size];
         Arrays.fill(slots, ItemStack.EMPTY);
+    }
+
+    public int maxSlotStackSize() { return maxSlotStackSize; }
+
+    public void setMaxSlotStackSize(int limit) {
+        if (limit <= 0) throw new IllegalArgumentException("Invalid max slot stack size");
+        if (maxSlotStackSize == limit) return;
+        maxSlotStackSize = limit;
+        changed();
+    }
+
+    @Override
+    public boolean isItemValid(int slot, ItemStack stack) {
+        if (slot < 0 || slot >= slots.length) return false;
+        return validator == null || stack.isEmpty() || validator.test(stack);
     }
 
     public static int key(Item item, int meta) {
@@ -65,6 +85,15 @@ public final class FlatItemStorage implements IItemHandlerModifiable, ResourceHa
         if (!ItemStack.areItemStacksEqual(slots[slot], stack)) replace(slot, stack.copy());
     }
 
+    /** Reduces the stored stack count in {@code slot} without enforcing a newly lowered {@code maxSlotStackSize}. */
+    public void shrinkSlot(int slot, int amount) {
+        if (amount <= 0) return;
+        ItemStack old = slots[slot];
+        if (old.isEmpty()) return;
+        int remaining = Math.max(0, old.getCount() - amount);
+        replace(slot, remaining == 0 ? ItemStack.EMPTY : ItemHandlerHelper.copyStackWithSize(old, remaining));
+    }
+
     private void adjust(ItemStack stack, int delta) {
         if (stack.isEmpty()) return;
         int key = key(stack.getItem(), stack.getMetadata());
@@ -84,9 +113,11 @@ public final class FlatItemStorage implements IItemHandlerModifiable, ResourceHa
     public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
         ItemStack old = slots[slot];
         if (stack.isEmpty()) return ItemStack.EMPTY;
+        if (!isItemValid(slot, stack)) return stack.copy();
         if (!old.isEmpty() && !ItemHandlerHelper.canItemStacksStack(old, stack)) return stack.copy();
         int accepted = Math.min(stack.getCount(), maxSlotStackSize - old.getCount());
-        if (!simulate && accepted > 0) {
+        if (accepted <= 0) return stack.copy();
+        if (!simulate) {
             replace(slot, ItemHandlerHelper.copyStackWithSize(stack, old.getCount() + accepted));
         }
         return ItemHandlerHelper.copyStackWithSize(stack, stack.getCount() - accepted);

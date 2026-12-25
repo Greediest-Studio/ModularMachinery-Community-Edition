@@ -2,6 +2,8 @@ package com.shiver.mmceu.recipe.loader;
 
 import com.google.gson.JsonObject;
 import com.shiver.mmceu.api.hatch.HatchRole;
+import com.shiver.mmceu.api.recipe.RecipeCallbacks;
+import com.shiver.mmceu.api.recipe.RecipeCommandContainer;
 import com.shiver.mmceu.api.recipe.RecipeCondition;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.resource.ResourceType;
@@ -43,9 +45,31 @@ final class RecipeJsonParser {
         for (JsonField r : root.field("requirements").list()) lines.add(requirement(r));
         List<RecipeCondition> conditions = new ArrayList<>();
         for (JsonField c : root.entries("conditions")) conditions.add(c.decode(() -> condition(c)));
+        boolean loadJei = root.has("load-jei") ? root.flag("load-jei", true) : root.flag("loadJei", true);
+        String threadName = root.text("thread-name", root.text("threadName", ""));
+        List<String> tooltips = new ArrayList<>();
+        for (JsonField t : root.entries("tooltips")) tooltips.add(t.text());
+        RecipeCommandContainer commands = root.has("commands") ? parseCommands(root.field("commands")) : RecipeCommandContainer.EMPTY;
         result.add(new RecipeDefinitionIR(file.path, id.toString(), machine.toString(), ticks,
                 root.number("priority", 0), root.number("maxParallel", Integer.MAX_VALUE), mask(root, machine),
-                lines, conditions, Collections.emptyList(), false, false, root.text("jeiCategory", "")));
+                lines, conditions, Collections.emptyList(), false, false, root.text("jeiCategory", ""),
+                RecipeCallbacks.EMPTY, loadJei, threadName, tooltips, commands));
+    }
+
+    private static RecipeCommandContainer parseCommands(JsonField field) {
+        RecipeCommandContainer.Builder builder = new RecipeCommandContainer.Builder();
+        for (JsonField start : field.entries("start")) builder.addStart(start.text());
+        for (JsonField proc : field.entries("processing")) {
+            if (proc.value.isJsonObject()) {
+                int tick = proc.has("tick") ? proc.field("tick").integer() : proc.number("trigger-time", 0);
+                boolean rep = proc.flag("repeatable", false);
+                builder.addProcessing(proc.field("command").text(), tick, rep);
+            } else {
+                builder.addProcessing(proc.text());
+            }
+        }
+        for (JsonField finish : field.entries("finish")) builder.addFinish(finish.text());
+        return builder.build();
     }
 
     private int mask(JsonField root, ResourceLocation machine) {
@@ -89,15 +113,23 @@ final class RecipeJsonParser {
             long n = amount.decode(() -> amount.value.getAsBigDecimal().longValueExact());
             if (n < 0) throw amount.error("Negative amount");
         }
-        return r.decode(() -> decode(type, json, role, tick, (float) chance, r.text("selector-tag", "")));
+        boolean fixed = r.has("fixed-amount") ? r.flag("fixed-amount", false) : r.flag("fixedAmount", false);
+        int triggerTime = r.has("trigger-time") ? r.number("trigger-time", 0) : r.number("triggerTime", 0);
+        if (triggerTime < 0) throw r.field(r.has("trigger-time") ? "trigger-time" : "triggerTime").error("Negative trigger time");
+        boolean triggerRepeatable = r.has("trigger-repeatable") ? r.flag("trigger-repeatable", false) : r.flag("triggerRepeatable", false);
+        boolean ignoreOutput = r.has("ignore-output-check") ? r.flag("ignore-output-check", false) : r.flag("ignoreOutputCheck", false);
+        return r.decode(() -> decode(type, json, role, tick, (float) chance, r.text("selector-tag", ""),
+                fixed, triggerTime, triggerRepeatable, ignoreOutput));
     }
 
     private static <K, S, H> RecipeRequirement<K, S, H> decode(ResourceType<K, S, H> type, JsonObject json,
-            HatchRole role, boolean tick, float chance, String tag) {
+            HatchRole role, boolean tick, float chance, String tag,
+            boolean fixed, int triggerTime, boolean triggerRepeatable, boolean ignoreOutput) {
         S stack = type.deserializeFromJson(json);
         if (role == HatchRole.OUTPUT && stack instanceof ItemRequirementStack && !((ItemRequirementStack) stack).isExact())
             throw new IllegalArgumentException("Output requires a concrete item");
-        return new RecipeRequirement<>(type, role, stack, tick, chance, tag, true, false);
+        return new RecipeRequirement<>(type, role, stack, tick, chance, tag, triggerTime == 0, false,
+                fixed, triggerTime, triggerRepeatable, ignoreOutput);
     }
 
     private static RecipeCondition condition(JsonField c) {

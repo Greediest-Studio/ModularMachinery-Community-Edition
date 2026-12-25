@@ -61,6 +61,7 @@ public class RecipePrimer {
     protected final List<RecipeRequirement<?, ?, ?>> requirements = new ArrayList<>();
     private final List<RecipeOptions> options = new ArrayList<>();
     private final List<String> tooltips = new ArrayList<>();
+    private final RecipeCommandContainer.Builder commands = new RecipeCommandContainer.Builder();
     private final RecipeCallbacks.Builder callbacks = new RecipeCallbacks.Builder();
     private final List<DynamicOutputAdder> dynamic = new ArrayList<>();
 
@@ -129,6 +130,14 @@ public class RecipePrimer {
                 line.indexable, line.zeroable, true);
     }
 
+    public RecipePrimer addStartCommand(String command) { commands.addStart(command); return this; }
+    public RecipePrimer addProcessingCommand(String command) { commands.addProcessing(command); return this; }
+    public RecipePrimer addProcessingCommand(String command, int triggerTick, boolean repeatable) {
+        commands.addProcessing(command, triggerTick, repeatable);
+        return this;
+    }
+    public RecipePrimer addFinishCommand(String command) { commands.addFinish(command); return this; }
+
     public RecipeDefinitionIR definition() {
         int limit = parallel ? Math.addExact(Math.multiplyExact(maxParallel, multiplier), bonus) : 1;
         List<RecipeRequirement<?, ?, ?>> fixed = new ArrayList<>();
@@ -139,7 +148,11 @@ public class RecipePrimer {
             if (option.catalyst || option.random != null || option.min >= 0
                     || option.checker != null || !option.modifiers.isEmpty() || option.durability > 0) {
                 checks.add(new ScriptItemCheck(line, option, duration));
-            } else fixed.add(option.unaffected ? fixedAmount(line) : line);
+            } else {
+                fixed.add(option.unaffected || option.trigger > 0 || option.ignoreOutput
+                        ? line.withExecutionOptions(option.unaffected, option.trigger, option.repeatable, option.ignoreOutput)
+                        : line);
+            }
         }
         for (DynamicOutputAdder adder : dynamic) checks.add(ScriptItemCheck.outputs(adder));
         if (maxThreads != Integer.MAX_VALUE) {
@@ -154,7 +167,8 @@ public class RecipePrimer {
             });
         }
         return new RecipeDefinitionIR("CT " + id, id.toString(), machine.toString(), duration, priority, limit,
-                modeMask(), fixed, conditions, checks, recipeTick, factoryTick, loadJei ? category : "", callbacks.build());
+                modeMask(), fixed, conditions, checks, recipeTick, factoryTick, category, callbacks.build(),
+                loadJei, thread, tooltips, commands.build());
     }
 
     @ZenMethod

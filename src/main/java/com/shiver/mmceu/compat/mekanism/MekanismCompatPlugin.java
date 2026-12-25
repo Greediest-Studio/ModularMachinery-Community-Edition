@@ -39,12 +39,20 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
         family(registry, HatchTier.INSANE, 64000);
     }
 
+    public static HatchBehavior gasStorage(int tanks, int capacity, boolean oneGasOneSlot) {
+        return StorageBehaviors.custom(GAS, () -> new FlatGasStorage(tanks, capacity, oneGasOneSlot), CODEC);
+    }
+
+    public static HatchBehavior gasCapability() {
+        return new GasCapability();
+    }
+
     private static void family(HatchRegistry registry, HatchTier tier, int capacity) {
         for (HatchRole role : new HatchRole[]{HatchRole.INPUT, HatchRole.OUTPUT}) {
             String prefix = role == HatchRole.INPUT ? "gas_input_" : "gas_output_";
             registry.register(HatchSpec.builder(prefix + tier.getName()).role(role).tier(tier).resource(GAS)
-                    .behavior(StorageBehaviors.custom(GAS, () -> new FlatGasStorage(1, capacity, true), CODEC))
-                    .behavior(new GasCapability()).guiSchema(HatchGuiSchema.singleBarWithHeader()).build());
+                    .behavior(gasStorage(1, capacity, true))
+                    .behavior(gasCapability()).guiSchema(HatchGuiSchema.singleBarWithHeader()).build());
         }
     }
 

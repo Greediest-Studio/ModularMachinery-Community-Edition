@@ -7,6 +7,7 @@ import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BiFunction;
 
 /** Flatten each compiled bucket once. Pagination never changes the recipe registered with JEI. */
 public final class FlowRecipeModel {
@@ -30,9 +31,26 @@ public final class FlowRecipeModel {
             details.add(key + (condition.parameters().isEmpty() ? "" : " " + condition.parameters()));
         }
         conditions = Collections.unmodifiableList(details);
-        header = "并行 " + (recipe.maxParallel == Integer.MAX_VALUE ? "∞" : recipe.maxParallel)
-                + "  模式 " + (recipe.requiredModeMask == -1 ? "任意" : "0x" + Integer.toHexString(recipe.requiredModeMask))
+        header = "×" + (recipe.maxParallel == Integer.MAX_VALUE ? "∞" : recipe.maxParallel)
+                + "  " + (recipe.requiredModeMask == -1 ? "*" : "0x" + Integer.toHexString(recipe.requiredModeMask))
                 + "  " + recipe.durationTicks + "t";
+    }
+
+    public String formatHeader(BiFunction<String, Object[], String> tr) {
+        String parallel = recipe.maxParallel == Integer.MAX_VALUE ? "∞" : Integer.toString(recipe.maxParallel);
+        String mode = recipe.requiredModeMask == -1
+                ? tr.apply("jei.mmceu.recipe.mode_any", new Object[0])
+                : "0x" + Integer.toHexString(recipe.requiredModeMask);
+        return tr.apply("jei.mmceu.recipe.header", new Object[]{parallel, mode, recipe.durationTicks});
+    }
+
+    public List<String> formatCustomTooltips(java.util.function.Function<String, String> localizer) {
+        if (recipe.tooltips.isEmpty()) return Collections.emptyList();
+        List<String> out = new ArrayList<>(recipe.tooltips.size());
+        for (String tip : recipe.tooltips) {
+            out.add(localizer.apply(tip));
+        }
+        return Collections.unmodifiableList(out);
     }
 
     private static List<RecipeRequirement<?, ?, ?>> flatten(CompiledRecipe recipe, boolean input) {

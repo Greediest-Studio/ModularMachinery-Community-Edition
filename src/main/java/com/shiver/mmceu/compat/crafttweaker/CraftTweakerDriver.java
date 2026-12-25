@@ -33,6 +33,7 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
     private long[] checks;
     private boolean formed;
     private int structureModifiers;
+    private long lastControlFingerprint = Long.MIN_VALUE;
 
     @Override public boolean onRegistryReloaded(RegistrySnapshot next, ReloadPolicy policy) {
         boolean keep = super.onRegistryReloaded(next, policy);
@@ -59,7 +60,11 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         if (resources == null || indexed != book()) resources = book().resources();
         return resources;
     }
-    @Override public void bound(TileController tile) { controller = new MachineController(tile, this); }
+    @Override public void bound(TileController tile) {
+        super.bound(tile);
+        controller = new MachineController(tile, this);
+        if (tile.ownerUuid() != null) controller.owner(tile.ownerUuid(), tile.ownerName());
+    }
     public void refresh() {
         indexed = null;
         invalidateInventory();
@@ -110,7 +115,7 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         controller.collectAdjustments(scoped);
         thread.collect(scoped);
         if (handles(recipe.id, RecipeCheckEvent.class)) {
-            int cap = Math.min(recipe.maxParallel, controller.getController().structure().definition.behavior.defaultParallelLimit);
+            int cap = Math.min(recipe.maxParallel, effectiveParallel(controller.getController()));
             ActiveMachineRecipe preview = new ActiveMachineRecipe(recipe.id, recipe.durationTicks, cap, context.groupId());
             controller.beginCheck(scoped);
             try {
@@ -147,10 +152,15 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
 
     @Override public void structureChanged(boolean now) {
         int count = 0;
-        if (now) for (MultiBlockModifierReplacement replacement : bridge.liveBuilders().modifiers(machine)) {
-            if (!replacement.matches(controller.getController())) continue;
-            for (RecipeModifier modifier : replacement.modifiers)
-                controller.addModifier("mmceu:structure/" + count++, modifier);
+        lastControlFingerprint = Long.MIN_VALUE;
+        if (now) {
+            TileController tile = controller.getController();
+            syncHatchControls(tile, true);
+            for (MultiBlockModifierReplacement replacement : bridge.liveBuilders().modifiers(machine)) {
+                if (!replacement.matches(tile)) continue;
+                for (RecipeModifier modifier : replacement.modifiers)
+                    controller.addModifier("mmceu:structure/" + count++, modifier);
+            }
         }
         for (int i = count; i < structureModifiers; i++) controller.removeModifier("mmceu:structure/" + i);
         structureModifiers = count;
@@ -158,20 +168,81 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         else if (formed) bridge.post(now ? STRUCTURE_UPDATE : STRUCTURE_BROKEN, new MachineStructureUpdateEvent(controller));
         formed = now;
     }
+
+    private static int effectiveParallel(TileController tile) {
+        int base = tile.structure().definition.behavior.defaultParallelLimit;
+        return tile.hatches().effectiveParallelLimit(base);
+    }
+
+    @Override public com.shiver.mmceu.api.machine.SearchProposal prepare(TileController tile, int slot,
+            com.shiver.mmceu.api.machine.SearchVersionSnapshot versions, long tick) {
+        syncHatchControls(tile, false);
+        return super.prepare(tile, slot, versions, tick);
+    }
+
+    private void syncHatchControls(TileController tile, boolean force) {
+        if (tile == null || tile.hatches() == null || controller == null) return;
+        java.util.List<com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior> smarts = tile.hatches().smartInterfaces();
+        java.util.List<com.shiver.mmceu.hatch.TileHatch> smartTiles = tile.hatches().smartInterfaceTiles();
+        java.util.List<com.shiver.mmceu.hatch.behavior.UpgradeBehavior> buses = tile.hatches().upgradeBuses();
+        if (smarts.isEmpty() && buses.isEmpty()) return;
+
+        long fp = tile.hatches().routingVersion() * 31L;
+        for (com.shiver.mmceu.hatch.TileHatch st : smartTiles) fp = fp * 31L + st.getRevision();
+        for (com.shiver.mmceu.hatch.behavior.UpgradeBehavior bus : buses) fp = fp * 31L + bus.handler().getRevision();
+        if (!force && fp == lastControlFingerprint) return;
+        lastControlFingerprint = fp;
+
+        // Sync Smart Interface hatches into MachineController smart data map.
+        for (int i = 0; i < smarts.size(); i++) {
+            com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior behavior = smarts.get(i);
+            String typeKey = behavior.typeKey();
+            if (typeKey == null || typeKey.isEmpty()) continue;
+            net.minecraft.util.math.BlockPos hPos = smartTiles.get(i).getPos();
+            SmartInterfaceData existing = controller.getSmartInterfaceData(typeKey);
+            if (existing == null || Math.abs(existing.getValue() - behavior.value()) > 1e-4f) {
+                controller.update(new SmartInterfaceData(hPos, tile.machineId(), typeKey, behavior.value()));
+            }
+        }
+        // Sync Upgrade Bus items into MachineController installed upgrades when upgrade buses are attached.
+        if (!buses.isEmpty()) {
+            java.util.List<MachineUpgrade> found = new java.util.ArrayList<>();
+            for (com.shiver.mmceu.hatch.behavior.UpgradeBehavior bus : buses) {
+                com.shiver.mmceu.hatch.storage.FlatItemStorage inv = bus.handler();
+                for (int s = 0; s < inv.getSlots(); s++) {
+                    net.minecraft.item.ItemStack stack = inv.getStackInSlot(s);
+                    if (stack.isEmpty()) continue;
+                    for (MachineUpgrade upg : bridge.itemUpgrades(stack)) {
+                        if (upg.getType().accepts(tile.machineId())) found.add(upg);
+                    }
+                }
+            }
+            if (!found.isEmpty() || !controller.installed().isEmpty()) {
+                controller.syncBusUpgrades(found);
+            }
+        }
+    }
     @Override public void machineTick(TileController tile, long tick) {
+        syncHatchControls(tile, false);
         bridge.post(MACHINE_TICK, new MachineTickEvent(controller, Phase.START));
         bridge.post(MACHINE_TICK, new MachineTickEvent(controller, Phase.END));
     }
     @Override public void started(ExecutionSlotView slot) {
+        super.started(slot);
         RecipeThread thread = controller.thread(slot.slotIndex());
         RecipeExecution execution = execution(slot.slotIndex());
-        thread.started(Math.min(execution.recipe.maxParallel, controller.getController().structure().definition.behavior.defaultParallelLimit),
+        thread.started(Math.min(execution.recipe.maxParallel, effectiveParallel(controller.getController())),
                 execution.group);
         bridge.post(RECIPE_START, new RecipeStartEvent(controller, thread));
         if (thread instanceof FactoryRecipeThread)
             bridge.post(FACTORY_RECIPE_START, new FactoryRecipeStartEvent((FactoryRecipeThread) thread, controller));
     }
     @Override public void recipeTick(TileController tile, ExecutionSlotView slot, long tick) {
+        super.recipeTick(tile, slot, tick);
+        if (!slot.active()
+                || (slot instanceof com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot s && s.isProgressPrevented())) {
+            return;
+        }
         RecipeThread thread = controller.thread(slot.slotIndex());
         for (Phase phase : Phase.values()) {
             RecipeTickEvent event = new RecipeTickEvent(controller, thread, phase);

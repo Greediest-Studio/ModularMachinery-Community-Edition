@@ -12,9 +12,12 @@ import java.util.function.ToIntFunction;
 
 public final class CompiledRecipe {
     public final ResourceLocation id, machineId;
-    public final String jeiCategory;
+    public final String jeiCategory, threadName;
+    public final boolean visibleInJei;
+    public final List<String> tooltips;
+    public final RecipeCommandContainer commands;
     public final int durationTicks, priority, maxParallel, requiredModeMask, requiredInputResourceMask;
-    public final boolean hasPerTickRequirement, hasRecipeOrFactoryTickEvent, recipeTick, factoryTick;
+    public final boolean hasPerTickRequirement, hasTriggerRequirement, hasRecipeOrFactoryTickEvent, recipeTick, factoryTick;
     public final boolean hasPreCheckMutator, hasZeroableInput, hasOverlappingInputs;
     public final RecipeCallbacks callbacks;
     public final PreCheckHook preCheck;
@@ -75,6 +78,10 @@ public final class CompiledRecipe {
         id = base.id;
         machineId = base.machineId;
         jeiCategory = base.jeiCategory;
+        threadName = base.threadName;
+        visibleInJei = base.visibleInJei;
+        tooltips = base.tooltips;
+        commands = base.commands;
         durationTicks = base.durationTicks;
         priority = base.priority;
         maxParallel = base.maxParallel;
@@ -87,6 +94,7 @@ public final class CompiledRecipe {
         hasRecipeOrFactoryTickEvent = base.hasRecipeOrFactoryTickEvent;
         conditions = base.conditions;
         hasPerTickRequirement = base.hasPerTickRequirement;
+        hasTriggerRequirement = base.hasTriggerRequirement;
         hasZeroableInput = true;
         hasOverlappingInputs = base.hasOverlappingInputs;
         requiredInputResourceMask = 0;
@@ -100,6 +108,11 @@ public final class CompiledRecipe {
         id = b.id;
         machineId = b.machine;
         jeiCategory = b.jeiCategory;
+        threadName = b.threadName;
+        visibleInJei = b.visibleInJei;
+        tooltips = b.tooltips.isEmpty() ? java.util.Collections.emptyList()
+                : java.util.Collections.unmodifiableList(new ArrayList<>(b.tooltips));
+        commands = b.commands;
         durationTicks = b.duration;
         priority = b.priority;
         maxParallel = b.cap;
@@ -113,17 +126,25 @@ public final class CompiledRecipe {
         conditions = b.conditions.toArray(new RecipeCondition[0]);
         inputs = group(b.lines, HatchRole.INPUT, ordinal);
         outputs = group(b.lines, HatchRole.OUTPUT, ordinal);
-        boolean tick = false, zero = false, overlap = false;
+        boolean tick = false, trigger = false, zero = false, overlap = false;
         int mask = 0;
         for (Bucket bucket : inputs) {
             overlap |= bucket.size() > 1;
             for (RecipeRequirement<?, ?, ?> line : bucket.entries) {
+                if (line.isTriggered()) {
+                    zero = true;
+                    continue;
+                }
                 zero |= line.zeroable || !line.indexable;
                 if (!line.zeroable) mask |= 1 << bucket.ordinal;
             }
         }
-        for (RecipeRequirement<?, ?, ?> line : b.lines) tick |= line.perTick;
+        for (RecipeRequirement<?, ?, ?> line : b.lines) {
+            tick |= line.perTick;
+            trigger |= line.isTriggered();
+        }
         hasPerTickRequirement = tick;
+        hasTriggerRequirement = trigger;
         hasZeroableInput = zero;
         hasOverlappingInputs = overlap;
         requiredInputResourceMask = mask;
@@ -177,7 +198,9 @@ public final class CompiledRecipe {
     public CompiledRecipe withAdditional(List<RecipeRequirement<?, ?, ?>> extra,
                                          ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
         Builder builder = new Builder(machineId, id).priority(priority).duration(durationTicks).parallel(maxParallel)
-                .events(recipeTick, factoryTick).modes(requiredModeMask).jeiCategory(jeiCategory).preCheck(preCheck).callbacks(callbacks);
+                .events(recipeTick, factoryTick).modes(requiredModeMask).jeiCategory(jeiCategory)
+                .visibleInJei(visibleInJei).threadName(threadName).tooltips(tooltips).commands(commands)
+                .preCheck(preCheck).callbacks(callbacks);
         for (RecipeCondition condition : conditions) builder.when(condition);
         for (Bucket bucket : inputs) for (RecipeRequirement<?, ?, ?> line : bucket.entries) builder.add(line);
         for (Bucket bucket : outputs) for (RecipeRequirement<?, ?, ?> line : bucket.entries) builder.add(line);
@@ -187,7 +210,10 @@ public final class CompiledRecipe {
 
     public static final class Builder {
         private final ResourceLocation id, machine;
-        private String jeiCategory = "";
+        private String jeiCategory = "", threadName = "";
+        private boolean visibleInJei = true;
+        private final List<String> tooltips = new ArrayList<>();
+        private RecipeCommandContainer commands = RecipeCommandContainer.EMPTY;
         private final List<RecipeRequirement<?, ?, ?>> lines = new ArrayList<>();
         private final List<RecipeCondition> conditions = new ArrayList<>();
         private int duration = 1, priority, cap = Integer.MAX_VALUE, modes = ~0;
@@ -202,6 +228,17 @@ public final class CompiledRecipe {
         public Builder duration(int ticks) { duration = ticks; return this; }
         public Builder priority(int value) { priority = value; return this; }
         public Builder jeiCategory(String value) { jeiCategory = Objects.requireNonNull(value); return this; }
+        public Builder visibleInJei(boolean value) { visibleInJei = value; return this; }
+        public Builder threadName(String value) { threadName = value == null ? "" : value.trim(); return this; }
+        public Builder tooltips(List<String> values) {
+            tooltips.clear();
+            if (values != null) for (String s : values) if (s != null) tooltips.add(s);
+            return this;
+        }
+        public Builder commands(RecipeCommandContainer value) {
+            commands = value == null ? RecipeCommandContainer.EMPTY : value;
+            return this;
+        }
         public Builder parallel(int value) { cap = value; return this; }
         public Builder modes(int mask) { modes = mask; return this; }
         public Builder events(boolean recipe, boolean factory) { recipeTick = recipe; factoryTick = factory; return this; }

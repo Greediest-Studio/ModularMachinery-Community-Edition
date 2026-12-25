@@ -38,8 +38,8 @@ public final class CompatPluginManager {
     }
 
     public CompatPluginManager registerDefaults() {
-        return register("appliedenergistics2", "com.shiver.mmceu.compat.ae2.AE2CompatPlugin")
-                .register("mekanism", "com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin")
+        return register("mekanism", "com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin")
+                .register("appliedenergistics2", "com.shiver.mmceu.compat.ae2.AE2CompatPlugin")
                 .register("astralsorcery", "com.shiver.mmceu.compat.magic.AstralSorceryPlugin")
                 .register("bloodmagic", "com.shiver.mmceu.compat.magic.BloodMagicPlugin")
                 .register("botania", "com.shiver.mmceu.compat.magic.BotaniaPlugin")
@@ -49,7 +49,8 @@ public final class CompatPluginManager {
                 .register("thaumicaugmentation", "com.shiver.mmceu.compat.magic.ThaumicAugmentationPlugin")
                 .register("theoneprobe", "com.shiver.mmceu.compat.top.TopCompatPlugin")
                 .register("gregtech", "com.shiver.mmceu.compat.gtceu.GTCEuCompatPlugin")
-                .register("fluxnetworks", "com.shiver.mmceu.compat.fluxnetworks.FluxNetworksCompatPlugin");
+                .register("fluxnetworks", "com.shiver.mmceu.compat.fluxnetworks.FluxNetworksCompatPlugin")
+                .register("redstoneflux", "com.shiver.mmceu.compat.rf.RFCompatPlugin");
     }
 
     public Map<String, Throwable> failures() { return Collections.unmodifiableMap(failures); }

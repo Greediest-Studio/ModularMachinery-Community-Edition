@@ -78,7 +78,7 @@ final class ItemAllocation {
         for (int s = 0; s < slots; s++) remaining[s] = ledger.amountAt(s);
         for (int i = 0; i < rows; i++) {
             RecipeRequirement<?, ?, ?> line = b.get(i);
-            if (ticking && !line.perTick) continue;
+            if (line.isTriggered() || (ticking && !line.perTick)) continue;
             long unit = ParallelRecipeSolver.scale(((ItemRequirementStack) line.stack).amount(), multiplier);
             long demand = ResourceAmounts.required(unit, line.chance == 0 || line.fixedAmount ? 1 : parallel);
             if (demand < 0) return false;
@@ -139,7 +139,7 @@ final class ItemAllocation {
         List<Object> handlers = scope.handlers(b.ordinal, true, "");
         for (int i = 0; i < rows; i++) {
             RecipeExecution.Line line = lines[offset + i];
-            if (line.stack == null || tick != line.requirement.perTick) continue;
+            if (line.stack == null || line.requirement.isTriggered() || tick != line.requirement.perTick) continue;
             for (int s = 0; s < slots; s++) {
                 int count = Math.toIntExact(flow[i * slots + s]);
                 if (count == 0) continue;

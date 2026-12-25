@@ -18,20 +18,22 @@ public class PacketRegistryTest {
     // Wire compatibility pins. Changing the plan requires reviewing all four combinations.
     @Test
     public void optionalPacketsDoNotShiftOtherIds() {
-        WireTable full = checkPlan(true, true, 10, "f51f26f3714909da");
-        WireTable core = checkPlan(false, false, 8, "e04d3758e9192a3c");
-        WireTable ae2 = checkPlan(true, false, 9, "5720d1ad5903a6db");
-        WireTable astral = checkPlan(false, true, 9, "c6080ad38283aab7");
+        WireTable full = checkPlan(true, true, 12, "7f8ea3e8dc59082f");
+        WireTable core = checkPlan(false, false, 9, "c766d9390f048e46");
+        WireTable ae2 = checkPlan(true, false, 11, "f9cc10b5a14918e1");
+        WireTable astral = checkPlan(false, true, 10, "b9f33a02d8222a0f");
         for (WireTable subset : new WireTable[]{core, ae2, astral}) {
             assertTrue(full.rows.containsAll(subset.rows));
             assertTrue(subset.rows.containsAll(core.rows));
         }
-        assertEquals(10, full.encoders.size());
+        assertEquals(12, full.encoders.size());
         assertEquals(Integer.valueOf(6), core.encoders.get(com.shiver.mmceu.client.gui.PanelSnapshot.class));
         assertEquals(Integer.valueOf(7), core.encoders.get(com.shiver.mmceu.client.gui.HatchAction.class));
         assertEquals(Integer.valueOf(5), core.encoders.get(PktStructureDiagnostic.class));
         assertEquals(Integer.valueOf(8), ae2.encoders.get(com.shiver.mmceu.compat.ae2.PktPatternAction.class));
         assertEquals(Integer.valueOf(9), astral.encoders.get(com.shiver.mmceu.compat.magic.PktStarlight.class));
+        assertEquals(Integer.valueOf(10), core.encoders.get(PktSyncSelection.class));
+        assertEquals(Integer.valueOf(11), ae2.encoders.get(com.shiver.mmceu.compat.ae2.PktMEStackSize.class));
     }
 
     private static WireTable checkPlan(boolean ae2, boolean astral, int count, String hash) {

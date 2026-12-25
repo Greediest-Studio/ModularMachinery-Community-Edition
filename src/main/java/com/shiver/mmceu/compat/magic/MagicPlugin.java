@@ -18,13 +18,18 @@ abstract class MagicPlugin implements ICompatPlugin {
     }
 
     protected final void pair(HatchRegistry registry, String name, long capacity, Supplier<HatchBehavior> behavior) {
+        pair(registry, name, capacity, behavior, null);
+    }
+
+    protected final void pair(HatchRegistry registry, String name, long capacity, Supplier<HatchBehavior> behavior,
+                              java.util.function.Predicate<net.minecraft.item.ItemStack> itemFilter) {
         MagicResourceType type = MagicResourceType.of(name);
         for (HatchRole role : new HatchRole[]{HatchRole.INPUT, HatchRole.OUTPUT}) {
             if (role == HatchRole.OUTPUT && type.detector) continue;
             String suffix = role == HatchRole.INPUT ? "_input" : "_output";
             HatchSpec.Builder spec = HatchSpec.builder(name + suffix).role(role).resource(type);
             // An orb is an inventory slot, never an ingredient of the machine.
-            if (name.equals("life_essence")) spec.behavior(new com.shiver.mmceu.hatch.behavior.UpgradeBehavior(1));
+            if (name.equals("life_essence")) spec.behavior(new com.shiver.mmceu.hatch.behavior.UpgradeBehavior(1, itemFilter));
             spec.behavior(StorageBehaviors.custom(type, () -> new MagicBuffer(type,
                     Math.multiplyExact(capacity, type.scale)), MagicBuffer.CODEC));
             if (behavior != null) spec.behavior(behavior);

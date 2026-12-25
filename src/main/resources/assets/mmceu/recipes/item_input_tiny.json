@@ -1,7 +1,6 @@
 {
     "result": {
-        "item": "mmceu:blockinputbus",
-        "data": 0
+        "item": "mmceu:item_input_tiny"
     },
     "pattern": [
         "h",

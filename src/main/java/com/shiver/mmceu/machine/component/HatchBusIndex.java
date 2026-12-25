@@ -9,8 +9,13 @@ import com.shiver.mmceu.api.structure.FunctionalSlot;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.TileHatch;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
+import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
+import com.shiver.mmceu.hatch.behavior.ParallelEqualizerBehavior;
+import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
+import com.shiver.mmceu.hatch.behavior.UpgradeBehavior;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +32,11 @@ public final class HatchBusIndex {
     private Bucket[] buckets = new Bucket[0];
     private int[] offsets;
     private boolean mainThread;
+    private List<ParallelBehavior> parallelHatches = Collections.emptyList();
+    private List<ParallelEqualizerBehavior> equalizerHatches = Collections.emptyList();
+    private List<UpgradeBehavior> upgradeBuses = Collections.emptyList();
+    private List<SmartInterfaceBehavior> smartInterfaces = Collections.emptyList();
+    private List<TileHatch> smartInterfaceTiles = Collections.emptyList();
 
     public HatchBusIndex(ResourceTypeRegistry registry, Runnable wakeup) {
         this.registry = registry;
@@ -57,9 +67,11 @@ public final class HatchBusIndex {
         @Override public void onHatchChanged(long revision, int mask) {
             if (index >= live.length || live[index] != this) return;
             int nextGroup = selectedGroup == null ? group : selectedGroup.groupId();
-            if (role != tile.ioRole() || group != nextGroup) {
+            long nextPhysicalId = tile.physicalHatchId();
+            if (role != tile.ioRole() || group != nextGroup || ids[index] != nextPhysicalId) {
                 group = nextGroup;
                 role = tile.ioRole();
+                ids[index] = nextPhysicalId;
                 rebuildBuckets();
             }
             versions.set(index, revision);
@@ -94,6 +106,11 @@ public final class HatchBusIndex {
         buckets = new Bucket[0];
         offsets = new int[registry.size() * ROLES + 1];
         mainThread = false;
+        parallelHatches = Collections.emptyList();
+        equalizerHatches = Collections.emptyList();
+        upgradeBuses = Collections.emptyList();
+        smartInterfaces = Collections.emptyList();
+        smartInterfaceTiles = Collections.emptyList();
     }
 
     private static <H> void collect(TileHatch tile, ResourceType<?, ?, H> type, List<Object> values) {
@@ -149,7 +166,49 @@ public final class HatchBusIndex {
             }
         }
         buckets = result.toArray(new Bucket[0]);
+        List<ParallelBehavior> parallels = new ArrayList<>();
+        List<ParallelEqualizerBehavior> equalizers = new ArrayList<>();
+        List<UpgradeBehavior> upgrades = new ArrayList<>();
+        List<SmartInterfaceBehavior> smarts = new ArrayList<>();
+        List<TileHatch> smartTiles = new ArrayList<>();
+        for (Binding binding : live) {
+            ParallelBehavior p = binding.tile.behavior(ParallelBehavior.class);
+            if (p != null) parallels.add(p);
+            ParallelEqualizerBehavior eq = binding.tile.behavior(ParallelEqualizerBehavior.class);
+            if (eq != null) equalizers.add(eq);
+            UpgradeBehavior u = binding.tile.behavior(UpgradeBehavior.class);
+            if (u != null && binding.tile.spec().role() == HatchRole.CONTROL) upgrades.add(u);
+            SmartInterfaceBehavior s = binding.tile.behavior(SmartInterfaceBehavior.class);
+            if (s != null) {
+                smarts.add(s);
+                smartTiles.add(binding.tile);
+            }
+        }
+        parallelHatches = parallels.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(parallels);
+        equalizerHatches = equalizers.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(equalizers);
+        upgradeBuses = upgrades.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(upgrades);
+        smartInterfaces = smarts.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(smarts);
+        smartInterfaceTiles = smartTiles.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(smartTiles);
     }
+
+    /** When Parallel Controllers are attached, sum their configured parallel limits, capped by the machine limit. */
+    public int effectiveParallelLimit(int machineLimit) {
+        if (parallelHatches.isEmpty()) return Math.max(1, machineLimit);
+        long total = 0;
+        for (ParallelBehavior behavior : parallelHatches) {
+            total += Math.max(1, behavior.parallel());
+        }
+        return (int) Math.max(1L, Math.min(Math.max(1, machineLimit), total));
+    }
+
+    public List<ParallelBehavior> parallelHatches() { return parallelHatches; }
+    public boolean hasParallelEqualizer() {
+        for (ParallelEqualizerBehavior eq : equalizerHatches) if (eq.enabled()) return true;
+        return false;
+    }
+    public List<UpgradeBehavior> upgradeBuses() { return upgradeBuses; }
+    public List<SmartInterfaceBehavior> smartInterfaces() { return smartInterfaces; }
+    public List<TileHatch> smartInterfaceTiles() { return smartInterfaceTiles; }
 
     public int first(int ordinal, HatchRole role) { return offsets[ordinal * ROLES + role.ordinal()]; }
     public int end(int ordinal, HatchRole role) { return offsets[ordinal * ROLES + role.ordinal() + 1]; }

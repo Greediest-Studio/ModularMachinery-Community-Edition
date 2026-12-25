@@ -87,10 +87,10 @@ public class HatchSpecAndTileSplitTest {
     public void allStandardFamiliesHaveDistinctCanonicalIdsAndPassiveTiles() {
         HatchRegistry registry = new HatchRegistry();
         BuiltinHatches.registerAll(registry);
-        assertEquals(58, registry.size());
+        assertEquals(70, registry.size());
         assertEquals(28, registry.byRole(HatchRole.INPUT).size());
         assertEquals(27, registry.byRole(HatchRole.OUTPUT).size());
-        assertEquals(3, registry.byRole(HatchRole.CONTROL).size());
+        assertEquals(15, registry.byRole(HatchRole.CONTROL).size());
         assertEquals(6, registry.byTier(HatchTier.INSANE).size());
         int ticking = 0;
         for (HatchSpec spec : registry.all()) {

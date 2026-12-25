@@ -1,7 +1,6 @@
 {
     "result": {
-        "item": "mmceu:blockenergyoutputhatch",
-        "data": 0
+        "item": "mmceu:energy_output_tiny"
     },
     "pattern": [
         "ere",

@@ -52,6 +52,7 @@ public final class ExecutionSlotPool {
     public final class Slot implements ExecutionSlotView {
         private final int index;
         private final ResourceLocation preset;
+        private final String threadName;
         private SlotState state = SlotState.IDLE;
         private ResourceLocation recipe, last;
         private int parallel;
@@ -69,6 +70,11 @@ public final class ExecutionSlotPool {
             tile.slotsChanged();
         }
         public void preventProgress() { skipProgress = true; }
+        public boolean isProgressPrevented() { return skipProgress; }
+        public void stall(BlockingReason reason) {
+            skipProgress = true;
+            if (reason != null && reason != BlockingReason.NONE) stalled = reason;
+        }
         public void modifiersChanged() {
             driver.invalidateInventory();
             tile.requestSearch();
@@ -82,7 +88,14 @@ public final class ExecutionSlotPool {
         private Slot(int index) {
             this.index = index;
             preset = driver.presetRecipe(index);
+            String core = "";
+            if (tile != null && tile.structure() != null && tile.structure().definition != null) {
+                List<String> cores = tile.structure().definition.meta.coreThreads;
+                if (index < cores.size() && cores.get(index) != null) core = cores.get(index);
+            }
+            threadName = core;
         }
+        public String threadName() { return threadName; }
         public ResourceLocation presetRecipe() { return preset; }
         public SlotState state() { return state; }
         public ResourceLocation lastRecipe() { return last; }
@@ -114,6 +127,7 @@ public final class ExecutionSlotPool {
     private final List<Slot> view;
     private boolean paused = true;
     private BlockingReason stalled = BlockingReason.NONE;
+    private int searchFrom;
 
     public ExecutionSlotPool(TileController tile, RecipeDriver driver, int capacity) {
         this.tile = tile;
@@ -125,6 +139,30 @@ public final class ExecutionSlotPool {
 
     public List<Slot> view() { return view; }
     public BlockingReason stalled() { return stalled; }
+
+    /**
+     * Dynamically allocates an equalized per-slot parallel cap from {@code totalCap} across remaining idle
+     * slots, accounting for parallelism already consumed by active threads.
+     */
+    public static int equalizedParallelCap(List<Slot> slots, int totalCap) {
+        int cap = Math.max(1, totalCap);
+        if (slots == null || slots.size() <= 1) return cap;
+        long used = 0;
+        int idle = 0;
+        for (Slot slot : slots) {
+            if (slot.active()) used += Math.max(0, slot.parallelism());
+            else idle++;
+        }
+        int remainingSlots = Math.max(1, idle);
+        long remainingBudget = cap - used;
+        if (remainingBudget <= 0) return 1;
+        long share = (remainingBudget + remainingSlots - 1) / remainingSlots;
+        return (int) Math.max(1L, Math.min(remainingBudget, share));
+    }
+
+    public int equalizedParallelCap(int totalCap) {
+        return equalizedParallelCap(view, totalCap);
+    }
     public int freeSlot() {
         for (Slot s : slots) if (!s.active()) return s.index;
         return -1;
@@ -134,8 +172,14 @@ public final class ExecutionSlotPool {
         return false;
     }
 
+    public void resetSearchCursor() { searchFrom = 0; }
+    public void advanceSearchCursor(int nextSlotIndex) { searchFrom = Math.max(0, nextSlotIndex); }
+
     public SearchProposal prepare(SearchVersionSnapshot versions, long tick) {
-        for (Slot slot : slots) {
+        int start = searchFrom < slots.length ? searchFrom : 0;
+        searchFrom = 0;
+        for (int i = start; i < slots.length; i++) {
+            Slot slot = slots[i];
             if (slot.active()) continue;
             SearchProposal input = driver.prepare(tile, slot.index, versions, tick);
             if (input != null) return input;

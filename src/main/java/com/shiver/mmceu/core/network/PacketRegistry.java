@@ -37,6 +37,8 @@ public final class PacketRegistry {
         plan.add(SERVER, com.shiver.mmceu.client.gui.HatchAction.class);
         plan.optional(ae2, SERVER, () -> com.shiver.mmceu.compat.ae2.PktPatternAction.class);
         plan.optional(astralSorcery, CLIENT, () -> com.shiver.mmceu.compat.magic.PktStarlight.class);
+        plan.add(CLIENT, PktSyncSelection.class);
+        plan.optional(ae2, SERVER, () -> com.shiver.mmceu.compat.ae2.PktMEStackSize.class);
         return new PacketRegistry(plan.entries);
     }
 

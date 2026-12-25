@@ -11,6 +11,7 @@ import com.shiver.mmceu.hatch.resource.*;
 import com.shiver.mmceu.recipe.condition.*;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fluids.FluidRegistry;
 import org.junit.BeforeClass;
@@ -125,5 +126,35 @@ public class FlowRecipeLayoutTest {
         model.click(model.layout.project.x, model.layout.project.y, () -> fail(), actions::incrementAndGet);
         assertEquals(2, actions.get());
         System.out.println("28 inputs + 24 outputs, page counts " + counts + ", 52 unique, 13 custom renderer calls");
+    }
+
+    @Test public void meInputRecipeTransferMergesDuplicatesAndPreservesExistingFilters() {
+        ItemStack[] existing = new ItemStack[16];
+        int[] targets = new int[16];
+        existing[0] = new ItemStack(Items.IRON_INGOT, 1);
+        targets[0] = 4;
+        existing[1] = new ItemStack(Items.GOLD_INGOT, 1);
+        targets[1] = 8;
+
+        List<MEInputRecipeTransferHandler.SlotAssignment> updates = MEInputRecipeTransferHandler.planTransfers(
+                existing, targets, Arrays.asList(
+                        new ItemStack(Items.IRON_INGOT, 6),
+                        new ItemStack(Items.IRON_INGOT, 2),
+                        new ItemStack(Items.DIAMOND, 3)));
+        assertEquals(2, updates.size());
+        assertEquals(0, updates.get(0).slot);
+        assertEquals(Items.IRON_INGOT, updates.get(0).template.getItem());
+        assertEquals(8, updates.get(0).target);
+        assertEquals(2, updates.get(1).slot);
+        assertEquals(Items.DIAMOND, updates.get(1).template.getItem());
+        assertEquals(3, updates.get(1).target);
+
+        // Apply updates and re-transferring a smaller subset produces zero redundant changes.
+        existing[0] = updates.get(0).template;
+        targets[0] = updates.get(0).target;
+        existing[2] = updates.get(1).template;
+        targets[2] = updates.get(1).target;
+        assertTrue(MEInputRecipeTransferHandler.planTransfers(existing, targets,
+                Arrays.asList(new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.GOLD_INGOT, 5))).isEmpty());
     }
 }

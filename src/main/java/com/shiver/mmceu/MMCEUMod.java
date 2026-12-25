@@ -61,6 +61,7 @@ public final class MMCEUMod {
 
     private ReloadCoordinator reload;
     private CommandReload command;
+    private com.shiver.mmceu.core.command.CommandSyntax syntaxCommand;
 
     @Mod.EventHandler public void preInit(FMLPreInitializationEvent event) throws IOException {
         event.getModMetadata().version = Tags.VERSION;
@@ -81,7 +82,10 @@ public final class MMCEUMod {
         CompatPluginManager plugins = new CompatPluginManager().registerDefaults();
         plugins.load(types, hatches);
         plugins.failures().forEach((id, error) -> LOG.error("Cannot initialize " + id, error));
-        HatchJsonLoader.load(Files.createDirectories(root.resolve("hatches")), hatches);
+        Path hatchesDir = Files.createDirectories(root.resolve("hatches"));
+        HatchJsonLoader.load(hatchesDir, hatches);
+        syntaxCommand = new com.shiver.mmceu.core.command.CommandSyntax(machines, recipes, hatchesDir);
+        ModContent.discoverDedicatedControllers(MMCEUConfig.current.inputDirectory(machines));
         MinecraftForge.EVENT_BUS.register(new ModContent());
         MMCEUNetwork.register(Loader.isModLoaded("appliedenergistics2"), Loader.isModLoaded("astralsorcery"));
         AdapterRegistry adapters = new AdapterRegistry();
@@ -92,6 +96,7 @@ public final class MMCEUMod {
                 () -> MMCEUConfig.current.inputDirectory(recipes),
                 ct ? CraftTweakerIRBridge.GLOBAL::snapshot : () -> new DefinitionIRBundle.Builder().build());
         if (ct) {
+            com.shiver.mmceu.machine.BlockController.setDriverFactory(CraftTweakerIRBridge.GLOBAL::driver);
             ZenUtilsReloadBridge bridge = new ZenUtilsReloadBridge(CraftTweakerIRBridge.GLOBAL, reload);
             bridge.install();
             command = new CommandReload(bridge::reload);
@@ -107,13 +112,19 @@ public final class MMCEUMod {
         proxy.postInit();
     }
 
+    public synchronized void ensureInitialLoad() {
+        if (RegistryHolder.GLOBAL.current() == null && reload != null) {
+            CommandReload.report(null, reload.reload());
+        }
+    }
+
     @Mod.EventHandler public void loadComplete(FMLLoadCompleteEvent event) {
-        if (event.getSide().isClient()) CommandReload.report(null, reload.reload());
+        ensureInitialLoad();
     }
 
     @Mod.EventHandler public void serverStarting(FMLServerStartingEvent event) {
-        MMCEUCommands.register(event, command);
-        CommandReload.report(null, reload.reload());
+        MMCEUCommands.register(event, command, syntaxCommand != null ? syntaxCommand : new com.shiver.mmceu.core.command.CommandSyntax());
+        ensureInitialLoad();
     }
 
     @Mod.EventHandler public void serverStopping(FMLServerStoppingEvent event) {

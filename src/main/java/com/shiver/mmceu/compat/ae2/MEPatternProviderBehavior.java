@@ -87,7 +87,7 @@ public final class MEPatternProviderBehavior implements HatchBehavior {
 
     @Override
     public <H> void collectResourceHandlers(HatchContext ctx, ResourceType<?, ?, H> type, List<H> out) {
-        if (type == BuiltinResources.ITEM) out.add(type.handlerClass().cast(table.sharedItems()));
+        if (type == BuiltinResources.ITEM) out.add(type.handlerClass().cast(table.sharedItemHandler()));
         if (type == BuiltinResources.FLUID) out.add(type.handlerClass().cast(table.sharedFluids()));
     }
 

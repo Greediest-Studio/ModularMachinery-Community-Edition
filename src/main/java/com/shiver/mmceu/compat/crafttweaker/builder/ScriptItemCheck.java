@@ -28,8 +28,8 @@ import static com.shiver.mmceu.hatch.resource.BuiltinResources.ITEM;
 final class ScriptItemCheck implements PreCheckHook {
     private final RecipeRequirement<?, ?, ?> line;
     private final IngredientArrayPrimer random;
-    private final int min, max, damage, duration;
-    private final boolean catalyst, fixed;
+    private final int min, max, damage, duration, trigger;
+    private final boolean catalyst, fixed, repeatable, ignoreOutput;
     private final AdvancedItemCheckerCT checker;
     private final AdvancedItemModifierCT[] modifiers;
     private final RecipeModifier[] factors;
@@ -44,6 +44,9 @@ final class ScriptItemCheck implements PreCheckHook {
         damage = options.durability;
         catalyst = options.catalyst;
         fixed = options.unaffected;
+        trigger = options.trigger;
+        repeatable = options.repeatable;
+        ignoreOutput = options.ignoreOutput;
         checker = options.checker;
         modifiers = options.modifiers.toArray(new AdvancedItemModifierCT[0]);
         factors = options.catalysts.toArray(new RecipeModifier[0]);
@@ -78,7 +81,7 @@ final class ScriptItemCheck implements PreCheckHook {
 
     private void require(PreCheckContext context, HatchRole role, ItemRequirementStack cost) {
         context.require(new RecipeRequirement<>(ITEM, role, cost, false, line.chance, line.selectorTag,
-                false, false, fixed));
+                false, false, fixed, trigger, repeatable, ignoreOutput));
     }
 
     @Override public void check(PreCheckContext context) {

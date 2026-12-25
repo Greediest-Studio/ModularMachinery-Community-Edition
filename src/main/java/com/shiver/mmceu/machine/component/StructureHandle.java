@@ -6,8 +6,11 @@ import com.shiver.mmceu.api.structure.StructureAccess;
 import com.shiver.mmceu.api.structure.StructureControllerHost;
 import com.shiver.mmceu.api.structure.StructureDiagnostic;
 import com.shiver.mmceu.api.structure.StructureState;
+import com.shiver.mmceu.core.block.TileCasing;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.RegistrySnapshot;
 import com.shiver.mmceu.core.registry.ReloadPolicy;
+import com.shiver.mmceu.structure.StructureSection;
 import com.shiver.mmceu.structure.WorldStructureIndex;
 import net.minecraft.util.ResourceLocation;
 import com.shiver.mmceu.structure.CompiledDynamicPattern;
@@ -75,11 +78,18 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         compiled = replacement == null ? null : replacement.compiled.get(facing);
         version++;
         if (!keep) {
+            int[] previousRepeats = repeats;
+            boolean wasFormed = state == StructureState.FORMED;
             state = beforeUnload = StructureState.UNFORMED;
             repeats = new int[compiled == null ? 0 : compiled.dynamicPatternCount()];
             hatches.clear();
             modifiers.replaceStructure(java.util.Collections.emptyMap());
+            if (wasFormed && MMCEUConfig.current.server.resetCasingColorOnUnform) {
+                syncCasingColors(previousRepeats, false, TileCasing.UNDYED);
+            }
             onDiagnosticUpdated(new StructureDiagnostic.Builder().build());
+        } else if (replacement != null) {
+            syncCasingColors(repeats, true, replacement.visual.displayColor);
         }
         if (index != null && compiled != null) index.register(this);
     }
@@ -94,6 +104,13 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     public void detach() {
         hatches.clear();
         world = null;
+    }
+
+    /** Clears machine-applied casing colors when the controller block itself is broken while formed. */
+    public void resetCasingColorsIfFormed() {
+        if (state == StructureState.FORMED && MMCEUConfig.current.server.resetCasingColorOnUnform) {
+            syncCasingColors(repeats, false, TileCasing.UNDYED);
+        }
     }
 
     @Override public int originX() { return origin.getX(); }
@@ -145,6 +162,40 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         modifiers.replaceStructure(factors);
     }
 
+    private void syncCasingColors(int[] activeRepeats, boolean apply, int rgb) {
+        if (world == null || compiled == null) return;
+        for (int s = 0; s < compiled.sectionCount(); s++) {
+            StructureSection section = compiled.section(s);
+            for (int idx = section.nextIndex(0); idx >= 0; idx = section.nextIndex(idx + 1)) {
+                int x = originX() + section.offsetX + (idx & 15);
+                int y = originY() + section.offsetY + (idx >>> 8);
+                int z = originZ() + section.offsetZ + ((idx >>> 4) & 15);
+                updateCasingAt(x, y, z, apply, rgb);
+            }
+        }
+        int limit = Math.min(activeRepeats.length, compiled.dynamicPatternCount());
+        for (int i = 0; i < limit; i++) {
+            CompiledDynamicPattern p = compiled.dynamicPattern(i);
+            for (int r = 0; r < activeRepeats[i]; r++) {
+                int ox = originX() + p.offsetX(r);
+                int oy = originY() + p.offsetY(r);
+                int oz = originZ() + p.offsetZ(r);
+                for (int j = 0; j < p.slice.size(); j++) {
+                    updateCasingAt(ox + p.slice.x(j), oy + p.slice.y(j), oz + p.slice.z(j), apply, rgb);
+                }
+            }
+        }
+    }
+
+    private void updateCasingAt(int x, int y, int z, boolean apply, int rgb) {
+        if (!world.isChunkLoaded(x >> 4, z >> 4)) return;
+        Object tile = world.getTileEntity(x, y, z);
+        if (tile instanceof TileCasing casing) {
+            if (apply) casing.applyMachineColor(rgb);
+            else casing.clearMachineColor();
+        }
+    }
+
     @Override public void onStructureFormed(int[] counts) {
         if (counts.length != compiled.dynamicPatternCount()) throw new IllegalArgumentException("Repeat count");
         for (int i = 0; i < counts.length; i++) compiled.dynamicPattern(i).checkRepeats(counts[i]);
@@ -152,15 +203,21 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         version++;
         state = StructureState.FORMED;
         rebuild();
+        if (definition != null) syncCasingColors(repeats, true, definition.visual.displayColor);
         listener.topologyChanged(false);
     }
 
     @Override public void onStructureBroken(StructureDiagnostic faults) {
+        int[] previousRepeats = repeats;
+        boolean wasFormed = state == StructureState.FORMED;
         version++;
         state = StructureState.UNFORMED;
         repeats = new int[compiled.dynamicPatternCount()];
         hatches.clear();
         modifiers.replaceStructure(java.util.Collections.emptyMap());
+        if (wasFormed && MMCEUConfig.current.server.resetCasingColorOnUnform) {
+            syncCasingColors(previousRepeats, false, TileCasing.UNDYED);
+        }
         onDiagnosticUpdated(faults);
         listener.topologyChanged(true);
     }

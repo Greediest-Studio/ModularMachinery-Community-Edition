@@ -21,15 +21,27 @@ import net.minecraftforge.items.IItemHandler;
 import java.util.*;
 
 /** AE node and terminal inventory. The hatch behavior owns processing buffers and blocking semantics. */
-public final class PatternProviderTile extends TileHatchTickable implements PatternInterfaceHost,
+public final class PatternProviderTile extends TileHatchStatic implements PatternInterfaceHost,
         IGridProxyable, IAEAppEngInventory {
-    private final AppEngInternalInventory patterns = new AppEngInternalInventory(this, PatternSlotTable.DEFAULT_SLOTS, 1);
+    private final AppEngInternalInventory patterns = new AppEngInternalInventory(this, PatternSlotTable.DEFAULT_SLOTS, 1) {
+        @Override public boolean isItemValid(int slot, ItemStack stack) {
+            return !stack.isEmpty() && stack.getItem() instanceof appeng.api.implementations.ICraftingPatternItem;
+        }
+        @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            return isItemValid(slot, stack) ? super.insertItem(slot, stack, simulate) : stack;
+        }
+    };
     private final AENetworkProxy proxy = new AENetworkProxy(this, "proxy", ItemStack.EMPTY, true);
     private final DualityInterface duality = new DualityInterface(proxy, this);
     public PatternProviderTile() { proxy.setFlags(GridFlags.REQUIRE_CHANNEL); }
     public PatternProviderTile(HatchSpec spec) { super(spec); proxy.setFlags(GridFlags.REQUIRE_CHANNEL); }
     @Override public TileHatch hatch() { return this; }
     @Override public AppEngInternalInventory patternInventory() { return patterns; }
+    @Override public net.minecraftforge.items.IItemHandlerModifiable guiItemHandler() { return patterns; }
+    @Override public net.minecraftforge.items.IItemHandlerModifiable extraGuiItemHandler() {
+        MEPatternProviderBehavior prov = provider();
+        return prov == null ? null : prov.table().singleItems();
+    }
     @Override public DualityInterface getInterfaceDuality() { return duality; }
     @Override public TileHatch getTileEntity() { return this; }
     @Override public TileHatch getTile() { return this; }
@@ -53,17 +65,38 @@ public final class PatternProviderTile extends TileHatchTickable implements Patt
     }
     @appeng.api.networking.events.MENetworkEventSubscribe
     public void power(appeng.api.networking.events.MENetworkPowerStatusChange event) {
-        behavior(MEGridNodeBehavior.class).onPowerChanged(proxy.isPowered());
+        MEGridNodeBehavior link = behavior(MEGridNodeBehavior.class);
+        if (link != null) link.onPowerChanged(proxy.isPowered());
     }
     @appeng.api.networking.events.MENetworkEventSubscribe
     public void channels(appeng.api.networking.events.MENetworkChannelsChanged event) {
-        behavior(MEGridNodeBehavior.class).onChannelsChanged(proxy.getNode().meetsChannelRequirements());
+        MEGridNodeBehavior link = behavior(MEGridNodeBehavior.class);
+        if (link != null && proxy.getNode() != null) link.onChannelsChanged(proxy.getNode().meetsChannelRequirements());
     }
     @Override public IGridNode getGridNode(AEPartLocation side) { return proxy.getNode(); }
     @Override public IGridNode getActionableNode() { return proxy.getNode(); }
     @Override public AECableType getCableConnectionType(AEPartLocation side) { return AECableType.SMART; }
     @Override public void securityBreak() { world.destroyBlock(pos, true); }
     @Override public void saveChanges() { markDirty(); }
+    @Override public void placedBy(net.minecraft.entity.EntityLivingBase placer) {
+        super.placedBy(placer);
+        if (placer instanceof net.minecraft.entity.player.EntityPlayer player) proxy.setOwner(player);
+    }
+    @Override public void dropContents(net.minecraft.world.World world, net.minecraft.util.math.BlockPos pos) {
+        super.dropContents(world, pos);
+        for (int i = 0; i < patterns.getSlots(); i++) {
+            ItemStack stack = patterns.getStackInSlot(i);
+            if (!stack.isEmpty()) net.minecraft.inventory.InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack.copy());
+        }
+        MEPatternProviderBehavior prov = provider();
+        if (prov != null) {
+            com.shiver.mmceu.hatch.storage.FlatItemStorage single = prov.table().singleItems();
+            for (int i = 0; i < single.getSlots(); i++) {
+                ItemStack stack = single.getSlotDirect(i);
+                if (!stack.isEmpty()) net.minecraft.inventory.InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack.copy());
+            }
+        }
+    }
     @Override public void onLoad() {
         super.onLoad();
         if (!world.isRemote) { proxy.onReady(); gridChanged(); }

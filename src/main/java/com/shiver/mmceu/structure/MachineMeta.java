@@ -1,6 +1,7 @@
 package com.shiver.mmceu.structure;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 
 import java.util.ArrayList;
@@ -9,14 +10,44 @@ import java.util.List;
 import java.util.Objects;
 
 public final class MachineMeta {
+    public static final class JeiCategorySpec {
+        public final String key;
+        public final String displayName;
+        public final ItemStack icon;
+        public final int priority;
+
+        public JeiCategorySpec(String key, String displayName, ItemStack icon, int priority) {
+            this.key = Objects.requireNonNull(key);
+            this.displayName = displayName == null ? "" : displayName;
+            this.icon = icon == null || icon.isEmpty() ? ItemStack.EMPTY : icon.copy();
+            this.priority = priority;
+        }
+    }
+
     public final ResourceLocation id;
     public final String translationKey, displayName;
     public final int color, maxExecutionSlots;
     public final List<String> modes;
     public final boolean requiresBlueprint;
+    public final List<JeiCategorySpec> jeiCategories;
+    public final List<String> coreThreads;
 
     public MachineMeta(ResourceLocation id, String translationKey, String displayName, int color,
                        List<String> modes, int maxExecutionSlots, boolean requiresBlueprint) {
+        this(id, translationKey, displayName, color, modes, maxExecutionSlots, requiresBlueprint,
+                Collections.emptyList(), Collections.emptyList());
+    }
+
+    public MachineMeta(ResourceLocation id, String translationKey, String displayName, int color,
+                       List<String> modes, int maxExecutionSlots, boolean requiresBlueprint,
+                       List<JeiCategorySpec> jeiCategories) {
+        this(id, translationKey, displayName, color, modes, maxExecutionSlots, requiresBlueprint,
+                jeiCategories, Collections.emptyList());
+    }
+
+    public MachineMeta(ResourceLocation id, String translationKey, String displayName, int color,
+                       List<String> modes, int maxExecutionSlots, boolean requiresBlueprint,
+                       List<JeiCategorySpec> jeiCategories, List<String> coreThreads) {
         if ((color & 0xff000000) != 0 || maxExecutionSlots < 1) throw new IllegalArgumentException("Invalid RGB or slots");
         this.id = NamespaceAliases.normalize(id);
         this.translationKey = Objects.requireNonNull(translationKey);
@@ -25,6 +56,12 @@ public final class MachineMeta {
         this.modes = immutableStrings(modes);
         this.maxExecutionSlots = maxExecutionSlots;
         this.requiresBlueprint = requiresBlueprint;
+        List<JeiCategorySpec> cats = new ArrayList<>();
+        if (jeiCategories != null) {
+            for (JeiCategorySpec cat : jeiCategories) cats.add(Objects.requireNonNull(cat));
+        }
+        this.jeiCategories = Collections.unmodifiableList(cats);
+        this.coreThreads = coreThreads == null ? Collections.emptyList() : immutableStrings(coreThreads);
     }
 
     static List<String> immutableStrings(List<String> values) {

@@ -2,7 +2,7 @@
   "type": "minecraft:crafting_shaped",
   "pattern": [
     "IRI",
-    "RPR",
+    "RCR",
     "IRI"
   ],
   "key": {
@@ -12,8 +12,8 @@
     "R": {
       "item": "minecraft:redstone"
     },
-    "P": {
-      "item": "mmceu:blockparallelcontroller",
+    "C": {
+      "item": "mmceu:blockcasing",
       "data": 0
     }
   },

@@ -3,6 +3,8 @@ package com.shiver.mmceu.client.gui;
 import com.shiver.mmceu.api.machine.MachineState;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason;
+import com.shiver.mmceu.machine.component.ExecutionSlotPool;
+import com.shiver.mmceu.machine.component.ModifierLedger;
 import com.shiver.mmceu.structure.StructureDiagnosticCodec;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.client.Minecraft;
@@ -23,6 +25,8 @@ import java.util.List;
 import static com.shiver.mmceu.core.network.PacketBufUtil.*;
 
 public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnapshot, IMessage> {
+    private static final int MAX_ENTRIES = 4096;
+
     int window;
     BlockPos pos;
     NBTTagCompound hatch;
@@ -36,15 +40,71 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
         else diagnostic = ControllerDiagnosticModel.capture((TileController) panel.tile);
     }
 
-    private static void lines(ByteBuf buf, List<String> values) {
-        buf.writeInt(values.size());
-        for (String value : values) writeUtf8(buf, value);
+    private static void writeModifiers(ByteBuf buf, List<ControllerDiagnosticModel.ModifierEntry> entries) {
+        buf.writeInt(entries.size());
+        for (ControllerDiagnosticModel.ModifierEntry e : entries) {
+            buf.writeByte(e.layer.ordinal());
+            buf.writeLong(e.sourceKey);
+            buf.writeInt(e.ordinal);
+            buf.writeDouble(e.input);
+            buf.writeDouble(e.output);
+            buf.writeDouble(e.duration);
+        }
     }
-    private static List<String> lines(ByteBuf buf) {
+
+    private static List<ControllerDiagnosticModel.ModifierEntry> readModifiers(ByteBuf buf) {
         int count = buf.readInt();
-        if (count < 0 || count > buf.readableBytes()) throw new IllegalArgumentException("Invalid row count");
-        List<String> result = new ArrayList<>();
-        for (int i = 0; i < count; i++) result.add(readUtf8(buf));
+        if (count < 0 || count > MAX_ENTRIES) throw new IllegalArgumentException("Invalid modifier count");
+        ModifierLedger.Layer[] layers = ModifierLedger.Layer.values();
+        List<ControllerDiagnosticModel.ModifierEntry> result = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            int ord = buf.readUnsignedByte();
+            if (ord >= layers.length) throw new IllegalArgumentException("Invalid modifier layer");
+            result.add(new ControllerDiagnosticModel.ModifierEntry(
+                    layers[ord], buf.readLong(), buf.readInt(),
+                    buf.readDouble(), buf.readDouble(), buf.readDouble()));
+        }
+        return result;
+    }
+
+    private static void writeSlots(ByteBuf buf, List<ControllerDiagnosticModel.SlotEntry> entries) {
+        buf.writeInt(entries.size());
+        for (ControllerDiagnosticModel.SlotEntry s : entries) {
+            buf.writeInt(s.slotIndex);
+            buf.writeByte(s.state.ordinal());
+            buf.writeBoolean(s.active);
+            if (s.active) {
+                buf.writeInt(s.parallelism);
+                buf.writeLong(s.elapsedTicks);
+                buf.writeLong(s.durationTicks);
+                buf.writeBoolean(s.recipeId != null);
+                if (s.recipeId != null) writeResourceLocation(buf, s.recipeId);
+            }
+        }
+    }
+
+    private static List<ControllerDiagnosticModel.SlotEntry> readSlots(ByteBuf buf) {
+        int count = buf.readInt();
+        if (count < 0 || count > MAX_ENTRIES) throw new IllegalArgumentException("Invalid slot count");
+        ExecutionSlotPool.SlotState[] states = ExecutionSlotPool.SlotState.values();
+        List<ControllerDiagnosticModel.SlotEntry> result = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            int slotIndex = buf.readInt();
+            int ord = buf.readUnsignedByte();
+            if (ord >= states.length) throw new IllegalArgumentException("Invalid slot state");
+            boolean active = buf.readBoolean();
+            int parallel = 0;
+            long elapsed = 0L, duration = 0L;
+            ResourceLocation recipeId = null;
+            if (active) {
+                parallel = buf.readInt();
+                elapsed = buf.readLong();
+                duration = buf.readLong();
+                if (buf.readBoolean()) recipeId = readResourceLocation(buf);
+            }
+            result.add(new ControllerDiagnosticModel.SlotEntry(
+                    slotIndex, states[ord], active, parallel, elapsed, duration, recipeId));
+        }
         return result;
     }
 
@@ -60,10 +120,11 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
         writeResourceLocation(buf, d.machine);
         buf.writeByte(d.facing.getHorizontalIndex()).writeByte(d.state.ordinal()).writeByte(d.reason.ordinal());
         buf.writeDouble(d.avgMicros).writeDouble(d.p95Micros).writeDouble(d.p99Micros).writeInt(d.mode);
-        lines(buf, d.modifiers);
-        lines(buf, d.slots);
+        writeModifiers(buf, d.modifierEntries);
+        writeSlots(buf, d.slotEntries);
         StructureDiagnosticCodec.write(buf, d.diagnostic);
     }
+
     @Override public void fromBytes(ByteBuf buf) {
         window = buf.readInt();
         pos = readBlockPos(buf);
@@ -72,15 +133,24 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
             return;
         }
         ResourceLocation machine = readResourceLocation(buf);
-        diagnostic = new ControllerDiagnosticModel(pos, machine, EnumFacing.byHorizontalIndex(buf.readUnsignedByte()),
-                MachineState.values()[buf.readUnsignedByte()], BlockingReason.values()[buf.readUnsignedByte()],
-                buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readInt(), lines(buf), lines(buf),
-                StructureDiagnosticCodec.read(buf));
+        EnumFacing facing = EnumFacing.byHorizontalIndex(buf.readUnsignedByte());
+        MachineState[] machineStates = MachineState.values();
+        int stateOrd = buf.readUnsignedByte();
+        if (stateOrd >= machineStates.length) throw new IllegalArgumentException("Invalid machine state");
+        BlockingReason[] reasons = BlockingReason.values();
+        int reasonOrd = buf.readUnsignedByte();
+        if (reasonOrd >= reasons.length) throw new IllegalArgumentException("Invalid blocking reason");
+        diagnostic = new ControllerDiagnosticModel(pos, machine, facing,
+                machineStates[stateOrd], reasons[reasonOrd],
+                buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readInt(),
+                readModifiers(buf), readSlots(buf), StructureDiagnosticCodec.read(buf));
     }
+
     @Override public IMessage onMessage(PanelSnapshot message, MessageContext context) {
         if (context.side == Side.CLIENT) Client.receive(message, context);
         return null;
     }
+
     @SideOnly(Side.CLIENT)
     private static final class Client {
         static void receive(PanelSnapshot data, MessageContext context) {

@@ -9,7 +9,8 @@ public final class RecipeRequirement<K, S, H> {
     public final ResourceType<K, S, H> type;
     public final HatchRole io;
     public final S stack;
-    public final boolean perTick, indexable, zeroable, fixedAmount;
+    public final boolean perTick, indexable, zeroable, fixedAmount, triggerRepeatable, ignoreOutputCheck;
+    public final int triggerTime;
     public final float chance;
     public final String selectorTag;
 
@@ -19,14 +20,21 @@ public final class RecipeRequirement<K, S, H> {
 
     public RecipeRequirement(ResourceType<K, S, H> type, HatchRole io, S stack, boolean perTick, float chance,
                              String selectorTag, boolean indexable, boolean zeroable) {
-        this(type, io, stack, perTick, chance, selectorTag, indexable, zeroable, false);
+        this(type, io, stack, perTick, chance, selectorTag, indexable, zeroable, false, 0, false, false);
     }
 
     public RecipeRequirement(ResourceType<K, S, H> type, HatchRole io, S stack, boolean perTick, float chance,
                              String selectorTag, boolean indexable, boolean zeroable, boolean fixedAmount) {
+        this(type, io, stack, perTick, chance, selectorTag, indexable, zeroable, fixedAmount, 0, false, false);
+    }
+
+    public RecipeRequirement(ResourceType<K, S, H> type, HatchRole io, S stack, boolean perTick, float chance,
+                             String selectorTag, boolean indexable, boolean zeroable, boolean fixedAmount,
+                             int triggerTime, boolean triggerRepeatable, boolean ignoreOutputCheck) {
         this.fixedAmount = fixedAmount;
         if (io != HatchRole.INPUT && io != HatchRole.OUTPUT) throw new IllegalArgumentException("Expected input or output");
         if (!(chance >= 0 && chance <= 1)) throw new IllegalArgumentException("Chance outside [0,1]");
+        if (triggerTime < 0) throw new IllegalArgumentException("Trigger time must be non-negative");
         this.type = Objects.requireNonNull(type);
         this.stack = Objects.requireNonNull(stack);
         this.io = io;
@@ -35,6 +43,16 @@ public final class RecipeRequirement<K, S, H> {
         this.selectorTag = selectorTag == null ? "" : selectorTag;
         this.indexable = indexable;
         this.zeroable = zeroable || (stack instanceof RecipeStack && ((RecipeStack<?>) stack).amount() == 0);
+        this.triggerTime = triggerTime;
+        this.triggerRepeatable = triggerTime > 0 && triggerRepeatable;
+        this.ignoreOutputCheck = io == HatchRole.OUTPUT && ignoreOutputCheck;
+    }
+
+    public boolean isTriggered() { return triggerTime > 0; }
+
+    public RecipeRequirement<K, S, H> withExecutionOptions(boolean fixed, int trigger, boolean repeatable, boolean ignoreOutput) {
+        return new RecipeRequirement<>(type, io, stack, perTick, chance, selectorTag,
+                trigger > 0 ? false : indexable, zeroable, fixed, trigger, repeatable, ignoreOutput);
     }
 
     public int specificity() { return stack instanceof RecipeStack ? ((RecipeStack<?>) stack).specificity() : 0; }
@@ -47,12 +65,15 @@ public final class RecipeRequirement<K, S, H> {
             value = original.withAmount(Math.max(0, (long) Math.ceil(original.amount() + add)));
         }
         float probability = (float) Math.max(0, Math.min(1, (chance + chanceAdd) * chanceScale));
-        return new RecipeRequirement<>(type, io, value, perTick, probability, selectorTag, indexable, zeroable, fixedAmount);
+        return new RecipeRequirement<>(type, io, value, perTick, probability, selectorTag, indexable, zeroable,
+                fixedAmount, triggerTime, triggerRepeatable, ignoreOutputCheck);
     }
 
     @SuppressWarnings("unchecked")
     RecipeRequirement<K, S, H> merge(RecipeRequirement<?, ?, ?> other) {
-        if (fixedAmount || other.fixedAmount || type != other.type || !(stack instanceof RecipeStack) || !stack.getClass().isInstance(other.stack)
+        if (fixedAmount || other.fixedAmount || triggerTime > 0 || other.triggerTime > 0
+                || ignoreOutputCheck || other.ignoreOutputCheck
+                || type != other.type || !(stack instanceof RecipeStack) || !stack.getClass().isInstance(other.stack)
                 || !selectorTag.equals(other.selectorTag) || !indexable || !other.indexable || perTick || other.perTick
                 || chance != 1 || other.chance != 1 || zeroable || other.zeroable) return null;
         RecipeStack<S> a = (RecipeStack<S>) stack;

@@ -33,7 +33,7 @@ public final class ResourceTypeJeiBridge {
         defaults.put(BuiltinResources.ENERGY.id(), (v, x, y, c) -> c.drawText("FE", x, y, 0xffffc46a));
         defaults.put(new ResourceLocation("mmceu", "gas"), (v, x, y, c) -> {
             String key = v instanceof RecipeStack<?> stack ? stack.displayKey() : "";
-            c.drawText(key.isEmpty() ? "气" : key, x, y, 0xffbef2bc);
+            c.drawText(key.isEmpty() ? "Gas" : key, x, y, 0xffbef2bc);
         });
     }
 

@@ -1,26 +1,52 @@
 package com.shiver.mmceu.client.jei;
 
+import com.shiver.mmceu.MMCEUMod;
+import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.client.gui.GuiMEFluidBus;
+import com.shiver.mmceu.client.gui.GuiMEGasBus;
+import com.shiver.mmceu.client.gui.GuiMEItemBus;
 import com.shiver.mmceu.client.gui.HatchGui;
+import com.shiver.mmceu.core.block.ModContent;
+import com.shiver.mmceu.core.item.ItemBlueprint;
 import com.shiver.mmceu.core.registry.RegistryHolder;
 import com.shiver.mmceu.core.registry.RegistrySnapshot;
 import com.shiver.mmceu.core.registry.ReloadListener;
 import com.shiver.mmceu.recipe.CompiledRecipeBook;
+import com.shiver.mmceu.structure.MachineDefinition;
+import com.shiver.mmceu.structure.MachineMeta;
+import mezz.jei.api.IGuiHelper;
+import mezz.jei.api.IJeiRuntime;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.IModRegistry;
-import mezz.jei.api.IJeiRuntime;
 import mezz.jei.api.JEIPlugin;
+import mezz.jei.api.gui.IDrawable;
+import mezz.jei.api.gui.IGhostIngredientHandler;
 import mezz.jei.api.recipe.IRecipeCategoryRegistration;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.I18n;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidUtil;
+import net.minecraftforge.fml.common.Loader;
 
+import javax.annotation.Nullable;
+import java.awt.Rectangle;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @JEIPlugin
 public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
+    private static final ResourceLocation JEI_ICONS = new ResourceLocation("mmceu", "textures/gui/jeirecipeicons_ce.png");
     public static IJeiRuntime jeiRuntime;
     public static mezz.jei.api.IRecipeRegistry recipeRegistry;
 
-    public static void addItemStackToBookmarkList(net.minecraft.item.ItemStack stack) {
+    public static void addItemStackToBookmarkList(ItemStack stack) {
         if (jeiRuntime == null || stack.isEmpty()) return;
         try {
             java.lang.reflect.Field handler = mezz.jei.Internal.class.getDeclaredField("inputHandler");
@@ -32,46 +58,241 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
             if (!mezz.jei.config.Config.isBookmarkOverlayEnabled()) mezz.jei.config.Config.toggleBookmarkEnabled();
             ((mezz.jei.bookmarks.BookmarkList) list.get(input)).add(stack);
         } catch (ReflectiveOperationException | LinkageError e) {
-            com.shiver.mmceu.MMCEUMod.LOG.warn("JEI bookmark support unavailable", e);
+            MMCEUMod.LOG.warn("JEI bookmark support unavailable", e);
         }
     }
-    private final List<FlowRecipeWrapper> wrappers = new ArrayList<>();
+
+    private final Map<String, FlowRecipeCategory> categoriesByUid = new LinkedHashMap<>();
+    private final Map<String, List<FlowRecipeWrapper>> wrappersByCategory = new LinkedHashMap<>();
     private final List<StructurePreviewWrapper> previews = new ArrayList<>();
-    // RegistryHolder uses weak listeners. Retain only the current JEI runtime's listener.
     private static FlowJeiPlugin active;
     private IJeiRuntime runtime;
     private long generation;
 
     @Override public void registerItemSubtypes(mezz.jei.api.ISubtypeRegistry registry) {
-        net.minecraft.item.Item item = com.shiver.mmceu.core.block.ModContent.blueprint();
-        if (item instanceof com.shiver.mmceu.core.item.ItemBlueprint)
+        net.minecraft.item.Item item = ModContent.blueprint();
+        if (item instanceof ItemBlueprint)
             registry.registerSubtypeInterpreter(item, stack -> {
-                net.minecraft.util.ResourceLocation key = com.shiver.mmceu.core.item.ItemBlueprint.getAssociatedMachineKey(stack);
+                ResourceLocation key = ItemBlueprint.getAssociatedMachineKey(stack);
                 return key == null ? mezz.jei.api.ISubtypeRegistry.ISubtypeInterpreter.NONE : key.toString();
             });
     }
 
     @Override public void registerCategories(IRecipeCategoryRegistration registry) {
-        mezz.jei.api.IGuiHelper gui = registry.getJeiHelpers().getGuiHelper();
-        registry.addRecipeCategories(new FlowRecipeCategory(gui.createBlankDrawable(FlowRecipeLayout.WIDTH, FlowRecipeLayout.HEIGHT)),
-                new StructurePreviewCategory(gui.createBlankDrawable(184, 220)));
+        if (RegistryHolder.GLOBAL.current() == null && MMCEUMod.instance != null) {
+            MMCEUMod.instance.ensureInitialLoad();
+        }
+        IGuiHelper gui = registry.getJeiHelpers().getGuiHelper();
+        IDrawable blank = gui.createBlankDrawable(FlowRecipeLayout.WIDTH, FlowRecipeLayout.HEIGHT);
+        IDrawable tankOverlay = gui.createDrawable(JEI_ICONS, 1, 1, 16, 16);
+
+        categoriesByUid.clear();
+        RegistrySnapshot current = RegistryHolder.GLOBAL.current();
+        if (current != null) {
+            for (MachineDefinition machine : current.machines.values()) {
+                registerMachineCategories(gui, blank, tankOverlay, machine, current.books.get(machine.meta.id));
+            }
+        }
+        // Fallback category so machines added during runtime hot-reload still have a registered JEI tab.
+        FlowRecipeCategory fallback = new FlowRecipeCategory(FlowRecipeCategory.FALLBACK_UID, "",
+                blank, null, tankOverlay, null, "", ItemStack.EMPTY);
+        categoriesByUid.put(fallback.getUid(), fallback);
+
+        for (FlowRecipeCategory category : categoriesByUid.values()) {
+            registry.addRecipeCategories(category);
+        }
+        registry.addRecipeCategories(new StructurePreviewCategory(gui.createBlankDrawable(184, 220)));
     }
+
+    private void registerMachineCategories(IGuiHelper gui, IDrawable blank, IDrawable tankOverlay,
+                                           MachineDefinition machine, @Nullable CompiledRecipeBook book) {
+        String machineTitle = localizeMachineTitle(machine);
+        String defaultUid = FlowRecipeCategory.uidFor(machine.meta.id, "");
+        categoriesByUid.put(defaultUid, new FlowRecipeCategory(
+                defaultUid, machineTitle, blank, null, tankOverlay, machine.meta.id, "", ItemStack.EMPTY));
+
+        Map<String, MachineMeta.JeiCategorySpec> subSpecs = new LinkedHashMap<>();
+        for (MachineMeta.JeiCategorySpec spec : machine.meta.jeiCategories) {
+            if (!spec.key.isEmpty()) subSpecs.put(spec.key, spec);
+        }
+        Set<String> allSubKeys = new LinkedHashSet<>(subSpecs.keySet());
+        if (book != null) {
+            for (int i = 0; i < book.size(); i++) {
+                CompiledRecipe r = book.at(i);
+                if (!shouldDisplayInJei(r)) continue;
+                String key = r.jeiCategory;
+                if (key != null && !key.isEmpty()) allSubKeys.add(key);
+            }
+        }
+        for (String subKey : allSubKeys) {
+            MachineMeta.JeiCategorySpec spec = subSpecs.get(subKey);
+            String subUid = FlowRecipeCategory.uidFor(machine.meta.id, subKey);
+            String title = localizeSubCategoryTitle(machine, machineTitle, subKey, spec);
+            ItemStack iconStack = spec != null ? spec.icon : ItemStack.EMPTY;
+            IDrawable icon = !iconStack.isEmpty() ? gui.createDrawableIngredient(iconStack) : null;
+            categoriesByUid.put(subUid, new FlowRecipeCategory(
+                    subUid, title, blank, icon, tankOverlay, machine.meta.id, subKey, iconStack));
+        }
+    }
+
+    private static String localizeMachineTitle(MachineDefinition machine) {
+        String key = machine.meta.translationKey;
+        if (key != null && !key.isEmpty() && I18n.hasKey(key)) return I18n.format(key);
+        return machine.meta.displayName;
+    }
+
+    private static String localizeSubCategoryTitle(MachineDefinition machine, String machineTitle,
+                                                   String subKey, @Nullable MachineMeta.JeiCategorySpec spec) {
+        if (spec != null && !spec.displayName.isEmpty()) {
+            return I18n.hasKey(spec.displayName) ? I18n.format(spec.displayName) : spec.displayName;
+        }
+        String mmceuKey = "mmceu.jei.category." + machine.meta.id.getPath() + "." + subKey;
+        if (I18n.hasKey(mmceuKey)) return I18n.format(mmceuKey);
+        String legacyKey = "modularmachinery.jei.category." + machine.meta.id.getPath() + "." + subKey;
+        if (I18n.hasKey(legacyKey)) return I18n.format(legacyKey);
+        return machineTitle + " - " + subKey;
+    }
+
+    public static boolean shouldDisplayInJei(@Nullable CompiledRecipe recipe) {
+        return recipe != null && recipe.visibleInJei;
+    }
+
+    /** Resolves which registered category UID owns a compiled recipe, or {@code null} when hidden from JEI. */
+    @Nullable
+    public static String resolveCategoryUid(CompiledRecipe recipe, Set<String> registeredUids) {
+        if (!shouldDisplayInJei(recipe)) return null;
+        if (recipe.jeiCategory != null && !recipe.jeiCategory.isEmpty()) {
+            String subUid = FlowRecipeCategory.uidFor(recipe.machineId, recipe.jeiCategory);
+            if (registeredUids.contains(subUid)) return subUid;
+        }
+        String defaultUid = FlowRecipeCategory.uidFor(recipe.machineId, "");
+        if (registeredUids.contains(defaultUid)) return defaultUid;
+        return FlowRecipeCategory.FALLBACK_UID;
+    }
+
     @Override public void register(IModRegistry registry) {
         registry.addGhostIngredientHandler(HatchGui.class, new HatchGhostHandler());
-        wrappers.clear();
+        registry.addGhostIngredientHandler(GuiMEItemBus.class, new IGhostIngredientHandler<GuiMEItemBus>() {
+            @Override public <I> List<Target<I>> getTargets(GuiMEItemBus gui, I ingredient, boolean doStart) {
+                if (gui.isOutput() || !(ingredient instanceof ItemStack)) return Collections.emptyList();
+                List<Target<I>> targets = new ArrayList<>();
+                for (int i = 0; i < 16; i++) {
+                    final int slot = i;
+                    int x = gui.getGuiLeft() + 8 + (i % 4) * 18;
+                    int y = gui.getGuiTop() + 35 + (i / 4) * 18;
+                    targets.add(new Target<I>() {
+                        @Override public Rectangle getArea() { return new Rectangle(x, y, 16, 16); }
+                        @Override public void accept(I ing) { gui.dropGhost(slot, (ItemStack) ing); }
+                    });
+                }
+                return targets;
+            }
+            @Override public void onComplete() {}
+        });
+        registry.addGhostIngredientHandler(GuiMEFluidBus.class, new IGhostIngredientHandler<GuiMEFluidBus>() {
+            @Override public <I> List<Target<I>> getTargets(GuiMEFluidBus gui, I ingredient, boolean doStart) {
+                if (gui.isOutput()) return Collections.emptyList();
+                ItemStack bucket;
+                if (ingredient instanceof FluidStack fs) bucket = FluidUtil.getFilledBucket(fs);
+                else if (ingredient instanceof ItemStack is && FluidUtil.getFluidContained(is) != null) bucket = is;
+                else return Collections.emptyList();
+                if (bucket.isEmpty()) return Collections.emptyList();
+                List<Target<I>> targets = new ArrayList<>();
+                for (int i = 0; i < 9; i++) {
+                    final int slot = i;
+                    int x = gui.getGuiLeft() + 8 + i * 18;
+                    int y = gui.getGuiTop() + 35;
+                    targets.add(new Target<I>() {
+                        @Override public Rectangle getArea() { return new Rectangle(x, y, 16, 16); }
+                        @Override public void accept(I ing) { gui.dropGhost(slot, bucket); }
+                    });
+                }
+                return targets;
+            }
+            @Override public void onComplete() {}
+        });
+        if (Loader.isModLoaded("mekanism")) {
+            MekGasGhostSupport.register(registry);
+        }
+
+        ItemStack controllerStack = new ItemStack(ModContent.CONTROLLER);
+        registry.addRecipeCatalyst(controllerStack, StructurePreviewCategory.UID);
+
+        boolean ae2Loaded = Loader.isModLoaded("appliedenergistics2");
+        MEInputRecipeTransferHandler transferHandler = ae2Loaded ? new MEInputRecipeTransferHandler() : null;
+
+        for (FlowRecipeCategory category : categoriesByUid.values()) {
+            String uid = category.getUid();
+            if (!category.iconStack().isEmpty()) {
+                registry.addRecipeCatalyst(category.iconStack(), uid);
+            }
+            if (category.machineId() != null) {
+                ItemStack blueprint = new ItemStack(ModContent.blueprint());
+                ItemBlueprint.setAssociatedMachine(blueprint, category.machineId());
+                registry.addRecipeCatalyst(blueprint, uid);
+            }
+            registry.addRecipeCatalyst(controllerStack, uid);
+            if (transferHandler != null) {
+                registry.getRecipeTransferRegistry().addRecipeTransferHandler(transferHandler, uid);
+            }
+        }
+
+        wrappersByCategory.clear();
         previews.clear();
         RegistrySnapshot current = RegistryHolder.GLOBAL.current();
         if (current != null) populate(current);
-        registry.addRecipes(wrappers, FlowRecipeCategory.UID);
+
+        for (Map.Entry<String, List<FlowRecipeWrapper>> entry : wrappersByCategory.entrySet()) {
+            registry.addRecipes(entry.getValue(), entry.getKey());
+        }
         registry.addRecipes(previews, StructurePreviewCategory.UID);
     }
+
+    private static final class MekGasGhostSupport {
+        static void register(IModRegistry registry) {
+            registry.addGhostIngredientHandler(GuiMEGasBus.class, new IGhostIngredientHandler<GuiMEGasBus>() {
+                @Override public <I> List<Target<I>> getTargets(GuiMEGasBus gui, I ingredient, boolean doStart) {
+                    if (gui.isOutput()) return Collections.emptyList();
+                    mekanism.api.gas.Gas gas = null;
+                    if (ingredient instanceof mekanism.api.gas.GasStack gs) gas = gs.getGas();
+                    else if (ingredient instanceof ItemStack is && is.getItem() instanceof mekanism.api.gas.IGasItem gi) {
+                        mekanism.api.gas.GasStack gs = gi.getGas(is);
+                        if (gs != null) gas = gs.getGas();
+                    }
+                    if (gas == null) return Collections.emptyList();
+                    final mekanism.api.gas.Gas resolved = gas;
+                    List<Target<I>> targets = new ArrayList<>();
+                    for (int i = 0; i < 9; i++) {
+                        final int slot = i;
+                        int x = gui.getGuiLeft() + 8 + i * 18;
+                        int y = gui.getGuiTop() + 35;
+                        targets.add(new Target<I>() {
+                            @Override public Rectangle getArea() { return new Rectangle(x, y, 16, 16); }
+                            @Override public void accept(I ing) { gui.dropGhostGas(slot, resolved); }
+                        });
+                    }
+                    return targets;
+                }
+                @Override public void onComplete() {}
+            });
+        }
+    }
+
     private void populate(RegistrySnapshot current) {
         generation = current.snapshotVersion;
         current.machines.values().forEach(machine -> previews.add(new StructurePreviewWrapper(machine)));
+        Set<String> registered = categoriesByUid.keySet();
         for (CompiledRecipeBook book : current.books.values()) {
-            for (int i = 0; i < book.size(); i++) wrappers.add(new FlowRecipeWrapper(book.at(i)));
+            for (int i = 0; i < book.size(); i++) {
+                CompiledRecipe recipe = book.at(i);
+                if (!shouldDisplayInJei(recipe)) continue;
+                String uid = resolveCategoryUid(recipe, registered);
+                if (uid == null) continue;
+                wrappersByCategory.computeIfAbsent(uid, k -> new ArrayList<>()).add(new FlowRecipeWrapper(recipe));
+            }
         }
     }
+
     @Override public void onRuntimeAvailable(IJeiRuntime runtime) {
         if (active != null) RegistryHolder.GLOBAL.unregister(active);
         active = this;
@@ -80,18 +301,29 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         RegistryHolder.GLOBAL.register(this);
         if (RegistryHolder.GLOBAL.current() != null) onRegistryReloaded(RegistryHolder.GLOBAL.current());
     }
+
     @Override public void onRegistryReloaded(RegistrySnapshot next) {
         Minecraft.getMinecraft().addScheduledTask(() -> {
             if (active != this || next.snapshotVersion <= generation || next != RegistryHolder.GLOBAL.current()) return;
-            for (FlowRecipeWrapper wrapper : wrappers) runtime.getRecipeRegistry().removeRecipe(wrapper, FlowRecipeCategory.UID);
-            for (StructurePreviewWrapper preview : previews)
+            for (Map.Entry<String, List<FlowRecipeWrapper>> entry : wrappersByCategory.entrySet()) {
+                for (FlowRecipeWrapper wrapper : entry.getValue()) {
+                    runtime.getRecipeRegistry().removeRecipe(wrapper, entry.getKey());
+                }
+            }
+            for (StructurePreviewWrapper preview : previews) {
                 runtime.getRecipeRegistry().removeRecipe(preview, StructurePreviewCategory.UID);
-            wrappers.clear();
+            }
+            wrappersByCategory.clear();
             previews.clear();
             populate(next);
-            for (StructurePreviewWrapper preview : previews)
+            for (StructurePreviewWrapper preview : previews) {
                 runtime.getRecipeRegistry().addRecipe(preview, StructurePreviewCategory.UID);
-            for (FlowRecipeWrapper wrapper : wrappers) runtime.getRecipeRegistry().addRecipe(wrapper, FlowRecipeCategory.UID);
+            }
+            for (Map.Entry<String, List<FlowRecipeWrapper>> entry : wrappersByCategory.entrySet()) {
+                for (FlowRecipeWrapper wrapper : entry.getValue()) {
+                    runtime.getRecipeRegistry().addRecipe(wrapper, entry.getKey());
+                }
+            }
         });
     }
 }

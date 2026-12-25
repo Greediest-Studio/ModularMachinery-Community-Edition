@@ -1,0 +1,166 @@
+package com.shiver.mmceu.core.registry;
+
+import com.shiver.mmceu.api.hatch.HatchTier;
+import com.shiver.mmceu.api.structure.BlockMatcher;
+import com.shiver.mmceu.hatch.BlockHatch;
+import net.minecraft.block.Block;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.util.ResourceLocation;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Resolves legacy MMCE / ModularMagic block IDs (including meta-indexed tier blocks such as
+ * {@code modularmachinery:blockinputbus@0}) to registered {@code mmceu:*} blocks and states.
+ */
+public final class LegacyBlockAliases {
+    private static final HatchTier[] TIERS = HatchTier.values();
+    private static final String[] CONTROL_TIERS = {"normal", "reinforced", "elite", "super", "ultimate"};
+    private static final Map<String, String> TIERED_FAMILIES = new HashMap<>();
+    private static final Map<String, String> CONTROL_FAMILIES = new HashMap<>();
+    private static final Map<String, String> SINGLE_BLOCKS = new HashMap<>();
+
+    static {
+        TIERED_FAMILIES.put("blockinputbus", "item_input_");
+        TIERED_FAMILIES.put("blockoutputbus", "item_output_");
+        TIERED_FAMILIES.put("blockfluidinputhatch", "fluid_input_");
+        TIERED_FAMILIES.put("blockfluidoutputhatch", "fluid_output_");
+        TIERED_FAMILIES.put("blockgasinputhatch", "gas_input_");
+        TIERED_FAMILIES.put("blockgasoutputhatch", "gas_output_");
+        TIERED_FAMILIES.put("blockenergyinputhatch", "energy_input_");
+        TIERED_FAMILIES.put("blockenergyoutputhatch", "energy_output_");
+
+        CONTROL_FAMILIES.put("blockparallelcontroller", "parallel_controller_");
+        CONTROL_FAMILIES.put("blockupgradebus", "upgrade_bus_");
+
+        SINGLE_BLOCKS.put("blockparallelcontroller", "parallel_controller");
+        SINGLE_BLOCKS.put("blockparallelequalizerhatch", "parallel_equalizer_hatch");
+        SINGLE_BLOCKS.put("blockupgradebus", "upgrade_bus");
+        SINGLE_BLOCKS.put("blocksmartinterface", "smart_interface");
+        SINGLE_BLOCKS.put("blockfactorycontroller", "blockfactorycontroller");
+        SINGLE_BLOCKS.put("blockmeiteminputbus", "me_item_input");
+        SINGLE_BLOCKS.put("blockmeitemoutputbus", "me_item_output");
+        SINGLE_BLOCKS.put("blockmefluidinputbus", "me_fluid_input");
+        SINGLE_BLOCKS.put("blockmefluidoutputbus", "me_fluid_output");
+        SINGLE_BLOCKS.put("blockmegasinputbus", "me_gas_input");
+        SINGLE_BLOCKS.put("blockmegasoutputbus", "me_gas_output");
+        SINGLE_BLOCKS.put("blockmepatternprovider", "me_pattern_provider");
+        SINGLE_BLOCKS.put("blockmepatternmirrorimage", "me_pattern_mirror_image");
+        SINGLE_BLOCKS.put("blockaspectproviderinput", "aspect_input");
+        SINGLE_BLOCKS.put("blockaspectprovideroutput", "aspect_output");
+        SINGLE_BLOCKS.put("blockauraproviderinput", "aura_input");
+        SINGLE_BLOCKS.put("blockauraprovideroutput", "aura_output");
+        SINGLE_BLOCKS.put("blockconstellationprovider", "constellation_input");
+        SINGLE_BLOCKS.put("blockgridproviderinput", "grid_power_input");
+        SINGLE_BLOCKS.put("blockgridprovideroutput", "grid_power_output");
+        SINGLE_BLOCKS.put("blockimpetusproviderinput", "impetus_input");
+        SINGLE_BLOCKS.put("blockimpetusprovideroutput", "impetus_output");
+        SINGLE_BLOCKS.put("blocklifeessenceproviderinput", "life_essence_input");
+        SINGLE_BLOCKS.put("blocklifeessenceprovideroutput", "life_essence_output");
+        SINGLE_BLOCKS.put("blockmanaproviderinput", "mana_input");
+        SINGLE_BLOCKS.put("blockmanaprovideroutput", "mana_output");
+        SINGLE_BLOCKS.put("blockrainbowprovider", "rainbow_input");
+        SINGLE_BLOCKS.put("blockstarlightproviderinput", "starlight_input");
+        SINGLE_BLOCKS.put("blockstarlightprovideroutput", "starlight_output");
+        SINGLE_BLOCKS.put("blockwillproviderinput", "will_input");
+        SINGLE_BLOCKS.put("blockwillprovideroutput", "will_output");
+    }
+
+    private LegacyBlockAliases() {}
+
+    /**
+     * Resolves a normalized {@code mmceu:<path>} block identifier plus optional legacy metadata index
+     * ({@code meta < 0} for wildcard) into matching registered blocks.
+     */
+    public static List<Block> resolveBlocks(ResourceLocation id, int meta) {
+        if (Block.REGISTRY.containsKey(id)) {
+            return Collections.singletonList(Block.REGISTRY.getObject(id));
+        }
+        if (!"mmceu".equals(id.getNamespace())) {
+            return Collections.emptyList();
+        }
+        String path = id.getPath().toLowerCase(Locale.ROOT);
+        if ("blocksmartinterface".equals(path)) {
+            if (meta == 1) {
+                ResourceLocation str = new ResourceLocation("mmceu", "smart_interface_string");
+                return Block.REGISTRY.containsKey(str) ? Collections.singletonList(Block.REGISTRY.getObject(str)) : Collections.emptyList();
+            }
+            if (meta == 0) {
+                ResourceLocation num = new ResourceLocation("mmceu", "smart_interface");
+                return Block.REGISTRY.containsKey(num) ? Collections.singletonList(Block.REGISTRY.getObject(num)) : Collections.emptyList();
+            }
+            List<Block> all = new ArrayList<>(2);
+            for (String p : new String[]{"smart_interface", "smart_interface_string"}) {
+                ResourceLocation target = new ResourceLocation("mmceu", p);
+                if (Block.REGISTRY.containsKey(target)) all.add(Block.REGISTRY.getObject(target));
+            }
+            return all;
+        }
+        String controlPrefix = CONTROL_FAMILIES.get(path);
+        if (controlPrefix != null) {
+            if (meta >= 0) {
+                int clamped = Math.min(meta, CONTROL_TIERS.length - 1);
+                ResourceLocation target = new ResourceLocation("mmceu", controlPrefix + CONTROL_TIERS[clamped]);
+                return Block.REGISTRY.containsKey(target)
+                        ? Collections.singletonList(Block.REGISTRY.getObject(target))
+                        : Collections.emptyList();
+            }
+            List<Block> all = new ArrayList<>(CONTROL_TIERS.length + 1);
+            String base = SINGLE_BLOCKS.get(path);
+            if (base != null) {
+                ResourceLocation baseId = new ResourceLocation("mmceu", base);
+                if (Block.REGISTRY.containsKey(baseId)) all.add(Block.REGISTRY.getObject(baseId));
+            }
+            for (String tier : CONTROL_TIERS) {
+                ResourceLocation target = new ResourceLocation("mmceu", controlPrefix + tier);
+                if (Block.REGISTRY.containsKey(target)) all.add(Block.REGISTRY.getObject(target));
+            }
+            return all;
+        }
+        String single = SINGLE_BLOCKS.get(path);
+        if (single != null) {
+            ResourceLocation target = new ResourceLocation("mmceu", single);
+            return Block.REGISTRY.containsKey(target)
+                    ? Collections.singletonList(Block.REGISTRY.getObject(target))
+                    : Collections.emptyList();
+        }
+        String prefix = TIERED_FAMILIES.get(path);
+        if (prefix != null) {
+            if (meta >= 0) {
+                int clamped = Math.min(meta, TIERS.length - 1);
+                ResourceLocation target = new ResourceLocation("mmceu", prefix + TIERS[clamped].getName());
+                return Block.REGISTRY.containsKey(target)
+                        ? Collections.singletonList(Block.REGISTRY.getObject(target))
+                        : Collections.emptyList();
+            }
+            List<Block> all = new ArrayList<>(TIERS.length);
+            for (HatchTier tier : TIERS) {
+                ResourceLocation target = new ResourceLocation("mmceu", prefix + tier.getName());
+                if (Block.REGISTRY.containsKey(target)) {
+                    all.add(Block.REGISTRY.getObject(target));
+                }
+            }
+            return all;
+        }
+        return Collections.emptyList();
+    }
+
+    public static boolean isLegacyBlockId(ResourceLocation id) {
+        if (!"mmceu".equals(id.getNamespace())) return false;
+        String path = id.getPath().toLowerCase(Locale.ROOT);
+        return TIERED_FAMILIES.containsKey(path) || SINGLE_BLOCKS.containsKey(path);
+    }
+
+    public static boolean containsHatch(BlockMatcher matcher) {
+        if (matcher == null) return false;
+        for (IBlockState state : matcher.variants()) {
+            if (state.getBlock() instanceof BlockHatch) return true;
+        }
+        return false;
+    }
+}

@@ -1,7 +1,6 @@
 {
     "result": {
-        "item": "mmceu:blockenergyinputhatch",
-        "data": 0
+        "item": "mmceu:energy_input_tiny"
     },
     "pattern": [
         " d ",

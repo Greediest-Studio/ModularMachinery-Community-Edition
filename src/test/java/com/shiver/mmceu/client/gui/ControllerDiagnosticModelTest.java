@@ -47,10 +47,35 @@ public class ControllerDiagnosticModelTest {
             assertEquals(50.5, data.avgMicros, .001);
             assertEquals(95, data.p95Micros, .001);
             assertEquals(99, data.p99Micros, .001);
-            assertEquals(3, data.modifiers.size());
+            assertEquals(3, data.modifierEntries.size());
             for (ModifierLedger.Layer layer : ModifierLedger.Layer.values())
-                assertTrue(data.modifiers.stream().anyMatch(s -> s.contains(layer.name()) && s.contains("#42")));
-            assertEquals(4, data.slots.size());
+                assertTrue(data.modifierEntries.stream().anyMatch(e -> e.layer == layer && e.sourceKey == 42L));
+            assertEquals(4, data.slotEntries.size());
+            // Verify client-side translator formats all tabs cleanly without server-side hardcoded language
+            ControllerDiagnosticModel.Translator echo = (k, a) -> a.length == 0 ? k : k + ":" + java.util.Arrays.toString(a);
+            assertFalse(data.rows(0, echo).isEmpty());
+            assertTrue(data.rows(1, echo).stream().anyMatch(s -> s.contains("gui.diagnostic.modifier.entry")));
+            assertTrue(data.rows(2, echo).stream().anyMatch(s -> s.contains("gui.diagnostic.slot.idle")));
+            // Verify active slot entry survives PanelSnapshot wire round-trip
+            ControllerFixture.Driver autoDriver = new ControllerFixture.Driver();
+            autoDriver.automatic = true;
+            try (ControllerFixture activeFix = new ControllerFixture(1, 2, 6)) {
+                TileController activeTile = activeFix.attach(0, autoDriver);
+                activeFix.form();
+                activeFix.scheduler.tick(1);
+                activeFix.scheduler.awaitIdle();
+                activeFix.scheduler.tick(2);
+                PanelSnapshot activePkt = new PanelSnapshot(new PanelContainer(activeTile));
+                ByteBuf activeBuf = Unpooled.buffer();
+                PanelSnapshot activeDecoded = new PanelSnapshot();
+                try {
+                    activePkt.toBytes(activeBuf);
+                    activeDecoded.fromBytes(activeBuf);
+                    assertEquals(0, activeBuf.readableBytes());
+                } finally { activeBuf.release(); }
+                assertTrue(activeDecoded.diagnostic.slotEntries.stream().anyMatch(s -> s.active && s.durationTicks == 5 && s.recipeId != null));
+                assertTrue(activeDecoded.diagnostic.rows(2, echo).stream().anyMatch(s -> s.contains("gui.diagnostic.slot.active")));
+            } catch (Exception e) { throw new AssertionError(e); }
             assertTrue(data.highlight((pos, id, facing, report) -> {
                 assertEquals(tile.getPos(), pos);
                 assertEquals(tile.machineId(), id);
@@ -84,13 +109,16 @@ public class ControllerDiagnosticModelTest {
                 tile.metrics().update(state, BlockingReason.NONE);
                 assertEquals(state, ControllerDiagnosticModel.capture(tile).state);
             }
-            BlockingReason[] reasons = { BlockingReason.MISSING_INPUT, BlockingReason.OUTPUT_FULL,
-                    BlockingReason.ENERGY_INSUFFICIENT, BlockingReason.PARALLEL_CAPPED };
-            String[] labels = { "输入", "输出", "能量", "并行上限" };
-            for (int i = 0; i < reasons.length; i++) {
-                tile.metrics().update(MachineState.ACTIVE_TICK, reasons[i]);
-                assertTrue(ControllerDiagnosticModel.capture(tile).bottleneck().contains(labels[i]));
+            BlockingReason[] reasons = BlockingReason.values();
+            java.util.Set<String> seenKeys = new java.util.HashSet<>();
+            for (BlockingReason r : reasons) {
+                tile.metrics().update(MachineState.ACTIVE_TICK, r);
+                String key = ControllerDiagnosticModel.capture(tile).bottleneckKey();
+                assertTrue("Expected gui.diagnostic.bottleneck.* key, got: " + key,
+                        key.startsWith("gui.diagnostic.bottleneck."));
+                assertTrue("Duplicate bottleneck key for " + r + ": " + key, seenKeys.add(key));
             }
+            assertEquals(reasons.length, seenKeys.size());
         }
     }
 }

@@ -28,6 +28,8 @@ import java.util.Map;
 public final class CompiledRecipeBook {
     private final CompiledRecipe[] recipes;
     private final Map<ResourceLocation, CompiledRecipe> byId = new HashMap<>();
+    private final java.util.Set<String> boundThreads = new java.util.HashSet<>();
+    private boolean hasUnboundThreadRecipe;
     private final ParallelRecipeSolver solver = new ParallelRecipeSolver();
     private final long[] alwaysEvaluateMask;
     private final long[][] resourceRequiredMask, modes;
@@ -72,6 +74,8 @@ public final class CompiledRecipeBook {
         for (int rank = 0; rank < recipes.length; rank++) {
             CompiledRecipe r = recipes[rank];
             if (!machine.equals(r.machineId) || byId.put(r.id, r) != null) throw new IllegalArgumentException("Invalid recipe " + r.id);
+            if (r.threadName.isEmpty()) hasUnboundThreadRecipe = true;
+            else boundThreads.add(r.threadName);
             for (int m = 0; m < 32; m++) if ((r.requiredModeMask & (1 << m)) != 0) set(modes[m], rank);
             boolean indexed = false;
             for (int i = 0; i < r.inputCount(); i++) {
@@ -95,7 +99,7 @@ public final class CompiledRecipeBook {
                 }
             }
             for (int i = 0; i < r.outputCount(); i++) checkType(r.output(i));
-            if (!indexed || r.hasZeroableInput || r.hasPreCheckMutator) {
+            if (!indexed || r.hasZeroableInput || r.hasPreCheckMutator || r.hasTriggerRequirement) {
                 set(alwaysEvaluateMask, rank);
                 dynamicModes |= r.requiredModeMask;
             }
@@ -179,6 +183,9 @@ public final class CompiledRecipeBook {
     public ResourceTypeRegistry resources() { return registry.frozenCopy(); }
     public CompiledRecipe get(ResourceLocation id) { return byId.get(id); }
     public CompiledRecipe at(int rank) { return recipes[rank]; }
+    public boolean hasRecipeForThread(String threadName) {
+        return hasUnboundThreadRecipe || (threadName != null && !threadName.isEmpty() && boundThreads.contains(threadName));
+    }
     boolean dynamic(int mode) { return (dynamicModes & (1 << mode)) != 0; }
 
     /** A slot owns its cache. Changing the book, scope, mode, modifiers or any physical balance invalidates it. */
@@ -189,6 +196,7 @@ public final class CompiledRecipeBook {
         private int mode, cap;
         private ResolvedModifiers modifiers;
         private boolean ignoreOverflow;
+        private String threadName = "";
         private CompiledRecipe last;
         private long l1, l2;
         public long l1Hits() { return l1; }
@@ -197,7 +205,8 @@ public final class CompiledRecipeBook {
         boolean valid(CompiledRecipeBook book, RecipeQuery q) {
             return owner == book && inventory == q.inventory && revision == inventory.revision()
                     && modeVersion == q.modeVersion && mode == q.mode && modifiers == q.modifiers
-                    && modifierVersion == modifiers.modifierVersion && cap == q.cap && ignoreOverflow == q.ignoreOverflow;
+                    && modifierVersion == modifiers.modifierVersion && cap == q.cap && ignoreOverflow == q.ignoreOverflow
+                    && threadName.equals(q.threadName == null ? "" : q.threadName);
         }
 
         void record(CompiledRecipeBook book, RecipeQuery q, Match result) {
@@ -210,6 +219,7 @@ public final class CompiledRecipeBook {
             modifierVersion = modifiers.modifierVersion;
             cap = q.cap;
             ignoreOverflow = q.ignoreOverflow;
+            threadName = q.threadName == null ? "" : q.threadName;
             last = result == null ? null : result.recipe;
         }
     }
@@ -244,6 +254,11 @@ public final class CompiledRecipeBook {
 
     /** Worker side. Only detached balances are consulted. Live conditions, prechecks and output probes follow CAS. */
     long[][] shortlist(ResourceLedgerView[][] groups, int mode, ResolvedModifiers modifiers, int cap) {
+        return shortlist(groups, mode, modifiers, cap, "");
+    }
+
+    long[][] shortlist(ResourceLedgerView[][] groups, int mode, ResolvedModifiers modifiers, int cap, String threadName) {
+        String thread = threadName == null ? "" : threadName;
         long[][] result = new long[groups.length][words];
         for (int g = 0; g < groups.length; g++) {
             long[] bits = result[g];
@@ -252,7 +267,8 @@ public final class CompiledRecipeBook {
                 for (long mask = bits[w]; mask != 0; mask &= mask - 1) {
                     int bit = Long.numberOfTrailingZeros(mask);
                     CompiledRecipe r = recipes[(w << 6) + bit];
-                    if (!r.hasPreCheckMutator && solver.inputs(r, modifiers, null, groups[g], cap) == 0)
+                    if ((!r.threadName.isEmpty() && !r.threadName.equals(thread))
+                            || (!r.hasPreCheckMutator && solver.inputs(r, modifiers, null, groups[g], cap) == 0))
                         bits[w] &= ~(1L << bit);
                 }
             }

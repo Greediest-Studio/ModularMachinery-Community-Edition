@@ -3,6 +3,7 @@ package com.shiver.mmceu.client.gui;
 import com.shiver.mmceu.structure.MachineDefinition;
 
 import com.shiver.mmceu.client.preview.world.WorldPreviewManager;
+import net.minecraft.client.resources.I18n;
 
 public final class ControllerDiagnosticGui extends PixelGuiHost {
     private final PanelContainer container;
@@ -15,12 +16,15 @@ public final class ControllerDiagnosticGui extends PixelGuiHost {
         super(container, new UiRect(0, 0, 254, 175));
         this.container = container;
         list = panel.add(new UiScrollList(new UiRect(6, 28, 242, 112)));
-        tabs = panel.add(new UiTabBar(new UiRect(6, 6, 242, 19), this::select, "概览", "诊断与修饰器", "槽位与并行"));
-        highlight = panel.add(new UiButton(new UiRect(6, 145, 112, 22), () -> "在世界高亮故障格", this::project));
+        tabs = panel.add(new UiTabBar(new UiRect(6, 6, 242, 19), this::select,
+                I18n.format("gui.diagnostic.tab.overview"),
+                I18n.format("gui.diagnostic.tab.faults"),
+                I18n.format("gui.diagnostic.tab.slots")));
+        highlight = panel.add(new UiButton(new UiRect(6, 145, 112, 22), () -> I18n.format("gui.diagnostic.button.highlight"), this::project));
         highlight.enabled = false;
-        panel.add(new UiButton(new UiRect(120, 145, 40, 22), () -> "刷新", () -> action(-1)));
-        panel.add(new UiButton(new UiRect(162, 145, 40, 22), () -> "模型", () -> action(-2)));
-        panel.add(new UiButton(new UiRect(204, 145, 44, 22), () -> "模式", () -> {
+        panel.add(new UiButton(new UiRect(120, 145, 40, 22), () -> I18n.format("gui.diagnostic.button.refresh"), () -> action(-1)));
+        panel.add(new UiButton(new UiRect(162, 145, 40, 22), () -> I18n.format("gui.diagnostic.button.model"), () -> action(-2)));
+        panel.add(new UiButton(new UiRect(204, 145, 44, 22), () -> I18n.format("gui.diagnostic.button.mode"), () -> {
             com.shiver.mmceu.machine.TileController tile = (com.shiver.mmceu.machine.TileController) container.tile;
             if (tile.structure().definition == null) return;
             int count = tile.structure().definition.meta.modes.size();
@@ -35,7 +39,7 @@ public final class ControllerDiagnosticGui extends PixelGuiHost {
 
     private void select(int tab) {
         list.scrollTo(0);
-        if (shown != null) list.rows(shown.rows(tab));
+        if (shown != null) list.rows(shown.rows(tab, I18n::format));
     }
     private void project() {
         if (shown == null) return;
@@ -53,7 +57,7 @@ public final class ControllerDiagnosticGui extends PixelGuiHost {
     @Override public void drawScreen(int x, int y, float ticks) {
         if (shown != container.diagnostic && container.diagnostic != null) {
             shown = container.diagnostic;
-            list.rows(shown.rows(tabs.selected()));
+            list.rows(shown.rows(tabs.selected(), I18n::format));
             highlight.enabled = shown.canHighlight();
         }
         super.drawScreen(x, y, ticks);

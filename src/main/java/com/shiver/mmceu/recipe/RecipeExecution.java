@@ -84,6 +84,7 @@ public final class RecipeExecution {
         if (next != null && adjustments != null) next = adjustments.apply(next);
         if (next == null || next.maxParallel < parallel || recipe.requiredModeMask != next.requiredModeMask
                 || recipe.recipeTick != next.recipeTick || recipe.factoryTick != next.factoryTick
+                || !recipe.threadName.equals(next.threadName) || !recipe.commands.equals(next.commands)
                 || recipe.inputCount() != next.inputCount() || recipe.outputCount() != next.outputCount()) return false;
         for (int i = 0; i < multipliers.length; i++) {
             CompiledRecipe.Bucket a = bucket(i);
@@ -91,7 +92,10 @@ public final class RecipeExecution {
             if (a.type != b.type || a.ordinal != b.ordinal || a.size() != b.size()) return false;
             for (int j = 0; j < a.size(); j++) {
                 RecipeRequirement x = a.get(j), y = b.get(j);
-                if (x.fixedAmount != y.fixedAmount || x.perTick != y.perTick || x.chance != y.chance || !x.selectorTag.equals(y.selectorTag)
+                if (x.fixedAmount != y.fixedAmount || x.perTick != y.perTick || x.chance != y.chance
+                        || x.triggerTime != y.triggerTime || x.triggerRepeatable != y.triggerRepeatable
+                        || x.ignoreOutputCheck != y.ignoreOutputCheck
+                        || !x.selectorTag.equals(y.selectorTag)
                         || x.zeroable != y.zeroable || x.indexable != y.indexable || !sameStack(x, y)) return false;
             }
         }
@@ -157,6 +161,46 @@ public final class RecipeExecution {
         return true;
     }
 
+    /** Executes triggered requirements scheduled for {@code elapsedTick} (1-based). */
+    public BlockingReason executeTriggers(RecipeInventory inventory, long elapsedTick) {
+        if (!recipe.hasTriggerRequirement || elapsedTick <= 0) return BlockingReason.NONE;
+        boolean hasDue = false;
+        for (Line line : lines) {
+            if (isDueAt(line.requirement, elapsedTick)) {
+                hasDue = true;
+                break;
+            }
+        }
+        if (!hasDue) return BlockingReason.NONE;
+        RecipeInventory.Scope scope = inventory.group(group);
+        if (scope == null) return BlockingReason.MISSING_INPUT;
+        TransactionLog tx = new TransactionLog();
+        try {
+            for (Line line : lines) {
+                RecipeRequirement r = line.requirement;
+                if (line.stack == null || !isDueAt(r, elapsedTick)) continue;
+                ResourceType type = r.type;
+                List handlers = scope.handlers(line.ordinal, line.input, r.selectorTag);
+                int count = r.fixedAmount ? 1 : parallel;
+                boolean skipCheck = !line.input && (ignoreOverflow || r.ignoreOutputCheck);
+                if (skipCheck) count = type.computeMaxOutputParallel(line.stack, count, handlers);
+                if (count == 0) continue;
+                boolean accepted = line.input ? type.reserveInput(line.stack, count, handlers, tx)
+                        : type.reserveOutput(line.stack, count, handlers, tx);
+                if (!accepted) {
+                    return line.input ? BlockingReason.MISSING_INPUT : BlockingReason.OUTPUT_FULL;
+                }
+            }
+            tx.commit();
+            return BlockingReason.NONE;
+        } finally { tx.clear(); }
+    }
+
+    private static boolean isDueAt(RecipeRequirement r, long elapsedTick) {
+        if (r.triggerTime <= 0 || elapsedTick <= 0) return false;
+        return r.triggerRepeatable ? (elapsedTick % r.triggerTime == 0) : (elapsedTick == r.triggerTime);
+    }
+
     private boolean transact(RecipeInventory.Scope scope, boolean input, boolean tick, boolean probe) {
         TransactionLog tx = new TransactionLog();
         try {
@@ -175,12 +219,16 @@ public final class RecipeExecution {
             }
             for (Line line : lines) {
                 RecipeRequirement r = line.requirement;
+                if (r.isTriggered()) continue;
                 if (line.input && (allocated & (1 << line.ordinal)) != 0) continue;
                 if (line.stack == null || (!probe && tick != r.perTick) || (!tick && line.input != input)) continue;
                 ResourceType type = r.type;
                 List handlers = scope.handlers(line.ordinal, line.input, r.selectorTag);
                 int count = r.fixedAmount ? 1 : parallel;
-                if (ignoreOverflow && !line.input) count = type.computeMaxOutputParallel(line.stack, count, handlers);
+                if ((ignoreOverflow || r.ignoreOutputCheck) && !line.input) {
+                    if (probe) continue;
+                    count = type.computeMaxOutputParallel(line.stack, count, handlers);
+                }
                 if (count == 0) continue;
                 boolean accepted = line.input ? type.reserveInput(line.stack, count, handlers, tx)
                         : type.reserveOutput(line.stack, count, handlers, tx);

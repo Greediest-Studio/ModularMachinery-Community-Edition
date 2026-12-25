@@ -33,7 +33,7 @@ public class PanelContainer extends Container {
         if (!world.isBlockLoaded(pos)) return null;
         TileEntity tile = world.getTileEntity(pos);
         if (tile instanceof TileHatch) return new HatchContainer((TileHatch) tile, player.inventory);
-        return tile instanceof TileController controller && controller.structure() != null ? new PanelContainer(tile) : null;
+        return tile instanceof TileController ? new ControllerContainer((TileController) tile, player.inventory) : null;
     }
 
     @SubscribeEvent public static void open(PlayerInteractEvent.RightClickBlock event) {
@@ -43,10 +43,21 @@ public class PanelContainer extends Container {
         BlockPos pos = event.getPos();
         TileEntity tile = world.getTileEntity(pos);
         if (!(tile instanceof TileHatch || tile instanceof TileController)) return;
-        net.minecraft.item.Item held = player.getHeldItemMainhand().getItem();
+        if (tile instanceof TileHatch hatch
+                && hatch.spec().guiSchema().kind() == com.shiver.mmceu.api.hatch.HatchGuiSchema.Kind.NONE) return;
+        net.minecraft.item.ItemStack heldStack = player.getHeldItemMainhand();
+        net.minecraft.item.Item held = heldStack.getItem();
         if (held instanceof com.shiver.mmceu.core.item.ItemConstructTool
                 || held instanceof com.shiver.mmceu.core.item.ItemMachineProjector) return;
-        if (!world.isRemote) player.openGui(MMCEUMod.instance, ID, world, pos.getX(), pos.getY(), pos.getZ());
+        if (tile instanceof TileController controller && controller.structure() == null
+                && held instanceof com.shiver.mmceu.core.item.ItemBlueprint
+                && com.shiver.mmceu.core.item.ItemBlueprint.getAssociatedMachineKey(heldStack) != null) return;
+        if (tile instanceof TileHatch
+                && tile.hasCapability(net.minecraftforge.fluids.capability.CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, event.getFace())
+                && net.minecraftforge.fluids.FluidUtil.getFluidHandler(heldStack) != null) return;
+        if (!world.isRemote) {
+            player.openGui(MMCEUMod.instance, ID, world, pos.getX(), pos.getY(), pos.getZ());
+        }
         event.setCancellationResult(EnumActionResult.SUCCESS);
         event.setCanceled(true);
     }
@@ -63,6 +74,7 @@ public class PanelContainer extends Container {
     @Override public void detectAndSendChanges() {
         super.detectAndSendChanges();
         if (listeners.isEmpty() || ticks++ % 5 != 0) return;
+        if (tile instanceof TileController controller && controller.structure() == null) return;
         for (IContainerListener listener : listeners) {
             if (!(listener instanceof EntityPlayerMP)) continue;
             EntityPlayerMP player = (EntityPlayerMP) listener;

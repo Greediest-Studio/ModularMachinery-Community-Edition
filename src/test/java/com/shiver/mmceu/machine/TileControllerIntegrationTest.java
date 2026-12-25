@@ -355,4 +355,30 @@ public class TileControllerIntegrationTest {
             assertEquals(MachineState.ACTIVE_TICK, tile.state());
         }
     }
+
+    @Test public void failedRebindAndPendingUnbindDoNotLeaveStaleStructure() {
+        try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
+            TileController bound = f.attach(0, new Driver());
+            assertNotNull(bound.structure());
+            NBTTagCompound saved = bound.writeToNBT(new NBTTagCompound());
+
+            // Rebinding to a non-existent machine cleanly unbinds instead of leaving a detached zombie structure.
+            bound.rebindBlueprint(new net.minecraft.util.ResourceLocation("mmceu", "nonexistent_machine"), EnumFacing.NORTH);
+            assertNull(bound.structure());
+
+            // Unbinding a controller holding deferred pendingNbt clears it so later reloads do not resurrect it.
+            TileController pending = new TileController();
+            pending.readFromNBT(saved);
+            assertTrue(pending.hasPendingNbt());
+            pending.unbindBlueprint();
+            assertFalse(pending.hasPendingNbt());
+            com.shiver.mmceu.recipe.loader.MachineDefinitionIR ir = new com.shiver.mmceu.recipe.loader.MachineDefinitionIR(
+                    "test", f.definition.meta, f.definition.blueprint, f.definition.behavior, f.definition.visual);
+            com.shiver.mmceu.core.registry.RegistrySnapshot snap = new com.shiver.mmceu.core.registry.RegistrySnapshotCompiler(
+                    f.types, new com.shiver.mmceu.recipe.adapter.AdapterRegistry(), 1)
+                    .compile(new com.shiver.mmceu.recipe.loader.DefinitionIRBundle.Builder().add(ir).build());
+            pending.onRegistryReloaded(snap);
+            assertNull(pending.structure());
+        }
+    }
 }

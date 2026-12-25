@@ -42,31 +42,32 @@ public class TopSectionChainTest {
             ControllerFixture.Driver driver = new ControllerFixture.Driver();
             driver.automatic = true;
             TileController tile = f.attach(0, driver);
-            assertTrue(render(tile, normal).contains("UNFORMED"));
+            assertTrue(render(tile, normal).contains("{*top.mmceu.state.unformed*}"));
             f.form();
-            assertTrue(render(tile, normal).contains("SLEEP"));
+            assertTrue(render(tile, normal).contains("{*top.mmceu.state.sleep*}"));
             f.scheduler.tick(1);
             f.scheduler.awaitIdle();
             f.scheduler.tick(2);
             String server = render(tile, normal);
-            assertTrue(server, server.contains("TIMED_WAIT") && server.contains("活跃配方 1/1"));
-            assertTrue(server, server.contains("服务端 #1") && server.contains("0.0%") && server.contains("剩余 5 tick"));
+            assertTrue(server, server.contains("{*top.mmceu.state.timed_wait*}") && server.contains("{*top.mmceu.active_recipes*} 1/1"));
+            assertTrue(server, server.contains("{*top.mmceu.side.server*} #1") && server.contains("0.0%")
+                    && server.contains("{*top.mmceu.remaining*} 5 {*top.mmceu.ticks*}"));
             assertTrue(lines.contains("0/5"));
-            assertTrue(server.contains("并行 1/16") && server.contains("×1.00"));
-            assertFalse(server.contains("Avg"));
-            assertTrue(render(tile, new TopContext(false, false, true)).contains("客户端 #1"));
+            assertTrue(server.contains("{*top.mmceu.parallel*} 1/16") && server.contains("×1.00"));
+            assertFalse(server.contains("top.mmceu.perf.avg"));
+            assertTrue(render(tile, new TopContext(false, false, true)).contains("{*top.mmceu.side.client*} #1"));
             f.scheduler.tick(4);
             assertTrue(render(tile, normal).contains("40.0%"));
             assertTrue(lines.contains("2/5"));
             f.validator.onChunkUnload(0, 0);
-            assertTrue(render(tile, normal).contains("PARTIAL_UNLOADED"));
+            assertTrue(render(tile, normal).contains("{*top.mmceu.state.partial_unloaded*}"));
             tile.metrics().update(MachineState.OUTPUT_BLOCKED, BlockingReason.OUTPUT_FULL);
             StructureDiagnostic.Builder faults = new StructureDiagnostic.Builder();
             faults.add(-8, 72, 1, StructureDiagnostic.FaultKind.WRONG_STATE, "stone");
             tile.structure().onDiagnosticUpdated(faults.build());
             String blocked = render(tile, normal);
-            assertTrue(blocked.contains("OUTPUT_FULL") && blocked.contains("故障 1"));
-            assertTrue(blocked.contains("(-8, 72, 1) stone"));
+            assertTrue(blocked, blocked.contains("{*gui.diagnostic.bottleneck.output_full*}") && blocked.contains("{*top.mmceu.faults*} 1"));
+            assertTrue(blocked, blocked.contains("{*mmce.world_preview.fault.WRONG_STATE*} (-8, 72, 1) stone"));
         }
     }
 
@@ -82,7 +83,7 @@ public class TopSectionChainTest {
             for (TopContext ctx : new TopContext[]{new TopContext(true, false, false), new TopContext(false, true, false)}) {
                 String result = render(tile, ctx);
                 assertEquals("pack", lines.get(1));
-                assertTrue(result, result.endsWith("Avg 5.00 µs  P95 9.00 µs"));
+                assertTrue(result, result.endsWith("{*top.mmceu.perf.avg*} 5.00 µs  {*top.mmceu.perf.p95*} 9.00 µs"));
             }
         }
     }
@@ -93,6 +94,7 @@ public class TopSectionChainTest {
         assertEquals(123, hatch.storage.getFluids().fill(new FluidStack(FluidRegistry.WATER, 123), true));
         hatch.storage.getEnergy().setEnergyLong(456);
         chain.appendHatch(hatch, normal, lines::add);
+        assertEquals("{*tile.mmceu.runtime_test.name*} ({*top.mmceu.role.hybrid*})", lines.get(0));
         assertTrue(lines.toString(), lines.contains("minecraft:apple:0 ×3"));
         assertTrue(lines.toString(), lines.contains("water 123/100000 mB"));
         assertTrue(lines.toString(), lines.contains("456/200000 FE"));
