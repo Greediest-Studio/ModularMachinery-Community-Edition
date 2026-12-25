@@ -65,8 +65,10 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
             this.units = units;
         }
         // Bounds apply to each supplying hatch. The solver and the transaction use identical rounding.
-        long debit(long have, long requested) {
-            long moved = Math.min(requested, Math.max(0, have - Math.max(0, min)));
+        long debit(long have, long requested, long minimumBalance) {
+            // Integer.MIN_VALUE is the script API sentinel for an unspecified lower bound.
+            long floor = Math.max(minimumBalance, min == Integer.MIN_VALUE ? 0 : min);
+            long moved = Math.min(requested, Math.max(0, have - floor));
             return max != Integer.MAX_VALUE && have - moved > max ? 0 : moved;
         }
         public String key() { return id() + "/" + variant + "/" + units + "/" + min + "/" + max; }
@@ -81,33 +83,44 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
 
     private static final class Ledger extends BaseLedger<String, Cost> {
         private final Map<String, LongArrayList> balances = new HashMap<>();
+        private final Map<String, LongArrayList> floors = new HashMap<>();
         private final boolean detector;
         Ledger(boolean detector) { this.detector = detector; }
         void add(MagicBuffer handler) {
-            if (include(handler)) handler.balances().forEach((key, n) ->
-                    balances.computeIfAbsent(key, ignored -> new LongArrayList(1)).add(n.longValue()));
+            if (include(handler)) handler.balances().forEach((key, n) -> {
+                LongArrayList slots = balances.computeIfAbsent(key, ignored -> new LongArrayList(1));
+                if (handler.live()) {
+                    LongArrayList bounds = floors.computeIfAbsent(key, ignored -> new LongArrayList(1));
+                    bounds.size(slots.size());
+                    bounds.add(handler.minimumBalance());
+                }
+                slots.add(n.longValue());
+            });
         }
-        @Override public void clear() { super.clear(); balances.clear(); }
+        @Override public void clear() { super.clear(); balances.clear(); floors.clear(); }
         @Override public boolean isEmpty() { return balances.isEmpty(); }
         @Override public long available(String key) {
             LongArrayList slots = balances.get(key);
             long total = 0;
-            if (slots != null) for (int i = 0; i < slots.size(); i++) total = ResourceAmounts.add(total, slots.getLong(i));
+            if (slots != null) for (int i = 0; i < slots.size(); i++) total = ResourceAmounts.add(total, Math.max(0, slots.getLong(i)));
             return total;
         }
         @Override public void copyResidualsTo(ResourceLedgerView<String, Cost> target) {
             Ledger copy = (Ledger) target;
             copySourcesTo(copy);
             balances.forEach((key, slots) -> copy.balances.put(key, slots.clone()));
+            floors.forEach((key, bounds) -> copy.floors.put(key, bounds.clone()));
         }
         long spend(Cost cost, long requested, boolean apply) {
             LongArrayList slots = balances.get(cost.variant);
             if (slots == null) return 0;
             if (detector) return requested;
+            LongArrayList bounds = floors.get(cost.variant);
             long left = requested;
             for (int i = 0; i < slots.size() && left > 0; i++) {
                 long have = slots.getLong(i);
-                long debit = cost.debit(have, left);
+                long floor = bounds != null && i < bounds.size() ? bounds.getLong(i) : 0;
+                long debit = cost.debit(have, left, floor);
                 if (apply) slots.set(i, have - debit);
                 left -= debit;
             }

@@ -5,6 +5,10 @@ import com.shiver.mmceu.compat.crafttweaker.builder.MultiBlockModifierBuilder;
 import com.shiver.mmceu.compat.crafttweaker.builder.MultiBlockModifierReplacement;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
+import com.shiver.mmceu.api.hatch.HatchSpec;
+import com.shiver.mmceu.hatch.TileHatchStatic;
+import com.shiver.mmceu.hatch.behavior.UpgradeBehavior;
+import net.minecraft.util.math.BlockPos;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.compat.crafttweaker.callback.Sync;
@@ -669,5 +673,134 @@ public class CraftTweakerRuntimeFacadeTest {
             tile = null;
             fixture = null;
         }
+    }
+    private static UpgradeBehavior upgradeBus(int x) {
+        TileHatchStatic bus = new TileHatchStatic(HatchSpec.builder("test_bus").role(HatchRole.CONTROL)
+                .behavior(UpgradeBehavior.upgradeBus(4)).build());
+        bus.setPos(new BlockPos(x, 0, 0));
+        return bus.behavior(UpgradeBehavior.class);
+    }
+
+    private void sync(UpgradeBehavior... buses) {
+        controller.syncBusUpgrades(BusUpgrades.collect(bridge, MACHINE, Arrays.asList(buses)));
+    }
+
+    @Test public void staticBusCountsAreCappedAcrossSlotsAndBusesAndKeepRuntimeDataUntilRemoval() {
+        attach(1, 0);
+        SimpleMachineUpgrade speed = new SimpleMachineUpgrade(new UpgradeType("fast", "Fast", 1, 4));
+        speed.addStaticModifier(true, "speed", factor("duration", .5f));
+        bridge.support(new ItemStack(Items.EMERALD), speed);
+        bridge.support(new ItemStack(Items.DIAMOND), new SimpleMachineUpgrade(new UpgradeType("other", "Other", 1, 1)));
+        UpgradeBehavior a = upgradeBus(1), b = upgradeBus(2);
+        a.handler().setStackInSlot(0, new ItemStack(Items.EMERALD, 16));
+        sync(a, b);
+        assertEquals(1, controller.installed().size());
+        assertEquals(4, controller.installed().get(0).getStackSize());
+        SimpleMachineUpgrade first = (SimpleMachineUpgrade) controller.installed().get(0);
+        first.getCustomData().memberSet("state", new DataString("busy"));
+        a.handler().setStackInSlot(0, new ItemStack(Items.EMERALD, 2));
+        b.handler().setStackInSlot(1, new ItemStack(Items.EMERALD));
+        a.handler().setStackInSlot(3, new ItemStack(Items.DIAMOND));
+        sync(a, b);
+        assertEquals(3, controller.getMachineUpgrade("fast")[0].getStackSize());
+        assertEquals("busy", controller.getMachineUpgrade("fast")[0].writeNBT().getString("state"));
+        a.handler().setStackInSlot(3, ItemStack.EMPTY);
+        b.handler().setStackInSlot(2, new ItemStack(Items.EMERALD, 15));
+        sync(a, b);
+        assertEquals(1, controller.installed().size());
+        MachineUpgrade merged = controller.installed().get(0);
+        assertEquals(4, merged.getStackSize());
+        assertEquals("busy", merged.writeNBT().getString("state"));
+        Map<String, RecipeModifier> modifiers = new HashMap<>();
+        merged.collectStaticModifiers(modifiers);
+        assertEquals(.0625, modifiers.get("speed").value, .00001);
+        a.handler().setStackInSlot(0, ItemStack.EMPTY);
+        sync(a);
+        assertTrue(controller.installed().isEmpty());
+        sync(b);
+        assertTrue(controller.installed().get(0).writeNBT().isEmpty());
+        assertEquals(1, speed.getStackSize());
+    }
+
+    @Test public void dynamicEventsWriteOnlyTheBoundSlotsAndKeepTheUpgradeTag() {
+        attach(1, 0);
+        SimpleDynamicMachineUpgrade card = new SimpleDynamicMachineUpgrade(new UpgradeType("charge", "Charge", 1, 2));
+        bridge.registerUpgrade("charge", card);
+        bridge.support(new ItemStack(Items.IRON_PICKAXE), card);
+        AtomicInteger calls = new AtomicInteger();
+        card.addEventHandler(MachineTickEvent.class, (event, upgrade) -> {
+            SimpleDynamicMachineUpgrade dynamic = (SimpleDynamicMachineUpgrade) upgrade;
+            String initial = dynamic.writeItemNBT().getString("id");
+            assertFalse(initial.isEmpty());
+            dynamic.getCustomData().memberSet("seen", new DataString(initial));
+            var next = ScriptData.empty();
+            next.memberSet("id", new DataString(initial + "!"));
+            dynamic.setItemData(next);
+            dynamic.decrementItemDurability(3);
+            calls.incrementAndGet();
+        });
+        UpgradeBehavior a = upgradeBus(1), b = upgradeBus(2);
+        for (int i = 0; i < 3; i++) {
+            ItemStack tool = new ItemStack(Items.IRON_PICKAXE);
+            RegistryUpgrade.attach(tool, card);
+            tool.getTagCompound().setString("id", "tool" + i);
+            (i == 0 ? a : b).handler().setStackInSlot(i == 0 ? 0 : i - 1, tool);
+        }
+        sync(a, b);
+        assertEquals(2, controller.installed().size());
+        // A slot write can synchronously replace the installed list before the next slot flushes.
+        a.handler().setChangeListener(() -> sync(a, b));
+        b.handler().setChangeListener(() -> sync(a, b));
+        long rev = a.handler().getRevision();
+        bridge.post(com.shiver.mmceu.api.event.MachineEventType.MACHINE_TICK, new MachineTickEvent(controller, Phase.START));
+        assertEquals(2, calls.get());
+        assertEquals(rev + 1, a.handler().getRevision());
+        for (int i = 0; i < 2; i++) {
+            ItemStack tool = (i == 0 ? a : b).handler().getStackInSlot(0);
+            assertEquals("tool" + i + "!", tool.getTagCompound().getString("id"));
+            assertTrue(tool.getSubCompound("MMCEUUpgrades").getBoolean("charge"));
+            assertEquals(3, tool.getItemDamage());
+            assertTrue(RegistryUpgrade.supportsUpgrade(tool));
+        }
+        assertEquals(0, b.handler().getStackInSlot(1).getItemDamage());
+        sync(b, a);
+        assertEquals("tool1", controller.installed().get(0).writeNBT().getString("seen"));
+        assertTrue(controller.installed().get(1).writeNBT().isEmpty());
+    }
+
+    @Test public void builtinBusesApplyLateWhitelistAndClientDescriptionsUseTheirOwnFallbacks() {
+        var registry = new com.shiver.mmceu.hatch.HatchRegistry();
+        com.shiver.mmceu.hatch.builtin.BuiltinHatches.registerAll(registry);
+        ItemStack dirt = new ItemStack(net.minecraft.init.Blocks.DIRT);
+        ItemStack emerald = new ItemStack(Items.EMERALD, 16), diamond = new ItemStack(Items.DIAMOND);
+        SimpleMachineUpgrade speed = new SimpleMachineUpgrade(new UpgradeType("fast", "Fast", 1, 4));
+        speed.addDescription("tooltip");
+        speed.setBusGUIDescriptionHandler(upgrade -> new String[]{"bus " + upgrade.getStackSize()});
+        SimpleMachineUpgrade other = new SimpleMachineUpgrade(new UpgradeType("other", "Other", 1, 1));
+        other.addDescription("fallback");
+        RegistryUpgrade.addFixedUpgrade(emerald, speed);
+        RegistryUpgrade.addFixedUpgrade(diamond, other);
+        UpgradeBehavior.setDefaultUpgradeValidator(RegistryUpgrade::isUpgradeItem);
+        try {
+            int checked = 0;
+            for (HatchSpec spec : registry.all()) {
+                if (!spec.id().getPath().startsWith("upgrade_bus")) continue;
+                var inventory = new TileHatchStatic(spec).behavior(UpgradeBehavior.class).handler();
+                assertFalse(inventory.isItemValid(0, dirt));
+                assertEquals(1, inventory.insertItem(0, dirt, false).getCount());
+                assertTrue(inventory.insertItem(0, emerald, false).isEmpty());
+                checked++;
+            }
+            assertEquals(6, checked);
+        } finally {
+            UpgradeBehavior.setDefaultUpgradeValidator(null);
+        }
+        List<String> lines = new ArrayList<>();
+        UpgradeDescriptions.appendBus(Arrays.asList(emerald, diamond), s -> s, lines);
+        assertEquals(Arrays.asList("Fast ×4", "bus 4", "Other ×1", "fallback"), lines);
+        lines.clear();
+        UpgradeDescriptions.appendTooltip(emerald, lines);
+        UpgradeDescriptions.appendTooltip(dirt, lines);
+        assertEquals(Collections.singletonList("tooltip"), lines);
     }
 }

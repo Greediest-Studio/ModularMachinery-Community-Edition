@@ -35,7 +35,7 @@ import java.nio.file.Path;
 
 @Mod(modid = MMCEUConstants.MODID, name = MMCEUConstants.NAME, version = Tags.VERSION,
         dependencies = "required-after:forge@[14.21.0.2371,);" +
-                "required-after:crafttweaker@[4.0.4,);" +
+                "after:crafttweaker@[4.0.4,);" +
                 "after:zenutils@[1.12.8,);" +
                 "after:jei@[4.13.1.222,);" +
                 "after:appliedenergistics2@[rv6-stable-7,);" +
@@ -81,7 +81,7 @@ public final class MMCEUMod {
         plugins.failures().forEach((id, error) -> LOG.error("Cannot initialize " + id, error));
         boolean ct = Loader.isModLoaded("crafttweaker");
         java.util.function.Supplier<DefinitionIRBundle> ctSupplier = ct
-                ? CraftTweakerIRBridge.GLOBAL::snapshot : () -> new DefinitionIRBundle.Builder().build();
+                ? Scripts.supplier() : () -> new DefinitionIRBundle.Builder().build();
         syntaxCommand = new com.shiver.mmceu.core.command.CommandSyntax(machines, ctSupplier);
         ModContent.discoverDedicatedControllers(MMCEUConfig.current.inputDirectory(machines));
         MinecraftForge.EVENT_BUS.register(new ModContent());
@@ -91,13 +91,23 @@ public final class MMCEUMod {
         reload = ReloadCoordinator.forMachinery(types, adapters,
                 () -> MMCEUConfig.current.inputDirectory(machines),
                 ctSupplier);
-        if (ct) {
+        command = ct ? Scripts.install(reload) : new CommandReload(sender -> reload.reload());
+        proxy.preInit();
+    }
+
+    private static final class Scripts {
+        static java.util.function.Supplier<DefinitionIRBundle> supplier() {
+            return CraftTweakerIRBridge.GLOBAL::snapshot;
+        }
+
+        static CommandReload install(ReloadCoordinator reload) {
+            com.shiver.mmceu.hatch.behavior.UpgradeBehavior.setDefaultUpgradeValidator(
+                    com.shiver.mmceu.compat.crafttweaker.upgrade.RegistryUpgrade::isUpgradeItem);
             com.shiver.mmceu.machine.BlockController.setDriverFactory(CraftTweakerIRBridge.GLOBAL::driver);
             ZenUtilsReloadBridge bridge = new ZenUtilsReloadBridge(CraftTweakerIRBridge.GLOBAL, reload);
             bridge.install();
-            command = new CommandReload(bridge::reload);
-        } else command = new CommandReload(sender -> reload.reload());
-        proxy.preInit();
+            return new CommandReload(bridge::reload);
+        }
     }
 
     @Mod.EventHandler public void init(FMLInitializationEvent event) {

@@ -4,6 +4,7 @@ import com.shiver.mmceu.api.structure.*;
 import com.shiver.mmceu.compat.crafttweaker.callback.IBlockStatePredicate;
 import com.shiver.mmceu.compat.crafttweaker.value.*;
 import com.shiver.mmceu.compat.crafttweaker.upgrade.MachineUpgrade;
+import com.shiver.mmceu.compat.crafttweaker.upgrade.SimpleDynamicMachineUpgrade;
 import com.shiver.mmceu.compat.crafttweaker.CraftTweakerDriver;
 import net.minecraft.nbt.NBTTagList;
 import com.shiver.mmceu.machine.TileController;
@@ -153,6 +154,7 @@ public final class MachineController implements IMachineController {
             entry.setString("Name", upgrade.getType().getName());
             entry.setInteger("Count", upgrade.getStackSize());
             entry.setTag("Data", upgrade.writeNBT());
+            if (upgrade instanceof SimpleDynamicMachineUpgrade dynamic) dynamic.saveLocation(entry);
             installed.appendTag(entry);
         }
         tag.setTag("InstalledUpgrades", installed);
@@ -193,8 +195,9 @@ public final class MachineController implements IMachineController {
             MachineUpgrade definition = driver.upgrade(entry.getString("Name"));
             if (definition == null || !definition.getType().accepts(tile.machineId())) continue;
             MachineUpgrade upgrade = definition.copy(ItemStack.EMPTY);
-            upgrade.incrementStackSize(Math.min(entry.getInteger("Count"), definition.getType().maxStack) - 1);
+            upgrade.incrementStackSize(Math.max(1, Math.min(entry.getInteger("Count"), definition.getType().maxStack)) - 1);
             upgrade.readNBT(entry.getCompoundTag("Data"));
+            if (upgrade instanceof SimpleDynamicMachineUpgrade dynamic) dynamic.restoreLocation(entry);
             upgrades.add(upgrade);
         }
         modifiers.forEach((key, value) -> put(modifiers, key, value, ModifierLedger.Layer.SCRIPT));
@@ -248,8 +251,21 @@ public final class MachineController implements IMachineController {
         if (upgrades.remove(upgrade)) rebuildUpgrades();
     }
     public void syncBusUpgrades(List<MachineUpgrade> busUpgrades) {
-        upgrades.clear();
-        upgrades.addAll(busUpgrades);
+        for (MachineUpgrade next : busUpgrades) {
+            for (MachineUpgrade previous : upgrades) {
+                if (!previous.getType().getName().equals(next.getType().getName())) continue;
+                if (next instanceof SimpleDynamicMachineUpgrade dynamic) {
+                    if (!(previous instanceof SimpleDynamicMachineUpgrade old) || !dynamic.sameSlot(old)) continue;
+                } else if (previous instanceof SimpleDynamicMachineUpgrade) continue;
+                next.readNBT(previous.writeNBT());
+                break;
+            }
+        }
+        // Keep the installed view stable for script callers. Removed slots lose their runtime state.
+        int common = Math.min(upgrades.size(), busUpgrades.size());
+        for (int i = 0; i < common; i++) upgrades.set(i, busUpgrades.get(i));
+        while (upgrades.size() > common) upgrades.remove(upgrades.size() - 1);
+        for (int i = common; i < busUpgrades.size(); i++) upgrades.add(busUpgrades.get(i));
         rebuildUpgrades();
     }
     private void rebuildUpgrades() {
@@ -270,6 +286,12 @@ public final class MachineController implements IMachineController {
             MachineUpgrade next = definition.copy(ItemStack.EMPTY);
             next.incrementStackSize(Math.min(installed.getStackSize(), definition.getType().maxStack) - 1);
             next.readNBT(installed.writeNBT());
+            if (installed instanceof SimpleDynamicMachineUpgrade oldDynamic
+                    && next instanceof SimpleDynamicMachineUpgrade newDynamic) {
+                NBTTagCompound location = new NBTTagCompound();
+                oldDynamic.saveLocation(location);
+                newDynamic.restoreLocation(location);
+            }
             upgrades.add(next);
         }
         rebuildUpgrades();

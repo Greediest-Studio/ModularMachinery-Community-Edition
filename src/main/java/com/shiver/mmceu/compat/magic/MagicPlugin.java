@@ -4,7 +4,7 @@ import com.shiver.mmceu.api.hatch.*;
 import com.shiver.mmceu.compat.ICompatPlugin;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.HatchRegistry;
-import com.shiver.mmceu.hatch.behavior.StorageBehavior;
+import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
 import java.util.function.Supplier;
 
@@ -33,6 +33,7 @@ abstract class MagicPlugin implements ICompatPlugin {
             spec.behavior(StorageBehaviors.custom(type, () -> new MagicBuffer(type,
                     Math.multiplyExact(capacity, type.scale)), MagicBuffer.CODEC));
             if (behavior != null) spec.behavior(behavior);
+            if (role == HatchRole.INPUT) spec.behavior(GroupInputBehavior::new);
             registry.register(spec.guiSchema(name.equals("life_essence")
                     ? HatchGuiSchema.itemSlots(1) : HatchGuiSchema.singleBarWithHeader()).build());
         }

@@ -50,11 +50,16 @@ public final class GuiContainerUpgradeBus extends GuiContainerBase<HatchContaine
         fontRenderer.drawStringWithShadow(I18n.format("gui.upgradebus.title"), 7, 5, 0xFFFFFF);
 
         List<String> lines = new ArrayList<>();
+        List<ItemStack> stacks = new ArrayList<>();
         for (int i = 0; i < container.hatchItemSlots(); i++) {
             ItemStack stack = container.getSlot(i).getStack();
-            if (!stack.isEmpty()) {
-                lines.add(I18n.format("gui.upgradebus.applied", stack.getDisplayName()));
-            }
+            if (!stack.isEmpty()) stacks.add(stack);
+        }
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("crafttweaker")) {
+            com.shiver.mmceu.compat.crafttweaker.upgrade.UpgradeDescriptions.appendBus(stacks,
+                    name -> I18n.format("gui.upgradebus.applied", name), lines);
+        } else {
+            for (ItemStack stack : stacks) lines.add(I18n.format("gui.upgradebus.applied", stack.getDisplayName()));
         }
         if (lines.isEmpty()) {
             lines.add(I18n.format("gui.upgradebus.bounded.empty"));

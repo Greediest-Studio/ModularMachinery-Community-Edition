@@ -78,17 +78,20 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
         if (GeckoSupport.available()) {
             GeckoClientBridge.init();
         }
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("thaumcraft")) MagicRenderers.bindThaumcraft();
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("bloodmagic")) MagicRenderers.bindBloodMagic();
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("thaumcraft")) AspectRenderer.bind();
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("bloodmagic")) BloodRenderer.bind();
     }
 
-    private static final class MagicRenderers {
-        static void bindThaumcraft() {
+    private static final class AspectRenderer {
+        static void bind() {
             ClientRegistry.bindTileEntitySpecialRenderer(
                     com.shiver.mmceu.compat.magic.TileAspectHatch.class,
                     new com.shiver.mmceu.client.renderer.TileAspectProviderRenderer());
         }
-        static void bindBloodMagic() {
+    }
+
+    private static final class BloodRenderer {
+        static void bind() {
             ClientRegistry.bindTileEntitySpecialRenderer(
                     com.shiver.mmceu.compat.magic.TileLifeEssenceHatch.class,
                     new com.shiver.mmceu.client.renderer.TileLifeEssentiaHatchRenderer());
@@ -192,6 +195,13 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
                 block.getBlockState().getValidStates().forEach(state -> states.put(state, binding.blockState));
                 return states;
             });
+        }
+    }
+
+    @SubscribeEvent public void upgradeTooltip(ItemTooltipEvent event) {
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("crafttweaker")) {
+            com.shiver.mmceu.compat.crafttweaker.upgrade.UpgradeDescriptions.appendTooltip(
+                    event.getItemStack(), event.getToolTip());
         }
     }
 

@@ -1,6 +1,7 @@
 package com.shiver.mmceu.compat.crafttweaker.upgrade;
 
 import com.shiver.mmceu.compat.crafttweaker.callback.IFunction;
+import com.shiver.mmceu.hatch.behavior.UpgradeBehavior;
 import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.data.IData;
 import com.shiver.mmceu.compat.crafttweaker.ScriptData;
@@ -20,6 +21,11 @@ import stanhebben.zenscript.annotations.ZenSetter;
 @ZenClass("mods.modularmachinery.SimpleDynamicMachineUpgrade")
 public class SimpleDynamicMachineUpgrade extends MachineUpgrade {
     private ItemStack parentStack = ItemStack.EMPTY;
+    private UpgradeBehavior bus;
+    private int slot = -1;
+    private long position;
+    private ItemStack original;
+    private boolean itemAccessed, itemChanged;
     private IFunction<SimpleDynamicMachineUpgrade, String[]> descriptionHandler       = null;
     private IFunction<SimpleDynamicMachineUpgrade, String[]> busGuiDescriptionHandler = null;
 
@@ -32,11 +38,13 @@ public class SimpleDynamicMachineUpgrade extends MachineUpgrade {
 
     @ZenGetter("itemData")
     public IData getItemData() {
+        itemAccessed = true;
         return itemData;
     }
 
     @ZenSetter("itemData")
     public void setItemData(final IData itemData) {
+        itemAccessed = true;
         this.itemData = ScriptData.read(ScriptData.write(itemData));
     }
 
@@ -65,9 +73,66 @@ public class SimpleDynamicMachineUpgrade extends MachineUpgrade {
     @ZenMethod
     public void decrementItemDurability(final int durability) {
         if (durability <= 0 || parentStack.isEmpty() || !parentStack.isItemStackDamageable()) return;
-        int damage = parentStack.getItemDamage() + durability;
-        if (damage >= parentStack.getMaxDamage()) parentStack.shrink(1);
-        else parentStack.setItemDamage(damage);
+        itemChanged = true;
+        long damage = (long) parentStack.getItemDamage() + durability;
+        if (damage >= parentStack.getMaxDamage()) {
+            parentStack.shrink(1);
+            if (!parentStack.isEmpty()) parentStack.setItemDamage(0);
+        } else parentStack.setItemDamage((int) damage);
+    }
+
+    void bind(UpgradeBehavior bus, int slot) {
+        this.bus = bus;
+        this.slot = slot;
+        position = bus.busPosition();
+        original = bus.handler().getSlotDirect(slot);
+    }
+
+    public void saveLocation(NBTTagCompound tag) {
+        if (slot < 0) return;
+        tag.setLong("Bus", position);
+        tag.setInteger("Slot", slot);
+    }
+
+    public void restoreLocation(NBTTagCompound tag) {
+        if (!tag.hasKey("Slot")) return;
+        slot = tag.getInteger("Slot");
+        position = tag.getLong("Bus");
+    }
+
+    public boolean sameSlot(SimpleDynamicMachineUpgrade other) {
+        if (slot < 0 || slot != other.slot) return false;
+        return bus != null && other.bus != null ? bus == other.bus : position == other.position;
+    }
+
+    // Copies for different upgrades in one slot share the same working stack. Apply all edits
+    // before publishing it, since setStackInSlot can synchronously rebuild the controller's list.
+    public void prepareItemChange() {
+        if (bus == null || !itemAccessed || parentStack.isEmpty()) return;
+        itemAccessed = false;
+        NBTTagCompound previous = original.hasTagCompound() ? original.getTagCompound() : new NBTTagCompound();
+        NBTTagCompound next = writeItemNBT();
+        if (previous.equals(next)) return;
+        NBTTagCompound tag = parentStack.hasTagCompound() ? parentStack.getTagCompound() : new NBTTagCompound();
+        for (String key : previous.getKeySet()) {
+            if (!next.hasKey(key) && !"MMCEUUpgrades".equals(key)) tag.removeTag(key);
+        }
+        for (String key : next.getKeySet()) {
+            if (!"MMCEUUpgrades".equals(key) && !next.getTag(key).equals(previous.getTag(key))) {
+                tag.setTag(key, next.getTag(key));
+            }
+        }
+        parentStack.setTagCompound(tag.isEmpty() ? null : tag);
+        itemChanged = true;
+    }
+
+    public void flushItemChange() {
+        if (bus == null || !itemChanged) return;
+        itemChanged = false;
+        // Never overwrite a replacement installed by a listener or a different controller.
+        if (bus.handler().getSlotDirect(slot) != original) return;
+        bus.handler().setStackInSlot(slot, parentStack);
+        original = bus.handler().getSlotDirect(slot);
     }
 
     public void setDescriptionHandler(final IFunction<SimpleDynamicMachineUpgrade, String[]> handler) {
@@ -115,6 +180,9 @@ public class SimpleDynamicMachineUpgrade extends MachineUpgrade {
         upgrade.eventProcessor.putAll(eventProcessor);
         upgrade.copyStaticModifiers(this);
         upgrade.parentStack = owner;
+        if (!owner.isEmpty()) {
+            upgrade.readItemNBT(owner.hasTagCompound() ? owner.getTagCompound().copy() : new NBTTagCompound());
+        }
         return upgrade;
     }
 

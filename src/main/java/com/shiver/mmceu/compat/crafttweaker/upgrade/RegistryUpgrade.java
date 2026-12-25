@@ -20,6 +20,10 @@ public final class RegistryUpgrade {
     }
     public static boolean supportsUpgrade(ItemStack stack) { return CraftTweakerIRBridge.GLOBAL.supported(stack); }
 
+    public static boolean isUpgradeItem(ItemStack stack) {
+        return supportsUpgrade(stack) || !getItemUpgradeList(stack).isEmpty();
+    }
+
     public static void attach(ItemStack stack, MachineUpgrade upgrade) {
         stack.getOrCreateSubCompound("MMCEUUpgrades").setBoolean(upgrade.getType().getName(), true);
     }

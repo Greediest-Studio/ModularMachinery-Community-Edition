@@ -360,4 +360,19 @@ public class PhaseBFeaturesTest {
         assertEquals(0, buf.readableBytes());
         assertEquals(exported.json, decoded.text());
     }
+    @Test public void ironMachineBlocksUseMetalSoundsStonePickaxesAndTenBlastResistance() {
+        net.minecraft.block.Block[] blocks = {
+                new BlockCasing(), new BlockController(),
+                new com.shiver.mmceu.hatch.BlockHatch(HatchSpec.builder("metal_test").build()),
+                new com.shiver.mmceu.core.block.BlockStatedComponent(new net.minecraft.util.ResourceLocation("mmceu", "metal_component"), true)
+        };
+        for (net.minecraft.block.Block block : blocks) {
+            for (var state : block.getBlockState().getValidStates()) {
+                assertSame(net.minecraft.block.SoundType.METAL, block.getSoundType(state, null, null, null));
+                assertEquals("pickaxe", block.getHarvestTool(state));
+                assertEquals(1, block.getHarvestLevel(state));
+            }
+            assertTrue(block.getExplosionResistance(null) >= 10.0F);
+        }
+    }
 }

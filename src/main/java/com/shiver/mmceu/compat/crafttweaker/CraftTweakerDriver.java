@@ -7,6 +7,7 @@ import com.shiver.mmceu.compat.crafttweaker.controller.*;
 import com.shiver.mmceu.compat.crafttweaker.event.*;
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import com.shiver.mmceu.compat.crafttweaker.value.SmartInterfaceData;
+import com.shiver.mmceu.compat.crafttweaker.upgrade.BusUpgrades;
 import com.shiver.mmceu.compat.crafttweaker.upgrade.MachineUpgrade;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.core.registry.RegistrySnapshot;
@@ -38,7 +39,10 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         indexed = null;
         checks = null;
         resources = null;
-        if (controller != null && book() != null) controller.rebindUpgrades();
+        if (controller != null && book() != null) {
+            controller.rebindUpgrades();
+            syncHatchControls(controller.getController(), true);
+        }
         return keep;
     }
 
@@ -219,17 +223,7 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         }
         // Sync Upgrade Bus items into MachineController installed upgrades when upgrade buses are attached.
         if (!buses.isEmpty()) {
-            java.util.List<MachineUpgrade> found = new java.util.ArrayList<>();
-            for (com.shiver.mmceu.hatch.behavior.UpgradeBehavior bus : buses) {
-                com.shiver.mmceu.hatch.storage.FlatItemStorage inv = bus.handler();
-                for (int s = 0; s < inv.getSlots(); s++) {
-                    net.minecraft.item.ItemStack stack = inv.getStackInSlot(s);
-                    if (stack.isEmpty()) continue;
-                    for (MachineUpgrade upg : bridge.itemUpgrades(stack)) {
-                        if (upg.getType().accepts(tile.machineId())) found.add(upg);
-                    }
-                }
-            }
+            java.util.List<MachineUpgrade> found = BusUpgrades.collect(bridge, tile.machineId(), buses);
             if (!found.isEmpty() || !controller.installed().isEmpty()) {
                 controller.syncBusUpgrades(found);
             }

@@ -14,8 +14,21 @@ import java.util.function.Predicate;
 
 /** Upgrades (and special item slots such as Blood Orbs) never count as crafting ingredients. */
 public final class UpgradeBehavior extends StorageBehavior<FlatItemStorage> {
+    private static volatile Predicate<ItemStack> defaultValidator;
+    private HatchContext host;
     private final int slots;
     private final Predicate<ItemStack> validator;
+
+    public static void setDefaultUpgradeValidator(Predicate<ItemStack> validator) {
+        defaultValidator = validator;
+    }
+
+    public static UpgradeBehavior upgradeBus(int slots) {
+        return new UpgradeBehavior(slots, stack -> {
+            Predicate<ItemStack> validator = defaultValidator;
+            return validator == null || validator.test(stack);
+        });
+    }
 
     public UpgradeBehavior(int slots) {
         this(slots, null);
@@ -27,6 +40,13 @@ public final class UpgradeBehavior extends StorageBehavior<FlatItemStorage> {
         this.slots = slots;
         this.validator = validator;
     }
+
+    @Override public void onAttach(HatchContext ctx) {
+        super.onAttach(ctx);
+        host = ctx;
+    }
+
+    public long busPosition() { return host.pos().toLong(); }
 
     @Override public UpgradeBehavior newInstance() { return new UpgradeBehavior(slots, validator); }
     @Override public boolean hasCapability(HatchContext ctx, Capability<?> cap, EnumFacing side) { return false; }

@@ -130,21 +130,27 @@ public final class CraftTweakerIRBridge {
         staging().supported.add(key);
         if (upgrade != null) staging().fixed.computeIfAbsent(key, k -> new ArrayList<>()).add(upgrade);
     }
+    private static boolean matches(ItemStack key, ItemStack stack) {
+        return key.isItemEqual(stack) || (key.getItem() == stack.getItem() && key.getItem().isDamageable());
+    }
+
     public boolean supported(ItemStack stack) {
-        for (ItemStack key : staging().supported) if (key.isItemEqual(stack)) return true;
+        for (ItemStack key : staging().supported) if (matches(key, stack)) return true;
         return false;
     }
     public List<MachineUpgrade> itemUpgrades(ItemStack stack) {
-        List<MachineUpgrade> result = new ArrayList<>();
-        for (ItemStack key : staging().supported) if (key.isItemEqual(stack)) {
-            for (MachineUpgrade upgrade : staging().fixed.getOrDefault(key, Collections.emptyList())) result.add(upgrade.copy(stack));
+        Map<String, MachineUpgrade> result = new LinkedHashMap<>();
+        for (ItemStack key : staging().supported) if (matches(key, stack)) {
+            for (MachineUpgrade upgrade : staging().fixed.getOrDefault(key, Collections.emptyList())) result.putIfAbsent(upgrade.getType().getName(), upgrade);
         }
         NBTTagCompound tag = stack.getSubCompound("MMCEUUpgrades");
         if (tag != null && supported(stack)) {
             for (String name : tag.getKeySet()) if (tag.getBoolean(name) && staging().upgrades.containsKey(name))
-                result.add(staging().upgrades.get(name).copy(stack));
+                result.putIfAbsent(name, staging().upgrades.get(name));
         }
-        return result;
+        List<MachineUpgrade> copies = new ArrayList<>(result.size());
+        for (MachineUpgrade upgrade : result.values()) copies.add(upgrade.copy(stack));
+        return copies;
     }
 
     public boolean hasMachineTickEvent(ResourceLocation machine, Iterable<? extends MachineUpgrade> installed) {
@@ -173,6 +179,24 @@ public final class CraftTweakerIRBridge {
 
     public InternalMachineEvent post(MachineEventType type, MachineEvent event) {
         MachineController controller = (MachineController) event.getIMachineController();
+        List<SimpleDynamicMachineUpgrade> bindings = null;
+        for (MachineUpgrade upgrade : controller.installed()) {
+            if (upgrade instanceof SimpleDynamicMachineUpgrade dynamic) {
+                if (bindings == null) bindings = new ArrayList<>();
+                bindings.add(dynamic);
+            }
+        }
+        try {
+            return dispatch(type, event, controller);
+        } finally {
+            if (bindings != null) {
+                for (SimpleDynamicMachineUpgrade binding : bindings) binding.prepareItemChange();
+                for (SimpleDynamicMachineUpgrade binding : bindings) binding.flushItemChange();
+            }
+        }
+    }
+
+    private InternalMachineEvent dispatch(MachineEventType type, MachineEvent event, MachineController controller) {
         TileController tile = controller.getController();
         RecipeEvent recipe = event instanceof RecipeEvent ? (RecipeEvent) event : null;
         InternalMachineEvent result = new InternalMachineEvent(type, tile,

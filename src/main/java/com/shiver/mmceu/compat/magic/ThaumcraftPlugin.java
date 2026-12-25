@@ -14,6 +14,8 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
 import thaumcraft.api.aspects.*;
 
 public final class ThaumcraftPlugin extends MagicPlugin {
+    static final int CAPACITY = 4096;
+
     public ThaumcraftPlugin() { super("thaumcraft"); }
 
     public static void registerTiles() {
@@ -44,7 +46,7 @@ public final class ThaumcraftPlugin extends MagicPlugin {
         private transient Runnable listener;
         public void setChangeListener(Runnable sink) { listener = sink; }
         public long amount() { return visSize(); }
-        public long capacity() { return 4096; }
+        public long capacity() { return CAPACITY; }
         public String unit() { return "aspect"; }
         @Override public AspectList add(Aspect a, int n) {
             super.add(a, n);
@@ -53,6 +55,7 @@ public final class ThaumcraftPlugin extends MagicPlugin {
         }
         @Override public boolean reduce(Aspect a, int n) {
             boolean ok = super.reduce(a, n);
+            if (ok && getAmount(a) == 0) aspects.remove(a);
             if (ok && n != 0 && listener != null) listener.run();
             return ok;
         }

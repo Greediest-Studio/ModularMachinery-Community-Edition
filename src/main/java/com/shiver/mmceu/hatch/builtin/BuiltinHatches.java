@@ -43,7 +43,7 @@ public final class BuiltinHatches {
                 .behavior(ParallelEqualizerBehavior::new).guiSchema(HatchGuiSchema.none()).build());
 
         registry.register(HatchSpec.builder("upgrade_bus").role(HatchRole.CONTROL).tier(HatchTier.NORMAL)
-                .behavior(new UpgradeBehavior(4)).guiSchema(HatchGuiSchema.upgradeBus(4)).build());
+                .behavior(UpgradeBehavior.upgradeBus(4)).guiSchema(HatchGuiSchema.upgradeBus(4)).build());
         upgradeTier(registry, "normal",     HatchTier.NORMAL,      3);
         upgradeTier(registry, "reinforced", HatchTier.REINFORCED,  6);
         upgradeTier(registry, "elite",      HatchTier.BIG,         9);
@@ -73,7 +73,7 @@ public final class BuiltinHatches {
 
     private static void upgradeTier(HatchRegistry registry, String name, HatchTier tier, int slots) {
         registry.register(HatchSpec.builder("upgrade_bus_" + name).role(HatchRole.CONTROL).tier(tier)
-                .behavior(new UpgradeBehavior(slots)).guiSchema(HatchGuiSchema.upgradeBus(slots)).build());
+                .behavior(UpgradeBehavior.upgradeBus(slots)).guiSchema(HatchGuiSchema.upgradeBus(slots)).build());
     }
 
     private static void family(HatchRegistry registry, HatchTier tier, int slots, int tank, long energy, long rate) {

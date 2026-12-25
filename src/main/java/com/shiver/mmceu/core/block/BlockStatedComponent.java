@@ -3,6 +3,7 @@ package com.shiver.mmceu.core.block;
 import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import net.minecraft.block.Block;
+import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.properties.PropertyEnum;
 import net.minecraft.block.state.BlockStateContainer;
@@ -39,6 +40,9 @@ public final class BlockStatedComponent extends Block implements BlockMatcher.St
         setRegistryName(normalized);
         setTranslationKey(normalized.getNamespace() + "." + normalized.getPath());
         setHardness(3.0F);
+        setSoundType(SoundType.METAL);
+        setResistance(10.0F * 5 / 3); // 1.12 stores three times the argument and reports one fifth.
+        setHarvestLevel("pickaxe", 1);
         setDefaultState(blockState.getBaseState().withProperty(WORKING_STATE, WorkingState.IDLE));
     }
 

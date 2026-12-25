@@ -8,6 +8,7 @@ import com.shiver.mmceu.recipe.CompiledRecipeBook;
 import com.shiver.mmceu.recipe.CompiledRecipeDriver;
 import com.shiver.mmceu.structure.MachineDefinition;
 import net.minecraft.block.Block;
+import net.minecraft.block.SoundType;
 import net.minecraft.block.BlockHorizontal;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.properties.PropertyBool;
@@ -94,6 +95,9 @@ public final class BlockController extends BlockHorizontal {
         setRegistryName(registryName);
         setTranslationKey(translationKey);
         setHardness(3);
+        setSoundType(SoundType.METAL);
+        setResistance(10.0F * 5 / 3); // 1.12 stores three times the argument and reports one fifth.
+        setHarvestLevel("pickaxe", 1);
         setDefaultState(blockState.getBaseState().withProperty(FACING, EnumFacing.NORTH).withProperty(FORMED, false));
     }
 

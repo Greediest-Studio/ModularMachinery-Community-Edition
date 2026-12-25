@@ -14,7 +14,7 @@ import java.util.Map;
 public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge, ChangeSource {
     static final StorageBehavior.NbtCodec<MagicBuffer> CODEC = new StorageBehavior.NbtCodec<MagicBuffer>() {
         public void write(MagicBuffer b, NBTTagCompound tag) {
-            if (b.type.detector) return;
+            if (b.type.detector || b.backend != null) return;
             NBTTagCompound data = new NBTTagCompound();
             b.values.forEach(data::setLong);
             tag.setTag("Balances", data);
@@ -22,9 +22,45 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
         public void read(MagicBuffer b, NBTTagCompound tag) {
             NBTTagCompound data = tag.getCompoundTag("Balances");
             b.values.clear();
+            if (b.backend != null) {
+                b.liveKey = null;
+                return;
+            }
             if (!b.type.detector) for (String key : data.getKeySet()) b.fill(key, data.getLong(key), false);
         }
     };
+
+    /** World-backed balances are snapshots. Only a transaction may change the source. */
+    public interface LiveBackend {
+        String variant();
+        long balance();
+        default long minimumBalance() { return Integer.MIN_VALUE; }
+        default long maximumBalance() { return Integer.MAX_VALUE; }
+        /** Apply an exact signed change, compensating any partial write before throwing. */
+        void change(long delta);
+    }
+
+    private LiveBackend backend;
+    private String liveKey;
+
+    void attach(LiveBackend live) {
+        backend = java.util.Objects.requireNonNull(live);
+    }
+
+    boolean live() { return backend != null; }
+    long minimumBalance() { return live() ? backend.minimumBalance() : 0; }
+
+    void sample() {
+        String key = backend.variant();
+        if (key != null) key = type.normalize(key);
+        long balance = key == null ? 0 : backend.balance();
+        if (java.util.Objects.equals(liveKey, key) && (key == null || stored(key) == balance)) return;
+        liveKey = key;
+        values = new HashMap<>();
+        // A zero balance still identifies a valid output and can supply an explicit negative floor.
+        if (key != null) values.put(key, balance);
+        changed();
+    }
 
     final MagicResourceType type;
     private final long limit;
@@ -67,7 +103,7 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
     public long fill(String variant, long n, boolean simulate) { return move(variant, n, true, simulate); }
     public long drain(String variant, long n, boolean simulate) { return move(variant, n, false, simulate); }
     private long move(String key, long n, boolean fill, boolean simulate) {
-        if (n <= 0 || type.detector) return 0;
+        if (n <= 0 || type.detector || live()) return 0;
         key = type.normalize(key);
         long old = stored(key), moved = Math.min(n, fill ? space() : old);
         if (!simulate && moved != 0) {
@@ -78,6 +114,7 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
     }
 
     long reserve(MagicResourceType.Cost cost, long n, boolean output, TransactionLog tx) {
+        if (live() && !cost.variant.equals(liveKey)) return 0;
         Pending p = tx.find(this, Pending.class);
         if (p == null) tx.record(p = new Pending());
         String k = cost.variant;
@@ -85,14 +122,19 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
         if (type.detector) return !output && old > 0 ? n : 0;
         long moved;
         if (output) {
-            long ceiling = cost.max == Integer.MAX_VALUE ? limit : Math.min(limit, cost.max);
+            long ceiling = live() ? Math.min(backend.maximumBalance(), cost.max)
+                    : cost.max == Integer.MAX_VALUE ? limit : Math.min(limit, cost.max);
             if (old >= ceiling) return 0;
-            moved = Math.min(n, Math.min(limit - sum(p.next), ceiling - old));
+            moved = Math.min(n, live() ? ceiling - old : Math.min(limit - sum(p.next), ceiling - old));
             if (old + moved < cost.min) return 0;
         } else {
-            moved = cost.debit(old, Math.min(n, p.inputs.getOrDefault(k, 0L)));
+            long input = p.inputs.getOrDefault(k, 0L);
+            moved = live() ? cost.debit(Math.min(old, input), n, minimumBalance())
+                    : cost.debit(old, Math.min(n, input), 0);
         }
-        put(p.next, k, output ? old + moved : old - moved);
+        long after = output ? old + moved : old - moved;
+        if (live()) p.next.put(k, after);
+        else put(p.next, k, after);
         if (!output) put(p.inputs, k, p.inputs.getOrDefault(k, 0L) - moved);
         return moved;
     }
@@ -100,15 +142,37 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
     private final class Pending implements TransactionLog.Action {
         final long expected = revision;
         final Map<String, Long> before = values, next = new HashMap<>(values), inputs = new HashMap<>(values);
+        final String key = liveKey;
         boolean installed;
+        long applied;
         public Object owner() { return MagicBuffer.this; }
         public void validate() {
             if (revision != expected) throw new IllegalStateException("Magic buffer changed during reservation");
+            if (backend != null) {
+                String variant = backend.variant();
+                if (variant == null || !key.equals(type.normalize(variant)) || backend.balance() != before.get(key)
+                        || next.get(key) < backend.minimumBalance() || next.get(key) > backend.maximumBalance()) {
+                    throw new IllegalStateException("Live magic supply changed during reservation");
+                }
+            }
         }
         public void commit() {
             validate();
-            if (!before.equals(next)) { installed = true; values = next; changed(); }
+            if (before.equals(next)) return;
+            if (backend != null) {
+                long delta = next.get(key) - before.get(key);
+                backend.change(delta);
+                applied = delta;
+            }
+            installed = true;
+            values = next;
+            changed();
         }
-        public void rollback() { if (installed) { values = before; changed(); } }
+        public void rollback() {
+            if (!installed) return;
+            if (applied != 0) backend.change(-applied);
+            values = before;
+            changed();
+        }
     }
 }
