@@ -11,6 +11,7 @@ import WayofTime.bloodmagic.soul.EnumDemonWillType;
 import WayofTime.bloodmagic.util.helper.NetworkHelper;
 import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.compat.magic.tile.TileLifeEssenceHatch;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.UpgradeBehavior;
@@ -36,11 +37,51 @@ public final class BloodMagicPlugin extends MagicPlugin {
 
     @Override
     public void registerHatches(HatchRegistry registry) {
-        pair(registry, "life_essence", 100000, Orb::new, BloodMagicPlugin::isBloodOrb);
-        pair(registry, "will", 10000, Will::new);
+        MMCEUConfig.HatchConfig cfg = MMCEUConfig.current.hatches;
+        int override = Math.max(0, cfg.lifeEssenceCapacityOverride);
+        int divisor = Math.max(1, cfg.lifeEssenceOrbCacheDivisor);
+        pair(
+                registry,
+                "life_essence",
+                override > 0 ? override : 1,
+                () -> new Orb(override, divisor),
+                BloodMagicPlugin::isBloodOrb);
+        pair(registry, "will", Math.max(1, cfg.willCapacity), Will::new);
     }
 
     private static final class Orb extends Exchange {
+        private final int capacityOverride;
+        private final int orbCacheDivisor;
+
+        Orb(int capacityOverride, int orbCacheDivisor) {
+            this.capacityOverride = capacityOverride;
+            this.orbCacheDivisor = Math.max(1, orbCacheDivisor);
+        }
+
+        @Override
+        public void onAttach(HatchContext ctx) {
+            super.onAttach(ctx);
+            if (capacityOverride <= 0) {
+                UpgradeBehavior orbSlot = ctx.behavior(UpgradeBehavior.class);
+                buffer.setCapacityProvider(() -> orbCapacity(orbSlot, orbCacheDivisor));
+            }
+        }
+
+        private static long orbCapacity(UpgradeBehavior orbSlot, int divisor) {
+            if (orbSlot == null) {
+                return 0L;
+            }
+            ItemStack stack = orbSlot.handler().getStackInSlot(0);
+            if (stack.isEmpty() || !(stack.getItem() instanceof IBloodOrb item)) {
+                return 0L;
+            }
+            BloodOrb orb = item.getOrb(stack);
+            if (orb == null || orb.getCapacity() <= 0) {
+                return 0L;
+            }
+            return Math.max(1L, orb.getCapacity() / Math.max(1, divisor));
+        }
+
         @Override
         void exchange(HatchContext ctx, boolean input) {
             ItemStack stack = ctx.behavior(UpgradeBehavior.class).handler().getStackInSlot(0);
@@ -56,8 +97,8 @@ public final class BloodMagicPlugin extends MagicPlugin {
             if (network == null) {
                 return;
             }
-            int requested = (int)
-                    Math.min(1000, input ? Math.min(buffer.space(), network.getCurrentEssence()) : buffer.stored(""));
+            long want = input ? Math.min(buffer.space(), Math.max(0, network.getCurrentEssence())) : buffer.stored("");
+            int requested = (int) Math.min(Integer.MAX_VALUE, want);
             if (requested <= 0) {
                 return;
             }

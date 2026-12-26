@@ -276,7 +276,8 @@ public class PreReleaseHardeningTest {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
 
-        for (String id : Arrays.asList("mmceu:smart_interface", "mmceu:smart_interface_string")) {
+        assertNull(hatches.getById("mmceu:smart_interface_string"));
+        for (String id : Arrays.asList("mmceu:smart_interface")) {
             HatchSpec spec = hatches.getById(id);
             assertNotNull(spec);
             TileHatchStatic tile = new TileHatchStatic(spec);

@@ -374,10 +374,10 @@ public class PhaseDFeaturesTest {
         assertTrue(manaIn.canAttachSpark(ItemStack.EMPTY));
         assertTrue(manaIn.canRecieveManaFromBursts());
         assertFalse(manaIn.areIncomingTranfersDone());
-        assertEquals(1_000_000, manaIn.getAvailableSpaceForMana());
+        assertEquals(100_000, manaIn.getAvailableSpaceForMana());
         manaIn.recieveMana(25000);
         assertEquals(25000, manaIn.getCurrentMana());
-        assertEquals(975_000, manaIn.getAvailableSpaceForMana());
+        assertEquals(75_000, manaIn.getAvailableSpaceForMana());
 
         TileManaHatch manaOut = new TileManaHatch(hatches.getById("mmceu:mana_output"));
         assertEquals(0, manaOut.getAvailableSpaceForMana());

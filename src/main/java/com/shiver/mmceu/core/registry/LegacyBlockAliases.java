@@ -2,6 +2,7 @@ package com.shiver.mmceu.core.registry;
 
 import com.shiver.mmceu.api.hatch.HatchTier;
 import com.shiver.mmceu.api.structure.BlockMatcher;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.BlockHatch;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -14,28 +15,38 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.ResourceLocation;
 
 public final class LegacyBlockAliases {
-    private static final HatchTier[] TIERS = HatchTier.values();
+    private static final HatchTier[] ITEM_TIERS = MMCEUConfig.HatchConfig.ITEM_TIERS;
+    private static final HatchTier[] FLUID_TIERS = MMCEUConfig.HatchConfig.FLUID_TIERS;
+    private static final HatchTier[] ENERGY_TIERS = MMCEUConfig.HatchConfig.ENERGY_TIERS;
     private static final String[] CONTROL_TIERS = {"normal", "reinforced", "elite", "super", "ultimate"};
-    private static final Map<String, String> TIERED_FAMILIES = new HashMap<>();
+    private static final Map<String, TieredFamily> TIERED_FAMILIES = new HashMap<>();
     private static final Map<String, String> CONTROL_FAMILIES = new HashMap<>();
     private static final Map<String, String> SINGLE_BLOCKS = new HashMap<>();
 
+    private static final class TieredFamily {
+        final String prefix;
+        final HatchTier[] tiers;
+
+        TieredFamily(String prefix, HatchTier[] tiers) {
+            this.prefix = prefix;
+            this.tiers = tiers;
+        }
+    }
+
     static {
-        TIERED_FAMILIES.put("blockinputbus", "item_input_");
-        TIERED_FAMILIES.put("blockoutputbus", "item_output_");
-        TIERED_FAMILIES.put("blockfluidinputhatch", "fluid_input_");
-        TIERED_FAMILIES.put("blockfluidoutputhatch", "fluid_output_");
-        TIERED_FAMILIES.put("blockgasinputhatch", "gas_input_");
-        TIERED_FAMILIES.put("blockgasoutputhatch", "gas_output_");
-        TIERED_FAMILIES.put("blockenergyinputhatch", "energy_input_");
-        TIERED_FAMILIES.put("blockenergyoutputhatch", "energy_output_");
+        TIERED_FAMILIES.put("blockinputbus", new TieredFamily("item_input_", ITEM_TIERS));
+        TIERED_FAMILIES.put("blockoutputbus", new TieredFamily("item_output_", ITEM_TIERS));
+        TIERED_FAMILIES.put("blockfluidinputhatch", new TieredFamily("fluid_input_", FLUID_TIERS));
+        TIERED_FAMILIES.put("blockfluidoutputhatch", new TieredFamily("fluid_output_", FLUID_TIERS));
+        TIERED_FAMILIES.put("blockgasinputhatch", new TieredFamily("fluid_input_", FLUID_TIERS));
+        TIERED_FAMILIES.put("blockgasoutputhatch", new TieredFamily("fluid_output_", FLUID_TIERS));
+        TIERED_FAMILIES.put("blockenergyinputhatch", new TieredFamily("energy_input_", ENERGY_TIERS));
+        TIERED_FAMILIES.put("blockenergyoutputhatch", new TieredFamily("energy_output_", ENERGY_TIERS));
 
         CONTROL_FAMILIES.put("blockparallelcontroller", "parallel_controller_");
         CONTROL_FAMILIES.put("blockupgradebus", "upgrade_bus_");
 
-        SINGLE_BLOCKS.put("blockparallelcontroller", "parallel_controller");
         SINGLE_BLOCKS.put("blockparallelequalizerhatch", "parallel_equalizer_hatch");
-        SINGLE_BLOCKS.put("blockupgradebus", "upgrade_bus");
         SINGLE_BLOCKS.put("blocksmartinterface", "smart_interface");
         SINGLE_BLOCKS.put("blockfactorycontroller", "blockfactorycontroller");
         SINGLE_BLOCKS.put("blockmeiteminputbus", "me_item_input");
@@ -76,28 +87,6 @@ public final class LegacyBlockAliases {
             return Collections.emptyList();
         }
         String path = id.getPath().toLowerCase(Locale.ROOT);
-        if ("blocksmartinterface".equals(path)) {
-            if (meta == 1) {
-                ResourceLocation str = new ResourceLocation("mmceu", "smart_interface_string");
-                return Block.REGISTRY.containsKey(str)
-                        ? Collections.singletonList(Block.REGISTRY.getObject(str))
-                        : Collections.emptyList();
-            }
-            if (meta == 0) {
-                ResourceLocation num = new ResourceLocation("mmceu", "smart_interface");
-                return Block.REGISTRY.containsKey(num)
-                        ? Collections.singletonList(Block.REGISTRY.getObject(num))
-                        : Collections.emptyList();
-            }
-            List<Block> all = new ArrayList<>(2);
-            for (String p : new String[] {"smart_interface", "smart_interface_string"}) {
-                ResourceLocation target = new ResourceLocation("mmceu", p);
-                if (Block.REGISTRY.containsKey(target)) {
-                    all.add(Block.REGISTRY.getObject(target));
-                }
-            }
-            return all;
-        }
         String controlPrefix = CONTROL_FAMILIES.get(path);
         if (controlPrefix != null) {
             if (meta >= 0) {
@@ -107,14 +96,7 @@ public final class LegacyBlockAliases {
                         ? Collections.singletonList(Block.REGISTRY.getObject(target))
                         : Collections.emptyList();
             }
-            List<Block> all = new ArrayList<>(CONTROL_TIERS.length + 1);
-            String base = SINGLE_BLOCKS.get(path);
-            if (base != null) {
-                ResourceLocation baseId = new ResourceLocation("mmceu", base);
-                if (Block.REGISTRY.containsKey(baseId)) {
-                    all.add(Block.REGISTRY.getObject(baseId));
-                }
-            }
+            List<Block> all = new ArrayList<>(CONTROL_TIERS.length);
             for (String tier : CONTROL_TIERS) {
                 ResourceLocation target = new ResourceLocation("mmceu", controlPrefix + tier);
                 if (Block.REGISTRY.containsKey(target)) {
@@ -130,18 +112,19 @@ public final class LegacyBlockAliases {
                     ? Collections.singletonList(Block.REGISTRY.getObject(target))
                     : Collections.emptyList();
         }
-        String prefix = TIERED_FAMILIES.get(path);
-        if (prefix != null) {
+        TieredFamily family = TIERED_FAMILIES.get(path);
+        if (family != null) {
             if (meta >= 0) {
-                int clamped = Math.min(meta, TIERS.length - 1);
-                ResourceLocation target = new ResourceLocation("mmceu", prefix + TIERS[clamped].getName());
+                int clamped = Math.min(meta, family.tiers.length - 1);
+                ResourceLocation target =
+                        new ResourceLocation("mmceu", family.prefix + family.tiers[clamped].getName());
                 return Block.REGISTRY.containsKey(target)
                         ? Collections.singletonList(Block.REGISTRY.getObject(target))
                         : Collections.emptyList();
             }
-            List<Block> all = new ArrayList<>(TIERS.length);
-            for (HatchTier tier : TIERS) {
-                ResourceLocation target = new ResourceLocation("mmceu", prefix + tier.getName());
+            List<Block> all = new ArrayList<>(family.tiers.length);
+            for (HatchTier tier : family.tiers) {
+                ResourceLocation target = new ResourceLocation("mmceu", family.prefix + tier.getName());
                 if (Block.REGISTRY.containsKey(target)) {
                     all.add(Block.REGISTRY.getObject(target));
                 }
@@ -156,7 +139,9 @@ public final class LegacyBlockAliases {
             return false;
         }
         String path = id.getPath().toLowerCase(Locale.ROOT);
-        return TIERED_FAMILIES.containsKey(path) || SINGLE_BLOCKS.containsKey(path);
+        return TIERED_FAMILIES.containsKey(path)
+                || CONTROL_FAMILIES.containsKey(path)
+                || SINGLE_BLOCKS.containsKey(path);
     }
 
     public static boolean containsHatch(BlockMatcher matcher) {

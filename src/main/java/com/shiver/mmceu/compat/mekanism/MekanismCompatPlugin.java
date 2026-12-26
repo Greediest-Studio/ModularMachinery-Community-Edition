@@ -7,10 +7,17 @@ import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.HatchTier;
 import com.shiver.mmceu.compat.ICompatPlugin;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.HatchRegistry;
+import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
+import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import mekanism.api.gas.Gas;
 import mekanism.api.gas.GasStack;
 import mekanism.api.gas.GasTankInfo;
@@ -19,6 +26,7 @@ import mekanism.common.capabilities.Capabilities;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.fluids.capability.IFluidHandler;
 
 public final class MekanismCompatPlugin implements ICompatPlugin {
     public static final GasResourceType GAS = new GasResourceType();
@@ -47,15 +55,10 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
 
     @Override
     public void registerHatches(HatchRegistry registry) {
-        family(registry, HatchTier.TINY, 100);
-        family(registry, HatchTier.SMALL, 400);
-        family(registry, HatchTier.NORMAL, 1000);
-        family(registry, HatchTier.REINFORCED, 2000);
-        family(registry, HatchTier.BIG, 4500);
-        family(registry, HatchTier.HUGE, 8000);
-        family(registry, HatchTier.LUDICROUS, 16000);
-        family(registry, HatchTier.ULTIMATE, 32000);
-        family(registry, HatchTier.INSANE, 64000);
+        MMCEUConfig.HatchConfig cfg = MMCEUConfig.current.hatches;
+        for (HatchTier tier : MMCEUConfig.HatchConfig.FLUID_TIERS) {
+            upgradeFluidFamily(registry, tier, cfg.fluidHatchSize(tier));
+        }
     }
 
     public static HatchBehavior gasStorage(int tanks, int capacity, boolean oneGasOneSlot) {
@@ -67,22 +70,26 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
         return new GasCapability();
     }
 
-    private static void family(HatchRegistry registry, HatchTier tier, int capacity) {
+    private static void upgradeFluidFamily(HatchRegistry registry, HatchTier tier, int capacity) {
         for (HatchRole role : new HatchRole[] {HatchRole.INPUT, HatchRole.OUTPUT}) {
-            String prefix = role == HatchRole.INPUT ? "gas_input_" : "gas_output_";
-            HatchSpec.Builder builder = HatchSpec.builder(prefix + tier.getName())
+            String id = "fluid_" + role.name().toLowerCase(Locale.ROOT) + "_" + tier.getName();
+            if (registry.getById(id) == null) {
+                continue;
+            }
+            HatchSpec.Builder builder = HatchSpec.builder(id)
                     .role(role)
                     .tier(tier)
+                    .resource(BuiltinResources.FLUID)
                     .resource(GAS)
-                    .behavior(gasStorage(1, capacity, true))
-                    .behavior(gasCapability())
+                    .behavior(StorageBehaviors.fluids(1, capacity, true))
                     .tooltip("tooltip.fluidhatch.tank.info", capacity)
                     .tooltip("tooltip.fluidhatch.tank.mek")
-                    .guiSchema(HatchGuiSchema.singleBarWithHeader());
+                    .guiSchema(HatchGuiSchema.singleFluidTank());
             if (role == HatchRole.INPUT) {
-                com.shiver.mmceu.hatch.behavior.GroupInputBehavior.addTo(builder);
+                GroupInputBehavior.addTo(builder);
             }
-            registry.register(builder.build());
+            builder.behavior(gasStorage(1, capacity, true)).behavior(gasCapability());
+            registry.replace(builder.build());
         }
     }
 
@@ -98,8 +105,15 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
         @Override
         public void onAttach(HatchContext ctx) {
             host = ctx;
-            storage =
-                    GAS.handlerClass().cast(ctx.behavior(StorageBehavior.class).handler());
+            List<FlatGasStorage> gases = new ArrayList<>(1);
+            ctx.collectResourceHandlers(GAS, gases);
+            storage = gases.get(0);
+            List<IFluidHandler> fluids = new ArrayList<>(1);
+            ctx.collectResourceHandlers(BuiltinResources.FLUID, fluids);
+            if (!fluids.isEmpty() && fluids.get(0) instanceof FlatFluidStorage fluidStorage) {
+                fluidStorage.setFillGuard(() -> storage.amount() == 0L);
+                storage.setFillGuard(fluidStorage::isEmpty);
+            }
         }
 
         @Override

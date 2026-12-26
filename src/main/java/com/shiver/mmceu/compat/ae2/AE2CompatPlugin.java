@@ -12,6 +12,7 @@ import com.shiver.mmceu.compat.ae2.pattern.MEPatternMirrorBehavior;
 import com.shiver.mmceu.compat.ae2.pattern.MEPatternProviderBehavior;
 import com.shiver.mmceu.compat.ae2.pattern.PatternMirrorTile;
 import com.shiver.mmceu.compat.ae2.pattern.PatternProviderTile;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
@@ -99,14 +100,14 @@ public final class AE2CompatPlugin implements ICompatPlugin {
                 .behavior(MEHatchTransferBehavior::new)
                 .guiSchema(HatchGuiSchema.itemGrid(9, 4))
                 .build());
+        int fluidCap = Math.max(1000, MMCEUConfig.current.hatches.meFluidBusCapacity);
         for (HatchRole role : new HatchRole[] {HatchRole.INPUT, HatchRole.OUTPUT}) {
             String suffix = role == HatchRole.INPUT ? "_input" : "_output";
             HatchSpec.Builder builder = HatchSpec.builder("me_fluid" + suffix)
                     .role(role)
                     .resource(BuiltinResources.FLUID)
                     .behavior(MEGridNodeBehavior::new)
-                    .behavior(
-                            StorageBehaviors.fluids(9, Integer.MAX_VALUE, false).internalOnly())
+                    .behavior(StorageBehaviors.fluids(9, fluidCap, false).internalOnly())
                     .behavior(MEHatchTransferBehavior::new)
                     .guiSchema(HatchGuiSchema.multiFluidTanks(9));
             if (role == HatchRole.INPUT) {

@@ -1,6 +1,5 @@
 package com.shiver.mmceu.client.gui.hatch;
 
-import com.shiver.mmceu.api.hatch.HatchTier;
 import com.shiver.mmceu.client.gui.container.HatchContainer;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.renderer.GlStateManager;
@@ -59,29 +58,23 @@ public final class GuiContainerItemBus extends GuiContainerBase<HatchContainer> 
     }
 
     private void applyLayout() {
-        container.positionOriginal(
-                slotCoordsFor(
-                        container.hatchItemSlots(), container.hatch().spec().tier()),
-                page * PAGE_SIZE,
-                8,
-                84);
+        container.positionOriginal(slotCoordsFor(container.hatchItemSlots()), page * PAGE_SIZE, 8, 84);
     }
 
     private ResourceLocation textureFor() {
         int slots = container.hatchItemSlots();
-        HatchTier tier = container.hatch().spec().tier();
         String suffix;
-        if (slots <= 1 || tier == HatchTier.TINY) {
+        if (slots <= 1) {
             suffix = "tiny";
-        } else if (slots <= 4 || tier == HatchTier.SMALL) {
+        } else if (slots <= 4) {
             suffix = "small";
-        } else if (slots <= 6 || tier == HatchTier.NORMAL) {
+        } else if (slots <= 6) {
             suffix = "normal";
-        } else if (slots <= 9 || tier == HatchTier.REINFORCED) {
+        } else if (slots <= 9) {
             suffix = "reinforced";
-        } else if (slots <= 12 || tier == HatchTier.BIG) {
+        } else if (slots <= 12) {
             suffix = "big";
-        } else if (slots <= 16 || tier == HatchTier.HUGE) {
+        } else if (slots <= 16) {
             suffix = "huge";
         } else {
             suffix = "ludicrous";
@@ -89,23 +82,23 @@ public final class GuiContainerItemBus extends GuiContainerBase<HatchContainer> 
         return new ResourceLocation("mmceu", "textures/gui/inventory_" + suffix + ".png");
     }
 
-    private static int[][] slotCoordsFor(int slots, HatchTier tier) {
-        if (slots <= 1 || tier == HatchTier.TINY) {
+    private static int[][] slotCoordsFor(int slots) {
+        if (slots <= 1) {
             return new int[][] {{81, 30}};
         }
-        if (slots <= 4 || tier == HatchTier.SMALL) {
+        if (slots <= 4) {
             return new int[][] {{70, 18}, {88, 18}, {70, 36}, {88, 36}};
         }
-        if (slots <= 6 || tier == HatchTier.NORMAL) {
+        if (slots <= 6) {
             return grid(3, 2, 61, 18);
         }
-        if (slots <= 9 || tier == HatchTier.REINFORCED) {
+        if (slots <= 9) {
             return grid(3, 3, 61, 13);
         }
-        if (slots <= 12 || tier == HatchTier.BIG) {
+        if (slots <= 12) {
             return grid(4, 3, 52, 18);
         }
-        if (slots <= 16 || tier == HatchTier.HUGE) {
+        if (slots <= 16) {
             return grid(4, 4, 53, 8);
         }
         return grid(8, 4, 17, 8);

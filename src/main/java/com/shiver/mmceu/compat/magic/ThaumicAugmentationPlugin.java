@@ -1,6 +1,7 @@
 package com.shiver.mmceu.compat.magic;
 
 import com.shiver.mmceu.api.hatch.*;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.StorageBehavior;
 import net.minecraft.util.EnumFacing;
@@ -15,7 +16,7 @@ public final class ThaumicAugmentationPlugin extends MagicPlugin {
 
     @Override
     public void registerHatches(HatchRegistry registry) {
-        pair(registry, "impetus", 1000000, Port::new);
+        pair(registry, "impetus", Math.max(1, MMCEUConfig.current.hatches.impetusCapacity), Port::new);
     }
 
     private static final class Port implements HatchBehavior {

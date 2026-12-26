@@ -2,6 +2,7 @@ package com.shiver.mmceu.compat.magic;
 
 import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.compat.magic.tile.PktStarlight;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.network.MMCEUNetwork;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import java.lang.reflect.Method;
@@ -19,7 +20,7 @@ public final class AstralSorceryPlugin extends MagicPlugin {
 
     @Override
     public void registerHatches(HatchRegistry registry) {
-        pair(registry, "starlight", 10000, Sky::new);
+        pair(registry, "starlight", Math.max(1, MMCEUConfig.current.hatches.starlightCapacity), Sky::new);
         pair(registry, "constellation", 128, Sky::new);
     }
 

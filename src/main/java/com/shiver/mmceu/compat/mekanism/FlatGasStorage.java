@@ -4,6 +4,7 @@ import com.shiver.mmceu.MMCEUMod;
 import com.shiver.mmceu.api.hatch.ChangeSource;
 import com.shiver.mmceu.api.resource.ResourceHandler;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import javax.annotation.Nullable;
 import mekanism.api.gas.Gas;
 import mekanism.api.gas.GasStack;
@@ -19,6 +20,11 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
     private final boolean oneGasOneSlot;
     private long revision;
     private Runnable listener;
+    private BooleanSupplier fillGuard;
+
+    public void setFillGuard(@Nullable BooleanSupplier guard) {
+        fillGuard = guard;
+    }
 
     public FlatGasStorage(int count, int capacity) {
         this(count, capacity, false);
@@ -112,7 +118,7 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
 
     private long transfer(Gas gas, long amount, boolean fill, boolean execute) {
         Objects.requireNonNull(gas);
-        if (amount <= 0) {
+        if (amount <= 0 || (fill && fillGuard != null && !fillGuard.getAsBoolean())) {
             return 0;
         }
         long left = amount;
@@ -144,10 +150,14 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
     public FlatGasStorage fork() {
         FlatGasStorage copy = new FlatGasStorage(tanks.length, capacity, oneGasOneSlot);
         System.arraycopy(tanks, 0, copy.tanks, 0, tanks.length);
+        copy.fillGuard = fillGuard;
         return copy;
     }
 
     public void swapContents(FlatGasStorage other) {
+        if (fillGuard != null && other.amount() > 0 && !fillGuard.getAsBoolean()) {
+            throw new IllegalStateException("Gas storage blocked by exclusive storage");
+        }
         for (int i = 0; i < tanks.length; i++) {
             GasStack a = tanks[i], b = other.tanks[i];
             if (a == b || (a != null && b != null && a.getGas() == b.getGas() && a.amount == b.amount)) {
@@ -177,6 +187,10 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
 
     public void readFromNbt(NBTTagCompound tag) {
         FlatGasStorage restored = new FlatGasStorage(tanks.length, capacity, oneGasOneSlot);
+        if (fillGuard != null && !fillGuard.getAsBoolean()) {
+            swapContents(restored);
+            return;
+        }
         NBTTagList list = tag.getTagList("Gases", 10);
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound entry = list.getCompoundTagAt(i);
@@ -225,6 +239,9 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
 
     @Override
     public boolean canReceiveGas(EnumFacing side, Gas gas) {
+        if (fillGuard != null && !fillGuard.getAsBoolean()) {
+            return false;
+        }
         if (gas != null) {
             return fill(gas, 1, false) > 0;
         }

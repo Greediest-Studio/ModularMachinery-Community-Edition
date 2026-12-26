@@ -68,12 +68,13 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
 
     public int maxFilterTarget() {
         String path = spec().id().getPath();
-        return "me_fluid_input".equals(path)
-                        || "me_fluid_output".equals(path)
-                        || "me_gas_input".equals(path)
-                        || "me_gas_output".equals(path)
-                ? Integer.MAX_VALUE
-                : 65535;
+        if ("me_fluid_input".equals(path) || "me_fluid_output".equals(path)) {
+            return Math.max(1000, com.shiver.mmceu.core.config.MMCEUConfig.current.hatches.meFluidBusCapacity);
+        }
+        if ("me_gas_input".equals(path) || "me_gas_output".equals(path)) {
+            return Math.max(1000, com.shiver.mmceu.core.config.MMCEUConfig.current.hatches.meGasBusCapacity);
+        }
+        return 65535;
     }
 
     public void updateFilterTarget(int slot, int target) {

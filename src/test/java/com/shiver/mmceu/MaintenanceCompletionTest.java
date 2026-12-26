@@ -288,7 +288,6 @@ public class MaintenanceCompletionTest {
         for (String id : Arrays.asList(
                 "mmceu:item_input_normal",
                 "mmceu:fluid_input_normal",
-                "mmceu:gas_input_normal",
                 "mmceu:me_item_input",
                 "mmceu:me_fluid_input",
                 "mmceu:me_gas_input",

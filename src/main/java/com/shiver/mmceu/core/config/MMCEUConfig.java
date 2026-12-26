@@ -1,7 +1,9 @@
 package com.shiver.mmceu.core.config;
 
+import com.shiver.mmceu.api.hatch.HatchTier;
 import com.shiver.mmceu.core.registry.ReloadPolicy;
 import java.io.File;
+import java.util.EnumMap;
 import java.util.Locale;
 import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.common.config.Property;
@@ -13,7 +15,123 @@ public final class MMCEUConfig {
     public final ClientConfig client = new ClientConfig();
     public final PreviewConfig preview = new PreviewConfig();
     public final TopConfig top = new TopConfig();
+    public final HatchConfig hatches = new HatchConfig();
     private Configuration file;
+
+    public static final class HatchConfig {
+        public static final HatchTier[] ITEM_TIERS = {
+            HatchTier.TINY,
+            HatchTier.SMALL,
+            HatchTier.NORMAL,
+            HatchTier.REINFORCED,
+            HatchTier.BIG,
+            HatchTier.HUGE,
+            HatchTier.LUDICROUS
+        };
+        public static final HatchTier[] FLUID_TIERS = {
+            HatchTier.TINY,
+            HatchTier.SMALL,
+            HatchTier.NORMAL,
+            HatchTier.REINFORCED,
+            HatchTier.BIG,
+            HatchTier.HUGE,
+            HatchTier.LUDICROUS,
+            HatchTier.VACUUM
+        };
+        public static final HatchTier[] ENERGY_TIERS = {
+            HatchTier.TINY,
+            HatchTier.SMALL,
+            HatchTier.NORMAL,
+            HatchTier.REINFORCED,
+            HatchTier.BIG,
+            HatchTier.HUGE,
+            HatchTier.LUDICROUS,
+            HatchTier.ULTIMATE
+        };
+
+        public final EnumMap<HatchTier, Integer> itemBusSlots = new EnumMap<>(HatchTier.class);
+        public final EnumMap<HatchTier, Integer> fluidHatchSize = new EnumMap<>(HatchTier.class);
+        public final EnumMap<HatchTier, Long> energyHatchSize = new EnumMap<>(HatchTier.class);
+        public final EnumMap<HatchTier, Long> energyHatchLimit = new EnumMap<>(HatchTier.class);
+
+        public int parallelNormal = 4;
+        public int parallelReinforced = 16;
+        public int parallelElite = 64;
+        public int parallelSuper = 256;
+        public int parallelUltimate = 512;
+
+        public int upgradeNormal = 3;
+        public int upgradeReinforced = 6;
+        public int upgradeElite = 9;
+        public int upgradeSuper = 12;
+        public int upgradeUltimate = 18;
+
+        public int aspectCapacity = 250;
+        public int manaCapacity = 100000;
+        public int impetusCapacity = 1000;
+        public int starlightCapacity = 10000;
+        public int willCapacity = 10000;
+        public int lifeEssenceOrbCacheDivisor = 10;
+        public int lifeEssenceCapacityOverride = 0;
+
+        public int meFluidBusCapacity = Integer.MAX_VALUE;
+        public int meFluidBusDefaultTarget = 8000;
+        public int meGasBusCapacity = Integer.MAX_VALUE;
+        public int meGasBusDefaultTarget = 8000;
+
+        public HatchConfig() {
+            itemBusSlots.put(HatchTier.TINY, 1);
+            itemBusSlots.put(HatchTier.SMALL, 4);
+            itemBusSlots.put(HatchTier.NORMAL, 6);
+            itemBusSlots.put(HatchTier.REINFORCED, 9);
+            itemBusSlots.put(HatchTier.BIG, 12);
+            itemBusSlots.put(HatchTier.HUGE, 16);
+            itemBusSlots.put(HatchTier.LUDICROUS, 32);
+
+            fluidHatchSize.put(HatchTier.TINY, 100);
+            fluidHatchSize.put(HatchTier.SMALL, 400);
+            fluidHatchSize.put(HatchTier.NORMAL, 1000);
+            fluidHatchSize.put(HatchTier.REINFORCED, 2000);
+            fluidHatchSize.put(HatchTier.BIG, 4500);
+            fluidHatchSize.put(HatchTier.HUGE, 8000);
+            fluidHatchSize.put(HatchTier.LUDICROUS, 16000);
+            fluidHatchSize.put(HatchTier.VACUUM, 32000);
+
+            energyHatchSize.put(HatchTier.TINY, 2048L);
+            energyHatchSize.put(HatchTier.SMALL, 4096L);
+            energyHatchSize.put(HatchTier.NORMAL, 8192L);
+            energyHatchSize.put(HatchTier.REINFORCED, 16384L);
+            energyHatchSize.put(HatchTier.BIG, 32768L);
+            energyHatchSize.put(HatchTier.HUGE, 131072L);
+            energyHatchSize.put(HatchTier.LUDICROUS, 524288L);
+            energyHatchSize.put(HatchTier.ULTIMATE, 2097152L);
+
+            energyHatchLimit.put(HatchTier.TINY, 128L);
+            energyHatchLimit.put(HatchTier.SMALL, 512L);
+            energyHatchLimit.put(HatchTier.NORMAL, 512L);
+            energyHatchLimit.put(HatchTier.REINFORCED, 2048L);
+            energyHatchLimit.put(HatchTier.BIG, 8192L);
+            energyHatchLimit.put(HatchTier.HUGE, 32768L);
+            energyHatchLimit.put(HatchTier.LUDICROUS, 131072L);
+            energyHatchLimit.put(HatchTier.ULTIMATE, 131072L);
+        }
+
+        public int itemBusSlots(HatchTier tier) {
+            return Math.max(1, Math.min(32, itemBusSlots.getOrDefault(tier, 1)));
+        }
+
+        public int fluidHatchSize(HatchTier tier) {
+            return Math.max(1, fluidHatchSize.getOrDefault(tier, 1000));
+        }
+
+        public long energyHatchSize(HatchTier tier) {
+            return Math.max(1L, energyHatchSize.getOrDefault(tier, 8192L));
+        }
+
+        public long energyHatchLimit(HatchTier tier) {
+            return Math.max(1L, Math.min(Long.MAX_VALUE - 1L, energyHatchLimit.getOrDefault(tier, 512L)));
+        }
+    }
 
     public static final class ServerConfig {
         public boolean enableDurationMultiplier = true;
@@ -97,6 +215,23 @@ public final class MMCEUConfig {
         return bounded;
     }
 
+    private long longNumber(boolean load, String group, String key, long value, long low, long high) {
+        Property property = file.get(group, key, Long.toString(value), "Range " + low + ".." + high);
+        long result = value;
+        if (load) {
+            try {
+                result = Long.parseLong(property.getString().trim());
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        long bounded = Math.max(low, Math.min(high, result));
+        String encoded = Long.toString(bounded);
+        if (!encoded.equals(property.getString())) {
+            property.set(encoded);
+        }
+        return bounded;
+    }
+
     private boolean flag(boolean load, String group, String key, boolean value) {
         Property p = file.get(group, key, value);
         boolean next = load ? p.getBoolean(value) : value;
@@ -158,8 +293,96 @@ public final class MMCEUConfig {
                 flag(load, TopConfig.CATEGORY, "SHOW_PARALLEL_CONTROLLER_INFO", top.showParallelControllerInfo);
     }
 
+    private void syncHatches(boolean load) {
+        for (HatchTier tier : HatchConfig.ITEM_TIERS) {
+            hatches.itemBusSlots.put(
+                    tier, number(load, "itembus." + tier.name(), "slots", hatches.itemBusSlots(tier), 1, 32));
+        }
+        for (HatchTier tier : HatchConfig.FLUID_TIERS) {
+            hatches.fluidHatchSize.put(
+                    tier,
+                    number(
+                            load,
+                            "fluidhatch." + tier.name(),
+                            "size",
+                            hatches.fluidHatchSize(tier),
+                            1,
+                            Integer.MAX_VALUE));
+        }
+        for (HatchTier tier : HatchConfig.ENERGY_TIERS) {
+            hatches.energyHatchSize.put(
+                    tier,
+                    longNumber(
+                            load, "energyhatch.size", tier.name(), hatches.energyHatchSize(tier), 1L, Long.MAX_VALUE));
+            hatches.energyHatchLimit.put(
+                    tier,
+                    longNumber(
+                            load,
+                            "energyhatch.limit",
+                            tier.name(),
+                            hatches.energyHatchLimit(tier),
+                            1L,
+                            Long.MAX_VALUE - 1L));
+        }
+        hatches.parallelNormal = number(
+                load, "parallel-controller.normal", "max-parallelism", hatches.parallelNormal, 1, Integer.MAX_VALUE);
+        hatches.parallelReinforced = number(
+                load,
+                "parallel-controller.reinforced",
+                "max-parallelism",
+                hatches.parallelReinforced,
+                1,
+                Integer.MAX_VALUE);
+        hatches.parallelElite = number(
+                load, "parallel-controller.elite", "max-parallelism", hatches.parallelElite, 1, Integer.MAX_VALUE);
+        hatches.parallelSuper = number(
+                load, "parallel-controller.super", "max-parallelism", hatches.parallelSuper, 1, Integer.MAX_VALUE);
+        hatches.parallelUltimate = number(
+                load,
+                "parallel-controller.ultimate",
+                "max-parallelism",
+                hatches.parallelUltimate,
+                1,
+                Integer.MAX_VALUE);
+
+        hatches.upgradeNormal = number(load, "upgrade-bus.normal", "max-upgrade-slot", hatches.upgradeNormal, 1, 18);
+        hatches.upgradeReinforced =
+                number(load, "upgrade-bus.reinforced", "max-upgrade-slot", hatches.upgradeReinforced, 1, 18);
+        hatches.upgradeElite = number(load, "upgrade-bus.elite", "max-upgrade-slot", hatches.upgradeElite, 1, 18);
+        hatches.upgradeSuper = number(load, "upgrade-bus.super", "max-upgrade-slot", hatches.upgradeSuper, 1, 18);
+        hatches.upgradeUltimate =
+                number(load, "upgrade-bus.ultimate", "max-upgrade-slot", hatches.upgradeUltimate, 1, 18);
+
+        hatches.aspectCapacity = number(load, "magic", "aspectCapacity", hatches.aspectCapacity, 1, Integer.MAX_VALUE);
+        hatches.manaCapacity = number(load, "magic", "manaCapacity", hatches.manaCapacity, 1, Integer.MAX_VALUE);
+        hatches.impetusCapacity =
+                number(load, "magic", "impetusCapacity", hatches.impetusCapacity, 1, Integer.MAX_VALUE);
+        hatches.starlightCapacity =
+                number(load, "magic", "starlightCapacity", hatches.starlightCapacity, 1, Integer.MAX_VALUE);
+        hatches.willCapacity = number(load, "magic", "willCapacity", hatches.willCapacity, 1, Integer.MAX_VALUE);
+        hatches.lifeEssenceOrbCacheDivisor =
+                number(load, "magic", "lifeEssenceOrbCacheDivisor", hatches.lifeEssenceOrbCacheDivisor, 1, 1000);
+        hatches.lifeEssenceCapacityOverride = number(
+                load,
+                "magic",
+                "lifeEssenceCapacityOverride",
+                hatches.lifeEssenceCapacityOverride,
+                0,
+                Integer.MAX_VALUE);
+
+        hatches.meFluidBusCapacity =
+                number(load, "ae2", "meFluidBusCapacity", hatches.meFluidBusCapacity, 1000, Integer.MAX_VALUE);
+        hatches.meFluidBusDefaultTarget =
+                number(load, "ae2", "meFluidBusDefaultTarget", hatches.meFluidBusDefaultTarget, 1, Integer.MAX_VALUE);
+        hatches.meGasBusCapacity =
+                number(load, "ae2", "meGasBusCapacity", hatches.meGasBusCapacity, 1000, Integer.MAX_VALUE);
+        hatches.meGasBusDefaultTarget =
+                number(load, "ae2", "meGasBusDefaultTarget", hatches.meGasBusDefaultTarget, 1, Integer.MAX_VALUE);
+    }
+
     private void sync(boolean load) {
         syncTop(load);
+        syncHatches(load);
         server.enableDurationMultiplier =
                 flag(load, "server", "enableDurationMultiplier", server.enableDurationMultiplier);
         server.perfTopN = number(load, "server", "perfTopN", server.perfTopN, 1, 100);

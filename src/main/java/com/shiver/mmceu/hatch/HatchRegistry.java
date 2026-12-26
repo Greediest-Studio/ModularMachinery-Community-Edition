@@ -25,6 +25,15 @@ public final class HatchRegistry {
         return spec;
     }
 
+    public HatchSpec replace(HatchSpec spec) {
+        ResourceLocation id = NamespaceAliases.normalize(spec.id());
+        if (!entries.containsKey(id)) {
+            throw new IllegalStateException("Unknown hatch id " + id);
+        }
+        entries.put(id, spec);
+        return spec;
+    }
+
     @Nullable
     public HatchSpec getById(ResourceLocation id) {
         return entries.get(NamespaceAliases.normalize(id));

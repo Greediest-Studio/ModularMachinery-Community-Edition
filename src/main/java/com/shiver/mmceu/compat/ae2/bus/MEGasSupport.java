@@ -9,6 +9,7 @@ import com.shiver.mmceu.compat.ae2.MENetworkTransferEndpoint;
 import com.shiver.mmceu.compat.ae2.pattern.PatternGasBuffer;
 import com.shiver.mmceu.compat.mekanism.FlatGasStorage;
 import com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import java.util.List;
@@ -27,13 +28,14 @@ public final class MEGasSupport {
     }
 
     public static void registerHatches(HatchRegistry hatches) {
+        int gasCap = Math.max(1000, MMCEUConfig.current.hatches.meGasBusCapacity);
         for (HatchRole role : new HatchRole[] {HatchRole.INPUT, HatchRole.OUTPUT}) {
             String suffix = role == HatchRole.INPUT ? "_input" : "_output";
             HatchSpec.Builder builder = HatchSpec.builder("me_gas" + suffix)
                     .role(role)
                     .resource(MekanismCompatPlugin.GAS)
                     .behavior(MEGridNodeBehavior::new)
-                    .behavior(MekanismCompatPlugin.gasStorage(9, Integer.MAX_VALUE, false))
+                    .behavior(MekanismCompatPlugin.gasStorage(9, gasCap, false))
                     .behavior(MEGasTransferBehavior::new)
                     .guiSchema(HatchGuiSchema.multiFluidTanks(9));
             if (role == HatchRole.INPUT) {

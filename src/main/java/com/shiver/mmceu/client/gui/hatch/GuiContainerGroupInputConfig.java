@@ -16,28 +16,12 @@ public final class GuiContainerGroupInputConfig extends GuiContainerBase<HatchCo
     private GuiButton toggleIsolation;
     private int lastSynced = -1;
     private boolean lastIsolated;
-    private final boolean hasItemSlots;
 
     public GuiContainerGroupInputConfig(HatchContainer container) {
-        this(container, container.hatchItemSlots() > 0);
-    }
-
-    public GuiContainerGroupInputConfig(HatchContainer container, boolean showItemSlots) {
         super(container);
         this.xSize = 176;
         this.ySize = 166;
-        int slots = showItemSlots ? Math.min(9, container.hatchItemSlots()) : 0;
-        this.hasItemSlots = slots > 0;
-        if (hasItemSlots) {
-            int[][] coords = new int[slots][2];
-            for (int i = 0; i < slots; i++) {
-                coords[i][0] = 8 + i * 18;
-                coords[i][1] = 58;
-            }
-            container.positionOriginal(coords, 0, 8, 84);
-        } else {
-            container.positionOriginal(null, 0, 8, 84);
-        }
+        container.positionOriginal(null, 0, 8, 84);
     }
 
     @Override
@@ -46,15 +30,8 @@ public final class GuiContainerGroupInputConfig extends GuiContainerBase<HatchCo
         buttonList.clear();
         lastSynced = currentGroupId();
         lastIsolated = currentIsolated();
-        if (hasItemSlots) {
-            textField = new GuiTextField(0, fontRenderer, guiLeft + 52, guiTop + 20, 62, 12);
-            toggleIsolation =
-                    addButton(new GuiButton(1, guiLeft + 118, guiTop + 17, 52, 18, isolationLabel(lastIsolated)));
-        } else {
-            textField = new GuiTextField(0, fontRenderer, guiLeft + 73, guiTop + 48, 95, 10);
-            toggleIsolation =
-                    addButton(new GuiButton(1, guiLeft + 119, guiTop + 60, 50, 20, isolationLabel(lastIsolated)));
-        }
+        textField = new GuiTextField(0, fontRenderer, guiLeft + 73, guiTop + 48, 95, 10);
+        toggleIsolation = addButton(new GuiButton(1, guiLeft + 119, guiTop + 60, 50, 20, isolationLabel(lastIsolated)));
         textField.setMaxStringLength(10);
         textField.setText(Integer.toString(lastSynced));
         setEditable(lastIsolated);
@@ -167,18 +144,8 @@ public final class GuiContainerGroupInputConfig extends GuiContainerBase<HatchCo
     protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
         super.drawGuiContainerForegroundLayer(mouseX, mouseY);
         fontRenderer.drawStringWithShadow(I18n.format("gui.groupinputconfig.title"), 4, 4, 0xFFFFFF);
-        if (hasItemSlots) {
-            fontRenderer.drawStringWithShadow(I18n.format("gui.groupinputconfig.value"), 6, 22, 0xFFFFFF);
-            GlStateManager.pushMatrix();
-            GlStateManager.scale(0.75F, 0.75F, 1.0F);
-            String tip =
-                    fontRenderer.trimStringToWidth(I18n.format("gui.groupinputconfig.tooltip"), (int) (164 / 0.75F));
-            fontRenderer.drawStringWithShadow(tip, (int) (6 / 0.75F), (int) (40 / 0.75F), 0xE0E0E0);
-            GlStateManager.popMatrix();
-        } else {
-            fontRenderer.drawStringWithShadow(I18n.format("gui.groupinputconfig.tooltip"), 6, 24, 0xFFFFFF);
-            fontRenderer.drawStringWithShadow(I18n.format("gui.groupinputconfig.value"), 6, 49, 0xFFFFFF);
-        }
+        fontRenderer.drawStringWithShadow(I18n.format("gui.groupinputconfig.tooltip"), 6, 24, 0xFFFFFF);
+        fontRenderer.drawStringWithShadow(I18n.format("gui.groupinputconfig.value"), 6, 49, 0xFFFFFF);
     }
 
     @Override
@@ -186,14 +153,6 @@ public final class GuiContainerGroupInputConfig extends GuiContainerBase<HatchCo
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         this.mc.getTextureManager().bindTexture(TEXTURES_EMPTY_GUI);
         this.drawTexturedModalRect(guiLeft, guiTop, 0, 0, this.xSize, this.ySize);
-        if (hasItemSlots) {
-            for (int i = 0; i < Math.min(9, container.hatchItemSlots()); i++) {
-                int sx = guiLeft + 7 + i * 18;
-                int sy = guiTop + 57;
-                drawRect(sx, sy, sx + 18, sy + 18, 0xFF373737);
-                drawRect(sx + 1, sy + 1, sx + 17, sy + 17, 0xFF8B8B8B);
-            }
-        }
         textField.drawTextBox();
     }
 }

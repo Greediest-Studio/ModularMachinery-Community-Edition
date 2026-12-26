@@ -86,7 +86,7 @@ public class HatchGuiLayoutAndInteractionTest {
     public void bindingStatusRequiresTheActualFormedHatchAndDoesNotReadTheWorld() {
         HatchRegistry registry = new HatchRegistry();
         BuiltinHatches.registerAll(registry);
-        TileHatchStatic bus = new TileHatchStatic(registry.getById("mmceu:upgrade_bus"));
+        TileHatchStatic bus = new TileHatchStatic(registry.getById("mmceu:upgrade_bus_normal"));
         TileHatchStatic smart = new TileHatchStatic(registry.getById("mmceu:smart_interface"));
         bus.setPos(new BlockPos(1, 0, 0));
         smart.setPos(new BlockPos(2, 0, 0));
@@ -152,7 +152,7 @@ public class HatchGuiLayoutAndInteractionTest {
             assertEquals("%.2f", data.getString("SmartValueFmt"));
             assertEquals("note", data.getString("SmartFooter"));
             assertEquals(5F, data.getFloat("SmartDefaultValue"), 0F);
-            TileHatchStatic replacement = new TileHatchStatic(registry.getById("mmceu:upgrade_bus"));
+            TileHatchStatic replacement = new TileHatchStatic(registry.getById("mmceu:upgrade_bus_normal"));
             replacement.setPos(bus.getPos());
             assertTrue(new HatchContainer(replacement, new InventoryPlayer(null))
                     .status(f.index)
@@ -169,7 +169,17 @@ public class HatchGuiLayoutAndInteractionTest {
     public void groupControlRoutesItemsAndFluidsTogether() {
         HatchRegistry registry = new HatchRegistry();
         BuiltinHatches.registerAll(registry);
-        TileHatchStatic group = new TileHatchStatic(registry.getById("mmceu:group_input"));
+        assertNull(registry.getById("mmceu:group_input"));
+        HatchGuiSchema groupSchema = HatchGuiSchema.groupInput();
+        TileHatchStatic group = new TileHatchStatic(
+                com.shiver.mmceu.hatch.behavior.GroupInputBehavior.addTo(HatchSpec.builder("test_group_input")
+                                .role(HatchRole.INPUT)
+                                .resource(com.shiver.mmceu.hatch.resource.BuiltinResources.ITEM)
+                                .resource(com.shiver.mmceu.hatch.resource.BuiltinResources.FLUID)
+                                .behavior(StorageBehaviors.items(groupSchema.filterCount(), 64))
+                                .behavior(StorageBehaviors.fluids(groupSchema.groupTankCount(), 1000, true)))
+                        .guiSchema(groupSchema)
+                        .build());
         HatchContainer panel = new HatchContainer(group, new InventoryPlayer(null));
         assertEquals(9, panel.itemSlots);
         assertEquals(1000, panel.status().getLong("Capacity1"));

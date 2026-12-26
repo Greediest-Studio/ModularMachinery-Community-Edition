@@ -488,7 +488,7 @@ public final class HatchContainer extends PanelContainer {
             }
         }
         String specPath = hatch.spec().id().getPath();
-        if (specPath.contains("gas") && isModAvailable("mekanism")) {
+        if ((specPath.contains("gas") || specPath.startsWith("fluid_")) && isModAvailable("mekanism")) {
             try {
                 MekGasStatus.append(hatch, tag);
             } catch (LinkageError | RuntimeException ignored) {

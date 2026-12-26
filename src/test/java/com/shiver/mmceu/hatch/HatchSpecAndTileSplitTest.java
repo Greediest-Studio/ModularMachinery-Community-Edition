@@ -123,11 +123,12 @@ public class HatchSpecAndTileSplitTest {
     public void allStandardFamiliesHaveDistinctCanonicalIdsAndPassiveTiles() {
         HatchRegistry registry = new HatchRegistry();
         BuiltinHatches.registerAll(registry);
-        assertEquals(70, registry.size());
-        assertEquals(28, registry.byRole(HatchRole.INPUT).size());
-        assertEquals(27, registry.byRole(HatchRole.OUTPUT).size());
-        assertEquals(15, registry.byRole(HatchRole.CONTROL).size());
-        assertEquals(6, registry.byTier(HatchTier.INSANE).size());
+        assertEquals(58, registry.size());
+        assertEquals(23, registry.byRole(HatchRole.INPUT).size());
+        assertEquals(23, registry.byRole(HatchRole.OUTPUT).size());
+        assertEquals(12, registry.byRole(HatchRole.CONTROL).size());
+        assertEquals(2, registry.byTier(HatchTier.VACUUM).size());
+        assertEquals(4, registry.byTier(HatchTier.ULTIMATE).size());
         int ticking = 0;
         for (HatchSpec spec : registry.all()) {
             assertSame(spec, registry.getById(spec.id()));
@@ -141,7 +142,7 @@ public class HatchSpecAndTileSplitTest {
             }
         }
         System.out.println("Built-in hatches static=" + (registry.size() - ticking) + " ticking=" + ticking);
-        assertEquals(18, ticking);
+        assertEquals(15, ticking);
         assertSame(registry.getById("item_input_big"), registry.getById("modularmachinery:item_input_big"));
         assertThrows(
                 IllegalStateException.class,
@@ -157,7 +158,7 @@ public class HatchSpecAndTileSplitTest {
         HatchRegistry hatches = new HatchRegistry();
         HatchSpec spec = hatches.register(HatchSpec.builder("pack:cell")
                 .role(HatchRole.INPUT)
-                .tier(HatchTier.INSANE)
+                .tier(HatchTier.ULTIMATE)
                 .resource(charge)
                 .behavior(StorageBehaviors.custom(
                         charge, () -> new LongEnergyStorage(1000), new StorageBehavior.NbtCodec<IEnergyStorage>() {
@@ -424,7 +425,8 @@ public class HatchSpecAndTileSplitTest {
             new BloodMagicPlugin().registerHatches(registry);
             new AE2CompatPlugin(true).registerHatches(registry);
             Gas gas = GasRegistry.register(new Gas("mmceu_direction_test", 0xFFFFFF));
-            TileHatch tile = new TileHatchStatic(registry.getById("mmceu:gas_input_tiny"));
+            assertNull(registry.getById("mmceu:gas_input_tiny"));
+            TileHatch tile = new TileHatchStatic(registry.getById("mmceu:fluid_input_tiny"));
             IGasHandler pipe = tile.getCapability(Capabilities.GAS_HANDLER_CAPABILITY, null);
             assertTrue(pipe.canReceiveGas(null, gas));
             assertEquals(80, pipe.receiveGas(null, new GasStack(gas, 80), true));
@@ -442,7 +444,7 @@ public class HatchSpecAndTileSplitTest {
             assertEquals(80, pipe.drawGas(null, 100, true).amount);
 
             for (String id : new String[] {
-                "upgrade_bus",
+                "upgrade_bus_normal",
                 "life_essence_input",
                 "life_essence_output",
                 "me_item_input",

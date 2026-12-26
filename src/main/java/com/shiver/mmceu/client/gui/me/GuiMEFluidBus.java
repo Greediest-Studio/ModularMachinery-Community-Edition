@@ -2,6 +2,7 @@ package com.shiver.mmceu.client.gui.me;
 
 import com.shiver.mmceu.client.gui.container.HatchAction;
 import com.shiver.mmceu.client.gui.container.HatchContainer;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.network.MMCEUNetwork;
 import java.io.IOException;
 import java.util.Collections;
@@ -25,7 +26,9 @@ public final class GuiMEFluidBus extends GuiMETankBus {
             return;
         }
         ItemStack copy = stack.copy();
-        int target = copy.isEmpty() ? 0 : 16000;
+        int defaultTarget = Math.max(1, MMCEUConfig.current.hatches.meFluidBusDefaultTarget);
+        int target =
+                copy.isEmpty() ? 0 : Math.min(defaultTarget, container.hatch().maxFilterTarget());
         if (!copy.isEmpty()) {
             copy.setCount(1);
         }
@@ -138,7 +141,9 @@ public final class GuiMEFluidBus extends GuiMETankBus {
             long amount = data.getLong("Amount" + i);
             long rawCap = data.getLong("Capacity" + i);
             long visualCap = rawCap >= Integer.MAX_VALUE
-                    ? (!output && container.filterTarget(i) > 0 ? container.filterTarget(i) : Math.max(amount, 16000L))
+                    ? (!output && container.filterTarget(i) > 0
+                            ? container.filterTarget(i)
+                            : Math.max(amount, (long) Math.max(1, MMCEUConfig.current.hatches.meFluidBusDefaultTarget)))
                     : Math.max(1L, rawCap);
             String name = data.getString("Fluid" + i);
             Fluid fluid = name.isEmpty() ? null : FluidRegistry.getFluid(name);

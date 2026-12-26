@@ -24,9 +24,6 @@ public final class HatchModelMapper {
 
     static {
         EXACT.put(
-                "parallel_controller",
-                new ModelBinding("blockparallelcontroller", "type=normal", "blockparallelcontroller_normal"));
-        EXACT.put(
                 "parallel_controller_normal",
                 new ModelBinding("blockparallelcontroller", "type=normal", "blockparallelcontroller_normal"));
         EXACT.put(
@@ -44,7 +41,6 @@ public final class HatchModelMapper {
         EXACT.put(
                 "parallel_equalizer_hatch",
                 new ModelBinding("parallel_equalizer_hatch", "normal", "parallel_equalizer_hatch"));
-        EXACT.put("upgrade_bus", new ModelBinding("blockupgradebus", "type=normal", "blockupgradebus_normal"));
         EXACT.put("upgrade_bus_normal", new ModelBinding("blockupgradebus", "type=normal", "blockupgradebus_normal"));
         EXACT.put(
                 "upgrade_bus_reinforced",
@@ -57,10 +53,6 @@ public final class HatchModelMapper {
         EXACT.put(
                 "smart_interface",
                 new ModelBinding("blocksmartinterface", "type=number", "blocksmartinterface_number"));
-        EXACT.put(
-                "smart_interface_string",
-                new ModelBinding("blocksmartinterface", "type=string", "blocksmartinterface_string"));
-        EXACT.put("group_input", new ModelBinding("blockinputbus", "size=reinforced", "blockinputbus_reinforced"));
 
         EXACT.put("me_item_input", new ModelBinding("blockmeiteminputbus", "normal", "blockmeiteminputbus"));
         EXACT.put("me_item_output", new ModelBinding("blockmeitemoutputbus", "normal", "blockmeitemoutputbus"));
@@ -124,10 +116,10 @@ public final class HatchModelMapper {
         if (path.startsWith("item_output_")) {
             return itemBus(false, spec.tier());
         }
-        if (path.startsWith("fluid_input_") || path.startsWith("gas_input_")) {
+        if (path.startsWith("fluid_input_")) {
             return fluidHatch(true, spec.tier());
         }
-        if (path.startsWith("fluid_output_") || path.startsWith("gas_output_")) {
+        if (path.startsWith("fluid_output_")) {
             return fluidHatch(false, spec.tier());
         }
         if (path.startsWith("energy_input_")) {
@@ -179,7 +171,7 @@ public final class HatchModelMapper {
             case REINFORCED -> "reinforced";
             case BIG -> "big";
             case HUGE -> "huge";
-            case LUDICROUS, ULTIMATE, INSANE -> "ludicrous";
+            case LUDICROUS, VACUUM, ULTIMATE -> "ludicrous";
         };
     }
 
@@ -192,7 +184,7 @@ public final class HatchModelMapper {
             case BIG -> "big";
             case HUGE -> "huge";
             case LUDICROUS -> "ludicrous";
-            case ULTIMATE, INSANE -> "vacuum";
+            case VACUUM, ULTIMATE -> "vacuum";
         };
     }
 
@@ -205,7 +197,7 @@ public final class HatchModelMapper {
             case BIG -> "big";
             case HUGE -> "huge";
             case LUDICROUS -> "ludicrous";
-            case ULTIMATE, INSANE -> "ultimate";
+            case VACUUM, ULTIMATE -> "ultimate";
         };
     }
 }

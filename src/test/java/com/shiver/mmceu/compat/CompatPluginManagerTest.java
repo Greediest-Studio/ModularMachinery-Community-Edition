@@ -62,7 +62,9 @@ public class CompatPluginManagerTest {
     @Test
     public void failedInitAndMissingClassAreIsolatedAndSuccessfulPluginsLoadOnce() {
         ResourceTypeRegistry resources = new ResourceTypeRegistry();
+        BuiltinResources.registerAll(resources);
         HatchRegistry hatches = new HatchRegistry();
+        com.shiver.mmceu.hatch.builtin.BuiltinHatches.registerAll(hatches);
         CompatPluginManager manager = new CompatPluginManager(
                         id -> java.util.Arrays.asList("bad", "broken", "mekanism", "appliedenergistics2")
                                 .contains(id))
@@ -76,9 +78,13 @@ public class CompatPluginManagerTest {
         assertEquals(manager.failures().toString(), 2, manager.failures().size());
         assertEquals(2, manager.active().size());
         assertNull(hatches.getById("mmceu:partial"));
-        assertEquals(1, resources.size());
+        assertEquals(4, resources.size());
         assertNotNull(resources.getById(new ResourceLocation("mmceu:gas")));
-        assertEquals(26, hatches.size());
+        assertEquals(66, hatches.size());
+        assertNull(hatches.getById("mmceu:gas_input_normal"));
+        assertTrue(hatches.getById("mmceu:fluid_input_vacuum")
+                .resources()
+                .contains(resources.getById(new ResourceLocation("mmceu:gas"))));
         assertNotNull(hatches.getById("mmceu:me_pattern_provider"));
         assertNotNull(hatches.getById("mmceu:me_pattern_mirror_image"));
         assertNotNull(hatches.getById("mmceu:me_gas_input"));
@@ -92,11 +98,12 @@ public class CompatPluginManagerTest {
             ResourceTypeRegistry types = new ResourceTypeRegistry();
             BuiltinResources.registerAll(types);
             HatchRegistry hatches = new HatchRegistry();
+            com.shiver.mmceu.hatch.builtin.BuiltinHatches.registerAll(hatches);
             manager.load(types, hatches);
             assertTrue(manager.failures().toString(), manager.failures().isEmpty());
             assertEquals(1, manager.active().size());
             assertTrue(manager.active().containsKey(mod));
-            assertEquals(mod.equals("mekanism") ? 18 : 6, hatches.size());
+            assertEquals(mod.equals("mekanism") ? 58 : 64, hatches.size());
             assertNull(hatches.getById("mmceu:me_gas_input"));
             assertNull(hatches.getById("mmceu:me_gas_output"));
             assertSame(BuiltinResources.ITEM, types.getByOrdinal(0));

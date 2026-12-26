@@ -2,6 +2,7 @@ package com.shiver.mmceu.client.gui.me;
 
 import com.shiver.mmceu.client.gui.container.HatchAction;
 import com.shiver.mmceu.client.gui.container.HatchContainer;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.network.MMCEUNetwork;
 import java.io.IOException;
 import java.util.Collections;
@@ -37,9 +38,12 @@ public final class GuiMEGasBus extends GuiMETankBus {
         NBTTagCompound tag = new NBTTagCompound();
         tag.setString("GasName", gas.getName());
         marker.setTagCompound(tag);
-        container.filters.drop(index, marker, gas.getName(), 16000);
+        int target = Math.min(
+                Math.max(1, MMCEUConfig.current.hatches.meGasBusDefaultTarget),
+                container.hatch().maxFilterTarget());
+        container.filters.drop(index, marker, gas.getName(), target);
         MMCEUNetwork.CHANNEL.sendToServer(
-                new HatchAction(container.windowId, HatchAction.Kind.TEMPLATE, index, 16000, marker));
+                new HatchAction(container.windowId, HatchAction.Kind.TEMPLATE, index, target, marker));
     }
 
     @Nullable
@@ -148,7 +152,9 @@ public final class GuiMEGasBus extends GuiMETankBus {
             long amount = data.getLong("Amount" + i);
             long rawCap = data.getLong("Capacity" + i);
             long visualCap = rawCap >= Integer.MAX_VALUE
-                    ? (!output && container.filterTarget(i) > 0 ? container.filterTarget(i) : Math.max(amount, 16000L))
+                    ? (!output && container.filterTarget(i) > 0
+                            ? container.filterTarget(i)
+                            : Math.max(amount, (long) Math.max(1, MMCEUConfig.current.hatches.meGasBusDefaultTarget)))
                     : Math.max(1L, rawCap);
             String name = data.getString("Gas" + i);
             Gas gas = name.isEmpty() ? null : GasRegistry.getGas(name);

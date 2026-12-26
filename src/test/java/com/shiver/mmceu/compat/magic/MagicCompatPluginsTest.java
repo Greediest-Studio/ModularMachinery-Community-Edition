@@ -216,6 +216,9 @@ public class MagicCompatPluginsTest {
                     label += "({*top.mmceu.aura.overworld*}) ";
                 } else if (type.detector) {
                     buffer.detect(Collections.singleton(""));
+                } else if ("life_essence".equals(type.id().getPath())) {
+                    assertEquals(0L, buffer.capacity());
+                    assertEquals(0L, buffer.fill("", type.scale, false));
                 } else {
                     assertEquals(type.scale, buffer.fill("", type.scale, false));
                 }
@@ -224,7 +227,8 @@ public class MagicCompatPluginsTest {
                         Collections.singletonList(label
                                 + (type.detector
                                         ? "{*top.mmceu.magic.active*}"
-                                        : "1/" + type.format(buffer.capacity()))),
+                                        : ("life_essence".equals(type.id().getPath()) ? "0" : "1") + "/"
+                                                + type.format(buffer.capacity()))),
                         lines);
             }
         });
@@ -391,7 +395,7 @@ public class MagicCompatPluginsTest {
         assertEquals(64, pipe.getSuctionAmount(face));
         assertTrue(container.doesContainerAccept(Aspect.FIRE));
         long revision = in.getRevision();
-        assertEquals(4090, pipe.addEssentia(Aspect.FIRE, 4090, face));
+        assertEquals(244, pipe.addEssentia(Aspect.FIRE, 244, face));
         assertEquals(revision + 1, in.getRevision());
         assertEquals(4, container.addToContainer(Aspect.WATER, 10));
         assertEquals(0, pipe.getSuctionAmount(face));
@@ -399,10 +403,10 @@ public class MagicCompatPluginsTest {
         assertEquals(0, pipe.takeEssentia(Aspect.FIRE, 1, face));
         assertFalse(container.takeFromContainer(Aspect.FIRE, 1));
         assertSame(Aspect.FIRE, pipe.getEssentiaType(face));
-        assertEquals(4090, pipe.getEssentiaAmount(face));
+        assertEquals(244, pipe.getEssentiaAmount(face));
         assertEquals(revision + 2, in.getRevision());
         container.getAspects().reduce(Aspect.FIRE, 1);
-        assertEquals(4090, container.containerContains(Aspect.FIRE));
+        assertEquals(244, container.containerContains(Aspect.FIRE));
 
         assertTrue(out.isConnectable(face));
         assertTrue(out.canOutputTo(face));
@@ -415,14 +419,14 @@ public class MagicCompatPluginsTest {
         AspectList request = new AspectList().add(Aspect.FIRE, 20).add(Aspect.WATER, 7);
         assertFalse(out.doesContainerContain(request));
         assertFalse(out.takeFromContainer(request));
-        assertEquals(4090, out.containerContains(Aspect.FIRE));
+        assertEquals(244, out.containerContains(Aspect.FIRE));
         request.reduce(Aspect.WATER, 1);
         assertTrue(out.doesContainerContain(request));
         revision = out.getRevision();
         assertTrue(out.takeFromContainer(request));
         assertEquals(revision + 1, out.getRevision());
         assertTrue(out.takeFromContainer(Aspect.FIRE, 10));
-        assertEquals(4060, out.takeEssentia(Aspect.FIRE, Integer.MAX_VALUE, face));
+        assertEquals(214, out.takeEssentia(Aspect.FIRE, Integer.MAX_VALUE, face));
         assertNull(out.getEssentiaType(face));
         assertEquals(0, out.getEssentiaAmount(face));
         assertEquals(revision + 3, out.getRevision());

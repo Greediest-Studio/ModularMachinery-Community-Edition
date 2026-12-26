@@ -94,8 +94,11 @@ public final class CompatPluginManager {
                     resources.register(staged.getByOrdinal(i));
                 }
                 for (HatchSpec spec : specs.all()) {
-                    if (hatches.getById(spec.id()) == null) {
+                    HatchSpec existing = hatches.getById(spec.id());
+                    if (existing == null) {
                         hatches.register(spec);
+                    } else if (existing != spec) {
+                        hatches.replace(spec);
                     }
                 }
                 active.put(id, plugin);

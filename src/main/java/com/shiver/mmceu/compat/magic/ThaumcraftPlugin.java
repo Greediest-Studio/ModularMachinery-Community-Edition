@@ -3,6 +3,7 @@ package com.shiver.mmceu.compat.magic;
 import com.shiver.mmceu.api.hatch.*;
 import com.shiver.mmceu.compat.adapter.AspectResourceType;
 import com.shiver.mmceu.compat.magic.tile.TileAspectHatch;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.HatchRegistry;
@@ -15,10 +16,12 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
 import thaumcraft.api.aspects.*;
 
 public final class ThaumcraftPlugin extends MagicPlugin {
-    public static final int CAPACITY = 4096;
-
     public ThaumcraftPlugin() {
         super("thaumcraft");
+    }
+
+    public static int defaultCapacity() {
+        return Math.max(1, MMCEUConfig.current.hatches.aspectCapacity);
     }
 
     public static void registerTiles() {
@@ -49,11 +52,12 @@ public final class ThaumcraftPlugin extends MagicPlugin {
                 list.readFromNBT(tag);
             }
         };
+        int capacity = defaultCapacity();
         for (HatchRole role : new HatchRole[] {HatchRole.INPUT, HatchRole.OUTPUT}) {
             HatchSpec.Builder builder = HatchSpec.builder(role == HatchRole.INPUT ? "aspect_input" : "aspect_output")
                     .role(role)
                     .resource(type)
-                    .behavior(StorageBehaviors.custom(type, Tank::new, codec))
+                    .behavior(StorageBehaviors.custom(type, () -> new Tank(capacity), codec))
                     .behavior(Transport::new)
                     .guiSchema(HatchGuiSchema.singleBarWithHeader());
             if (role == HatchRole.INPUT) {
@@ -65,7 +69,12 @@ public final class ThaumcraftPlugin extends MagicPlugin {
 
     private static final class Tank extends AspectList
             implements ChangeSource, com.shiver.mmceu.api.resource.ResourceHandler.Gauge {
+        private final int capacity;
         private transient Runnable listener;
+
+        Tank(int capacity) {
+            this.capacity = Math.max(1, capacity);
+        }
 
         public void setChangeListener(Runnable sink) {
             listener = sink;
@@ -76,7 +85,7 @@ public final class ThaumcraftPlugin extends MagicPlugin {
         }
 
         public long capacity() {
-            return CAPACITY;
+            return capacity;
         }
 
         public String unit() {

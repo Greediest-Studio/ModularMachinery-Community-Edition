@@ -189,19 +189,23 @@ public class GasResourceTypeTest {
     public void allTiersArePassiveAndRestoreStorage() {
         MekanismCompatPlugin plugin = new MekanismCompatPlugin();
         ResourceTypeRegistry types = new ResourceTypeRegistry();
+        com.shiver.mmceu.hatch.resource.BuiltinResources.registerAll(types);
         HatchRegistry hatches = new HatchRegistry();
+        com.shiver.mmceu.hatch.builtin.BuiltinHatches.registerAll(hatches);
         plugin.registerResources(types);
         plugin.registerHatches(hatches);
         assertSame(TYPE, types.getById(new ResourceLocation("mmceu:gas")));
-        assertEquals(18, hatches.size());
-        for (HatchTier tier : HatchTier.values()) {
-            if (tier == HatchTier.CUSTOM) {
-                continue;
-            }
-            assertEquals(2, hatches.byTier(tier).size());
-            for (HatchSpec spec : hatches.byTier(tier)) {
+        assertEquals(58, hatches.size());
+        for (HatchTier tier : com.shiver.mmceu.core.config.MMCEUConfig.HatchConfig.FLUID_TIERS) {
+            assertNull(hatches.getById("mmceu:gas_input_" + tier.getName()));
+            assertNull(hatches.getById("mmceu:gas_output_" + tier.getName()));
+            for (String prefix : new String[] {"fluid_input_", "fluid_output_"}) {
+                HatchSpec spec = hatches.getById("mmceu:" + prefix + tier.getName());
+                assertNotNull(spec);
                 assertTrue(spec.role() == HatchRole.INPUT || spec.role() == HatchRole.OUTPUT);
                 assertFalse(spec.requiresTick());
+                assertTrue(spec.resources().contains(com.shiver.mmceu.hatch.resource.BuiltinResources.FLUID));
+                assertTrue(spec.resources().contains(TYPE));
                 TileHatchStatic tile = new TileHatchStatic(spec);
                 List<FlatGasStorage> stores = new ArrayList<>();
                 tile.collectResourceHandlers(TYPE, stores);

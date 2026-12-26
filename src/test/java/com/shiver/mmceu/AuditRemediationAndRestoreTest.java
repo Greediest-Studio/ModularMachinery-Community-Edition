@@ -227,7 +227,7 @@ public class AuditRemediationAndRestoreTest {
     public void parallelControllerHatchCapsEffectiveParallelismAndTileControllerHandlesUnknownMachineNbt() {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
-        TileHatchStatic parallelTile = new TileHatchStatic(hatches.getById("mmceu:parallel_controller"));
+        TileHatchStatic parallelTile = new TileHatchStatic(hatches.getById("mmceu:parallel_controller_elite"));
         parallelTile.behavior(ParallelBehavior.class).setParallel(12);
         assertNotNull(parallelTile.getUpdatePacket());
 
@@ -561,7 +561,7 @@ public class AuditRemediationAndRestoreTest {
                 new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:life_essence_input"));
         HatchContainer lifeContainer = new HatchContainer(life, new InventoryPlayer(null));
         assertEquals(1, lifeContainer.hatchItemSlots());
-        assertEquals(100000L, lifeContainer.syncedData().getLong("Capacity"));
+        assertEquals(0L, lifeContainer.syncedData().getLong("Capacity"));
 
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             TileController ctrl =

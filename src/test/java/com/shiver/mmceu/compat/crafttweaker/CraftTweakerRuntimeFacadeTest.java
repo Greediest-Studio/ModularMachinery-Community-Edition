@@ -1015,7 +1015,7 @@ public class CraftTweakerRuntimeFacadeTest {
                 assertTrue(inventory.insertItem(0, emerald, false).isEmpty());
                 checked++;
             }
-            assertEquals(6, checked);
+            assertEquals(5, checked);
         } finally {
             UpgradeBehavior.setDefaultUpgradeValidator(null);
         }

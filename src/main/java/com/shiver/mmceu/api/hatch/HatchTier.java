@@ -10,8 +10,8 @@ public enum HatchTier {
     BIG(0xFFFFFF),
     HUGE(0xFFFFFF),
     LUDICROUS(0xFFFFFF),
+    VACUUM(0xFFFFFF),
     ULTIMATE(0xFFFFFF),
-    INSANE(0xFFFFFF),
     CUSTOM(0xFFFFFF);
 
     private final int color;

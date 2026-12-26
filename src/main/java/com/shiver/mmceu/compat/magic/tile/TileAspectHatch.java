@@ -3,6 +3,7 @@ package com.shiver.mmceu.compat.magic.tile;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.ResourceMask;
+import com.shiver.mmceu.api.resource.ResourceHandler;
 import com.shiver.mmceu.compat.magic.ThaumcraftPlugin;
 import com.shiver.mmceu.hatch.TileHatchTickable;
 import javax.annotation.Nullable;
@@ -41,7 +42,7 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
             return;
         }
         AspectList next = new AspectList();
-        int room = ThaumcraftPlugin.CAPACITY;
+        int room = capacity();
         if (contents != null) {
             for (Aspect aspect : contents.getAspects()) {
                 if (aspect == null || room == 0) {
@@ -95,9 +96,16 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
         return canInputFrom(side) && room() > 0 ? 64 : 0;
     }
 
+    private int capacity() {
+        ResourceHandler.Gauge gauge = findStorageHandler(ResourceHandler.Gauge.class);
+        return gauge != null
+                ? (int) Math.min(Integer.MAX_VALUE, Math.max(1L, gauge.capacity()))
+                : ThaumcraftPlugin.defaultCapacity();
+    }
+
     private int room() {
         AspectList tank = aspectList();
-        return tank == null ? 0 : Math.max(0, ThaumcraftPlugin.CAPACITY - tank.visSize());
+        return tank == null ? 0 : Math.max(0, capacity() - tank.visSize());
     }
 
     @Override

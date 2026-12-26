@@ -7,6 +7,8 @@ import com.shiver.mmceu.hatch.behavior.StorageBehavior;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.LongSupplier;
+import javax.annotation.Nullable;
 import net.minecraft.nbt.NBTTagCompound;
 
 public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge, ChangeSource {
@@ -85,6 +87,7 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
 
     public final MagicResourceType type;
     private final long limit;
+    private LongSupplier capacityProvider;
     private Map<String, Long> values = new HashMap<>();
     private Runnable listener;
     private long revision;
@@ -97,6 +100,10 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
         limit = capacity;
     }
 
+    public void setCapacityProvider(@Nullable LongSupplier provider) {
+        capacityProvider = provider;
+    }
+
     public Map<String, Long> balances() {
         return Collections.unmodifiableMap(values);
     }
@@ -106,7 +113,7 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
     }
 
     public long space() {
-        return limit - amount();
+        return Math.max(0L, capacity() - amount());
     }
 
     @Override
@@ -116,7 +123,7 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
 
     @Override
     public long capacity() {
-        return limit;
+        return capacityProvider != null ? Math.max(0L, capacityProvider.getAsLong()) : limit;
     }
 
     @Override
@@ -206,14 +213,15 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
             return !output && old > 0 ? n : 0;
         }
         long moved;
+        long cap = capacity();
         if (output) {
             long ceiling = live()
                     ? Math.min(backend.maximumBalance(), cost.max)
-                    : cost.max == Integer.MAX_VALUE ? limit : Math.min(limit, cost.max);
+                    : cost.max == Integer.MAX_VALUE ? cap : Math.min(cap, cost.max);
             if (old >= ceiling) {
                 return 0;
             }
-            moved = Math.min(n, live() ? ceiling - old : Math.min(limit - sum(p.next), ceiling - old));
+            moved = Math.min(n, live() ? ceiling - old : Math.min(Math.max(0L, cap - sum(p.next)), ceiling - old));
             if (old + moved < cost.min) {
                 return 0;
             }

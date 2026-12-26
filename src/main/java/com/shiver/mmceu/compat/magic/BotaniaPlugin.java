@@ -2,6 +2,7 @@ package com.shiver.mmceu.compat.magic;
 
 import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.compat.magic.tile.TileManaHatch;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import net.minecraft.util.EnumFacing;
@@ -22,7 +23,7 @@ public final class BotaniaPlugin extends MagicPlugin {
 
     @Override
     public void registerHatches(HatchRegistry registry) {
-        pair(registry, "mana", 1000000, Pool::new);
+        pair(registry, "mana", Math.max(1, MMCEUConfig.current.hatches.manaCapacity), Pool::new);
     }
 
     private static final class Pool extends Exchange {

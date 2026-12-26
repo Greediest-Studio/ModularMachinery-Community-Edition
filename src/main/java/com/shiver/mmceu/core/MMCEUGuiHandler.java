@@ -46,10 +46,7 @@ public final class MMCEUGuiHandler implements IGuiHandler {
             return null;
         }
         if (id == PanelContainer.GROUP_CONFIG_ID && panel instanceof HatchContainer hatch) {
-            String path = NamespaceAliases.normalize(hatch.hatch().spec().id())
-                    .getPath()
-                    .toLowerCase(Locale.ROOT);
-            return new GuiContainerGroupInputConfig(hatch, "group_input".equals(path));
+            return new GuiContainerGroupInputConfig(hatch);
         }
         if (panel instanceof ControllerContainer ctrl) {
             return ctrl.isFactory() ? new GuiFactoryController(ctrl) : new GuiMachineController(ctrl);
@@ -88,9 +85,7 @@ public final class MMCEUGuiHandler implements IGuiHandler {
             case UPGRADES -> new GuiContainerUpgradeBus(hatch);
             case GROUP -> new GuiContainerGroupInputConfig(hatch);
             case FLUID_TANKS -> new GuiContainerFluidHatch(hatch);
-            case ENERGY_BAR, HEADER_BAR -> path.startsWith("gas_")
-                    ? new GuiContainerFluidHatch(hatch)
-                    : new GuiContainerEnergyHatch(hatch);
+            case ENERGY_BAR, HEADER_BAR -> new GuiContainerEnergyHatch(hatch);
             case ITEM_GRID, NONE -> new GuiContainerItemBus(hatch);
         };
     }

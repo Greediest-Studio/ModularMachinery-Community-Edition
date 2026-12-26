@@ -268,8 +268,9 @@ public class TopSectionChainTest {
     @Test
     public void gasHatchEmitsOnlyOccupiedTanksWithLocalizedIcons() {
         var registry = new com.shiver.mmceu.hatch.HatchRegistry();
+        com.shiver.mmceu.hatch.builtin.BuiltinHatches.registerAll(registry);
         new com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin().registerHatches(registry);
-        var tile = new TileHatchStatic(registry.getById("gas_input_normal"));
+        var tile = new TileHatchStatic(registry.getById("fluid_input_normal"));
         var ctx = new TopContext(false, false, false, null, false, false, "mekanism"::equals);
         chain.appendHatch(tile, ctx, lines::add);
         assertTrue(lines.isEmpty());

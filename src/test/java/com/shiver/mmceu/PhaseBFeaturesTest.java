@@ -176,7 +176,7 @@ public class PhaseBFeaturesTest {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
 
-        int[] expectedParallel = {4, 16, 64, 256, 1024};
+        int[] expectedParallel = {4, 16, 64, 256, 512};
         String[] tiers = {"normal", "reinforced", "elite", "super", "ultimate"};
         for (int i = 0; i < tiers.length; i++) {
             HatchSpec spec = hatches.getById("mmceu:parallel_controller_" + tiers[i]);
@@ -250,7 +250,13 @@ public class PhaseBFeaturesTest {
             ctrl.detach();
         }
 
-        TileHatchStatic strSmart = new TileHatchStatic(hatches.getById("mmceu:smart_interface_string"));
+        assertNull(hatches.getById("mmceu:smart_interface_string"));
+        HatchSpec customStrSpec = HatchSpec.builder("custom_smart_string")
+                .role(com.shiver.mmceu.api.hatch.HatchRole.CONTROL)
+                .behavior(() -> new SmartInterfaceBehavior(SmartInterfaceBehavior.ValueMode.STRING))
+                .guiSchema(com.shiver.mmceu.api.hatch.HatchGuiSchema.smartInterface())
+                .build();
+        TileHatchStatic strSmart = new TileHatchStatic(customStrSpec);
         SmartInterfaceBehavior sb = strSmart.behavior(SmartInterfaceBehavior.class);
         assertTrue(sb.isStringMode());
         sb.setTypeKey("recipe_mode");
@@ -259,7 +265,7 @@ public class PhaseBFeaturesTest {
         assertEquals("overclock", sb.stringValue());
 
         NBTTagCompound saved = strSmart.writeToNBT(new NBTTagCompound());
-        TileHatchStatic loaded = new TileHatchStatic(hatches.getById("mmceu:smart_interface_string"));
+        TileHatchStatic loaded = new TileHatchStatic(customStrSpec);
         loaded.readFromNBT(saved);
         assertEquals(
                 "recipe_mode", loaded.behavior(SmartInterfaceBehavior.class).typeKey());

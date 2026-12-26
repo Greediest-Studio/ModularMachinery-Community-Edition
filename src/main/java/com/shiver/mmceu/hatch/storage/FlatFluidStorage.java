@@ -5,6 +5,7 @@ import com.shiver.mmceu.api.resource.ResourceHandler;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import javax.annotation.Nullable;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidStack;
@@ -31,6 +32,20 @@ public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, C
     private final int[] capacities;
     private final boolean oneFluidOneSlot;
     private long revision;
+    private BooleanSupplier fillGuard;
+
+    public void setFillGuard(@Nullable BooleanSupplier guard) {
+        fillGuard = guard;
+    }
+
+    public boolean isEmpty() {
+        for (FluidStack stack : tanks) {
+            if (stack != null && stack.amount > 0) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     public FlatFluidStorage(int count, int capacity) {
         this(count, capacity, false);
@@ -66,6 +81,7 @@ public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, C
         }
         capacities = source.capacities;
         oneFluidOneSlot = source.oneFluidOneSlot;
+        fillGuard = source.fillGuard;
     }
 
     public FlatFluidStorage fork() {
@@ -94,6 +110,9 @@ public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, C
     public void swapContents(FlatFluidStorage working) {
         if (capacities != working.capacities) {
             throw new IllegalArgumentException("Unrelated tank layouts");
+        }
+        if (fillGuard != null && !working.isEmpty() && !fillGuard.getAsBoolean()) {
+            throw new IllegalStateException("Fluid storage blocked by exclusive storage");
         }
         for (int i = 0; i < tanks.length; i++) {
             FluidStack current = tanks[i], next = working.tanks[i];
@@ -149,16 +168,17 @@ public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, C
 
     @Override
     public IFluidTankProperties[] getTankProperties() {
+        boolean canFill = fillGuard == null || fillGuard.getAsBoolean();
         IFluidTankProperties[] properties = new IFluidTankProperties[tanks.length];
         for (int i = 0; i < tanks.length; i++) {
-            properties[i] = new FluidTankProperties(tanks[i], capacities[i]);
+            properties[i] = new FluidTankProperties(tanks[i], capacities[i], canFill, true);
         }
         return properties;
     }
 
     @Override
     public int fill(FluidStack resource, boolean doFill) {
-        if (resource == null || resource.amount <= 0) {
+        if (resource == null || resource.amount <= 0 || (fillGuard != null && !fillGuard.getAsBoolean())) {
             return 0;
         }
         int remaining = resource.amount;
