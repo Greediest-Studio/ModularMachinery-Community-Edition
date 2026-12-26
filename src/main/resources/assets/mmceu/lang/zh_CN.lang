@@ -426,6 +426,7 @@ tile.mmceu.mana_input.name=魔力输入仓
 tile.mmceu.mana_output.name=魔力输出仓
 tile.mmceu.starlight_input.name=星能聚集仓
 tile.mmceu.starlight_output.name=星能发散仓
+misc.link.unlink.all=断开所有连接！
 tile.mmceu.will_input.name=恶魔意志输入仓
 tile.mmceu.will_output.name=恶魔意志输出仓
 jei.category.mmceu.preview=机械结构预览

@@ -44,7 +44,9 @@ public class PanelContainer extends Container {
     @SubscribeEvent
     public static void open(PlayerInteractEvent.RightClickBlock event) {
         EntityPlayer player = event.getEntityPlayer();
-        if (event.getHand() != EnumHand.MAIN_HAND || player.isSpectator()) {
+        if (event.getHand() != EnumHand.MAIN_HAND
+                || player.isSpectator()
+                || event.getUseBlock() == net.minecraftforge.fml.common.eventhandler.Event.Result.DENY) {
             return;
         }
         World world = event.getWorld();

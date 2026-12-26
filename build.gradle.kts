@@ -253,6 +253,8 @@ dependencies {
     compileOnly(rfg.deobf("curse.maven:thaumcraft-223628:2629023"))
     // Exercise the real aspect lists and energy interfaces without shipping optional mods.
     testImplementation(rfg.deobf("curse.maven:thaumcraft-223628:2629023"))
+    testImplementation(rfg.deobf("curse.maven:astral-sorcery-241721:3044416"))
+    testImplementation(rfg.deobf("curse.maven:thaumic-augmentation-319441:4486505"))
     testImplementation(rfg.deobf("curse.maven:flux-networks-248020:3178199"))
     testImplementation(rfg.deobf("curse.maven:botania-225643:3330934"))
     compileOnly(rfg.deobf("curse.maven:naturesaura-306626:2882138"))

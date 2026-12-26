@@ -423,6 +423,7 @@ tile.mmceu.mana_input.name=Mana Input Hatch
 tile.mmceu.mana_output.name=Mana Output Hatch
 tile.mmceu.starlight_input.name=Starlight Collector Hatch
 tile.mmceu.starlight_output.name=Starlight Distributor Hatch
+misc.link.unlink.all=Unlinked all links!
 tile.mmceu.will_input.name=Demon Will Input Hatch
 tile.mmceu.will_output.name=Demon Will Output Hatch
 jei.category.mmceu.preview=Machine Structure Preview

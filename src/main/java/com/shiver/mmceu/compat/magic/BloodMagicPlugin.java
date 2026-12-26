@@ -44,8 +44,8 @@ public final class BloodMagicPlugin extends MagicPlugin {
                 registry,
                 "life_essence",
                 override > 0 ? override : 1,
-                () -> new Orb(override, divisor),
-                BloodMagicPlugin::isBloodOrb);
+                role -> new Orb(override, divisor),
+                spec -> spec.behavior(new UpgradeBehavior(1, BloodMagicPlugin::isBloodOrb)));
         pair(registry, "will", Math.max(1, cfg.willCapacity), Will::new);
     }
 

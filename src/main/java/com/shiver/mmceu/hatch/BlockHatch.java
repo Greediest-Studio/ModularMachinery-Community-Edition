@@ -60,6 +60,11 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
     public BlockHatch(HatchSpec spec) {
         super(Material.IRON);
         this.spec = spec;
+        if (spec.translucent()) {
+            fullBlock = false;
+            translucent = true;
+            setLightOpacity(0);
+        }
         ResourceLocation id = NamespaceAliases.normalize(spec.id());
         comparatorEnabled = !id.getPath().startsWith("me_")
                 && spec.role() != HatchRole.CONTROL
@@ -126,7 +131,28 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
 
     @Override
     public boolean canRenderInLayer(IBlockState state, BlockRenderLayer layer) {
-        return layer == BlockRenderLayer.CUTOUT;
+        return layer == getRenderLayer();
+    }
+
+    @Override
+    public BlockRenderLayer getRenderLayer() {
+        return spec.translucent() ? BlockRenderLayer.TRANSLUCENT : BlockRenderLayer.CUTOUT;
+    }
+
+    @Override
+    public boolean isOpaqueCube(IBlockState state) {
+        // The Block constructor queries opacity before the spec is assigned.
+        return spec == null || !spec.translucent();
+    }
+
+    @Override
+    public boolean isFullCube(IBlockState state) {
+        return spec == null || !spec.translucent();
+    }
+
+    @Override
+    public int getLightValue(IBlockState state) {
+        return spec == null ? 0 : spec.lightLevel();
     }
 
     @Override
@@ -252,9 +278,9 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
 
     @Override
     public void breakBlock(World world, BlockPos pos, IBlockState state) {
-        if (!world.isRemote) {
-            TileEntity tile = world.getTileEntity(pos);
-            if (tile instanceof TileHatch hatch && !hatch.preservesNbtOnDrop()) {
+        if (world.getTileEntity(pos) instanceof TileHatch hatch) {
+            hatch.onBroken();
+            if (!world.isRemote && !hatch.preservesNbtOnDrop()) {
                 hatch.dropContents(world, pos);
             }
         }

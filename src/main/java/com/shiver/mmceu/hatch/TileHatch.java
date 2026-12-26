@@ -416,6 +416,13 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         }
     }
 
+    /** Called while the tile is still available, only when its block is broken. */
+    public void onBroken() {
+        for (HatchBehavior behavior : behaviors) {
+            behavior.onBroken(this);
+        }
+    }
+
     private void unload() {
         revisions.clearSubscribers();
         if (!loaded) {

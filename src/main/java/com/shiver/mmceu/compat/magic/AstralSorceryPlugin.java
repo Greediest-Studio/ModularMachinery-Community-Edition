@@ -2,20 +2,75 @@ package com.shiver.mmceu.compat.magic;
 
 import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.compat.magic.tile.PktStarlight;
+import com.shiver.mmceu.compat.magic.tile.TileStarlightInput;
+import com.shiver.mmceu.compat.magic.tile.TileStarlightOutput;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.network.MMCEUNetwork;
+import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.HatchRegistry;
-import java.lang.reflect.Method;
+import hellfirepvp.astralsorcery.common.auxiliary.link.LinkHandler;
+import hellfirepvp.astralsorcery.common.constellation.distribution.ConstellationSkyHandler;
+import hellfirepvp.astralsorcery.common.event.StarlightNetworkEvent;
+import hellfirepvp.astralsorcery.common.item.base.ISpecialInteractItem;
+import hellfirepvp.astralsorcery.common.starlight.IStarlightSource;
+import hellfirepvp.astralsorcery.common.starlight.IStarlightTransmission;
+import hellfirepvp.astralsorcery.common.starlight.WorldNetworkHandler;
+import hellfirepvp.astralsorcery.common.starlight.network.StarlightUpdateHandler;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.common.Loader;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.fml.common.eventhandler.Event;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.network.NetworkRegistry;
+import net.minecraftforge.fml.common.registry.GameRegistry;
 
 public final class AstralSorceryPlugin extends MagicPlugin {
     public AstralSorceryPlugin() {
         super("astralsorcery", "starlight", "constellation");
+    }
+
+    public static void registerTiles() {
+        ResourceLocation input = new ResourceLocation("mmceu", "starlight_input");
+        ResourceLocation output = new ResourceLocation("mmceu", "starlight_output");
+        BlockHatch.registerFactory(input, TileStarlightInput::new);
+        BlockHatch.registerFactory(output, TileStarlightOutput::new);
+        GameRegistry.registerTileEntity(TileStarlightInput.class, input);
+        GameRegistry.registerTileEntity(TileStarlightOutput.class, output);
+    }
+
+    @Override
+    public void init() {
+        if (net.minecraft.launchwrapper.Launch.classLoader != null) {
+            MinecraftForge.EVENT_BUS.register(AstralSorceryPlugin.class);
+        }
+    }
+
+    @SubscribeEvent
+    public static void registerReceiver(StarlightNetworkEvent.TransmissionRegister event) {
+        event.getRegistry().registerProvider(new TileStarlightInput.StarlightProviderReceiverProvider());
+    }
+
+    @SubscribeEvent
+    public static void registerSource(StarlightNetworkEvent.SourceProviderRegistry event) {
+        event.getRegistry().registerProvider(new TileStarlightOutput.Provider());
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void link(PlayerInteractEvent.RightClickBlock event) {
+        var item = event.getItemStack().getItem();
+        if (!(item instanceof LinkHandler.IItemLinkingTool || item instanceof ISpecialInteractItem)) {
+            return;
+        }
+        var tile = event.getWorld().getTileEntity(event.getPos());
+        if (tile instanceof TileStarlightInput || tile instanceof TileStarlightOutput) {
+            // AS handles the item at normal priority and must still receive this event.
+            event.setUseBlock(Event.Result.DENY);
+        }
     }
 
     @Override
@@ -24,77 +79,77 @@ public final class AstralSorceryPlugin extends MagicPlugin {
         pair(registry, "constellation", 128, Sky::new);
     }
 
-    private static final class SkyApi {
-        final Object skies;
-        final Method handler, daytime, noise, stars, name;
-
-        SkyApi() throws ReflectiveOperationException {
-            Class<?> mod = Loader.instance()
-                    .getIndexedModList()
-                    .get("astralsorcery")
-                    .getMod()
-                    .getClass();
-            String root = mod.getPackage().getName() + ".common.";
-            ClassLoader loader = mod.getClassLoader();
-            Class<?> sky = loader.loadClass(root + "constellation.distribution.ConstellationSkyHandler");
-            skies = sky.getMethod("getInstance").invoke(null);
-            handler = sky.getMethod("getWorldHandler", World.class);
-            daytime = sky.getMethod("getCurrentDaytimeDistribution", World.class);
-            stars = handler.getReturnType().getMethod("getActiveConstellations");
-            name = loader.loadClass(root + "constellation.IConstellation").getMethod("getSimpleName");
-            noise = loader.loadClass(root + "util.SkyCollectionHelper")
-                    .getMethod("getSkyNoiseDistribution", World.class, BlockPos.class);
-        }
-    }
-
     public static final class Sky extends Exchange {
-        private static SkyApi api;
-        private static boolean unavailable;
+        private boolean registered;
         private long sent = -1;
 
         @Override
-        void exchange(HatchContext ctx, boolean input) {
-            if (unavailable) {
+        public void onTick(HatchContext ctx) {
+            if (buffer.type.detector) {
+                super.onTick(ctx);
                 return;
             }
-            try {
-                if (input) {
-                    collect(ctx);
+            if (ctx.world() == null || ctx.world().isRemote || !(ctx instanceof IStarlightTransmission tile)) {
+                return;
+            }
+            if (!registered) {
+                var network = WorldNetworkHandler.getNetworkHandler(ctx.world());
+                var node = network.getTransmissionNode(ctx.pos());
+                if (node == null) {
+                    if (tile instanceof TileStarlightOutput source) {
+                        network.addNewSourceTile(source);
+                        source.restoreLinks();
+                    } else {
+                        network.addTransmissionTile(tile);
+                    }
+                    node = network.getTransmissionNode(ctx.pos());
+                    if (node != null && node.needsUpdate()) {
+                        StarlightUpdateHandler.getInstance().addNode(ctx.world(), node);
+                    }
                 }
-                if (!buffer.type.detector && sent != buffer.amount()) {
-                    sent = buffer.amount();
-                    BlockPos pos = ctx.pos();
-                    MMCEUNetwork.CHANNEL.sendToAllTracking(
-                            new PktStarlight(pos, sent),
-                            new NetworkRegistry.TargetPoint(
-                                    ctx.world().provider.getDimension(), pos.getX(), pos.getY(), pos.getZ(), 0));
-                }
-            } catch (ReflectiveOperationException | LinkageError e) {
-                unavailable = true;
-                com.shiver.mmceu.MMCEUMod.LOG.error("Cannot access Astral Sorcery sky API", e);
+                registered = node != null;
+            }
+            if (tile instanceof TileStarlightInput input) {
+                input.collectPassive(buffer);
+            }
+            if (sent != buffer.amount() && ctx.world() instanceof WorldServer) {
+                sent = buffer.amount();
+                BlockPos pos = ctx.pos();
+                MMCEUNetwork.CHANNEL.sendToAllTracking(
+                        new PktStarlight(pos, sent),
+                        new NetworkRegistry.TargetPoint(
+                                ctx.world().provider.getDimension(), pos.getX(), pos.getY(), pos.getZ(), 0));
             }
         }
 
-        private void collect(HatchContext ctx) throws ReflectiveOperationException {
-            if (api == null) {
-                api = new SkyApi();
+        @Override
+        public void onBroken(HatchContext ctx) {
+            if (ctx.world() == null || ctx.world().isRemote || !(ctx instanceof IStarlightTransmission tile)) {
+                return;
             }
-            Object sky = api.handler.invoke(api.skies, ctx.world());
-            if (buffer.type.detector) {
-                List<String> names = new ArrayList<>();
-                if (sky != null) {
-                    for (Object star : (Iterable<?>) api.stars.invoke(sky)) {
-                        names.add((String) api.name.invoke(star));
-                    }
+            var network = WorldNetworkHandler.getNetworkHandler(ctx.world());
+            var node = network.getTransmissionNode(ctx.pos());
+            if (node != null) {
+                StarlightUpdateHandler.getInstance().removeNode(ctx.world(), node);
+                if (tile instanceof IStarlightSource source) {
+                    network.removeSource(source);
+                } else {
+                    network.removeTransmission(tile);
                 }
-                buffer.detect(names);
-            } else if (sky != null
-                    && buffer.space() > 0
-                    && ctx.world().canSeeSky(ctx.pos().up())) {
-                double noise = ((Number) api.noise.invoke(null, ctx.world(), ctx.pos())).doubleValue();
-                double time = ((Number) api.daytime.invoke(api.skies, ctx.world())).doubleValue();
-                buffer.fill("", Math.round(160 * (.6 + .4 * noise) * (.2 + .8 * time) * buffer.type.scale), false);
             }
+            registered = false;
+        }
+
+        @Override
+        void exchange(HatchContext ctx, boolean input) {
+            var sky = ConstellationSkyHandler.getInstance().getWorldHandler(ctx.world());
+            List<String> names = new ArrayList<>();
+            if (sky != null) {
+                for (var star : sky.getActiveConstellations()) {
+                    names.add(star.getSimpleName());
+                }
+            }
+            buffer.detect(names);
         }
     }
 }

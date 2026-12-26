@@ -6,6 +6,8 @@ import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 public abstract class MagicPlugin implements ICompatPlugin {
@@ -30,15 +32,15 @@ public abstract class MagicPlugin implements ICompatPlugin {
     }
 
     protected final void pair(HatchRegistry registry, String name, long capacity, Supplier<HatchBehavior> behavior) {
-        pair(registry, name, capacity, behavior, null);
+        pair(registry, name, capacity, role -> behavior.get(), spec -> {});
     }
 
     protected final void pair(
             HatchRegistry registry,
             String name,
             long capacity,
-            Supplier<HatchBehavior> behavior,
-            java.util.function.Predicate<net.minecraft.item.ItemStack> itemFilter) {
+            Function<HatchRole, HatchBehavior> behavior,
+            Consumer<HatchSpec.Builder> configure) {
         MagicResourceType type = MagicResourceType.of(name);
         for (HatchRole role : new HatchRole[] {HatchRole.INPUT, HatchRole.OUTPUT}) {
             if (role == HatchRole.OUTPUT && type.detector) {
@@ -46,14 +48,10 @@ public abstract class MagicPlugin implements ICompatPlugin {
             }
             String suffix = role == HatchRole.INPUT ? "_input" : "_output";
             HatchSpec.Builder spec = HatchSpec.builder(name + suffix).role(role).resource(type);
-            if (name.equals("life_essence")) {
-                spec.behavior(new com.shiver.mmceu.hatch.behavior.UpgradeBehavior(1, itemFilter));
-            }
+            configure.accept(spec);
             spec.behavior(StorageBehaviors.custom(
                     type, () -> new MagicBuffer(type, Math.multiplyExact(capacity, type.scale)), MagicBuffer.CODEC));
-            if (behavior != null) {
-                spec.behavior(behavior);
-            }
+            spec.behavior(() -> behavior.apply(role));
             if (role == HatchRole.INPUT) {
                 GroupInputBehavior.addTo(spec);
             }

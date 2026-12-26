@@ -90,6 +90,8 @@ public class MagicCompatPluginsTest {
                     protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
                         if (name.startsWith("net.minecraft.client.")
                                 || name.startsWith("thaumcraft.")
+                                || name.startsWith("hellfirepvp.astralsorcery.")
+                                || name.startsWith("thecodex6824.thaumicaugmentation.")
                                 || name.startsWith("de.ellpeck.naturesaura.")
                                 || name.startsWith("crafttweaker.")
                                 || name.startsWith("stanhebben.zenscript.")
@@ -115,6 +117,10 @@ public class MagicCompatPluginsTest {
                     "MMCEUMod",
                     "MMCEUCommonProxy",
                     "core.block.ModContent",
+                    "api.hatch.HatchSpec",
+                    "hatch.BlockHatch",
+                    "hatch.TileHatch",
+                    "hatch.TileHatchTickable",
                     "hatch.builtin.BuiltinHatches",
                     "hatch.behavior.UpgradeBehavior")) {
                 Class<?> entry = Class.forName("com.shiver.mmceu." + name, false, loader);
@@ -380,7 +386,7 @@ public class MagicCompatPluginsTest {
         assertTrue(pipe.isConnectable(face));
         assertTrue(pipe.canInputFrom(face));
         assertFalse(pipe.canOutputTo(face));
-        assertEquals(64, pipe.getSuctionAmount(face));
+        assertEquals(32, pipe.getSuctionAmount(face));
         assertTrue(container.doesContainerAccept(Aspect.FIRE));
         long revision = in.getRevision();
         assertEquals(244, pipe.addEssentia(Aspect.FIRE, 244, face));

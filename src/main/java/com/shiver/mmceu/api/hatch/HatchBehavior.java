@@ -27,6 +27,8 @@ public interface HatchBehavior {
 
     default void onUnload(HatchContext ctx) {}
 
+    default void onBroken(HatchContext ctx) {}
+
     default void onFilterChanged(int slot, ItemStack template, int target) {}
 
     default void readFromNbt(HatchContext ctx, NBTTagCompound tag) {}

@@ -24,6 +24,8 @@ public class ApiLayeringArchTest {
     private static final String ROOT = "com.shiver.mmceu.";
     private static final List<String> BANNED = Arrays.asList(
             "hellfirepvp.",
+            "thaumcraft.",
+            "thecodex6824.",
             "github.kasuminova.",
             "kport.",
             "appeng.",
@@ -108,7 +110,7 @@ public class ApiLayeringArchTest {
     }
 
     private static final java.util.regex.Pattern LEGACY = java.util.regex.Pattern.compile(
-            "\\bL?(?:hellfirepvp|github[./]kasuminova|kport|ink[./]ikx|youyihj|com[./]cleanroommc)[./]|mmceu_legacy");
+            "\\bL?(?:hellfirepvp[./]modularmachinery|github[./]kasuminova|kport|ink[./]ikx|youyihj|com[./]cleanroommc)[./]|mmceu_legacy");
 
     @Test
     public void allSourcesUseTheModNamespaceAndProductionHasNoLegacyReferences() throws Exception {

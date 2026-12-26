@@ -8,6 +8,7 @@ import com.shiver.mmceu.compat.magic.ThaumcraftPlugin;
 import com.shiver.mmceu.hatch.TileHatchTickable;
 import javax.annotation.Nullable;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import thaumcraft.api.aspects.Aspect;
 import thaumcraft.api.aspects.AspectList;
@@ -15,6 +16,8 @@ import thaumcraft.api.aspects.IAspectContainer;
 import thaumcraft.api.aspects.IEssentiaTransport;
 
 public final class TileAspectHatch extends TileHatchTickable implements IAspectContainer, IEssentiaTransport {
+    private Aspect aspectFilter;
+    private int labelFacing = -1;
     private String lastSyncedPrimary = "";
     private int lastSyncedAmount;
 
@@ -83,7 +86,7 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
 
     @Override
     public Aspect getSuctionType(EnumFacing side) {
-        return null;
+        return aspectFilter != null ? aspectFilter : getEssentiaType(side);
     }
 
     @Override
@@ -93,7 +96,7 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
 
     @Override
     public int getSuctionAmount(EnumFacing side) {
-        return canInputFrom(side) && room() > 0 ? 64 : 0;
+        return canInputFrom(side) && room() > 0 ? (aspectFilter == null ? 32 : 64) : 0;
     }
 
     private int capacity() {
@@ -103,14 +106,14 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
                 : ThaumcraftPlugin.defaultCapacity();
     }
 
-    private int room() {
+    public int room() {
         AspectList tank = aspectList();
         return tank == null ? 0 : Math.max(0, capacity() - tank.visSize());
     }
 
     @Override
     public boolean doesContainerAccept(Aspect aspect) {
-        return aspect != null && canInputFrom(null) && room() > 0;
+        return aspect != null && (aspectFilter == null || aspectFilter == aspect) && canInputFrom(null) && room() > 0;
     }
 
     @Override
@@ -120,7 +123,7 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
 
     @Override
     public int addEssentia(Aspect aspect, int amount, EnumFacing side) {
-        if (aspect == null || amount <= 0 || !canInputFrom(side)) {
+        if (amount <= 0 || !doesContainerAccept(aspect)) {
             return 0;
         }
         int moved = Math.min(amount, room());
@@ -202,6 +205,39 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
         return containerContains(getEssentiaType(side));
     }
 
+    public boolean hasLabel() {
+        return aspectFilter != null;
+    }
+
+    public boolean isLabelFace(@Nullable EnumFacing side) {
+        return side != null && side.getIndex() == labelFacing;
+    }
+
+    public void setLabel(@Nullable Aspect aspect, EnumFacing side) {
+        if (!side.getAxis().isHorizontal()) {
+            return;
+        }
+        aspectFilter = aspect;
+        labelFacing = aspect == null ? -1 : side.getIndex();
+        notifyContentChanged(ResourceMask.CONTROL);
+    }
+
+    @Override
+    public NBTTagCompound writeToNBT(NBTTagCompound tag) {
+        super.writeToNBT(tag);
+        tag.setString("aspectFilter", aspectFilter == null ? "" : aspectFilter.getTag());
+        tag.setInteger("labelFacing", labelFacing);
+        return tag;
+    }
+
+    @Override
+    public void readFromNBT(NBTTagCompound tag) {
+        super.readFromNBT(tag);
+        int face = tag.getInteger("labelFacing");
+        aspectFilter = face >= 2 && face < 6 ? Aspect.getAspect(tag.getString("aspectFilter")) : null;
+        labelFacing = aspectFilter == null ? -1 : face;
+    }
+
     @Override
     public void notifyContentChanged(int mask) {
         super.notifyContentChanged(mask);
@@ -215,7 +251,7 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
         Aspect primary = getEssentiaType(null);
         String current = primary == null ? "" : primary.getTag();
         int amount = tank.visSize();
-        if (!current.equals(lastSyncedPrimary) || amount != lastSyncedAmount) {
+        if ((mask & ResourceMask.CONTROL) != 0 || !current.equals(lastSyncedPrimary) || amount != lastSyncedAmount) {
             lastSyncedAmount = amount;
             lastSyncedPrimary = current;
             IBlockState state = world.getBlockState(pos);

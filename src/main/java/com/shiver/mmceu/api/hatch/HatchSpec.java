@@ -14,7 +14,8 @@ public final class HatchSpec {
     private final HatchRole role;
     private final HatchTier tier;
     private final int color, defaultGroupId;
-    private final boolean colorable, requiresTick;
+    private final boolean colorable, requiresTick, translucent;
+    private final int lightLevel;
     private final String selectorTag;
     private final HatchGuiSchema guiSchema;
     private final List<Tooltip> tooltips;
@@ -42,6 +43,8 @@ public final class HatchSpec {
         tier = b.tier;
         color = b.color == null ? tier.defaultColor() : b.color;
         colorable = b.colorable;
+        translucent = b.translucent;
+        lightLevel = b.lightLevel;
         defaultGroupId = b.group;
         selectorTag = b.selectorTag;
         guiSchema = b.gui;
@@ -81,6 +84,14 @@ public final class HatchSpec {
 
     public boolean requiresTick() {
         return requiresTick;
+    }
+
+    public boolean translucent() {
+        return translucent;
+    }
+
+    public int lightLevel() {
+        return lightLevel;
     }
 
     public int defaultGroupId() {
@@ -127,6 +138,8 @@ public final class HatchSpec {
         private HatchTier tier = HatchTier.CUSTOM;
         private Integer color;
         private boolean colorable = true;
+        private boolean translucent;
+        private int lightLevel;
         private int group;
         private String selectorTag = "";
         private HatchGuiSchema gui = HatchGuiSchema.none();
@@ -153,6 +166,19 @@ public final class HatchSpec {
 
         public Builder colorable(boolean value) {
             colorable = value;
+            return this;
+        }
+
+        public Builder translucent(boolean value) {
+            translucent = value;
+            return this;
+        }
+
+        public Builder lightLevel(int value) {
+            if (value < 0 || value > 15) {
+                throw new IllegalArgumentException("Light level must be between 0 and 15");
+            }
+            lightLevel = value;
             return this;
         }
 

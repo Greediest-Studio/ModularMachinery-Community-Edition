@@ -236,6 +236,9 @@ public final class ModContent {
         if (net.minecraftforge.fml.common.Loader.isModLoaded("thaumcraft")) {
             com.shiver.mmceu.compat.magic.ThaumcraftPlugin.registerTiles();
         }
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("astralsorcery")) {
+            com.shiver.mmceu.compat.magic.AstralSorceryPlugin.registerTiles();
+        }
         if (net.minecraftforge.fml.common.Loader.isModLoaded("redstoneflux")) {
             com.shiver.mmceu.compat.rf.RFCompatPlugin.registerTiles(HatchRegistry.GLOBAL);
         }
