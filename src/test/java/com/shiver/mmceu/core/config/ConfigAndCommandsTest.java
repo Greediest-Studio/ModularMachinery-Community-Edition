@@ -37,6 +37,7 @@ public class ConfigAndCommandsTest {
         File path = new File(folder.newFolder("mmceu"), "mmceu.cfg");
         MMCEUConfig original = MMCEUConfig.current;
         MMCEUConfig config = new MMCEUConfig(path);
+        assertEquals(1_048_576, config.runtime.structureCellsPerTick);
         assertFalse(config.server.enableDurationMultiplier);
         assertTrue(config.server.needAllBlocks);
         assertFalse(config.server.enableSecuritySystem);

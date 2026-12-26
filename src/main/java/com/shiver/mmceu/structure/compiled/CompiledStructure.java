@@ -20,6 +20,7 @@ public final class CompiledStructure {
     public final EnumFacing facing;
     public final int minX, minY, minZ, maxX, maxY, maxZ;
     public final int totalBlockCount, maxBlockCount;
+    public final boolean staticStateOnly;
     public final FunctionalSlotTable functionalSlots;
     private final BlockMatcher[] palette;
     private final StructureModifierSpec[] modifiers;
@@ -129,10 +130,15 @@ public final class CompiledStructure {
         totalBlockCount = core.size();
         functionalSlots = new FunctionalSlotTable(core.slots, rotation, remap[0]);
         Bounds bounds = new Bounds();
+        boolean[] stateOnly = new boolean[palette.length];
         boolean[] component = new boolean[palette.length];
+        boolean onlyStates = source.patterns.isEmpty();
         for (int i = 0; i < palette.length; i++) {
             component[i] = palette[i].acceptsStatedComponent();
+            stateOnly[i] = !palette[i].hasPredicate() && !palette[i].requiresTileNbt() && !component[i];
+            onlyStates &= stateOnly[i];
         }
+        staticStateOnly = onlyStates;
         boolean[] canColor = new boolean[palette.length];
         for (int i = 0; i < palette.length; i++) {
             canColor[i] = palette[i].acceptsColorable();
@@ -190,7 +196,7 @@ public final class CompiledStructure {
                         builders[index] = new StructureSection.Builder(x, y, z);
                         used++;
                     }
-                    builders[index].mark(local, id);
+                    builders[index].mark(local, id, stateOnly[id]);
                 } else {
                     builders[index].put(local, id);
                 }

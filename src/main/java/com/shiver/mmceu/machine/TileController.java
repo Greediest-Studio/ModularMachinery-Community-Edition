@@ -424,7 +424,10 @@ public final class TileController extends ControllerBinding
         }
         driver.structureChanged(structure.structureState() == StructureState.FORMED);
         if (broken && automatic) {
+            StructureHandle previous = structure;
             changeBinding(null, facing());
+            // Unbinding replaces the registration with a generic probe at this position.
+            index.autoForm.rememberFailure(this, previous.compiledStructure(), previous.diagnostic());
         }
     }
 

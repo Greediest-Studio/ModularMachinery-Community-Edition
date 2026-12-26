@@ -1,6 +1,7 @@
 package com.shiver.mmceu.structure.validation;
 
 import com.shiver.mmceu.api.structure.StructureAccess;
+import com.shiver.mmceu.api.structure.StructureDiagnostic;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import java.util.ArrayDeque;
 import java.util.IdentityHashMap;
@@ -23,6 +24,13 @@ public final class AutoFormQueue {
         Probe probe = new Probe(target, origin.toImmutable(), candidates);
         waiting.put(target, probe);
         queue.addLast(probe);
+    }
+
+    public void rememberFailure(Target target, CompiledStructure structure, StructureDiagnostic diagnostic) {
+        Probe probe = waiting.get(target);
+        if (probe != null) {
+            probe.rememberFailure(structure, diagnostic);
+        }
     }
 
     public void cancel(Target target) {
@@ -74,12 +82,11 @@ public final class AutoFormQueue {
         }
     }
 
-    int tick(StructureAccess world, int budget) {
-        int remaining = budget;
-        for (int jobs = queue.size(); jobs > 0 && remaining > 0 && !queue.isEmpty(); jobs--) {
+    void tick(StructureAccess world, ScanBudget budget) {
+        for (int jobs = queue.size(); jobs > 0 && !budget.exhausted() && !queue.isEmpty(); jobs--) {
             Probe p = queue.removeFirst();
             if (--p.delay <= 0) {
-                remaining -= p.advance(world, remaining);
+                p.advance(world, budget);
             }
             if (waiting.get(p.target) != p) {
                 continue;
@@ -91,7 +98,6 @@ public final class AutoFormQueue {
                 queue.addLast(p);
             }
         }
-        return budget - remaining;
     }
 
     private static final class Probe {
@@ -102,6 +108,7 @@ public final class AutoFormQueue {
         boolean nbt;
         int cursor, delay, backoff;
         SlicedScanSession scan;
+        IdentityHashMap<CompiledStructure, FailedCell> failures;
 
         Probe(Target target, BlockPos origin, List<AutoFormIndex.Candidate> candidates) {
             this.target = target;
@@ -122,6 +129,30 @@ public final class AutoFormQueue {
             reset();
         }
 
+        void rememberFailure(CompiledStructure structure, StructureDiagnostic diagnostic) {
+            FailedCell cell = FailedCell.from(structure, origin.getX(), origin.getY(), origin.getZ(), diagnostic);
+            if (cell != null) {
+                if (failures == null) {
+                    failures = new IdentityHashMap<>();
+                }
+                failures.put(structure, cell);
+            }
+        }
+
+        // A failed mandatory cell can replace this candidate's usual anchor.
+        // Even when it now matches, the entire candidate must still pass the scan.
+        boolean matchesAnchor(StructureAccess world, AutoFormIndex.Candidate candidate) {
+            FailedCell cell = failures == null ? null : failures.get(candidate.structure);
+            if (cell == null) {
+                return candidate.matches(world, origin);
+            }
+            if (!world.isChunkLoaded(cell.x >> 4, cell.z >> 4) || cell.checkLoaded(world) != null) {
+                return false;
+            }
+            failures.remove(candidate.structure);
+            return true;
+        }
+
         void reset() {
             scan = null;
             cursor = 0;
@@ -129,13 +160,12 @@ public final class AutoFormQueue {
             backoff = 40;
         }
 
-        int advance(StructureAccess world, int budget) {
-            int used = 0;
-            while (cursor < candidates.size() && used < budget) {
+        void advance(StructureAccess world, ScanBudget budget) {
+            while (cursor < candidates.size() && !budget.exhausted()) {
                 AutoFormIndex.Candidate candidate = candidates.get(cursor);
                 if (scan == null) {
-                    used++;
-                    if (!candidate.matches(world, origin)) {
+                    budget.consume(1);
+                    if (!matchesAnchor(world, candidate)) {
                         cursor++;
                         continue;
                     }
@@ -143,9 +173,12 @@ public final class AutoFormQueue {
                             candidate.structure, origin.getX(), origin.getY(), origin.getZ(), false, true);
                 }
                 SlicedScanSession current = scan;
-                used += current.advance(world, budget - used);
+                current.advance(world, budget);
                 if (scan != current || !current.complete() || !current.failed()) {
-                    return used;
+                    return;
+                }
+                if (candidate.structure.staticStateOnly) {
+                    rememberFailure(candidate.structure, current.diagnostic());
                 }
                 scan = null;
                 cursor++;
@@ -155,7 +188,6 @@ public final class AutoFormQueue {
                 delay = backoff;
                 backoff = Math.min(160, backoff * 2);
             }
-            return used;
         }
     }
 }

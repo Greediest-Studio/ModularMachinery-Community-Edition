@@ -12,11 +12,13 @@ import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import com.shiver.mmceu.structure.validation.WorldStructureIndex.Registration;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.Objects;
+import java.util.function.LongSupplier;
 
 public final class IncrementalStructureValidator {
-    public static final int DEFAULT_MAX_CELLS_PER_TICK = 2048;
+    public static final int DEFAULT_MAX_CELLS_PER_TICK = 1_048_576;
     private final WorldStructureIndex index;
-    private final int budget;
+    private final int maxCellsPerTick;
+    private final LongSupplier clock;
     private boolean probesFirst;
 
     public IncrementalStructureValidator(WorldStructureIndex index) {
@@ -24,11 +26,16 @@ public final class IncrementalStructureValidator {
     }
 
     public IncrementalStructureValidator(WorldStructureIndex index, int maxCellsPerTick) {
+        this(index, maxCellsPerTick, System::nanoTime);
+    }
+
+    IncrementalStructureValidator(WorldStructureIndex index, int maxCellsPerTick, LongSupplier clock) {
         if (maxCellsPerTick <= 0) {
             throw new IllegalArgumentException("Expected positive scan budget");
         }
         this.index = Objects.requireNonNull(index);
-        this.budget = maxCellsPerTick;
+        this.maxCellsPerTick = maxCellsPerTick;
+        this.clock = Objects.requireNonNull(clock);
     }
 
     public void onBlockChanged(StructureAccess world, int wx, int wy, int wz) {
@@ -195,6 +202,7 @@ public final class IncrementalStructureValidator {
     public void requestRefresh(StructureControllerHost<CompiledStructure> host, boolean diagnostic) {
         Registration r = index.registration(host);
         if (r != null) {
+            r.failedCell = null;
             refresh(r, diagnostic);
         }
     }
@@ -314,16 +322,19 @@ public final class IncrementalStructureValidator {
     }
 
     public int tick(StructureAccess world) {
-        int remaining = budget;
+        if (index.pendingCount() == 0) {
+            return 0;
+        }
+        ScanBudget budget = new ScanBudget(maxCellsPerTick, clock);
         int jobs = index.registeredJobs();
         boolean probes = index.autoForm.size() != 0;
         if (probes) {
             probesFirst = !probesFirst;
         }
         if (probes && probesFirst) {
-            remaining -= index.autoForm.tick(world, remaining);
+            index.autoForm.tick(world, budget);
         }
-        while (jobs-- > 0 && remaining > 0) {
+        while (jobs-- > 0 && !budget.exhausted()) {
             Registration r = index.poll();
             if (r == null) {
                 break;
@@ -336,10 +347,33 @@ public final class IncrementalStructureValidator {
                 index.enqueue(r);
                 continue;
             }
-            if (!available(world, r)) {
+            // Unload events suspend the registration. A failed retry only needs the fault's
+            // own column; recheck the entire footprint before commencing a fresh scan.
+            boolean resuming = r.scan != null;
+            FailedCell cell = r.diagnostic ? null : r.failedCell;
+            if (cell != null) {
+                int cx = cell.x >> 4, cz = cell.z >> 4;
+                if (!world.isChunkLoaded(cx, cz)) {
+                    suspend(r, WorldStructureIndex.packChunk(cx, cz));
+                    continue;
+                }
+            }
+            boolean canForm = r.host.canFormStructure();
+            if (cell != null && canForm) {
+                budget.consume(1);
+                MatchFailure failure = cell.checkLoaded(world);
+                if (failure != null) {
+                    retryLater(r);
+                    r.host.onDiagnosticUpdated(
+                            StructureDiagnostic.single(cell.x, cell.y, cell.z, failure, cell.matcher));
+                    index.enqueue(r);
+                    continue;
+                }
+            }
+            if (!resuming && !available(world, r)) {
                 continue;
             }
-            if (!r.host.canFormStructure()) {
+            if (!canForm) {
                 StructureDiagnostic.Builder b = new StructureDiagnostic.Builder();
                 b.add(
                         r.host.originX(),
@@ -356,16 +390,24 @@ public final class IncrementalStructureValidator {
                 }
                 continue;
             }
-            if (r.scan == null) {
+            if (!resuming) {
+                r.failedCell = null;
                 r.scan = new SlicedScanSession(r.host, r.diagnostic);
             }
             SlicedScanSession scan = r.scan;
-            remaining -= scan.advance(world, remaining);
+            scan.advance(world, budget);
             if (r.scan != scan || index.registration(r.host) != r) {
+                continue;
+            }
+            if (scan.missingChunk()) {
+                suspend(r, scan.missingKey());
                 continue;
             }
             if (!scan.complete()) {
                 index.enqueue(r);
+                continue;
+            }
+            if (resuming && !scan.failed() && !available(world, r)) {
                 continue;
             }
             r.scan = null;
@@ -384,24 +426,29 @@ public final class IncrementalStructureValidator {
                 requests.values().forEach(callback -> callback.accept(scan.diagnostic()));
             }
         }
-        if (probes && !probesFirst && remaining > 0) {
-            remaining -= index.autoForm.tick(world, remaining);
+        if (probes && !probesFirst && !budget.exhausted()) {
+            index.autoForm.tick(world, budget);
         }
-        return budget - remaining;
+        return budget.used();
     }
 
     private void broken(Registration r, StructureDiagnostic diagnostic) {
         r.scan = null;
         r.diagnostic = r.requests != null;
-        r.delay = r.diagnostic ? 1 : r.backoff;
-        r.backoff = Math.min(160, r.backoff * 2);
+        retryLater(r);
         if (r.host.structureState() == StructureState.FORMED) {
             r.host.onStructureBroken(diagnostic);
         }
         if (index.registration(r.host) != r) {
             return;
         }
+        r.failedCell = FailedCell.from(r.structure, r.host.originX(), r.host.originY(), r.host.originZ(), diagnostic);
         r.host.onDiagnosticUpdated(diagnostic);
         index.enqueue(r);
+    }
+
+    private static void retryLater(Registration r) {
+        r.delay = r.diagnostic ? 1 : r.backoff;
+        r.backoff = Math.min(160, r.backoff * 2);
     }
 }

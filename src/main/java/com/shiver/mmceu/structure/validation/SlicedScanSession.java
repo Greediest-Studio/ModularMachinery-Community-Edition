@@ -8,6 +8,8 @@ import com.shiver.mmceu.api.structure.StructureDiagnostic;
 import com.shiver.mmceu.structure.compiled.CompiledDynamicPattern;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import com.shiver.mmceu.structure.compiled.StructureSection;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.world.chunk.Chunk;
 
 public final class SlicedScanSession {
     private final CompiledStructure structure;
@@ -21,7 +23,8 @@ public final class SlicedScanSession {
     private MatchFailure candidateFailure;
     private BlockMatcher candidateMatcher;
     private int section, cursor, rank, pattern, repeat, cell;
-    private boolean optional, failed, complete;
+    private boolean optional, failed, complete, missing;
+    private long missingKey;
 
     SlicedScanSession(StructureControllerHost<CompiledStructure> host, boolean diagnostic) {
         this(host.compiledStructure(), host.originX(), host.originY(), host.originZ(), diagnostic, false);
@@ -58,24 +61,37 @@ public final class SlicedScanSession {
         return faults.build();
     }
 
-    int advance(StructureAccess world, int budget) {
-        int used = 0;
+    boolean missingChunk() {
+        return missing;
+    }
+
+    long missingKey() {
+        return missingKey;
+    }
+
+    void advance(StructureAccess world, ScanBudget budget) {
         while (section < structure.sectionCount()) {
             StructureSection s = structure.section(section);
-            int local = s.nextIndex(cursor);
-            while (local >= 0) {
-                if (used == budget) {
-                    return used;
+            if (s.boxMin >= 0 && s.stateOnly && world instanceof WorldStructureAccess access) {
+                if (!scanBox(access, budget, s)) {
+                    return;
                 }
-                int x = ox + s.offsetX + (local & 15);
-                int y = oy + s.offsetY + (local >>> 8);
-                int z = oz + s.offsetZ + ((local >>> 4) & 15);
-                used++;
-                if (!accept(world, x, y, z, structure.matcher(s.paletteAtRank(rank++)))) {
-                    return used;
+            } else {
+                int local = s.nextIndex(cursor);
+                while (local >= 0) {
+                    if (budget.exhausted()) {
+                        return;
+                    }
+                    int x = ox + s.offsetX + (local & 15);
+                    int y = oy + s.offsetY + (local >>> 8);
+                    int z = oz + s.offsetZ + ((local >>> 4) & 15);
+                    budget.consume(1);
+                    if (!accept(world, x, y, z, structure.matcher(s.paletteAtRank(rank++)))) {
+                        return;
+                    }
+                    cursor = local + 1;
+                    local = s.nextIndex(cursor);
                 }
-                cursor = local + 1;
-                local = s.nextIndex(cursor);
             }
             section++;
             rank = 0;
@@ -107,18 +123,18 @@ public final class SlicedScanSession {
             CompiledDynamicPattern.RepeatableSlice slice = checkingEnd ? part.end : part.slice;
             int x = ox + part.offsetX(repeat), y = oy + part.offsetY(repeat), z = oz + part.offsetZ(repeat);
             while (cell < slice.size()) {
-                if (used == budget) {
-                    return used;
+                if (budget.exhausted()) {
+                    return;
                 }
-                used++;
+                budget.consume(1);
                 if (!accept(
                         world,
                         x + slice.x(cell),
                         y + slice.y(cell),
                         z + slice.z(cell),
                         structure.matcher(slice.paletteIndex(cell)))) {
-                    if (complete) {
-                        return used;
+                    if (complete || missing) {
+                        return;
                     }
                     break;
                 }
@@ -141,11 +157,72 @@ public final class SlicedScanSession {
                 finishDirection(part, repeat >= part.minRepeats);
             }
             if (complete) {
-                return used;
+                return;
             }
         }
         complete = true;
-        return used;
+    }
+
+    // The clipped edge of a solid structure is still a box. Fetch at most four
+    // columns for this slice and keep the same X, Z, Y order as the mask iterator.
+    private boolean scanBox(WorldStructureAccess world, ScanBudget budget, StructureSection s) {
+        if (budget.denseExhausted()) {
+            return false;
+        }
+        int left = ox + s.offsetX + (s.boxMin & 15), front = oz + s.offsetZ + ((s.boxMin >>> 4) & 15);
+        int bottom = oy + s.offsetY + (s.boxMin >>> 8);
+        int width = (s.boxMax & 15) - (s.boxMin & 15) + 1;
+        int depth = ((s.boxMax >>> 4) & 15) - ((s.boxMin >>> 4) & 15) + 1;
+        int splitX = Math.min(width, 16 - (left & 15)), splitZ = Math.min(depth, 16 - (front & 15));
+        int cx = left >> 4, cz = front >> 4;
+        Chunk nw = world.loadedChunk(cx, cz);
+        if (nw == null) return unavailable(left, front);
+        Chunk ne = splitX == width ? nw : world.loadedChunk(cx + 1, cz);
+        if (ne == null) return unavailable(left + splitX, front);
+        Chunk sw = splitZ == depth ? nw : world.loadedChunk(cx, cz + 1);
+        if (sw == null) return unavailable(left, front + splitZ);
+        Chunk se = splitX == width || splitZ == depth ? nw : world.loadedChunk(cx + 1, cz + 1);
+        if (se == null) return unavailable(left + splitX, front + splitZ);
+
+        // A state-only matcher has no NBT or script dependencies. Reuse its last
+        // success, but still read every position from the live world.
+        BlockMatcher uniform = s.uniformPalette < 0 ? null : structure.matcher(s.uniformPalette);
+        IBlockState accepted = null;
+        int stop = rank + Math.min(s.nonEmptyCount - rank, budget.remaining());
+        int row = rank / width;
+        int x = rank % width, z = row % depth, y = bottom + row / depth;
+        int visited = rank;
+        while (visited < stop) {
+            for (; z < depth && visited < stop; z++) {
+                while (x < width && visited < stop) {
+                    Chunk chunk = z < splitZ ? (x < splitX ? nw : ne) : (x < splitX ? sw : se);
+                    int end = Math.min(x < splitX ? splitX : width, x + (stop - visited));
+                    for (; x < end; x++, visited++) {
+                        IBlockState state = WorldStructureAccess.read(chunk, left + x, y, front + z);
+                        if (uniform != null && state == accepted && state != null) {
+                            continue;
+                        }
+                        BlockMatcher matcher = uniform == null ? structure.matcher(s.paletteAtRank(visited)) : uniform;
+                        MatchFailure failure = matcher.match(world, left + x, y, front + z, state, null);
+                        if (failure == null) {
+                            accepted = state;
+                        } else if (!reject(left + x, y, front + z, matcher, failure)) {
+                            budget.consume(visited - rank + 1);
+                            return false;
+                        }
+                    }
+                }
+                x = 0;
+            }
+            z = 0;
+            y++;
+            if (visited < stop && budget.denseExhausted()) {
+                break;
+            }
+        }
+        budget.consume(visited - rank);
+        rank = visited;
+        return rank == s.nonEmptyCount;
     }
 
     private void finishDirection(CompiledDynamicPattern part, boolean valid) {
@@ -181,21 +258,36 @@ public final class SlicedScanSession {
         cell = 0;
     }
 
-    private boolean accept(StructureAccess world, int x, int y, int z, BlockMatcher matcher) {
-        if (probe && !world.isChunkLoaded(x >> 4, z >> 4)) {
+    private boolean unavailable(int x, int z) {
+        if (probe) {
             complete = failed = true;
-            return false;
+        } else {
+            missing = true;
+            missingKey = WorldStructureIndex.packChunk(x >> 4, z >> 4);
         }
-        MatchFailure failure = matcher.match(
-                world,
-                x,
-                y,
-                z,
-                world.getBlockState(x, y, z),
-                matcher.requiresTileNbt() ? world.getTileNbt(x, y, z) : null);
-        if (failure == null) {
-            return true;
+        return false;
+    }
+
+    private boolean accept(StructureAccess world, int x, int y, int z, BlockMatcher matcher) {
+        IBlockState state;
+        if (world instanceof WorldStructureAccess access) {
+            Chunk chunk = access.loadedChunk(x >> 4, z >> 4);
+            if (chunk == null) {
+                return unavailable(x, z);
+            }
+            state = WorldStructureAccess.read(chunk, x, y, z);
+        } else {
+            if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+                return unavailable(x, z);
+            }
+            state = world.getBlockState(x, y, z);
         }
+        MatchFailure failure =
+                matcher.match(world, x, y, z, state, matcher.requiresTileNbt() ? world.getTileNbt(x, y, z) : null);
+        return failure == null || reject(x, y, z, matcher, failure);
+    }
+
+    private boolean reject(int x, int y, int z, BlockMatcher matcher, MatchFailure failure) {
         if (optional) {
             if (!fallback) {
                 faultX = x;

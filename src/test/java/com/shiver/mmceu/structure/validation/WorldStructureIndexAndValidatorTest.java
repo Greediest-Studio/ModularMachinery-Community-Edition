@@ -11,12 +11,14 @@ import com.shiver.mmceu.api.structure.StructureControllerHost;
 import com.shiver.mmceu.api.structure.StructureDiagnostic;
 import com.shiver.mmceu.api.structure.StructureState;
 import com.shiver.mmceu.core.network.PktStructureDiagnostic;
+import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import com.shiver.mmceu.structure.spec.DynamicPatternSpec;
 import com.shiver.mmceu.structure.spec.StructureBlueprint;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.Collections;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
@@ -133,11 +135,12 @@ public class WorldStructureIndexAndValidatorTest {
     private static final class TestWorld implements StructureAccess {
         final LongOpenHashSet unloaded = new LongOpenHashSet();
         final LongOpenHashSet air = new LongOpenHashSet();
-        int reads, tags;
+        int reads, tags, chunkChecks;
         NBTTagCompound tag;
 
         @Override
         public boolean isChunkLoaded(int cx, int cz) {
+            chunkChecks++;
             return !unloaded.contains(WorldStructureIndex.packChunk(cx, cz));
         }
 
@@ -382,6 +385,123 @@ public class WorldStructureIndexAndValidatorTest {
     }
 
     @Test
+    public void retriesOnlyTheLastFaultAndVerifiesTheEntireRepairWithinBudget() {
+        var layout = StructureBlueprint.builder();
+        for (int i = 1; i <= 6; i++) layout.place(i, 0, 0, stone);
+        Host host = register(layout, UNFORMED);
+        world.remove(13, 13, -5);
+        for (int i = 0; i < 3; i++) assertEquals(2, validator.tick(world));
+        assertEquals(6, world.reads);
+        assertEquals(13, host.diagnostic.faults.get(0).x);
+        for (int i = 1; i < 20; i++) assertEquals(0, validator.tick(world));
+        assertEquals(1, validator.tick(world));
+        assertEquals(7, world.reads);
+        world.remove(9, 13, -5);
+        validator.onBlockChanged(world, 9, 13, -5);
+        assertEquals(1, validator.tick(world));
+        assertEquals(UNFORMED, host.structureState());
+
+        // The old fault was repaired without a notification. The next retry must find the new one.
+        world.air.remove(new BlockPos(13, 13, -5).toLong());
+        for (int i = 1; i < 20; i++) assertEquals(0, validator.tick(world));
+        assertEquals(2, validator.tick(world));
+        assertEquals(1, validator.tick(world));
+        assertEquals(9, host.diagnostic.faults.get(0).x);
+        assertEquals(0, host.formed);
+
+        world.air.clear();
+        validator.onBlockChanged(world, 9, 13, -5);
+        IncrementalStructureValidator single = new IncrementalStructureValidator(index, 1);
+        for (int i = 0; i < 6; i++) {
+            assertEquals(1, single.tick(world));
+            assertEquals(0, host.formed);
+        }
+        assertEquals(1, single.tick(world));
+        assertEquals(1, host.formed);
+        assertEquals(0, index.pendingCount());
+    }
+
+    @Test
+    public void cachedFaultDoesNotHideDiagnosticsOrReadUnloadedChunks() {
+        Host host = register(StructureBlueprint.builder().place(1, 0, 0, stone).place(12, 0, 0, stone), FORMED);
+        world.remove(19, 13, -5);
+        validator.onBlockChanged(world, 19, 13, -5);
+        world.remove(8, 13, -5);
+        StructureDiagnostic[] received = {null};
+        assertTrue(validator.requestDiagnostic(host, java.util.UUID.randomUUID(), value -> received[0] = value));
+        assertEquals(2, validator.tick(world));
+        assertEquals(2, received[0].totalFaults);
+        assertEquals(8, received[0].faults.get(0).x);
+        assertEquals(19, received[0].faults.get(1).x);
+        assertEquals(1, host.broken);
+
+        world.unloaded.add(WorldStructureIndex.packChunk(0, -1));
+        validator.onChunkUnload(0, -1);
+        for (int i = 0; i < 25; i++) assertEquals(0, validator.tick(world));
+        assertEquals(PARTIAL_UNLOADED, host.structureState());
+        world.unloaded.clear();
+        world.air.clear();
+        validator.onChunkLoad(world, 0, -1);
+        assertEquals(2, validator.tick(world));
+        assertEquals(1, validator.tick(world));
+        assertEquals(1, host.formed);
+    }
+
+    @Test
+    public void brokenRetryOnlyChecksFaultColumnAndRequiresEveryColumnBeforeResuming() {
+        var blueprint = StructureBlueprint.builder();
+        for (int i = 1; i <= 32; i++) blueprint.place(i * 16, 0, 0, stone);
+        Host host = register(blueprint, FORMED);
+        int last = 7 + 32 * 16;
+        world.remove(last, 13, -5);
+        validator.onBlockChanged(world, last, 13, -5);
+        world.chunkChecks = 0;
+        for (int i = 0; i < 20; i++) validator.tick(world);
+        assertEquals(2, world.reads);
+        assertEquals(2, world.chunkChecks);
+
+        // Missed unload event for the failed position must not lead to a world read.
+        world.unloaded.add(WorldStructureIndex.packChunk(32, -1));
+        for (int i = 0; i < 40; i++) validator.tick(world);
+        assertEquals(2, world.reads);
+        assertEquals(PARTIAL_UNLOADED, host.structureState());
+        world.unloaded.clear();
+        validator.onChunkLoad(world, 32, -1);
+        world.air.clear();
+        world.unloaded.add(WorldStructureIndex.packChunk(1, -1));
+        assertEquals(1, validator.tick(world));
+        assertEquals(PARTIAL_UNLOADED, host.structureState());
+        assertEquals(0, host.formed);
+        world.unloaded.clear();
+        validator.onChunkLoad(world, 1, -1);
+        for (int i = 0; i < 18; i++) validator.tick(world);
+        assertEquals(1, host.formed);
+    }
+
+    @Test
+    public void retryStillEvaluatesEarlierScriptsAndNbtInOrder() {
+        int[] calls = {0};
+        var nbt = new NBTTagCompound();
+        nbt.setInteger("tier", 1);
+        world.tag = nbt;
+        Host host = register(
+                StructureBlueprint.builder()
+                        .place(1, 0, 0, stone.withPredicate("check", (state, tag) -> ++calls[0] > 0))
+                        .place(2, 0, 0, stone.withNbt(nbt))
+                        .place(3, 0, 0, stone),
+                UNFORMED);
+        world.remove(10, 13, -5);
+        assertEquals(2, validator.tick(world));
+        assertEquals(1, validator.tick(world));
+        world.tag = null;
+        for (int i = 1; i < 20; i++) assertEquals(0, validator.tick(world));
+        assertEquals(2, validator.tick(world));
+        assertEquals(2, calls[0]);
+        assertEquals(9, host.diagnostic.faults.get(0).x);
+        assertEquals(StructureDiagnostic.FaultKind.WRONG_NBT, host.diagnostic.faults.get(0).kind);
+    }
+
+    @Test
     public void changesWhileSuspendedAreRecheckedAfterLastLoad() {
         Host h = register(StructureBlueprint.builder().place(1, 0, 0, stone).place(12, 0, 0, stone), FORMED);
         world.unloaded.add(WorldStructureIndex.packChunk(1, -1));
@@ -522,6 +642,84 @@ public class WorldStructureIndexAndValidatorTest {
         scan.onBlockChanged(world, 1030, 13, -4);
         assertEquals(UNFORMED, host.structureState());
         assertEquals(1, host.broken);
+    }
+
+    @Test
+    public void scansResumeWithoutRecheckingEveryColumnAndValidateAgainBeforeFormation() {
+        StructureBlueprint.Builder b = StructureBlueprint.builder();
+        for (int i = 1; i <= 32; i++) b.place(i * 16, 0, 0, stone);
+        Host host = register(b, UNFORMED);
+        assertEquals(2, validator.tick(world));
+        int initialChecks = world.chunkChecks;
+        for (int i = 0; i < 14; i++) {
+            assertEquals(2, validator.tick(world));
+        }
+        assertTrue(world.chunkChecks - initialChecks < 3 * 32);
+        // The first column disappeared without notification after being checked.
+        world.unloaded.add(WorldStructureIndex.packChunk(1, -1));
+        assertEquals(2, validator.tick(world));
+        assertEquals(PARTIAL_UNLOADED, host.structureState());
+        assertEquals(0, host.formed);
+        world.unloaded.clear();
+        validator.onChunkLoad(world, 1, -1);
+        for (int i = 0; i < 16; i++) {
+            assertEquals(2, validator.tick(world));
+        }
+        assertEquals(1, host.formed);
+        assertEquals(64, world.reads);
+    }
+
+    @Test
+    public void sharedClockStopsExpensivePredicatesAndLetsQueuedControllersTakeTurns() {
+        long[] time = {0};
+        BlockMatcher slow = stone.withPredicate("slow", (state, nbt) -> {
+            time[0] += 4_000_000L;
+            return true;
+        });
+        IncrementalStructureValidator timed = new IncrementalStructureValidator(index, 100, () -> time[0]);
+        Host first = register(StructureBlueprint.builder().place(1, 0, 0, slow).place(2, 0, 0, slow), UNFORMED);
+        Host second = register(StructureBlueprint.builder().place(1, 0, 0, stone), UNFORMED);
+        assertEquals(1, timed.tick(world));
+        assertEquals(UNFORMED, first.structureState());
+        assertEquals(UNFORMED, second.structureState());
+        assertEquals(2, timed.tick(world));
+        assertEquals(1, second.formed);
+        assertEquals(1, first.formed);
+        assertEquals(3, world.reads);
+    }
+
+    @Test
+    public void genericProbeAndBoundHostShareDeadlinesAndPreserveProbeProgress() {
+        try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
+            long[] time = {0};
+            BlockMatcher slow = stone.withPredicate("slow", (state, nbt) -> {
+                time[0] += 4_000_000L;
+                return true;
+            });
+            var def = new com.shiver.mmceu.structure.spec.MachineDefinition(
+                    f.definition.meta,
+                    StructureBlueprint.builder()
+                            .place(1, 0, 0, slow)
+                            .place(2, 0, 0, slow)
+                            .build(),
+                    f.definition.behavior,
+                    f.definition.visual);
+            var candidate = new AutoFormIndex.Candidate(def, EnumFacing.NORTH);
+            int[] matched = {0};
+            index.autoForm.schedule(
+                    (c, repeats, directions) -> matched[0]++, BlockPos.ORIGIN, Collections.singletonList(candidate));
+            Host host = register(StructureBlueprint.builder().place(1, 0, 0, slow), UNFORMED);
+            IncrementalStructureValidator timed = new IncrementalStructureValidator(index, 100, () -> time[0]);
+            assertEquals(1, timed.tick(world)); // Anchor.
+            assertEquals(0, host.formed);
+            assertEquals(1, timed.tick(world)); // Bound host.
+            assertEquals(1, host.formed);
+            assertEquals(1, timed.tick(world));
+            assertEquals(0, matched[0]);
+            assertEquals(1, timed.tick(world));
+            assertEquals(1, matched[0]);
+            assertEquals(0, index.pendingCount());
+        }
     }
 
     @Test

@@ -85,6 +85,25 @@ public final class WorldStructureIndex {
         for (int i = 0; i < c.sectionCount(); i++) {
             StructureSection s = c.section(i);
             int x = ox + s.offsetX, y = oy + s.offsetY, z = oz + s.offsetZ;
+            // A translated solid box touches every section in its bounds. A sparse one
+            // can leave holes, so avoid indexing its empty columns.
+            if (((x | y | z) & 15) == 0) {
+                keys.add(packSection(x >> 4, y >> 4, z >> 4));
+                continue;
+            }
+            if (s.boxMin >= 0) {
+                int x1 = x + (s.boxMin & 15), x2 = x + (s.boxMax & 15);
+                int z1 = z + ((s.boxMin >>> 4) & 15), z2 = z + ((s.boxMax >>> 4) & 15);
+                int y1 = y + (s.boxMin >>> 8), y2 = y + (s.boxMax >>> 8);
+                for (int cy = y1 >> 4; cy <= y2 >> 4; cy++) {
+                    for (int cz = z1 >> 4; cz <= z2 >> 4; cz++) {
+                        for (int cx = x1 >> 4; cx <= x2 >> 4; cx++) {
+                            keys.add(packSection(cx, cy, cz));
+                        }
+                    }
+                }
+                continue;
+            }
             for (int j = s.nextIndex(0); j >= 0; j = s.nextIndex(j + 1)) {
                 keys.add(packSection((x + (j & 15)) >> 4, (y + (j >>> 8)) >> 4, (z + ((j >>> 4) & 15)) >> 4));
             }
@@ -225,6 +244,7 @@ public final class WorldStructureIndex {
         final DynamicLookup lookup;
         LongOpenHashSet missing;
         SlicedScanSession scan;
+        FailedCell failedCell;
         int[] directions;
         java.util.Map<java.util.UUID, java.util.function.Consumer<com.shiver.mmceu.api.structure.StructureDiagnostic>>
                 requests;

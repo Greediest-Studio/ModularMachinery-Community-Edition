@@ -2,6 +2,7 @@ package com.shiver.mmceu.core.config;
 
 import com.shiver.mmceu.api.hatch.HatchTier;
 import com.shiver.mmceu.core.registry.ReloadPolicy;
+import com.shiver.mmceu.structure.validation.IncrementalStructureValidator;
 import java.io.File;
 import java.util.EnumMap;
 import java.util.Locale;
@@ -167,7 +168,8 @@ public final class MMCEUConfig {
 
     public static final class RuntimeConfig {
         public int workers = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1));
-        public int commitBudgetNanos = 1500000, structureCellsPerTick = 2048, assemblyBlocksPerTick = 128;
+        public int commitBudgetNanos = 1500000, assemblyBlocksPerTick = 128;
+        public int structureCellsPerTick = IncrementalStructureValidator.DEFAULT_MAX_CELLS_PER_TICK;
         public ReloadPolicy reloadPolicy = ReloadPolicy.MIGRATE_IF_COMPATIBLE;
     }
 

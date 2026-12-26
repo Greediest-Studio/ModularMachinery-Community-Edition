@@ -101,7 +101,7 @@ public class GiantStructureValidationTest {
     public void firstFormationAndEventLatency() {
         GiantWorld world = new GiantWorld();
         WorldStructureIndex index = new WorldStructureIndex();
-        IncrementalStructureValidator validator = new IncrementalStructureValidator(index);
+        IncrementalStructureValidator validator = new IncrementalStructureValidator(index, QUOTA);
         Host host = new Host(world.structure, X, Y, Z, UNFORMED);
         index.register(host);
         assertEquals(167487, world.structure.totalBlockCount);
@@ -109,7 +109,7 @@ public class GiantStructureValidationTest {
         assertEquals(121, index.chunkCount());
         assertSame(host, index.getAtBlock(X + 159, Y + 159, Z + 159)[0]);
         WorldStructureIndex warmIndex = new WorldStructureIndex();
-        IncrementalStructureValidator warmValidator = new IncrementalStructureValidator(warmIndex);
+        IncrementalStructureValidator warmValidator = new IncrementalStructureValidator(warmIndex, QUOTA);
         Host warmHost = new Host(world.structure, X, Y, Z, UNFORMED);
         warmIndex.register(warmHost);
         for (int round = 0; round < 12; round++) {

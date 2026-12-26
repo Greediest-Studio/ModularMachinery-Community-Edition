@@ -322,6 +322,46 @@ public class MachineStructureParityTest {
     }
 
     @Test
+    public void genericBreakRemembersTheFailedCellPerCandidateAndRescansAfterRepair() {
+        try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
+            RegistryHolder holder = registry(
+                    f,
+                    "{'registryname':'line','parts':[{'x':[1,2,3,17],'elements':'minecraft:stone'}]}",
+                    "{'registryname':'other','parts':[{'x':1,'elements':'minecraft:glass'}]}");
+            World world = new World();
+            for (int x : new int[] {1, 2, 3, 17}) world.put(x, 0, 0, Blocks.STONE);
+            TileController tile = generic(false, EnumFacing.NORTH);
+            tile.attach(f.scheduler, f.index, world, holder);
+            f.validator.tick(world);
+            assertEquals("line", tile.machineId().getPath());
+            world.put(17, 0, 0, Blocks.AIR);
+            f.validator.onBlockChanged(world, 17, 0, 0);
+            assertNull(tile.structure());
+            world.reads = 0;
+            assertEquals(2, f.validator.tick(world));
+            assertEquals(2, world.reads);
+            world.missing = 1;
+            f.validator.onChunkUnload(1, 0);
+            assertEquals(2, f.validator.tick(world));
+            assertEquals(3, world.reads);
+            world.missing = -99;
+            world.put(17, 0, 0, Blocks.STONE);
+            world.put(3, 0, 0, Blocks.AIR);
+            f.validator.onChunkLoad(world, 1, 0);
+            assertEquals(5, f.validator.tick(world));
+            assertNull(tile.structure());
+            for (int i = 1; i < 40; i++) assertEquals(0, f.validator.tick(world));
+            assertEquals(2, f.validator.tick(world));
+            world.put(1, 0, 0, Blocks.GLASS);
+            f.validator.onBlockChanged(world, 1, 0, 0);
+            f.validator.tick(world);
+            assertEquals("other", tile.machineId().getPath());
+            tile.detach();
+            assertEquals(0, f.index.pendingCount());
+        }
+    }
+
+    @Test
     public void autoFormUsesNearestNonAirAnchorAndSharesOneCellBudgetAcrossFrames() {
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
             RegistryHolder holder = registry(

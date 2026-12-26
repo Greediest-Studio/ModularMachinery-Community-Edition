@@ -3,6 +3,10 @@ package com.shiver.mmceu.structure.compiled;
 public final class StructureSection {
     public final int offsetX, offsetY, offsetZ, nonEmptyCount;
     private final long[] nonEmptyMask;
+    public final boolean stateOnly;
+    public final int uniformPalette;
+    // Local indices of opposite corners, or -1 if this is not a filled cuboid.
+    public final int boxMin, boxMax;
     private final short[] prefix;
     private final byte[] bytes;
     private final short[] shorts;
@@ -13,8 +17,16 @@ public final class StructureSection {
         offsetY = builder.y;
         offsetZ = builder.z;
         nonEmptyMask = builder.mask;
+        stateOnly = builder.stateOnly;
+        uniformPalette = builder.minIndex == builder.maxIndex ? builder.maxIndex : -1;
         prefix = builder.prefix;
         nonEmptyCount = builder.count;
+        if (builder.volume() == nonEmptyCount) {
+            boxMin = localIndex(builder.minX, builder.minY, builder.minZ);
+            boxMax = localIndex(builder.maxX, builder.maxY, builder.maxZ);
+        } else {
+            boxMin = boxMax = -1;
+        }
         bytes = builder.bytes;
         shorts = builder.shorts;
         ints = builder.ints;
@@ -73,7 +85,9 @@ public final class StructureSection {
         final int x, y, z;
         private final long[] mask = new long[64];
         private final short[] prefix = new short[64];
-        private int count, maxIndex;
+        private int count, maxIndex, minIndex = Integer.MAX_VALUE;
+        private boolean stateOnly = true;
+        private int minX = 15, minY = 15, minZ = 15, maxX, maxY, maxZ;
         private byte[] bytes;
         private short[] shorts;
         private int[] ints;
@@ -84,8 +98,21 @@ public final class StructureSection {
             this.z = z & ~15;
         }
 
-        void mark(int index, int palette) {
+        int volume() {
+            return (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
+        }
+
+        void mark(int index, int palette, boolean simple) {
+            stateOnly &= simple;
+            int lx = index & 15, ly = index >>> 8, lz = (index >>> 4) & 15;
+            minX = Math.min(minX, lx);
+            maxX = Math.max(maxX, lx);
+            minY = Math.min(minY, ly);
+            maxY = Math.max(maxY, ly);
+            minZ = Math.min(minZ, lz);
+            maxZ = Math.max(maxZ, lz);
             mask[index >>> 6] |= 1L << index;
+            minIndex = Math.min(minIndex, palette);
             maxIndex = Math.max(maxIndex, palette);
         }
 

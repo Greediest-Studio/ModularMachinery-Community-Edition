@@ -21,17 +21,26 @@ public final class WorldStructureAccess implements StructureAccess {
         return world;
     }
 
+    @Nullable
+    Chunk loadedChunk(int cx, int cz) {
+        return world.getChunkProvider().getLoadedChunk(cx, cz);
+    }
+
     @Override
     public boolean isChunkLoaded(int cx, int cz) {
-        return world.getChunkProvider().getLoadedChunk(cx, cz) != null;
+        return loadedChunk(cx, cz) != null;
     }
 
     @Override
     public IBlockState getBlockState(int x, int y, int z) {
-        Chunk chunk = world.getChunkProvider().getLoadedChunk(x >> 4, z >> 4);
+        Chunk chunk = loadedChunk(x >> 4, z >> 4);
         if (chunk == null) {
             throw new IllegalStateException("Read outside loaded columns");
         }
+        return read(chunk, x, y, z);
+    }
+
+    static IBlockState read(Chunk chunk, int x, int y, int z) {
         return y < 0 || y >= 256 ? Blocks.AIR.getDefaultState() : chunk.getBlockState(x, y, z);
     }
 
@@ -45,7 +54,7 @@ public final class WorldStructureAccess implements StructureAccess {
     @Override
     @Nullable
     public TileEntity getTileEntity(int x, int y, int z) {
-        Chunk chunk = world.getChunkProvider().getLoadedChunk(x >> 4, z >> 4);
+        Chunk chunk = loadedChunk(x >> 4, z >> 4);
         return chunk == null ? null : chunk.getTileEntity(new BlockPos(x, y, z), Chunk.EnumCreateEntityType.CHECK);
     }
 
