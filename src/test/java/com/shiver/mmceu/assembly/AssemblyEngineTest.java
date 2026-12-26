@@ -471,4 +471,38 @@ public class AssemblyEngineTest {
             config.needAllBlocks = previous;
         }
     }
+
+    @Test
+    public void extremeCoordinatesPreserveLayerOrderAndDynamicEnd() {
+        var arm = DynamicPatternSpec.builder("wide")
+                .start(-1023, 0, -1023)
+                .step(1, 0, 0)
+                .repeats(1, 2046)
+                .place(0, 0, 0, stone);
+        arm.end().place(0, 0, 0, BlockMatcher.wildcard(Blocks.GLASS));
+        var blueprint = StructureBlueprint.builder()
+                .place(1023, 127, 1023, stone)
+                .place(-1023, -128, -1023, stone)
+                .dynamic(arm.build())
+                .build();
+        for (var rotation : com.shiver.mmceu.structure.compiled.HorizontalRotation.values()) {
+            var structure = CompiledStructure.compile(blueprint, rotation.facing);
+            var plan = new AssemblyPlan(structure, 2046);
+            assertEquals(2049, plan.size());
+            assertEquals(-128, plan.y(0));
+            assertEquals(127, plan.y(plan.size() - 1));
+            boolean[] visited = new boolean[2047];
+            for (int i = 1; i < plan.size() - 1; i++) {
+                int x = rotation.inverse().x(plan.x(i), plan.z(i));
+                int z = rotation.inverse().z(plan.x(i), plan.z(i));
+                assertEquals(0, plan.y(i));
+                assertEquals(-1023, z);
+                assertFalse(visited[x + 1023]);
+                visited[x + 1023] = true;
+                assertEquals(
+                        x == 1023 ? Blocks.GLASS : Blocks.STONE,
+                        plan.target(i).state.getBlock());
+            }
+        }
+    }
 }

@@ -95,9 +95,17 @@ public class CompiledDynamicPatternTest {
                 .place(1, 0, 0, stone)
                 .place(1, 0, 0, stone)
                 .build());
+        assertEquals(
+                2,
+                StructureBlueprint.builder()
+                        .place(-80, 0, 0, stone)
+                        .place(80, 0, 0, stone)
+                        .build()
+                        .core
+                        .size());
         assertThrows(IllegalArgumentException.class, () -> StructureBlueprint.builder()
-                .place(-80, 0, 0, stone)
-                .place(80, 0, 0, stone)
+                .place(0, -128, 0, stone)
+                .place(0, 128, 0, stone)
                 .build());
         assertThrows(IllegalArgumentException.class, () -> DynamicPatternSpec.builder("bad")
                 .step(0, 0, 0)
@@ -123,7 +131,7 @@ public class CompiledDynamicPatternTest {
                 .dynamic(DynamicPatternSpec.builder("bad")
                         .start(1, 0, 0)
                         .step(1, 0, 0)
-                        .repeats(0, 160)
+                        .repeats(0, 1024)
                         .place(0, 0, 0, stone)
                         .build())
                 .build());

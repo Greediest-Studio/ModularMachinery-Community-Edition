@@ -63,6 +63,7 @@ public class SelectionExportTest {
                 return controller.getDefaultState().withProperty(BlockController.FACING, EnumFacing.EAST);
             if (pos.equals(clicked.west(4))) return controller.getDefaultState();
             if (pos.equals(clicked.east())) return Blocks.IRON_BLOCK.getDefaultState();
+            if (pos.equals(clicked.east(1023))) return Blocks.GOLD_BLOCK.getDefaultState();
             if (pos.equals(new BlockPos(40, 80, 40))) return Blocks.GOLD_BLOCK.getDefaultState();
             return Blocks.AIR.getDefaultState();
         }
@@ -111,7 +112,7 @@ public class SelectionExportTest {
     public void reloadsCompletedFileAndCleansUpInterruptedExports() throws IOException {
         ExportWorld world = new ExportWorld();
         Path directory = folder.newFolder("machinery").toPath();
-        var selection = new ConstructSelection.Selection(world.clicked, world.clicked.east(), 0);
+        var selection = new ConstructSelection.Selection(world.clicked, world.clicked.east(1023), 0);
         SelectionExport job = new SelectionExport(world, selection, world.clicked, directory, "machine-player-5678");
         try {
             assertTrue(job.process());
@@ -121,6 +122,12 @@ public class SelectionExportTest {
             assertTrue(loaded.report.diagnostics.toString(), loaded.report.valid());
             assertEquals(1, loaded.machines.size());
             assertEquals("machine-player-5678", loaded.machines.get(0).meta.id.getPath());
+            var restored = com.shiver.mmceu.structure.compiled.CompiledStructure.compile(
+                    loaded.machines.get(0).blueprint, EnumFacing.EAST);
+            assertEquals(2, restored.totalBlockCount);
+            assertEquals(
+                    Blocks.GOLD_BLOCK,
+                    restored.matcherAt(1023, 0, 0).representativeState().getBlock());
         } finally {
             job.discard();
         }

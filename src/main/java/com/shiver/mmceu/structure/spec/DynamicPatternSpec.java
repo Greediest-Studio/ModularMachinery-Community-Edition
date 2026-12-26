@@ -1,7 +1,5 @@
 package com.shiver.mmceu.structure.spec;
 
-import static com.shiver.mmceu.structure.spec.StructureBlueprint.coordinate;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -37,16 +35,21 @@ public final class DynamicPatternSpec {
                 || (explicitStep ? b.dx == 0 && b.dy == 0 && b.dz == 0 : faces.isEmpty())
                 || b.min < 0
                 || b.max < Math.max(1, b.min)
-                || b.max > StructureBlueprint.MAX_EDGE) {
-            throw new IllegalArgumentException("Invalid repeat specification " + b.name);
+                || b.max > StructureOffset.MAX_WIDTH) {
+            throw new IllegalArgumentException("Invalid repeat specification " + b.name + " (" + b.min + ".." + b.max
+                    + ", maximum " + StructureOffset.MAX_WIDTH + ")");
         }
         name = b.name;
-        startX = coordinate(b.x);
-        startY = coordinate(b.y);
-        startZ = coordinate(b.z);
-        dx = explicitStep ? coordinate(b.dx) : faces.get(0).getXOffset();
-        dy = explicitStep ? coordinate(b.dy) : faces.get(0).getYOffset();
-        dz = explicitStep ? coordinate(b.dz) : faces.get(0).getZOffset();
+        StructureOffset.check(b.x, b.y, b.z);
+        if (explicitStep) {
+            StructureOffset.check(b.dx, b.dy, b.dz);
+        }
+        startX = b.x;
+        startY = b.y;
+        startZ = b.z;
+        dx = explicitStep ? b.dx : faces.get(0).getXOffset();
+        dy = explicitStep ? b.dy : faces.get(0).getYOffset();
+        dz = explicitStep ? b.dz : faces.get(0).getZOffset();
         minRepeats = b.min;
         maxRepeats = b.max;
         slice = new StructureBlueprint.Cells(b);

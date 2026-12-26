@@ -103,8 +103,8 @@ public class CompiledStructureRotationTest {
                 }
             }
             assertEquals(origin.add(p[0], -1, p[1]), rotation.toWorld(origin, -17, -1, 5));
-            for (int x = -159; x <= 159; x++) {
-                for (int z : new int[] {-159, -16, -1, 0, 16, 159}) {
+            for (int x = -1023; x <= 1023; x++) {
+                for (int z : new int[] {-1023, -512, -256, -159, -16, -1, 0, 16, 159, 256, 512, 1023}) {
                     assertEquals(new BlockPos(x, 9, z), rotation.toLocal(origin, rotation.toWorld(origin, x, 9, z)));
                 }
             }

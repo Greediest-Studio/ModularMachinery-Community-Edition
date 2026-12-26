@@ -85,10 +85,7 @@ public final class IncrementalStructureValidator {
             } else if (r.lookup != null && r.lookup.cells.containsKey(WorldStructureIndex.DynamicLookup.key(x, y, z))) {
                 int key = WorldStructureIndex.DynamicLookup.key(x, y, z);
                 long hit = r.lookup.cells.get(key);
-                if (hit < 0) {
-                    continue;
-                }
-                int p = (int) hit >>> 8;
+                int p = (int) (hit >>> 32);
                 int[] active = host.activeDynamicRepeats();
                 if (p >= active.length) {
                     continue;
@@ -98,11 +95,11 @@ public final class IncrementalStructureValidator {
                 if (direction != 0) {
                     hit = r.lookup.body(key, direction);
                 }
-                int repeat = (int) hit & 255;
+                int repeat = WorldStructureIndex.DynamicLookup.repeatIndex(hit, pattern.slice.size());
                 CompiledDynamicPattern.RepeatableSlice slice;
                 if (repeat < active[p]) {
                     slice = pattern.slice;
-                    id = slice.paletteIndex((int) (hit >>> 32));
+                    id = slice.paletteIndex((int) hit % slice.size());
                 } else {
                     repeat = active[p];
                     slice = pattern.end;

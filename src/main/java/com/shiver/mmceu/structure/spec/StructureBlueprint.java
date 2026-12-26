@@ -5,8 +5,10 @@ import com.shiver.mmceu.api.structure.FunctionalSlot;
 import com.shiver.mmceu.api.structure.FunctionalSlotKind;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.structure.compiled.MatcherPalette;
+import com.shiver.mmceu.structure.compiled.StructureSection;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -20,7 +22,6 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.math.BlockPos;
 
 public final class StructureBlueprint {
-    public static final int MAX_EDGE = 160;
     public final Cells core;
     public final List<DynamicPatternSpec> patterns;
     public final List<StructureModifierSpec> modifiers;
@@ -45,6 +46,22 @@ public final class StructureBlueprint {
     private StructureBlueprint(Builder builder) {
         core = new Cells(builder);
         patterns = Collections.unmodifiableList(new ArrayList<>(builder.patterns));
+        if (core.size() == 0 && patterns.isEmpty()) {
+            throw new IllegalArgumentException("Empty blueprint");
+        }
+        Set<String> names = new HashSet<>();
+        for (DynamicPatternSpec pattern : patterns) {
+            if (!names.add(pattern.name)) {
+                throw new IllegalArgumentException("Duplicate slice " + pattern.name);
+            }
+        }
+        Bounds bounds = new Bounds();
+        core.visit(0, 0, 0, bounds::include);
+        for (DynamicPatternSpec p : patterns) {
+            for (int d = 0; d < p.directions(); d++) {
+                visitExtents(p, d, bounds::include);
+            }
+        }
         List<StructureModifierSpec> specs = new ArrayList<>(builder.modifiers);
         for (int i = 0; i < patterns.size(); i++) {
             DynamicPatternSpec path = patterns.get(i);
@@ -67,16 +84,6 @@ public final class StructureBlueprint {
             }
         }
         modifiers = Collections.unmodifiableList(specs);
-        if (core.size() == 0 && patterns.isEmpty()) {
-            throw new IllegalArgumentException("Empty blueprint");
-        }
-        Set<String> names = new HashSet<>();
-        Bounds bounds = new Bounds();
-        for (DynamicPatternSpec pattern : patterns) {
-            if (!names.add(pattern.name)) {
-                throw new IllegalArgumentException("Duplicate slice " + pattern.name);
-            }
-        }
         for (StructureModifierSpec spec : modifiers) {
             for (BlockPos pos : spec.cells.keySet()) {
                 if (pos.equals(BlockPos.ORIGIN)) {
@@ -85,23 +92,17 @@ public final class StructureBlueprint {
                 bounds.include(pos.getX(), pos.getY(), pos.getZ());
             }
         }
-        core.visit(0, 0, 0, bounds::include);
+        Occupancy occupied = new Occupancy();
+        occupied.reserve(0, 0, 0);
+        core.visit(0, 0, 0, occupied::reserve);
         for (DynamicPatternSpec p : patterns) {
-            for (int d = 0; d < p.directions(); d++) {
-                visitExtents(p, d, bounds::include);
-            }
-        }
-        BitSet occupied = new BitSet();
-        occupied.set(bounds.index(0, 0, 0));
-        core.visit(0, 0, 0, bounds.reserve(occupied));
-        for (DynamicPatternSpec p : patterns) {
-            BitSet possible = new BitSet();
-            BitSet prefix = new BitSet();
-            BitSet cap = new BitSet();
+            Occupancy possible = new Occupancy();
+            Occupancy prefix = new Occupancy();
+            Occupancy cap = new Occupancy();
             for (int d = 0; d < p.directions(); d++) {
                 prefix.clear();
-                PositionConsumer body = bounds.reserve(prefix);
-                PositionConsumer end = bounds.reserve(cap);
+                PositionConsumer body = prefix::reserve;
+                PositionConsumer end = cap::reserve;
                 for (int i = 0; i <= p.maxRepeats; i++) {
                     int x = p.startX + i * p.stepX(d), y = p.startY + i * p.stepY(d), z = p.startZ + i * p.stepZ(d);
                     if (p.end != null && i >= p.minRepeats) {
@@ -180,32 +181,62 @@ public final class StructureBlueprint {
     }
 
     private static final class Bounds {
-        PositionConsumer reserve(BitSet occupied) {
-            return (x, y, z) -> {
-                int index = index(x, y, z);
-                if (occupied.get(index)) {
-                    throw new IllegalArgumentException("Occupied cell " + x + "," + y + "," + z);
-                }
-                occupied.set(index);
-            };
-        }
-
-        private int minX, minY, minZ, maxX, maxY, maxZ;
+        // The controller at Y=0 participates in the height even when every part is on one side.
+        private int minY, maxY;
 
         void include(int x, int y, int z) {
-            minX = Math.min(minX, x);
+            StructureOffset.check(x, y, z);
             minY = Math.min(minY, y);
-            minZ = Math.min(minZ, z);
-            maxX = Math.max(maxX, x);
             maxY = Math.max(maxY, y);
-            maxZ = Math.max(maxZ, z);
-            if (maxX - minX >= MAX_EDGE || maxY - minY >= MAX_EDGE || maxZ - minZ >= MAX_EDGE) {
-                throw new IllegalArgumentException("Structure exceeds " + MAX_EDGE + " blocks on one axis");
+            StructureOffset.checkHeight(minY, maxY);
+        }
+    }
+
+    /** Only touched 16-cube sections need a mask, even for widely separated parts. */
+    private static final class Occupancy {
+        private final Int2ObjectOpenHashMap<BitSet> sections = new Int2ObjectOpenHashMap<>();
+
+        void reserve(int x, int y, int z) {
+            int key = StructureOffset.pack(x >> 4, y >> 4, z >> 4);
+            int bit = StructureSection.localIndex(x, y, z);
+            BitSet mask = sections.get(key);
+            if (mask == null) {
+                mask = new BitSet();
+                sections.put(key, mask);
             }
+            if (mask.get(bit)) {
+                throw new IllegalArgumentException("Occupied cell " + x + "," + y + "," + z);
+            }
+            mask.set(bit);
         }
 
-        int index(int x, int y, int z) {
-            return ((y - minY) * (maxZ - minZ + 1) + z - minZ) * (maxX - minX + 1) + x - minX;
+        void clear() {
+            sections.clear();
+        }
+
+        boolean intersects(Occupancy other) {
+            if (sections.size() > other.sections.size()) {
+                return other.intersects(this);
+            }
+            for (var entry : sections.int2ObjectEntrySet()) {
+                BitSet mask = other.sections.get(entry.getIntKey());
+                if (mask != null && mask.intersects(entry.getValue())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        void or(Occupancy other) {
+            for (var entry : other.sections.int2ObjectEntrySet()) {
+                BitSet mask = sections.get(entry.getIntKey());
+                if (mask == null) {
+                    // Callers discard or clear the source map after merging.
+                    sections.put(entry.getIntKey(), entry.getValue());
+                } else {
+                    mask.or(entry.getValue());
+                }
+            }
         }
     }
 
@@ -253,7 +284,7 @@ public final class StructureBlueprint {
             Int2ObjectLinkedOpenHashMap<BlockMatcher> alternatives = new Int2ObjectLinkedOpenHashMap<>();
             for (StructureModifierSpec spec : modifiers) {
                 spec.cells.forEach((p, matcher) -> {
-                    int pos = Placements.pack(p.getX(), p.getY(), p.getZ());
+                    int pos = StructureOffset.pack(p.getX(), p.getY(), p.getZ());
                     BlockMatcher old = alternatives.get(pos);
                     alternatives.put(pos, old == null ? matcher : old.or(matcher));
                 });
@@ -307,15 +338,15 @@ public final class StructureBlueprint {
         }
 
         public int x(int i) {
-            return (positions[i] >>> 18) - MAX_EDGE;
+            return StructureOffset.x(positions[i]);
         }
 
         public int y(int i) {
-            return (positions[i] >>> 9 & 511) - MAX_EDGE;
+            return StructureOffset.y(positions[i]);
         }
 
         public int z(int i) {
-            return (positions[i] & 511) - MAX_EDGE;
+            return StructureOffset.z(positions[i]);
         }
 
         public int paletteIndex(int i) {
@@ -337,13 +368,6 @@ public final class StructureBlueprint {
         }
     }
 
-    static int coordinate(int value) {
-        if (value <= -MAX_EDGE || value >= MAX_EDGE) {
-            throw new IllegalArgumentException("Invalid offset " + value);
-        }
-        return value;
-    }
-
     public abstract static class Placements<B extends Placements<B>> {
         final List<StructureModifierSpec> modifiers = new ArrayList<>();
 
@@ -359,10 +383,6 @@ public final class StructureBlueprint {
         private Int2IntOpenHashMap byPosition;
 
         abstract B self();
-
-        private static int pack(int x, int y, int z) {
-            return ((coordinate(x) + MAX_EDGE) << 18) | ((coordinate(y) + MAX_EDGE) << 9) | (coordinate(z) + MAX_EDGE);
-        }
 
         public B replace(
                 int x,
@@ -380,7 +400,7 @@ public final class StructureBlueprint {
                     byPosition.put(positions.getInt(i), i);
                 }
             }
-            int packed = pack(x, y, z);
+            int packed = StructureOffset.pack(x, y, z);
             int at = byPosition.get(packed);
             int index = palette.index(matcher);
             if (at < 0) {
@@ -399,7 +419,7 @@ public final class StructureBlueprint {
         }
 
         public B place(int x, int y, int z, BlockMatcher matcher) {
-            int packed = pack(x, y, z);
+            int packed = StructureOffset.pack(x, y, z);
             int index = palette.index(matcher);
             if (byPosition != null) {
                 byPosition.put(packed, positions.size());
@@ -425,7 +445,7 @@ public final class StructureBlueprint {
             Objects.requireNonNull(kind);
             place(x, y, z, matcher);
             slots.put(
-                    pack(x, y, z),
+                    StructureOffset.pack(x, y, z),
                     new FunctionalSlot(x, y, z, kind, indices.getInt(indices.size() - 1), tag, group, metadata));
             return self();
         }

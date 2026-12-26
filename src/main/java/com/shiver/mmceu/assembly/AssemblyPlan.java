@@ -5,13 +5,12 @@ import com.shiver.mmceu.assembly.StructureMaterialAggregator.Ingredient;
 import com.shiver.mmceu.structure.compiled.CompiledDynamicPattern;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import com.shiver.mmceu.structure.compiled.StructureSection;
-import com.shiver.mmceu.structure.spec.StructureBlueprint;
+import com.shiver.mmceu.structure.spec.StructureOffset;
 import it.unimi.dsi.fastutil.longs.LongArrays;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.nbt.NBTTagCompound;
 
 public final class AssemblyPlan {
-    private static final int BIAS = StructureBlueprint.MAX_EDGE;
     private final long[] cells;
     private final Target[] palette;
 
@@ -54,7 +53,7 @@ public final class AssemblyPlan {
     }
 
     private static long pack(int x, int y, int z, int id) {
-        return ((long) (y + BIAS) << 50) | ((long) (z + BIAS) << 41) | ((long) (x + BIAS) << 32) | id;
+        return StructureOffset.cellKey(x, y, z) | id;
     }
 
     public int size() {
@@ -62,15 +61,15 @@ public final class AssemblyPlan {
     }
 
     int x(int i) {
-        return (int) (cells[i] >>> 32 & 511) - BIAS;
+        return StructureOffset.x((int) (cells[i] >>> 32));
     }
 
     int y(int i) {
-        return (int) (cells[i] >>> 50) - BIAS;
+        return StructureOffset.y((int) (cells[i] >>> 32));
     }
 
     int z(int i) {
-        return (int) (cells[i] >>> 41 & 511) - BIAS;
+        return StructureOffset.z((int) (cells[i] >>> 32));
     }
 
     Target target(int i) {

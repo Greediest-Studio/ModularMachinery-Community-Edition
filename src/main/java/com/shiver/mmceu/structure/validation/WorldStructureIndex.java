@@ -5,6 +5,7 @@ import com.shiver.mmceu.api.structure.StructureState;
 import com.shiver.mmceu.structure.compiled.CompiledDynamicPattern;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import com.shiver.mmceu.structure.compiled.StructureSection;
+import com.shiver.mmceu.structure.spec.StructureOffset;
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntIterator;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -95,9 +96,9 @@ public final class WorldStructureIndex {
             for (IntIterator it = lookup.cells.keySet().iterator(); it.hasNext(); ) {
                 int key = it.nextInt();
                 keys.add(packSection(
-                        (ox + (key >>> 18) - 160) >> 4,
-                        (oy + ((key >>> 9) & 511) - 160) >> 4,
-                        (oz + (key & 511) - 160) >> 4));
+                        (ox + StructureOffset.x(key)) >> 4,
+                        (oy + StructureOffset.y(key)) >> 4,
+                        (oz + StructureOffset.z(key)) >> 4));
             }
         }
         for (it.unimi.dsi.fastutil.longs.LongIterator it = keys.iterator(); it.hasNext(); ) {
@@ -241,7 +242,13 @@ public final class WorldStructureIndex {
     }
 
     public static final class DynamicLookup {
-        static final int NO_BODY = 255;
+        // Upper word selects the pattern. The lower word indexes its expanded body or marks an end.
+        private static final long NO_BODY = 0xffffffffL;
+
+        static int repeatIndex(long hit, int sliceSize) {
+            return (int) hit < 0 ? Integer.MAX_VALUE : (int) hit / sliceSize;
+        }
+
         final Int2LongOpenHashMap cells;
         private final Int2LongOpenHashMap[] alternatives = new Int2LongOpenHashMap[6];
         private it.unimi.dsi.fastutil.ints.IntOpenHashSet nbtCells;
@@ -253,7 +260,7 @@ public final class WorldStructureIndex {
         int users;
 
         public static int key(int x, int y, int z) {
-            return ((x + 160) << 18) | ((y + 160) << 9) | (z + 160);
+            return StructureOffset.pack(x, y, z);
         }
 
         long body(int key, int direction) {
@@ -265,7 +272,7 @@ public final class WorldStructureIndex {
             cells.defaultReturnValue(-1);
             alternatives[0] = cells;
             for (int p = 0; p < c.dynamicPatternCount(); p++) {
-                final int patternId = p << 8;
+                final long patternId = (long) p << 32;
                 CompiledDynamicPattern pattern = c.dynamicPattern(p);
                 pattern.visitPossible((d, r, x, y, z, slice) -> {
                     if (alternatives[d] == null) {
@@ -284,7 +291,7 @@ public final class WorldStructureIndex {
                             cells.put(key, patternId | NO_BODY);
                         }
                         if (slice == pattern.slice) {
-                            alternatives[d].put(key, ((long) j << 32) | patternId | r);
+                            alternatives[d].put(key, patternId | ((long) r * slice.size() + j));
                         }
                     }
                 });

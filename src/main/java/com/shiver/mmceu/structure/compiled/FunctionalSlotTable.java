@@ -1,7 +1,8 @@
 package com.shiver.mmceu.structure.compiled;
 
 import com.shiver.mmceu.api.structure.FunctionalSlot;
-import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import com.shiver.mmceu.structure.spec.StructureOffset;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -9,7 +10,7 @@ import javax.annotation.Nullable;
 
 public final class FunctionalSlotTable {
     private final FunctionalSlot[] slots;
-    private final Long2IntOpenHashMap lookup;
+    private final Int2IntOpenHashMap lookup;
 
     FunctionalSlotTable(List<FunctionalSlot> source, HorizontalRotation rotation, int[] palette) {
         slots = new FunctionalSlot[source.size()];
@@ -30,16 +31,12 @@ public final class FunctionalSlotTable {
                 Comparator.comparingInt((FunctionalSlot s) -> s.rx)
                         .thenComparingInt(s -> s.ry)
                         .thenComparingInt(s -> s.rz));
-        lookup = new Long2IntOpenHashMap(slots.length);
+        lookup = new Int2IntOpenHashMap(slots.length);
         lookup.defaultReturnValue(-1);
         for (int i = 0; i < slots.length; i++) {
             FunctionalSlot s = slots[i];
-            lookup.put(key(s.rx, s.ry, s.rz), i);
+            lookup.put(StructureOffset.pack(s.rx, s.ry, s.rz), i);
         }
-    }
-
-    private static long key(int x, int y, int z) {
-        return ((long) (x & 65535) << 32) | ((long) (y & 65535) << 16) | (z & 65535);
     }
 
     public int size() {
@@ -52,10 +49,10 @@ public final class FunctionalSlotTable {
 
     @Nullable
     public FunctionalSlot at(int x, int y, int z) {
-        if (x != (short) x || y != (short) y || z != (short) z) {
+        if (!StructureOffset.contains(x, y, z)) {
             return null;
         }
-        int index = lookup.get(key(x, y, z));
+        int index = lookup.get(StructureOffset.pack(x, y, z));
         return index < 0 ? null : slots[index];
     }
 }

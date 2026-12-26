@@ -7,7 +7,7 @@ import com.shiver.mmceu.api.structure.StructureDiagnostic;
 import com.shiver.mmceu.api.structure.StructureDiagnostic.FaultKind;
 import com.shiver.mmceu.structure.spec.StructureBlueprint;
 import com.shiver.mmceu.structure.spec.StructureModifierSpec;
-import com.shiver.mmceu.structure.validation.WorldStructureIndex;
+import com.shiver.mmceu.structure.spec.StructureOffset;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
@@ -34,10 +34,10 @@ public final class CompiledStructure {
     }
 
     public int[] modifiersAt(int x, int y, int z) {
-        if (modifierCells == null || x <= -160 || x >= 160 || y <= -160 || y >= 160 || z <= -160 || z >= 160) {
+        if (modifierCells == null || !StructureOffset.contains(x, y, z)) {
             return null;
         }
-        return modifierCells.get(WorldStructureIndex.DynamicLookup.key(x, y, z));
+        return modifierCells.get(StructureOffset.pack(x, y, z));
     }
 
     private final CompiledDynamicPattern[] dynamicPatterns;
@@ -118,7 +118,7 @@ public final class CompiledStructure {
         for (int i = 0; i < modifiers.length; i++) {
             modifiers[i] = source.modifiers.get(i).rotate(rotation);
             for (BlockPos p : modifiers[i].cells.keySet()) {
-                int key = WorldStructureIndex.DynamicLookup.key(p.getX(), p.getY(), p.getZ());
+                int key = StructureOffset.pack(p.getX(), p.getY(), p.getZ());
                 int[] old = modifierCells.get(key);
                 int[] ids = old == null ? new int[1] : java.util.Arrays.copyOf(old, old.length + 1);
                 ids[ids.length - 1] = i;

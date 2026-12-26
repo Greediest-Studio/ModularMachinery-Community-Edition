@@ -494,4 +494,50 @@ public class WorldStructureIndexAndValidatorTest {
         validator.onBlockChanged(world, 8, 13, -5);
         assertEquals(2, calls[0]);
     }
+
+    @Test
+    public void longDynamicArmKeepsEverySlotBeyondByteRangeAndBreaksAtFarEnd() {
+        var arm = DynamicPatternSpec.builder("wide")
+                .start(-1023, 0, 1)
+                .step(1, 0, 0)
+                .repeats(1, 2047)
+                .place(0, 0, 0, stone)
+                .slot(0, 1, 0, stone, FunctionalSlotKind.HATCH)
+                .build();
+        Host host = register(StructureBlueprint.builder().dynamic(arm), UNFORMED);
+        var scan = new IncrementalStructureValidator(index, 2048);
+        assertEquals(2048, scan.tick(world));
+        assertEquals(UNFORMED, host.structureState());
+        assertEquals(2046, scan.tick(world));
+        assertEquals(FORMED, host.structureState());
+        assertArrayEquals(new int[] {2047}, host.active);
+        for (int r : new int[] {0, 254, 255, 256, 511, 1024, 2046}) {
+            int x = 7 - 1023 + r;
+            scan.onBlockChanged(world, x, 14, -4);
+            assertEquals(x, host.lastX);
+            assertEquals(14, host.lastY);
+        }
+        assertEquals(7, host.changed);
+        world.remove(1030, 13, -4);
+        scan.onBlockChanged(world, 1030, 13, -4);
+        assertEquals(UNFORMED, host.structureState());
+        assertEquals(1, host.broken);
+    }
+
+    @Test
+    public void missingDistantColumnSuspendsButAnEmptyGapDoesNot() {
+        Host host = register(
+                StructureBlueprint.builder().place(-1023, 0, 1023, stone).place(1023, 0, -1023, stone), UNFORMED);
+        assertEquals(2, index.chunkCount());
+        int cx = (7 + 1023) >> 4, cz = (-5 - 1023) >> 4;
+        world.unloaded.add(WorldStructureIndex.packChunk(10, 10));
+        world.unloaded.add(WorldStructureIndex.packChunk(cx, cz));
+        assertEquals(0, validator.tick(world));
+        assertEquals(PARTIAL_UNLOADED, host.structureState());
+        assertEquals(0, world.reads);
+        world.unloaded.remove(WorldStructureIndex.packChunk(cx, cz));
+        validator.onChunkLoad(world, cx, cz);
+        assertEquals(2, validator.tick(world));
+        assertEquals(FORMED, host.structureState());
+    }
 }

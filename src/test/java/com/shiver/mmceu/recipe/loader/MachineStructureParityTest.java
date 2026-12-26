@@ -876,9 +876,15 @@ public class MachineStructureParityTest {
         assertThrows(JsonField.Invalid.class, () -> parse(ARM.replace("'y':-1", "'x':2,'z':4")));
         assertThrows(JsonField.Invalid.class, () -> parse(ARM.replace("'parts-end':[{", "'parts-end':[{'z':-1,")));
         assertThrows(JsonField.Invalid.class, () -> parse(ARM.replace("'south'", "'bad'")));
+        assertEquals(
+                163,
+                parse(ARM.replace("'x':2", "'x':159").replace("'south'", "'east'"))
+                        .compiled
+                        .get(EnumFacing.NORTH)
+                        .maxX);
         assertThrows(
                 JsonField.Invalid.class,
-                () -> parse(ARM.replace("'x':2", "'x':159").replace("'south'", "'east'")));
+                () -> parse(ARM.replace("'x':2", "'x':1020").replace("'south'", "'east'")));
     }
 
     @Test
@@ -900,5 +906,74 @@ public class MachineStructureParityTest {
         assertEquals(1, world.reads);
         assertSame(cap.getStateFromMeta(1), world.getBlockState(2, -2, 0));
         assertSame(cap.getDefaultState(), world.getBlockState(2, 2, 0));
+    }
+
+    @Test
+    public void fullWidthPlaneLoadsWithoutAnIndependentBlockQuota() {
+        String span = "{'min':-1023,'max':1023}";
+        String fields = "'parts':[{'x':" + span + ",'z':" + span + ",'elements':'minecraft:stone'},"
+                + "{'x':1023,'z':-1023,'elements':'minecraft:air'}]";
+        MachineDefinition def = parse(fields);
+        CompiledStructure north = def.compiled.get(EnumFacing.NORTH);
+        assertEquals(4_190_208, north.totalBlockCount);
+        assertNull(north.matcherAt(0, 0, 0));
+        assertEquals(
+                Blocks.AIR,
+                north.matcherAt(1023, 0, -1023).representativeState().getBlock());
+        assertEquals(
+                Blocks.STONE,
+                north.matcherAt(-1023, 0, 1023).representativeState().getBlock());
+        assertEquals(
+                Blocks.AIR,
+                def.compiled
+                        .get(EnumFacing.EAST)
+                        .matcherAt(1023, 0, 1023)
+                        .representativeState()
+                        .getBlock());
+    }
+
+    @Test
+    public void sparseCornersSurvivePreviewRotationSlotsAndModifiers() {
+        MachineDefinition machine = parse(
+                "'parts':["
+                        + "{'x':-1023,'y':-128,'z':1023,'elements':'minecraft:stone','tag':'edge'},"
+                        + "{'x':1023,'y':127,'z':-1023,'elements':'minecraft:glass'}],"
+                        + "'modifiers':[{'x':-1023,'y':-128,'z':1023,'elements':'minecraft:dirt','target':'duration','value':0.5}]");
+        for (HorizontalRotation rotation : HorizontalRotation.values()) {
+            CompiledStructure c = machine.compiled.get(rotation.facing);
+            int x = rotation.x(-1023, 1023), z = rotation.z(-1023, 1023);
+            assertEquals(2, c.sectionCount());
+            assertEquals("edge", c.functionalSlots.at(x, -128, z).selectorTag);
+            assertArrayEquals(new int[] {0}, c.modifiersAt(x, -128, z));
+            assertNull(c.modifiersAt(x + 2048, -128, z));
+            assertNull(c.functionalSlots.at(x, -128, z + 2048));
+            var preview = PreviewStructureBuilder.build(
+                    new PreviewStructureBuilder.BuildRequest(machine, 0, false, 0, 2, rotation.facing),
+                    new java.util.concurrent.atomic.AtomicInteger(2));
+            var grid = preview.getGrid();
+            assertEquals(new BlockPos(2047, 256, 2047), grid.getSize());
+            assertEquals(Blocks.GLASS, grid.getBlockState(-x, 255, -z).getBlock());
+            assertEquals(3, grid.getNonEmptySectionIndices().length);
+            assertEquals(1, preview.getUpgrades().size());
+        }
+    }
+
+    @Test
+    public void invalidCoordinatesAndTranslatedEndsReportTheMachine() {
+        for (String axis : new String[] {
+            "'x':1024", "'z':-1024", "'y':-256", "'y':256", "'x':{'min':-2147483648,'max':2147483647}", "'y':[-128,128]"
+        }) {
+            JsonField.Invalid e = assertThrows(
+                    JsonField.Invalid.class, () -> parse("'parts':[{" + axis + ",'elements':'minecraft:stone'}]"));
+            assertTrue(e.getMessage(), e.getMessage().contains("press"));
+            assertTrue(e.path, e.path.startsWith("$.parts[0]"));
+        }
+        assertThrows(
+                JsonField.Invalid.class,
+                () -> parse("'parts':[{'x':1,'y':-255,'elements':'minecraft:stone'},"
+                        + "{'z':1,'y':1,'elements':'minecraft:stone'}]"));
+        assertThrows(
+                JsonField.Invalid.class,
+                () -> parse(ARM.replace("'x':2", "'x':1023").replace("'parts-end':[{", "'parts-end':[{'x':1,")));
     }
 }

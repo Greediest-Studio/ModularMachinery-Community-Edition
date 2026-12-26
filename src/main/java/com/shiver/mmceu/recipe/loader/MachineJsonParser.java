@@ -14,6 +14,7 @@ import com.shiver.mmceu.structure.spec.MachineMeta;
 import com.shiver.mmceu.structure.spec.MachineVisualSpec;
 import com.shiver.mmceu.structure.spec.StructureBlueprint;
 import com.shiver.mmceu.structure.spec.StructureModifierSpec;
+import com.shiver.mmceu.structure.spec.StructureOffset;
 import java.util.*;
 import java.util.stream.IntStream;
 import net.minecraft.util.EnumFacing;
@@ -37,6 +38,14 @@ final class MachineJsonParser {
     MachineDefinitionIR parse(String file, JsonField root) {
         ResourceLocation id = root.field(root.has("registryName") ? "registryName" : "registryname")
                 .id();
+        try {
+            return parseMachine(file, root, id);
+        } catch (JsonField.Invalid invalid) {
+            throw new JsonField.Invalid(invalid.path, id + " - " + invalid.getMessage());
+        }
+    }
+
+    private MachineDefinitionIR parseMachine(String file, JsonField root, ResourceLocation id) {
         String display = root.text("localizedname", root.text("localizedName", id.getPath()));
         int color = root.has("color")
                 ? color(root.field("color"))
@@ -200,24 +209,25 @@ final class MachineJsonParser {
             return new int[] {0};
         }
         JsonField f = part.field(name);
+        int limit = "y".equals(name) ? StructureOffset.MAX_VERTICAL : StructureOffset.MAX_HORIZONTAL;
         int[] result;
         if (f.value.isJsonArray()) {
             result = f.list().stream().mapToInt(JsonField::integer).toArray();
         } else if (f.value.isJsonObject()) {
             int min = f.field("min").integer(), max = f.field("max").integer();
-            if (max < min || (long) max - min >= StructureBlueprint.MAX_EDGE) {
-                throw f.error("Invalid coordinate range");
+            if (max < min || min < -limit || max > limit) {
+                throw f.error("Invalid " + name + " range " + min + ".." + max + ", expected -" + limit + ".." + limit);
             }
             result = IntStream.rangeClosed(min, max).toArray();
         } else {
             result = new int[] {f.integer()};
         }
-        if (result.length == 0 || result.length > StructureBlueprint.MAX_EDGE) {
+        if (result.length == 0) {
             throw f.error("Invalid axis size");
         }
         for (int n : result) {
-            if (n <= -160 || n >= 160) {
-                throw f.error("Coordinate outside structure bounds");
+            if (n < -limit || n > limit) {
+                throw f.error("Invalid " + name + " offset " + n + ", expected -" + limit + ".." + limit);
             }
         }
         return result;
@@ -253,6 +263,15 @@ final class MachineJsonParser {
         List<Factor> factors = kind == FunctionalSlotKind.MODIFIER ? modifierData(part) : Collections.emptyList();
         String name = kind == FunctionalSlotKind.MODIFIER ? part.text("description", part.text("name", tag)) : null;
         int[] xs = axis(part, "x"), ys = axis(part, "y"), zs = axis(part, "z");
+        int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+        for (int y : ys) {
+            minY = Math.min(minY, y);
+            maxY = Math.max(maxY, y);
+        }
+        if (maxY - minY >= StructureOffset.MAX_HEIGHT) {
+            throw part.field("y")
+                    .error("Structure height " + (maxY - minY + 1) + " exceeds " + StructureOffset.MAX_HEIGHT);
+        }
         for (int x : xs) {
             for (int y : ys) {
                 for (int z : zs) {

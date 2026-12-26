@@ -6,6 +6,7 @@ import com.shiver.mmceu.api.structure.StructureAccess;
 import com.shiver.mmceu.api.structure.StructureDiagnostic;
 import com.shiver.mmceu.structure.spec.DynamicPatternSpec;
 import com.shiver.mmceu.structure.spec.StructureBlueprint;
+import com.shiver.mmceu.structure.spec.StructureOffset;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.Arrays;
 import javax.annotation.Nullable;
@@ -198,7 +199,8 @@ public final class CompiledDynamicPattern {
             cells = new long[source.size()];
             for (int i = 0; i < cells.length; i++) {
                 int x = source.x(i), z = source.z(i);
-                cells[i] = key(rotation.x(x, z), source.y(i), rotation.z(x, z)) | indices[source.paletteIndex(i)];
+                cells[i] = StructureOffset.cellKey(rotation.x(x, z), source.y(i), rotation.z(x, z))
+                        | indices[source.paletteIndex(i)];
             }
             Arrays.sort(cells);
             IntArrayList components = new IntArrayList(), colors = new IntArrayList();
@@ -216,24 +218,20 @@ public final class CompiledDynamicPattern {
             functionalSlots = new FunctionalSlotTable(source.slots, rotation, indices);
         }
 
-        private static long key(int x, int y, int z) {
-            return ((long) (x + 160) << 50) | ((long) (y + 160) << 41) | ((long) (z + 160) << 32);
-        }
-
         public int size() {
             return cells.length;
         }
 
         public int x(int i) {
-            return (int) (cells[i] >>> 50) - 160;
+            return StructureOffset.x((int) (cells[i] >>> 32));
         }
 
         public int y(int i) {
-            return (int) (cells[i] >>> 41 & 511) - 160;
+            return StructureOffset.y((int) (cells[i] >>> 32));
         }
 
         public int z(int i) {
-            return (int) (cells[i] >>> 32 & 511) - 160;
+            return StructureOffset.z((int) (cells[i] >>> 32));
         }
 
         public int paletteIndex(int i) {
@@ -241,10 +239,10 @@ public final class CompiledDynamicPattern {
         }
 
         public int paletteIndexAt(int x, int y, int z) {
-            if (x <= -160 || x >= 160 || y <= -160 || y >= 160 || z <= -160 || z >= 160) {
+            if (!StructureOffset.contains(x, y, z)) {
                 return -1;
             }
-            long key = key(x, y, z);
+            long key = StructureOffset.cellKey(x, y, z);
             int i = Arrays.binarySearch(cells, key);
             if (i < 0) {
                 i = ~i;
