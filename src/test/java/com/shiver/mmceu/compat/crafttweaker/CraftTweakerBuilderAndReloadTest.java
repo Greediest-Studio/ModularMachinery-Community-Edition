@@ -116,7 +116,7 @@ public class CraftTweakerBuilderAndReloadTest {
 
     private void setup() throws Exception {
         fixture = new ControllerFixture(1, 1, 0);
-        for (String id : "aura constellation grid_power rainbow life_essence starlight will mana impetus".split(" ")) {
+        for (String id : "aura constellation life_essence starlight will mana impetus".split(" ")) {
             fixture.types.register(com.shiver.mmceu.compat.magic.MagicResourceType.of(id));
         }
         AdapterRegistry adapters = new AdapterRegistry();
@@ -418,10 +418,17 @@ public class CraftTweakerBuilderAndReloadTest {
         MachineModifier.addSmartInterfaceType(
                 id,
                 SmartInterfaceType.create("sensor", 1)
+                        .setPriority(7)
                         .setNotEqualMessage("Too low")
                         .setHeaderInfo("sensor.title")
                         .setValueInfo("Heat %.1f")
                         .setFooterInfo("sensor.note"));
+        MachineModifier.addSmartInterfaceType(
+                id, SmartInterfaceType.create("pressure", 3).setPriority(-1));
+        MachineModifier.addSmartInterfaceType(
+                id, SmartInterfaceType.create("heat", 4).setPriority(7));
+        MachineModifier.addSmartInterfaceType(
+                id, SmartInterfaceType.create("speed", 8).setPriority(9));
         MachineModifier.addJEICategory(id, "normal");
         MachineModifier.addJEICategory(id, "hot", "Hot", item(Items.DIAMOND), 5);
         MachineModifier.setMaxParallelism("mmceu:" + id, 8);
@@ -454,7 +461,8 @@ public class CraftTweakerBuilderAndReloadTest {
         assertEquals(3, machine.meta.maxExecutionSlots);
         assertEquals(8, machine.behavior.maxParallelism);
         assertEquals(2, machine.behavior.internalParallelism);
-        assertEquals(Collections.singletonList("sensor"), machine.behavior.smartInterfacePresets);
+        assertEquals(7, sensor.priority);
+        assertEquals(Arrays.asList("speed", "sensor", "heat", "pressure"), machine.behavior.smartInterfacePresets);
         assertEquals("Too low", machine.behavior.smartFailures.get("sensor"));
         assertEquals(NamespaceAliases.parse("furnace"), machine.visual.modelId);
         assertTrue(machine.visual.hideStructure);
@@ -675,9 +683,6 @@ public class CraftTweakerBuilderAndReloadTest {
         MagicPrimer.addAuraInput(p, "b", 3, 20, 1);
         MagicPrimer.addAuraOutput(p, "b", 4, 20, 1);
         MagicPrimer.addConstellationInput(p, "armara");
-        MagicPrimer.addGridPowerInput(p, 6);
-        MagicPrimer.addGridPowerOutput(p, 7);
-        MagicPrimer.addRainbowInput(p);
         MagicPrimer.addLifeEssenceInput(p, 9, true);
         MagicPrimer.addLifeEssenceOutput(p, 10, false);
         MagicPrimer.addStarlightInput(p, 11.5f);
@@ -692,16 +697,16 @@ public class CraftTweakerBuilderAndReloadTest {
         MagicPrimer.addImpetusOutput(p, 20);
         p.build();
         List<RecipeRequirement<?, ?, ?>> lines = bridge.snapshot().recipes.get(1).requirements;
-        assertEquals(20, lines.size());
+        assertEquals(17, lines.size());
         Set<String> keys = new HashSet<>();
         for (RecipeRequirement<?, ?, ?> line : lines) {
             assertSame(fixture.types.getById(line.type.id()), line.type);
             keys.add(((com.shiver.mmceu.compat.magic.MagicResourceType.Cost) line.stack).key());
         }
-        assertEquals(20, keys.size());
+        assertEquals(17, keys.size());
         assertEquals(
-                "11.5", ((com.shiver.mmceu.compat.magic.MagicResourceType.Cost) lines.get(10).stack).displayAmount());
-        assertTrue(lines.get(16).perTick);
+                "11.5", ((com.shiver.mmceu.compat.magic.MagicResourceType.Cost) lines.get(7).stack).displayAmount());
+        assertTrue(lines.get(13).perTick);
         LoadReport report = reload.afterScripts(true);
         assertTrue(report.diagnostics.toString(), report.valid());
         CompiledRecipe magic = holder.current().books.get(MACHINE).get(new ResourceLocation("mmceu:magic"));
@@ -712,8 +717,8 @@ public class CraftTweakerBuilderAndReloadTest {
         for (int i = 0; i < magic.outputCount(); i++) {
             outputs += magic.output(i).size();
         }
-        assertEquals(11, inputs);
-        assertEquals(9, outputs);
+        assertEquals(9, inputs);
+        assertEquals(8, outputs);
     }
 
     @Test

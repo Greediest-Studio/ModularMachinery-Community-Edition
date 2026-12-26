@@ -214,7 +214,6 @@ message.structurebuild.empty=You have nothing selected to save.
 message.structurebuild.warndedicated=You're saving the machine on a dedicated server! Be sure to download it from the server!
 message.structurebuild.save=Machine saved as %s in the machinery directory!
 message.structurebuild.fail=Failed to save the machine to a file! Check the log for more information!
-message.machine_projector.project=Projecting the structure of %s
 
 message.blockmepatternprovider.save=Saved pattern provider coordinates!
 message.blockmepatternprovider.load=Loaded pattern provider coordinates!
@@ -285,23 +284,15 @@ tooltip.energyhatch.storage=Stores %s FE
 tooltip.energyhatch.out.transfer=Transfers %s FE per tick
 tooltip.energyhatch.in.accept=Accepts %s FE per tick
 
-tooltip.modularmachinery.machine_projector=Sneak and right-click the controller to project the structure of the machine
-
 item.mmceu.itemblueprint.name=Machine Blueprint
 item.mmceu.itemmodularium.name=Modularium
 item.mmceu.itemconstructtool.name=Construct Selection Tool
-item.mmceu.machine_projector.name=Machine Projector
-
-tile.mmceu.crushing_wheels.name=Crushing Wheels
 
 tile.mmceu.blockcontroller.name=Machine Controller
 tile.mmceu.machinecontroller.name=%s Controller
 
 tile.mmceu.blockfactorycontroller.name=Factory Controller
 
-# To be honest, the factory system is so scalable that I think calling
-# it a factory controller makes it seem like it's not sci-fi enough.
-# You can also change the name yourself.
 tile.mmceu.machinefactorycontroller.name=%s Integration Controller
 
 tile.mmceu.blockcasing.plain.name=Machine Casing
@@ -317,8 +308,6 @@ tile.mmceu.parallel_equalizer_hatch.tip=Divides the machine's parallelism evenly
 tile.mmceu.blockupgradebus.tip=Up to §a%s§7 different upgrades can be placed.
 
 info.modularmachinery.lifeessence=Life Essence
-
-tooltip.modularmachinery.machine_projector.controls=§7Right-click Controller: Snap Preview | Right-click Air: Lock/Unlock | Sneak+Right-click Air: Clear
 
 key.categories.mmce.world_preview=Modular Machinery: World Preview
 key.mmce.world_preview.rotate=Rotate World Preview 90°
@@ -426,15 +415,12 @@ tile.mmceu.aspect_output.name=Essentia Output Hatch
 tile.mmceu.aura_input.name=Aura Input Hatch
 tile.mmceu.aura_output.name=Aura Output Hatch
 tile.mmceu.constellation_input.name=Constellation Detector Hatch
-tile.mmceu.grid_power_input.name=Grid Power Input Hatch
-tile.mmceu.grid_power_output.name=Grid Power Output Hatch
 tile.mmceu.impetus_input.name=Impetus Input Hatch
 tile.mmceu.impetus_output.name=Impetus Output Hatch
 tile.mmceu.life_essence_input.name=Life Essence Input Hatch
 tile.mmceu.life_essence_output.name=Life Essence Output Hatch
 tile.mmceu.mana_input.name=Mana Input Hatch
 tile.mmceu.mana_output.name=Mana Output Hatch
-tile.mmceu.rainbow_input.name=Rainbow Input Hatch
 tile.mmceu.starlight_input.name=Starlight Collector Hatch
 tile.mmceu.starlight_output.name=Starlight Distributor Hatch
 tile.mmceu.will_input.name=Demon Will Input Hatch
@@ -565,10 +551,6 @@ jei.mmceu.aspect=Essentia
 jei.mmceu.aspect.icon=A
 jei.mmceu.aura=Nature’s aura
 jei.mmceu.aura.icon=♣
-jei.mmceu.grid_power=Grid power
-jei.mmceu.grid_power.icon=GP
-jei.mmceu.rainbow=Rainbow
-jei.mmceu.rainbow.icon=R
 jei.mmceu.impetus=Impetus
 jei.mmceu.impetus.icon=I
 

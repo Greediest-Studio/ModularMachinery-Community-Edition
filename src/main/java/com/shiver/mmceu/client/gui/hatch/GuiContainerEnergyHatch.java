@@ -28,9 +28,6 @@ public final class GuiContainerEnergyHatch extends GuiContainerBase<HatchContain
         String base = sep >= 0 ? unit.substring(0, sep) : unit;
         String suffix = sep >= 0 ? unit.substring(sep) : "";
         String lower = base.toLowerCase(Locale.ROOT);
-        if ("gp".equals(lower)) {
-            lower = "grid_power";
-        }
         String jeiKey = "jei.mmceu." + lower;
         if (I18n.hasKey(jeiKey)) {
             return I18n.format(jeiKey) + suffix;

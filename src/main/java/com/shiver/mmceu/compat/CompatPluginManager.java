@@ -46,7 +46,6 @@ public final class CompatPluginManager {
                 .register("botania", "com.shiver.mmceu.compat.magic.BotaniaPlugin")
                 .register("thaumcraft", "com.shiver.mmceu.compat.magic.ThaumcraftPlugin")
                 .register("naturesaura", "com.shiver.mmceu.compat.magic.NaturesAuraPlugin")
-                .register("extrautils2", "com.shiver.mmceu.compat.magic.ExtraUtils2Plugin")
                 .register("thaumicaugmentation", "com.shiver.mmceu.compat.magic.ThaumicAugmentationPlugin")
                 .register("theoneprobe", "com.shiver.mmceu.compat.top.TopCompatPlugin")
                 .register("fluxnetworks", "com.shiver.mmceu.compat.fluxnetworks.FluxNetworksCompatPlugin")

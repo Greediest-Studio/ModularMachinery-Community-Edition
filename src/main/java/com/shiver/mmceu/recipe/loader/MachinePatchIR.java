@@ -96,7 +96,7 @@ public final class MachinePatchIR {
                 mergedButtons);
 
         MachineBehaviorSpec b = base.behavior;
-        Set<String> smart = new LinkedHashSet<>(b.smartInterfacePresets);
+        List<String> smart = new ArrayList<>(b.registeredPresets());
         smart.addAll(presets);
         Map<String, String> failures = new LinkedHashMap<>(b.smartFailures);
         failures.putAll(messages);
@@ -107,7 +107,7 @@ public final class MachinePatchIR {
                 internal == null ? b.internalParallelism : internal,
                 limit == null ? b.maxParallelism : limit,
                 b.failurePolicy,
-                new ArrayList<>(smart),
+                smart,
                 b.ignoreOutputOverflow,
                 b.evenParallelismDistribution,
                 failures,

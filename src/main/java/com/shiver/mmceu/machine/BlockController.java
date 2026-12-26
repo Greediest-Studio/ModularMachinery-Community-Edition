@@ -456,7 +456,7 @@ public final class BlockController extends BlockHorizontal {
         }
         TileEntity tile = world.getTileEntity(pos);
         if (tile instanceof TileController && ((TileController) tile).structure() != null) {
-            ((TileController) tile).setDisabled(world.isBlockPowered(pos));
+            ((TileController) tile).setDisabled(world.getStrongPower(pos) > 0);
         }
     }
 }

@@ -214,7 +214,6 @@ message.structurebuild.empty=你没有选中任何东西。
 message.structurebuild.warndedicated=你现在是在服务器上保存机器配置！请不要忘记从服务器上下载对应文件！
 message.structurebuild.save=机器配置已保存在机器文件夹下的 '%s' 中！
 message.structurebuild.fail=机器配置保存失败！请查阅日志文件获取详细信息！
-message.machine_projector.project=正在投影%s的结构
 
 message.blockmepatternprovider.save=已保存供应器坐标！
 message.blockmepatternprovider.load=已写入供应器坐标！
@@ -285,14 +284,11 @@ tooltip.energyhatch.storage=储存 %s FE
 tooltip.energyhatch.out.transfer=最大传输 %s FE/t
 tooltip.energyhatch.in.accept=最大输入 %s FE/t
 
-tooltip.modularmachinery.machine_projector=潜行时右击控制器以显示机器结构投影。
 
 item.mmceu.itemblueprint.name=机械蓝图
 item.mmceu.itemmodularium.name=模块化合金锭
 item.mmceu.itemconstructtool.name=建造选择工具
-item.mmceu.machine_projector.name=机器结构投影仪
 
-tile.mmceu.crushing_wheels.name=粉碎轮
 
 tile.mmceu.blockcontroller.name=机械控制器
 tile.mmceu.machinecontroller.name=%s控制器
@@ -315,7 +311,6 @@ tile.mmceu.blockupgradebus.tip=最多可以放置 §a%s§7 种不同的升级。
 
 info.modularmachinery.lifeessence=生命源质
 
-tooltip.modularmachinery.machine_projector.controls=§7右键控制器: 吸附投影 | 右键空气: 锁定/解锁 | 潜行+右键空气: 清除投影
 
 key.categories.mmce.world_preview=模块化机械：世界结构投影
 key.mmce.world_preview.rotate=旋转世界投影 90°
@@ -423,15 +418,12 @@ tile.mmceu.aspect_output.name=源质输出仓
 tile.mmceu.aura_input.name=灵气输入仓
 tile.mmceu.aura_output.name=灵气输出仓
 tile.mmceu.constellation_input.name=星座检测仓
-tile.mmceu.grid_power_input.name=GP 输入仓
-tile.mmceu.grid_power_output.name=GP 输出仓
 tile.mmceu.impetus_input.name=元动输入接口
 tile.mmceu.impetus_output.name=元动输出接口
 tile.mmceu.life_essence_input.name=生命源质输入仓
 tile.mmceu.life_essence_output.name=生命源质输出仓
 tile.mmceu.mana_input.name=魔力输入仓
 tile.mmceu.mana_output.name=魔力输出仓
-tile.mmceu.rainbow_input.name=彩虹输入仓
 tile.mmceu.starlight_input.name=星能聚集仓
 tile.mmceu.starlight_output.name=星能发散仓
 tile.mmceu.will_input.name=恶魔意志输入仓
@@ -562,10 +554,6 @@ jei.mmceu.aspect=源质
 jei.mmceu.aspect.icon=源
 jei.mmceu.aura=自然灵气
 jei.mmceu.aura.icon=灵
-jei.mmceu.grid_power=网格能量
-jei.mmceu.grid_power.icon=网
-jei.mmceu.rainbow=彩虹
-jei.mmceu.rainbow.icon=虹
 jei.mmceu.impetus=源质冲动
 jei.mmceu.impetus.icon=冲
 

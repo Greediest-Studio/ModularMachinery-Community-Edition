@@ -36,21 +36,6 @@ public class MagicPrimer {
     }
 
     @ZenMethod
-    public static RecipePrimer addGridPowerInput(RecipePrimer primer, int amount) {
-        return primer.magic("grid_power", "", amount, Integer.MIN_VALUE, Integer.MAX_VALUE, INPUT, false);
-    }
-
-    @ZenMethod
-    public static RecipePrimer addGridPowerOutput(RecipePrimer primer, int amount) {
-        return primer.magic("grid_power", "", amount, Integer.MIN_VALUE, Integer.MAX_VALUE, OUTPUT, false);
-    }
-
-    @ZenMethod
-    public static RecipePrimer addRainbowInput(RecipePrimer primer) {
-        return primer.magic("rainbow", "", 1, Integer.MIN_VALUE, Integer.MAX_VALUE, INPUT, false);
-    }
-
-    @ZenMethod
     public static RecipePrimer addLifeEssenceInput(RecipePrimer primer, int amount, boolean perTick) {
         return primer.magic("life_essence", "", amount, Integer.MIN_VALUE, Integer.MAX_VALUE, INPUT, perTick);
     }

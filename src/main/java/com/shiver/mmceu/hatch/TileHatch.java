@@ -133,6 +133,7 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     private HatchBehavior[] active = EMPTY;
     private boolean loading, loaded;
     private int batchDepth, pendingMask;
+    private int lastComparatorLevel = -1;
     private static final int UNSET = -1;
     private int manualColor = UNSET, machineColor = UNSET;
 
@@ -253,6 +254,13 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     }
 
     @Override
+    public void markDirty() {
+        if (world != null && !world.isRemote) {
+            world.markChunkDirty(pos, this);
+        }
+    }
+
+    @Override
     public void notifyContentChanged(int mask) {
         if (loading || mask == 0) {
             return;
@@ -262,7 +270,17 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
             return;
         }
         revisions.changed(currentTick(), mask);
+        if (world == null || world.isRemote) {
+            return;
+        }
         markDirty();
+        if (getBlockType() instanceof BlockHatch block && block.hasComparatorInputOverride(block.getDefaultState())) {
+            int level = block.comparatorLevel(this);
+            if (lastComparatorLevel != level) {
+                lastComparatorLevel = level;
+                world.updateComparatorOutputLevel(pos, block);
+            }
+        }
     }
 
     @Override

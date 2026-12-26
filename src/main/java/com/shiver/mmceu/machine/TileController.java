@@ -111,7 +111,7 @@ public final class TileController extends ControllerBinding
     }
 
     void readPower() {
-        disabled = world.isBlockPowered(pos);
+        disabled = world.getStrongPower(pos) > 0;
     }
 
     public long currentTick() {

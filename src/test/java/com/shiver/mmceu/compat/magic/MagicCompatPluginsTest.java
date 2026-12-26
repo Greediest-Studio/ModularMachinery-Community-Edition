@@ -44,14 +44,8 @@ import thaumcraft.api.aspects.IAspectContainer;
 import thaumcraft.api.aspects.IEssentiaTransport;
 
 public class MagicCompatPluginsTest {
-    private static final List<String> MODS = Arrays.asList(
-            "astralsorcery",
-            "bloodmagic",
-            "botania",
-            "thaumcraft",
-            "naturesaura",
-            "extrautils2",
-            "thaumicaugmentation");
+    private static final List<String> MODS =
+            Arrays.asList("astralsorcery", "bloodmagic", "botania", "thaumcraft", "naturesaura", "thaumicaugmentation");
     private final ResourceTypeRegistry types = new ResourceTypeRegistry();
     private final HatchRegistry hatches = new HatchRegistry();
 
@@ -80,6 +74,7 @@ public class MagicCompatPluginsTest {
         assertTrue(checked.containsAll(MODS));
         assertTrue(checked.containsAll(Arrays.asList("theoneprobe", "fluxnetworks", "redstoneflux")));
         assertFalse(checked.contains("gregtech"));
+        assertFalse(checked.contains("extrautils2"));
         assertTrue(plugins.failures().isEmpty());
         assertTrue(plugins.active().isEmpty());
         assertEquals(0, types.size() + hatches.size());
@@ -138,17 +133,15 @@ public class MagicCompatPluginsTest {
     }
 
     @Test
-    public void sevenIndependentPluginsTenResourcesAndEighteenHatches() throws Exception {
+    public void sixIndependentPluginsEightResourcesAndFifteenHatches() throws Exception {
         try (Stream<Path> files = Files.walk(Paths.get("src/main/java/com/shiver/mmceu/compat/magic"))) {
             long n = files.filter(p -> p.toString().endsWith(".java")).count();
             assertTrue("magic source files " + n, n > 0 && n <= 20);
         }
-        String[] groups = {
-            "starlight constellation", "life_essence will", "mana", "aspect", "aura", "grid_power rainbow", "impetus"
-        };
+        String[] groups = {"starlight constellation", "life_essence will", "mana", "aspect", "aura", "impetus"};
         load();
-        assertEquals(10, types.size());
-        assertEquals(18, hatches.size());
+        assertEquals(8, types.size());
+        assertEquals(15, hatches.size());
         for (int i = 0; i < groups.length; i++) {
             ResourceTypeRegistry isolated = new ResourceTypeRegistry();
             CompatPluginManager manager = new CompatPluginManager(MODS.get(i)::equals).registerDefaults();
@@ -164,7 +157,7 @@ public class MagicCompatPluginsTest {
                 assertNotNull(type.topFormatter());
                 assertNotNull(type.jeiRenderer());
                 assertTrue(hatches.getById(id + "_input").resources().contains(type));
-                if (!id.equals("rainbow") && !id.equals("constellation")) {
+                if (!id.equals("constellation")) {
                     assertTrue(hatches.getById(id + "_output").resources().contains(type));
                 }
             }
@@ -235,7 +228,7 @@ public class MagicCompatPluginsTest {
     }
 
     @Test
-    public void twentyExpansionsAreExecutableThroughTheRegisteredTypes() {
+    public void seventeenExpansionsAreExecutableThroughTheRegisteredTypes() {
         load();
         RecipePrimer p = RecipeBuilder.newBuilder("arcane", "mmceu:test", 2)
                 .setParallelized(true)
@@ -245,9 +238,6 @@ public class MagicCompatPluginsTest {
         MagicPrimer.addAuraInput(p, "nether", 3, 20, 1);
         MagicPrimer.addAuraOutput(p, "nether", 4, 20, 1);
         MagicPrimer.addConstellationInput(p, "armara");
-        MagicPrimer.addGridPowerInput(p, 6);
-        MagicPrimer.addGridPowerOutput(p, 7);
-        MagicPrimer.addRainbowInput(p);
         MagicPrimer.addLifeEssenceInput(p, 9, false);
         MagicPrimer.addLifeEssenceOutput(p, 10, false);
         MagicPrimer.addStarlightInput(p, 11.5f);
@@ -260,12 +250,11 @@ public class MagicCompatPluginsTest {
         MagicPrimer.addManaOutput(p, 18, false);
         MagicPrimer.addImpetusInput(p, 19);
         MagicPrimer.addImpetusOutput(p, 20);
-        String[] expected =
-                ("aura aura aura aura constellation grid_power grid_power rainbow life_essence life_essence "
-                                + "starlight starlight will will will will mana mana impetus impetus")
-                        .split(" ");
+        String[] expected = ("aura aura aura aura constellation life_essence life_essence "
+                        + "starlight starlight will will will will mana mana impetus impetus")
+                .split(" ");
         RecipeDefinitionIR ir = p.definition();
-        assertEquals(20, ir.requirements.size());
+        assertEquals(expected.length, ir.requirements.size());
         for (int i = 0; i < expected.length; i++) {
             RecipeRequirement<?, ?, ?> r = ir.requirements.get(i);
             assertSame("line " + i, types.getById(new ResourceLocation("mmceu", expected[i])), r.type);
@@ -283,19 +272,18 @@ public class MagicCompatPluginsTest {
                 inventory.add(type, HatchRole.OUTPUT, "", 0, out.get(id));
             }
         }
-        for (String key : Arrays.asList("grid_power", "life_essence", "mana", "impetus")) {
+        for (String key : Arrays.asList("life_essence", "mana", "impetus")) {
             in.get(key).fill("", 100, false);
         }
         in.get("aura").fill("overworld", 10, false);
         in.get("aura").fill("nether", 10, false);
         in.get("will").fill("default", 35, false);
         in.get("starlight").fill("", 23000000, false);
-        in.get("constellation").detect(Collections.singleton("constellation.armara"));
         RecipeInventory inv = inventory.build();
         RecipeQuery query = new RecipeQuery(
                 inv, 0, 0, new ModifierLedger(types.size(), () -> {}).resolved(), 4, false, ConditionContext.EMPTY);
         assertNull(book.find(query, null));
-        in.get("rainbow").detect(Collections.singleton(""));
+        in.get("constellation").detect(Collections.singleton("constellation.armara"));
         ParallelRecipeSolver.Match match = book.find(query, null);
         assertNotNull(match);
         assertEquals(1, match.parallel);
@@ -304,7 +292,7 @@ public class MagicCompatPluginsTest {
         assertTrue(execution.finish(inv));
         assertEquals(7, in.get("will").stored("raw"));
         assertEquals(30, out.get("will").stored("raw"));
-        assertEquals(1, in.get("rainbow").amount());
+        assertEquals(1, in.get("constellation").amount());
         assertEquals(11500000, in.get("starlight").amount());
         assertEquals(12500000, out.get("starlight").amount());
         assertEquals(4, out.get("aura").stored("nether"));
@@ -351,7 +339,7 @@ public class MagicCompatPluginsTest {
     @Test
     public void magicInputGroupsAppendAfterTheOriginalStorageAndExchange() {
         load();
-        for (String id : "starlight constellation life_essence will mana aura grid_power rainbow impetus".split(" ")) {
+        for (String id : "starlight constellation life_essence will mana aura impetus".split(" ")) {
             HatchSpec spec = hatches.getById(id + "_input");
             int storageIndex = id.equals("life_essence") ? 1 : 0;
             int groupIndex = storageIndex + 2;

@@ -20,7 +20,6 @@ import com.shiver.mmceu.compat.magic.*;
 import com.shiver.mmceu.compat.magic.AstralSorceryPlugin;
 import com.shiver.mmceu.compat.magic.BloodMagicPlugin;
 import com.shiver.mmceu.compat.magic.BotaniaPlugin;
-import com.shiver.mmceu.compat.magic.ExtraUtils2Plugin;
 import com.shiver.mmceu.compat.magic.NaturesAuraPlugin;
 import com.shiver.mmceu.compat.magic.ThaumcraftPlugin;
 import com.shiver.mmceu.compat.magic.ThaumicAugmentationPlugin;
@@ -86,7 +85,6 @@ public class AuditRemediationAndRestoreTest {
         new AstralSorceryPlugin().registerHatches(hatches);
         new BloodMagicPlugin().registerHatches(hatches);
         new BotaniaPlugin().registerHatches(hatches);
-        new ExtraUtils2Plugin().registerHatches(hatches);
         new NaturesAuraPlugin().registerHatches(hatches);
         new ThaumcraftPlugin().registerResources(types);
         new ThaumcraftPlugin().registerHatches(hatches);
@@ -143,6 +141,31 @@ public class AuditRemediationAndRestoreTest {
     }
 
     @Test
+    public void retiredContentHasNoClassesAssetsOrTranslations() throws Exception {
+        var loader = getClass().getClassLoader();
+        assertNull(loader.getResource("com/shiver/mmceu/core/item/ItemMachineProjector.class"));
+        assertNull(loader.getResource("com/shiver/mmceu/compat/magic/ExtraUtils2Plugin.class"));
+        var retired =
+                java.util.regex.Pattern.compile("machine_?projector|crushing_wheels|grid_power|gridprovider|rainbow");
+        Path assets = Paths.get("src/main/resources/assets/mmceu");
+        try (Stream<Path> paths = Files.walk(assets)) {
+            for (Path file : paths.filter(Files::isRegularFile).toList()) {
+                assertFalse(
+                        file.toString(),
+                        retired.matcher(file.getFileName().toString()).find());
+                if (file.toString().endsWith(".lang") || file.toString().endsWith(".json")) {
+                    assertFalse(
+                            file.toString(),
+                            retired.matcher(Files.readString(file)).find());
+                }
+            }
+        }
+        for (String type : List.of("grid_power", "rainbow")) {
+            assertThrows(IllegalArgumentException.class, () -> MagicResourceType.of(type));
+        }
+    }
+
+    @Test
     public void allCraftingRecipesReferenceValidRegisteredItems() throws Exception {
         HatchRegistry hatches = allHatches();
         Set<String> validMmceuIds = new HashSet<>();
@@ -151,7 +174,6 @@ public class AuditRemediationAndRestoreTest {
         validMmceuIds.add("mmceu:itemblueprint");
         validMmceuIds.add("mmceu:itemmodularium");
         validMmceuIds.add("mmceu:itemconstructtool");
-        validMmceuIds.add("mmceu:machineprojector");
         for (HatchSpec spec : hatches.all()) {
             validMmceuIds.add(NamespaceAliases.normalize(spec.id()).toString());
         }

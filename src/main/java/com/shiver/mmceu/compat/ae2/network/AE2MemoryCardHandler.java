@@ -7,7 +7,6 @@ import com.shiver.mmceu.compat.ae2.pattern.MEPatternMirrorBehavior;
 import com.shiver.mmceu.compat.ae2.pattern.PatternMirrorTile;
 import com.shiver.mmceu.compat.ae2.pattern.PatternProviderTile;
 import com.shiver.mmceu.core.item.ItemConstructTool;
-import com.shiver.mmceu.core.item.ItemMachineProjector;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -88,7 +87,7 @@ public final class AE2MemoryCardHandler {
         }
 
         if (tile instanceof PatternMirrorTile mirror) {
-            if (held.getItem() instanceof ItemConstructTool || held.getItem() instanceof ItemMachineProjector) {
+            if (held.getItem() instanceof ItemConstructTool) {
                 return;
             }
             MEPatternMirrorBehavior behavior = mirror.behavior(MEPatternMirrorBehavior.class);

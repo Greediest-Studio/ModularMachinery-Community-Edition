@@ -112,6 +112,6 @@ public class SmartInterfaceType implements Comparable<SmartInterfaceType> {
 
     @Override
     public int compareTo(SmartInterfaceType another) {
-        return another.priority - priority;
+        return Integer.compare(another.priority, priority);
     }
 }

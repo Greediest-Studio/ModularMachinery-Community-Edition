@@ -73,8 +73,6 @@ public final class ResourceTypeJeiBridge {
         MAGIC.put("mana", 0xff40baff);
         MAGIC.put("aspect", 0xffe1b1ff);
         MAGIC.put("aura", 0xff87e363);
-        MAGIC.put("grid_power", 0xffffd539);
-        MAGIC.put("rainbow", 0xffff93c0);
         MAGIC.put("impetus", 0xffca82ef);
     }
 

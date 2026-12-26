@@ -8,6 +8,8 @@ import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
 import com.shiver.mmceu.client.preview.render.SectionMeshData;
+import com.shiver.mmceu.core.item.ItemBlueprint;
+import com.shiver.mmceu.core.item.ItemConstructTool;
 import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import com.shiver.mmceu.structure.compiled.HorizontalRotation;
@@ -25,9 +27,11 @@ import net.minecraft.block.BlockStairs;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -37,6 +41,15 @@ public class WorldPreviewPipelineTest {
     @BeforeClass
     public static void initMinecraft() {
         Bootstrap.register();
+    }
+
+    @Test
+    public void onlyBoundBlueprintsControlWorldProjection() {
+        ItemStack blueprint = new ItemStack(new ItemBlueprint());
+        assertFalse(WorldPreviewInputHandler.isPreviewToolStack(blueprint));
+        ItemBlueprint.setAssociatedMachine(blueprint, new ResourceLocation("mmceu:column"));
+        assertTrue(WorldPreviewInputHandler.isPreviewToolStack(blueprint));
+        assertFalse(WorldPreviewInputHandler.isPreviewToolStack(new ItemStack(new ItemConstructTool())));
     }
 
     @Test

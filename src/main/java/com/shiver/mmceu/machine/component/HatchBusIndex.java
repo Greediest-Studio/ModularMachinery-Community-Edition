@@ -111,10 +111,16 @@ public final class HatchBusIndex {
                 rebuildBuckets();
             }
             versions.set(index, revision);
-            if (controlsChanged != null && (mask & com.shiver.mmceu.api.hatch.ResourceMask.UPGRADE) != 0) {
-                controlsChanged.run();
+            if ((mask & com.shiver.mmceu.api.hatch.ResourceMask.UPGRADE) != 0) {
+                controlsChanged();
             }
             wakeup.run();
+        }
+    }
+
+    void controlsChanged() {
+        if (controlsChanged != null) {
+            controlsChanged.run();
         }
     }
 

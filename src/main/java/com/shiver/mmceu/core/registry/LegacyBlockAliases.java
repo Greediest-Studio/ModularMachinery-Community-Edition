@@ -62,15 +62,12 @@ public final class LegacyBlockAliases {
         SINGLE_BLOCKS.put("blockauraproviderinput", "aura_input");
         SINGLE_BLOCKS.put("blockauraprovideroutput", "aura_output");
         SINGLE_BLOCKS.put("blockconstellationprovider", "constellation_input");
-        SINGLE_BLOCKS.put("blockgridproviderinput", "grid_power_input");
-        SINGLE_BLOCKS.put("blockgridprovideroutput", "grid_power_output");
         SINGLE_BLOCKS.put("blockimpetusproviderinput", "impetus_input");
         SINGLE_BLOCKS.put("blockimpetusprovideroutput", "impetus_output");
         SINGLE_BLOCKS.put("blocklifeessenceproviderinput", "life_essence_input");
         SINGLE_BLOCKS.put("blocklifeessenceprovideroutput", "life_essence_output");
         SINGLE_BLOCKS.put("blockmanaproviderinput", "mana_input");
         SINGLE_BLOCKS.put("blockmanaprovideroutput", "mana_output");
-        SINGLE_BLOCKS.put("blockrainbowprovider", "rainbow_input");
         SINGLE_BLOCKS.put("blockstarlightproviderinput", "starlight_input");
         SINGLE_BLOCKS.put("blockstarlightprovideroutput", "starlight_output");
         SINGLE_BLOCKS.put("blockwillproviderinput", "will_input");

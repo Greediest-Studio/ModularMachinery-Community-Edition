@@ -500,8 +500,6 @@ public class AuditCleanupAndNbtDropRegressionTest {
         for (String langFile : new String[] {"en_US.lang", "zh_CN.lang"}) {
             String text =
                     new String(Files.readAllBytes(assets.resolve("lang").resolve(langFile)), StandardCharsets.UTF_8);
-            assertTrue(langFile, text.contains("tile.mmceu.crushing_wheels.name="));
-            assertFalse(langFile, text.contains("block.mmceu.crushing_wheels.name="));
             assertFalse(langFile, text.contains("tile.mmceu.blockinputbus.tiny.name="));
             assertFalse(langFile, text.contains("tile.mmceu.machinecontroller.deprecated.tip.0="));
             assertFalse(langFile, text.contains("mmceu.condition.dimension="));

@@ -11,21 +11,27 @@ import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.RegistrySnapshot;
 import com.shiver.mmceu.core.registry.ReloadPolicy;
 import com.shiver.mmceu.hatch.TileHatch;
+import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
 import com.shiver.mmceu.structure.compiled.CompiledDynamicPattern;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import com.shiver.mmceu.structure.compiled.FunctionalSlotTable;
+import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import com.shiver.mmceu.structure.spec.StructureModifierSpec;
 import com.shiver.mmceu.structure.validation.WorldStructureIndex;
 import java.util.BitSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
 
 public final class StructureHandle implements StructureControllerHost<CompiledStructure> {
     public interface Listener {
@@ -221,6 +227,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
             clearModifiers();
             onDiagnosticUpdated(new StructureDiagnostic.Builder().build());
         } else if (replacement != null) {
+            initializeSmartInterfaces();
             syncCasingColors(repeats, true, replacement.visual.displayColor);
         }
         if (index != null && compiled != null) {
@@ -358,6 +365,45 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
                 + (repeat == repeats[pattern] ? "end" : Integer.toString(repeat));
     }
 
+    private void initializeSmartInterfaces() {
+        List<SmartInterfaceBehavior> interfaces = hatches.smartInterfaces();
+        MachineBehaviorSpec behavior = definition.behavior;
+        List<String> presets = behavior.smartInterfacePresets;
+        if (interfaces.isEmpty() || presets.isEmpty()) {
+            return;
+        }
+        World level = hatches.smartInterfaceTiles().get(0).getWorld();
+        if (level != null && level.isRemote) {
+            return;
+        }
+        if (level instanceof WorldServer server && !server.isCallingFromMinecraftThread()) {
+            throw new IllegalStateException("Server world thread required");
+        }
+        Set<String> occupied = new HashSet<>();
+        for (SmartInterfaceBehavior smart : interfaces) {
+            if (behavior.registeredPresets().contains(smart.typeKey())) {
+                occupied.add(smart.typeKey());
+            }
+        }
+        int next = 0;
+        boolean changed = false;
+        for (SmartInterfaceBehavior smart : interfaces) {
+            if (occupied.contains(smart.typeKey())) {
+                continue;
+            }
+            while (next < presets.size() && occupied.contains(presets.get(next))) {
+                next++;
+            }
+            String type = next == presets.size() ? presets.get(0) : presets.get(next++);
+            MachineBehaviorSpec.SmartInfo info = behavior.smartInfo.get(type);
+            smart.set(type, info == null ? 0.0F : info.defaultValue);
+            changed = true;
+        }
+        if (changed) {
+            hatches.controlsChanged();
+        }
+    }
+
     private void rebuild() {
         hatches.clear();
         slotFactors.clear();
@@ -380,6 +426,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
             }
         }
         hatches.freeze();
+        initializeSmartInterfaces();
         activeModifiers.clear();
         for (int i = 0; i < compiled.modifierCount(); i++) {
             checkModifier(i, true);
@@ -510,6 +557,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         version++;
         if (slot.kind == FunctionalSlotKind.HATCH) {
             hatches.freeze();
+            initializeSmartInterfaces();
         }
         if (ids != null) {
             boolean changed = false;

@@ -22,7 +22,7 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
     private static final Map<String, MagicResourceType> TYPES = new ConcurrentHashMap<>();
 
     public static MagicResourceType of(String id) {
-        if (!id.matches("starlight|constellation|life_essence|will|mana|aura|grid_power|rainbow|impetus")) {
+        if (!id.matches("starlight|constellation|life_essence|will|mana|aura|impetus")) {
             throw new IllegalArgumentException("Unknown magic resource " + id);
         }
         return TYPES.computeIfAbsent(id, MagicResourceType::new);
@@ -33,7 +33,7 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
 
     private MagicResourceType(String id) {
         super(id, MagicBuffer.class);
-        detector = id.equals("rainbow") || id.equals("constellation");
+        detector = id.equals("constellation");
         scale = id.equals("starlight") ? 1000000 : 1;
     }
 

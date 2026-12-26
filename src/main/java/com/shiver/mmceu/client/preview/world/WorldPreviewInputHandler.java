@@ -2,7 +2,6 @@ package com.shiver.mmceu.client.preview.world;
 
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.item.ItemBlueprint;
-import com.shiver.mmceu.core.item.ItemMachineProjector;
 import javax.annotation.Nonnull;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiIngameMenu;
@@ -237,9 +236,6 @@ public final class WorldPreviewInputHandler {
     public static boolean isPreviewToolStack(@Nonnull ItemStack stack) {
         if (stack.isEmpty()) {
             return false;
-        }
-        if (stack.getItem() instanceof ItemMachineProjector) {
-            return true;
         }
         return stack.getItem() instanceof ItemBlueprint && ItemBlueprint.getAssociatedMachineKey(stack) != null;
     }

@@ -109,6 +109,29 @@ public class PreReleaseHardeningTest {
     }
 
     @Test
+    public void serverHatchAndControllerLogicAvoidsClientAndOptionalApis() throws Exception {
+        for (Class<?> type : Arrays.asList(
+                com.shiver.mmceu.hatch.BlockHatch.class,
+                com.shiver.mmceu.hatch.TileHatch.class,
+                com.shiver.mmceu.machine.TileController.class,
+                com.shiver.mmceu.machine.BlockController.class,
+                com.shiver.mmceu.machine.component.StructureHandle.class,
+                com.shiver.mmceu.machine.component.HatchBusIndex.class)) {
+            for (String dependency : Arrays.asList(
+                    "net.minecraft.client.",
+                    "net.minecraftforge.client.",
+                    "com.shiver.mmceu.client.",
+                    "com.shiver.mmceu.compat.",
+                    "mekanism.",
+                    "appeng.",
+                    "crafttweaker.",
+                    "com.rwtema.")) {
+                assertNoTypeReference(type, dependency);
+            }
+        }
+    }
+
+    @Test
     public void s2cPacketsDoNotLeakClientClassesInOuterClass() throws Exception {
         for (Class<?> packet : Arrays.asList(PktAssemblyReport.class, PktPerformanceReport.class, PktStarlight.class)) {
             assertNoTypeReference(packet, "net.minecraft.client.");

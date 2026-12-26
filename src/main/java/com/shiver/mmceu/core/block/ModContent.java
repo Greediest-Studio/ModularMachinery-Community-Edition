@@ -48,13 +48,7 @@ public final class ModContent {
             Collections.unmodifiableMap(statedById);
     public static final List<BlockHatch> HATCHES = new ArrayList<>();
     public static final ItemModularium MODULARIUM = new ItemModularium();
-    public static final Item[] TOOLS = {
-        new ItemBlueprint(), MODULARIUM, new ItemConstructTool(), new ItemMachineProjector()
-    };
-
-    static {
-        registerStatedComponent(new ResourceLocation("mmceu", "crushing_wheels"), false);
-    }
+    public static final Item[] TOOLS = {new ItemBlueprint(), MODULARIUM, new ItemConstructTool()};
 
     public static BlockStatedComponent registerStatedComponent(ResourceLocation id, boolean colourable) {
         ResourceLocation normalized = NamespaceAliases.normalize(id);

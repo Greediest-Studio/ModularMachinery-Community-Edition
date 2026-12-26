@@ -74,9 +74,6 @@ public final class HatchModelMapper {
         EXACT.put(
                 "constellation_input",
                 new ModelBinding("blockconstellationprovider", "normal", "blockconstellationprovider"));
-        EXACT.put("grid_power_input", new ModelBinding("blockgridproviderinput", "normal", "blockgridproviderinput"));
-        EXACT.put(
-                "grid_power_output", new ModelBinding("blockgridprovideroutput", "normal", "blockgridprovideroutput"));
         EXACT.put(
                 "impetus_input", new ModelBinding("blockimpetusproviderinput", "normal", "blockimpetusproviderinput"));
         EXACT.put(
@@ -90,7 +87,6 @@ public final class HatchModelMapper {
                 new ModelBinding("blocklifeessenceprovideroutput", "normal", "blocklifeessenceprovideroutput"));
         EXACT.put("mana_input", new ModelBinding("blockmanaproviderinput", "normal", "blockmanaproviderinput"));
         EXACT.put("mana_output", new ModelBinding("blockmanaprovideroutput", "normal", "blockmanaprovideroutput"));
-        EXACT.put("rainbow_input", new ModelBinding("blockrainbowprovider", "normal", "blockrainbowprovider"));
         EXACT.put(
                 "starlight_input",
                 new ModelBinding("blockstarlightproviderinput", "normal", "blockstarlightproviderinput"));

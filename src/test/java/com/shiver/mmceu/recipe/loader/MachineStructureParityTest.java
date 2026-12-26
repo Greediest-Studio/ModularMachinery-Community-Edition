@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import com.google.gson.JsonParser;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.api.recipe.SmartInterfaceRequirement;
 import com.shiver.mmceu.api.structure.*;
 import com.shiver.mmceu.assembly.AssemblyPlan;
 import com.shiver.mmceu.assembly.StructureMaterialAggregator;
@@ -17,6 +18,10 @@ import com.shiver.mmceu.core.block.TileCasing;
 import com.shiver.mmceu.core.item.ConstructSelection;
 import com.shiver.mmceu.core.registry.*;
 import com.shiver.mmceu.hatch.BlockHatch;
+import com.shiver.mmceu.hatch.HatchRegistry;
+import com.shiver.mmceu.hatch.TileHatchStatic;
+import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
+import com.shiver.mmceu.hatch.builtin.BuiltinHatches;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.machine.ControllerFixture;
@@ -29,10 +34,14 @@ import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import com.shiver.mmceu.structure.compiled.HorizontalRotation;
 import com.shiver.mmceu.structure.spec.DynamicPatternSpec;
+import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
+import com.shiver.mmceu.structure.spec.MachineBehaviorSpec.SmartInfo;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import com.shiver.mmceu.structure.spec.StructureBlueprint;
 import com.shiver.mmceu.structure.validation.IncrementalStructureValidator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
@@ -349,6 +358,95 @@ public class MachineStructureParityTest {
             }
             assertTrue(tile.canRun());
             assertEquals(0, f.index.pendingCount());
+            tile.detach();
+        }
+    }
+
+    @Test
+    public void smartInterfacesKeepPlayerValuesAndStartTheMatchingRecipeOnFormation() throws Exception {
+        try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
+            HatchRegistry registry = new HatchRegistry();
+            BuiltinHatches.registerAll(registry);
+            var spec = registry.getById("smart_interface");
+            var layout = StructureBlueprint.builder();
+            World world = new World();
+            SmartInterfaceBehavior[] ports = new SmartInterfaceBehavior[6];
+            for (int i = 0; i < ports.length; i++) {
+                int x = i + 1;
+                var hatch = new TileHatchStatic(spec);
+                hatch.setPos(new BlockPos(x, 0, 0));
+                ports[i] = hatch.behavior(SmartInterfaceBehavior.class);
+                layout.slot(x, 0, 0, BlockMatcher.wildcard(Blocks.STONE), FunctionalSlotKind.HATCH);
+                world.put(x, 0, 0, Blocks.STONE);
+                world.tiles.put(hatch.getPos(), hatch);
+            }
+            ports[1].set("old_machine", 99);
+            ports[4].set("speed", 37);
+            Map<String, SmartInfo> info = new LinkedHashMap<>();
+            info.put("pressure", new SmartInfo("", "", "", 8, -1));
+            info.put("speed", new SmartInfo("", "", "", 5, 20));
+            info.put("heat", new SmartInfo("", "", "", 3.5F, 10));
+            info.put("flow", new SmartInfo("", "", "", 7, 10));
+            var behavior = new MachineBehaviorSpec(
+                    true,
+                    1,
+                    1,
+                    MachineBehaviorSpec.FailurePolicy.STILL,
+                    List.of("legacy"),
+                    false,
+                    false,
+                    Map.of(),
+                    info);
+            assertEquals(0, new SmartInfo("", "", "", 4).priority);
+            var definition = new MachineDefinition(f.definition.meta, layout.build(), behavior, f.definition.visual);
+            var recipe = new CompiledRecipe.Builder(definition.meta.id, new ResourceLocation("mmceu:smart_gate"))
+                    .duration(40)
+                    .controls(
+                            Map.of(),
+                            List.of(
+                                    new SmartInterfaceRequirement("speed", 37, 37),
+                                    new SmartInterfaceRequirement("heat", 3.5F, 3.5F),
+                                    new SmartInterfaceRequirement("legacy", 0, 0),
+                                    new SmartInterfaceRequirement("pressure", 8, 8),
+                                    new SmartInterfaceRequirement("flow", 7, 7)))
+                    .build(f.types::ordinalOf);
+            var driver =
+                    new CompiledRecipeDriver(new CompiledRecipeBook(f.types, definition.meta.id, List.of(recipe))) {
+                        int changes;
+
+                        @Override
+                        public void controlsChanged(TileController tile) {
+                            changes++;
+                            for (SmartInterfaceBehavior smart : tile.hatches().smartInterfaces()) {
+                                assertTrue(behavior.smartInterfacePresets.contains(smart.typeKey()));
+                            }
+                        }
+                    };
+            var tile = new TileController(definition, EnumFacing.NORTH, f.types, driver);
+            tile.attach(f.scheduler, f.index, world);
+            f.validator.tick(world);
+            assertTrue(tile.canRun());
+            assertEquals(
+                    List.of("heat", "flow", "legacy", "pressure", "speed", "speed"),
+                    java.util.Arrays.stream(ports)
+                            .map(SmartInterfaceBehavior::typeKey)
+                            .toList());
+            assertEquals(37F, ports[4].value(), 0F);
+            assertEquals(5F, ports[5].value(), 0F);
+            assertEquals(1, driver.changes);
+            f.scheduler.tick(1);
+            f.scheduler.awaitIdle();
+            f.scheduler.tick(2);
+            assertEquals(40, tile.slots().get(0).durationTicks());
+            var replacement = new TileHatchStatic(spec);
+            replacement.setPos(new BlockPos(1, 0, 0));
+            world.tiles.put(replacement.getPos(), replacement);
+            f.validator.onBlockChanged(world, 1, 0, 0);
+            var smart = replacement.behavior(SmartInterfaceBehavior.class);
+            assertEquals(2, driver.changes);
+            assertEquals("heat", smart.typeKey());
+            assertEquals(3.5F, smart.value(), 0F);
+            assertEquals(37F, ports[4].value(), 0F);
             tile.detach();
         }
     }

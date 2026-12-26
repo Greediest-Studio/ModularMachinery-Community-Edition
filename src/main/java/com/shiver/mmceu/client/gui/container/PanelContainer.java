@@ -72,8 +72,7 @@ public class PanelContainer extends Container {
         }
         net.minecraft.item.ItemStack heldStack = player.getHeldItemMainhand();
         net.minecraft.item.Item held = heldStack.getItem();
-        if (held instanceof com.shiver.mmceu.core.item.ItemConstructTool
-                || held instanceof com.shiver.mmceu.core.item.ItemMachineProjector) {
+        if (held instanceof com.shiver.mmceu.core.item.ItemConstructTool) {
             return;
         }
         if (tile instanceof TileController controller

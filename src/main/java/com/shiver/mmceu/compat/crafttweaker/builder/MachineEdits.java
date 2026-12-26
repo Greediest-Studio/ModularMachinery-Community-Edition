@@ -69,7 +69,11 @@ final class MachineEdits {
             smartInfo.put(
                     key,
                     new MachineBehaviorSpec.SmartInfo(
-                            type.getHeaderInfo(), type.getValueInfo(), type.getFooterInfo(), type.getDefaultValue()));
+                            type.getHeaderInfo(),
+                            type.getValueInfo(),
+                            type.getFooterInfo(),
+                            type.getDefaultValue(),
+                            type.getPriority()));
             if (!type.getNotEqualMessage().isEmpty()) {
                 messages.put(key, type.getNotEqualMessage());
             }

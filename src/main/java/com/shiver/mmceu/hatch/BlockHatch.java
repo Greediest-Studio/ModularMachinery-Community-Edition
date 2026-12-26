@@ -1,8 +1,14 @@
 package com.shiver.mmceu.hatch;
 
+import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
+import com.shiver.mmceu.api.resource.ResourceHandler;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.hatch.behavior.RedstoneBehavior;
+import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
+import com.shiver.mmceu.hatch.storage.FlatItemStorage;
+import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
 import javax.annotation.Nullable;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockHorizontal;
@@ -30,6 +36,7 @@ import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraftforge.fluids.FluidUtil;
 import net.minecraftforge.fluids.capability.CapabilityFluidHandler;
+import net.minecraftforge.items.ItemHandlerHelper;
 
 public final class BlockHatch extends BlockHorizontal implements com.shiver.mmceu.api.structure.BlockMatcher.Colorable {
     public static final String DROP_NBT_KEY = "MMCEUHatchData";
@@ -40,6 +47,7 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
     }
 
     private final HatchSpec spec;
+    private final boolean comparatorEnabled;
     private static final java.util.Map<ResourceLocation, java.util.function.Function<HatchSpec, TileHatch>> FACTORIES =
             new java.util.HashMap<>();
 
@@ -53,6 +61,11 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
         super(Material.IRON);
         this.spec = spec;
         ResourceLocation id = NamespaceAliases.normalize(spec.id());
+        comparatorEnabled = !id.getPath().startsWith("me_")
+                && spec.role() != HatchRole.CONTROL
+                && (spec.resource() == BuiltinResources.ITEM
+                        || spec.resource() == BuiltinResources.FLUID
+                        || spec.resource() == BuiltinResources.ENERGY);
         setRegistryName(id);
         setTranslationKey(id.getNamespace() + "." + id.getPath());
         setHardness(3.0F);
@@ -64,6 +77,51 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
 
     public HatchSpec spec() {
         return spec;
+    }
+
+    @Override
+    public boolean hasComparatorInputOverride(IBlockState state) {
+        return comparatorEnabled;
+    }
+
+    @Override
+    public int getComparatorInputOverride(IBlockState state, World world, BlockPos pos) {
+        return comparatorEnabled && world.getTileEntity(pos) instanceof TileHatch hatch ? comparatorLevel(hatch) : 0;
+    }
+
+    int comparatorLevel(TileHatch hatch) {
+        if (spec.resource() == BuiltinResources.ITEM) {
+            FlatItemStorage items = hatch.findStorageHandler(FlatItemStorage.class);
+            return Math.min(15, ItemHandlerHelper.calcRedstoneFromInventory(items));
+        }
+        if (spec.resource() == BuiltinResources.ENERGY) {
+            LongEnergyStorage energy = hatch.findStorageHandler(LongEnergyStorage.class);
+            return energy == null ? 0 : fullness(energy.getEnergyLong(), energy.getCapacityLong());
+        }
+        FlatFluidStorage fluids = hatch.findStorageHandler(FlatFluidStorage.class);
+        long amount = 0;
+        long capacity = 0;
+        if (fluids != null) {
+            for (int i = 0; i < fluids.getTankCount(); i++) {
+                capacity += fluids.getTankCapacity(i);
+                var stack = fluids.getTankDirect(i);
+                if (stack != null) {
+                    amount += stack.amount;
+                }
+            }
+        }
+        if (amount > 0) {
+            return fullness(amount, capacity);
+        }
+        ResourceHandler.Gauge gauge = hatch.findStorageHandler(ResourceHandler.Gauge.class);
+        return gauge == null ? 0 : fullness(gauge.amount(), gauge.capacity());
+    }
+
+    private static int fullness(long amount, long capacity) {
+        if (amount <= 0 || capacity <= 0) {
+            return 0;
+        }
+        return amount >= capacity ? 15 : Math.min(15, (int) Math.floor((double) amount / capacity * 14.0D) + 1);
     }
 
     @Override

@@ -276,12 +276,6 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
         }
     }
 
-    @Override
-    public void project(TileController tile) {
-        WorldPreviewManager.INSTANCE.projectOrSnapToController(
-                tile.structure().definition, tile.getPos(), tile.facing());
-    }
-
     @SubscribeEvent
     public void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {

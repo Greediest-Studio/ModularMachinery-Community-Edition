@@ -612,7 +612,6 @@ public class MaintenanceCompletionTest {
 
     @Test
     public void task6AllSixCtAndRuntimeGapsWired() throws Exception {
-        assertNotNull(ModContent.STATED_COMPONENT_MAP.get(new ResourceLocation("mmceu", "crushing_wheels")));
         CraftTweakerIRBridge.GLOBAL.clearForReload();
         StatedMachineComponentBuilder.newBuilder("custom_test_rotor")
                 .setColoured(true)

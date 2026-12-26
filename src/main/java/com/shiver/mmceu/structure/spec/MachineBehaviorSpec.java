@@ -1,7 +1,14 @@
 package com.shiver.mmceu.structure.spec;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 public final class MachineBehaviorSpec {
     public enum FailurePolicy {
@@ -15,15 +22,22 @@ public final class MachineBehaviorSpec {
     public final int internalParallelism, maxParallelism;
     public final int defaultParallelLimit;
     public final FailurePolicy failurePolicy;
+    private final Set<String> registeredPresets;
     public final List<String> smartInterfacePresets;
-    public final java.util.Map<String, String> smartFailures;
-    public final java.util.Map<String, SmartInfo> smartInfo;
+    public final Map<String, String> smartFailures;
+    public final Map<String, SmartInfo> smartInfo;
 
     public static final class SmartInfo {
         public final String headerInfo, valueInfo, footerInfo;
         public final float defaultValue;
+        public final int priority;
 
         public SmartInfo(String header, String value, String footer, float defaultValue) {
+            this(header, value, footer, defaultValue, 0);
+        }
+
+        public SmartInfo(String header, String value, String footer, float defaultValue, int priority) {
+            this.priority = priority;
             this.headerInfo = header == null ? "" : header;
             this.valueInfo = value == null ? "" : value;
             this.footerInfo = footer == null ? "" : footer;
@@ -74,7 +88,7 @@ public final class MachineBehaviorSpec {
                 smartInterfacePresets,
                 ignoreOutputOverflow,
                 evenParallelismDistribution,
-                java.util.Collections.emptyMap());
+                Collections.emptyMap());
     }
 
     public MachineBehaviorSpec(
@@ -85,7 +99,7 @@ public final class MachineBehaviorSpec {
             List<String> smartInterfacePresets,
             boolean ignoreOutputOverflow,
             boolean evenParallelismDistribution,
-            java.util.Map<String, String> smartFailures) {
+            Map<String, String> smartFailures) {
         this(
                 parallelizable,
                 internalParallelism,
@@ -95,7 +109,7 @@ public final class MachineBehaviorSpec {
                 ignoreOutputOverflow,
                 evenParallelismDistribution,
                 smartFailures,
-                java.util.Collections.emptyMap());
+                Collections.emptyMap());
     }
 
     public MachineBehaviorSpec(
@@ -106,10 +120,10 @@ public final class MachineBehaviorSpec {
             List<String> smartInterfacePresets,
             boolean ignoreOutputOverflow,
             boolean evenParallelismDistribution,
-            java.util.Map<String, String> smartFailures,
-            java.util.Map<String, SmartInfo> smartInfo) {
-        this.smartInfo = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(smartInfo));
-        this.smartFailures = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(smartFailures));
+            Map<String, String> smartFailures,
+            Map<String, SmartInfo> smartInfo) {
+        this.smartInfo = Collections.unmodifiableMap(new LinkedHashMap<>(smartInfo));
+        this.smartFailures = Collections.unmodifiableMap(new LinkedHashMap<>(smartFailures));
         if (internalParallelism < 1 || maxParallelism < 1) {
             throw new IllegalArgumentException("Invalid parallel limit");
         }
@@ -118,8 +132,23 @@ public final class MachineBehaviorSpec {
         this.maxParallelism = maxParallelism;
         this.defaultParallelLimit = parallelizable ? maxParallelism : 1;
         this.failurePolicy = Objects.requireNonNull(failurePolicy);
-        this.smartInterfacePresets = MachineMeta.immutableStrings(smartInterfacePresets);
+        LinkedHashSet<String> names = new LinkedHashSet<>(smartInterfacePresets);
+        names.addAll(this.smartInfo.keySet());
+        names.remove("");
+        registeredPresets = Collections.unmodifiableSet(names);
+        List<String> ordered = new ArrayList<>(registeredPresets);
+        ordered.sort(Comparator.comparingInt(this::priority).reversed());
+        this.smartInterfacePresets = Collections.unmodifiableList(ordered);
         this.ignoreOutputOverflow = ignoreOutputOverflow;
         this.evenParallelismDistribution = evenParallelismDistribution;
+    }
+
+    private int priority(String type) {
+        SmartInfo info = smartInfo.get(type);
+        return info == null ? 0 : info.priority;
+    }
+
+    public Set<String> registeredPresets() {
+        return registeredPresets;
     }
 }
