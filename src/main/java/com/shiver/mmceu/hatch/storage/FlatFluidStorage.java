@@ -33,9 +33,23 @@ public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, C
     private final boolean oneFluidOneSlot;
     private long revision;
     private BooleanSupplier fillGuard;
+    private Object exclusiveLock;
 
     public void setFillGuard(@Nullable BooleanSupplier guard) {
         fillGuard = guard;
+    }
+
+    public boolean canAcceptMutuallyExclusive() {
+        return fillGuard == null || fillGuard.getAsBoolean();
+    }
+
+    public void setExclusiveLock(@Nullable Object lock) {
+        exclusiveLock = lock;
+    }
+
+    @Nullable
+    public Object exclusiveLock() {
+        return exclusiveLock;
     }
 
     public boolean isEmpty() {
@@ -82,6 +96,7 @@ public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, C
         capacities = source.capacities;
         oneFluidOneSlot = source.oneFluidOneSlot;
         fillGuard = source.fillGuard;
+        exclusiveLock = source.exclusiveLock;
     }
 
     public FlatFluidStorage fork() {

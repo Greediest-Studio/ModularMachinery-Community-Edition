@@ -37,9 +37,7 @@ import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import mezz.jei.api.gui.IGuiFluidStackGroup;
 import mezz.jei.api.gui.IGuiItemStackGroup;
@@ -215,53 +213,67 @@ public class PreReleaseHardeningTest {
         ae2.registerHatches(hatches);
 
         HatchSpec spec = hatches.getById("mmceu:me_pattern_provider");
-        TileHatchStatic tile = new TileHatchStatic(spec);
+        com.shiver.mmceu.hatch.BlockHatch block = new com.shiver.mmceu.hatch.BlockHatch(spec);
+        PatternProviderTile tile = new PatternProviderTile(spec);
         MEPatternProviderBehavior prov = tile.behavior(MEPatternProviderBehavior.class);
         assertNotNull(prov);
         PatternSlotTable table = prov.table();
 
-        Item fakePattern = new FakePatternItem();
-        com.shiver.mmceu.hatch.storage.FlatItemStorage patterns =
-                new com.shiver.mmceu.hatch.storage.FlatItemStorage(PatternSlotTable.DEFAULT_SLOTS, 1);
-        patterns.setStackInSlot(0, new ItemStack(fakePattern, 1));
-        assertFalse(patterns.getStackInSlot(0).isEmpty());
+        ItemStack encodedPattern = new ItemStack(Items.PAPER, 1);
+        NBTTagCompound patTag = new NBTTagCompound();
+        patTag.setString("PatternId", "iron_to_gold");
+        encodedPattern.setTagCompound(patTag);
+        tile.patternInventory().setStackInSlot(0, encodedPattern);
+        assertFalse(tile.patternInventory().getStackInSlot(0).isEmpty());
+        assertTrue(tile.patternInventory().isItemValid(0, new ItemStack(new FakePatternItem(), 1)));
 
         table.singleItems().setStackInSlot(0, new ItemStack(Items.REDSTONE, 12));
-
         table.sharedItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 100));
-
         table.pushItem(1, new ItemStack(Items.GOLD_INGOT, 17));
         table.pushItem(4, new ItemStack(Items.DIAMOND, 9));
 
         CapturingWorld world = new CapturingWorld();
         BlockPos pos = new BlockPos(10, 64, -5);
-        PatternProviderTile.dropAll(
-                patterns,
-                prov,
-                stack -> net.minecraft.inventory.InventoryHelper.spawnItemStack(
-                        world, pos.getX(), pos.getY(), pos.getZ(), stack));
+        tile.dropContents(world, pos);
+        assertTrue(world.dropped.isEmpty());
 
-        Map<Item, Integer> totals = new HashMap<>();
-        for (ItemStack drop : world.dropped) {
-            assertFalse(drop.isEmpty());
-            assertTrue(
-                    "Dropped stack must respect maxStackSize: " + drop,
-                    drop.getCount() <= Math.max(1, drop.getMaxStackSize()));
-            totals.merge(drop.getItem(), drop.getCount(), Integer::sum);
-        }
-
-        assertEquals(Integer.valueOf(1), totals.get(fakePattern));
-        assertEquals(Integer.valueOf(12), totals.get(Items.REDSTONE));
-        assertEquals(Integer.valueOf(100), totals.get(Items.IRON_INGOT));
-        assertEquals(Integer.valueOf(17), totals.get(Items.GOLD_INGOT));
-        assertEquals(Integer.valueOf(9), totals.get(Items.DIAMOND));
-
-        assertTrue(patterns.getStackInSlot(0).isEmpty());
-        assertTrue(table.singleItems().getSlotDirect(0).isEmpty());
-        assertTrue(table.existingItems().getSlotDirect(0).isEmpty());
-        assertTrue(table.isSlotEmpty(1));
-        assertTrue(table.isSlotEmpty(4));
-        assertTrue(table.isEmpty());
+        ItemStack drop = block.createDropStack(tile);
+        assertTrue(drop.hasTagCompound());
+        PatternProviderTile restored = new PatternProviderTile(spec);
+        restored.readDropNbt(drop.getTagCompound());
+        ItemStack restoredPattern = restored.patternInventory().getStackInSlot(0);
+        assertSame(Items.PAPER, restoredPattern.getItem());
+        assertEquals("iron_to_gold", restoredPattern.getTagCompound().getString("PatternId"));
+        assertEquals(
+                12,
+                restored.behavior(MEPatternProviderBehavior.class)
+                        .table()
+                        .singleItems()
+                        .getSlotDirect(0)
+                        .getCount());
+        assertEquals(
+                100,
+                restored.behavior(MEPatternProviderBehavior.class)
+                        .table()
+                        .existingItems()
+                        .getSlotDirect(0)
+                        .getCount());
+        assertEquals(
+                17,
+                restored.behavior(MEPatternProviderBehavior.class)
+                        .table()
+                        .get(1)
+                        .itemStorage()
+                        .getSlotDirect(0)
+                        .getCount());
+        assertEquals(
+                9,
+                restored.behavior(MEPatternProviderBehavior.class)
+                        .table()
+                        .get(4)
+                        .itemStorage()
+                        .getSlotDirect(0)
+                        .getCount());
     }
 
     private static final class FakePatternItem extends Item implements appeng.api.implementations.ICraftingPatternItem {
@@ -299,11 +311,7 @@ public class PreReleaseHardeningTest {
             changeText.setAccessible(true);
 
             changeText.invoke(container, 0, "heat");
-            if (smart.isStringMode()) {
-                changeText.invoke(container, 1, "overclock");
-            } else {
-                change.invoke(container, controlKind, 2, Float.floatToRawIntBits(42.5f), ItemStack.EMPTY);
-            }
+            change.invoke(container, controlKind, 2, Float.floatToRawIntBits(42.5f), ItemStack.EMPTY);
             assertEquals("Setting smart value must not change groupId", 0, group.groupId());
             assertFalse("Setting smart value must not change isolated flag", group.isolated());
 
@@ -313,11 +321,7 @@ public class PreReleaseHardeningTest {
             assertTrue(group.isolated());
 
             assertEquals("heat", smart.typeKey());
-            if (smart.isStringMode()) {
-                assertEquals("overclock", smart.stringValue());
-            } else {
-                assertEquals(42.5f, smart.value(), 1e-5f);
-            }
+            assertEquals(42.5f, smart.value(), 1e-5f);
 
             Method statusMethod = HatchContainer.class.getDeclaredMethod("status");
             statusMethod.setAccessible(true);

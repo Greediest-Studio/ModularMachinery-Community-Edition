@@ -21,7 +21,9 @@ import com.shiver.mmceu.compat.ae2.AE2GridBridge;
 import com.shiver.mmceu.compat.ae2.AE2MonitorEndpoint;
 import com.shiver.mmceu.compat.ae2.MEGridNodeBehavior;
 import com.shiver.mmceu.compat.ae2.MENetworkTransferEndpoint;
+import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.TileHatchTickable;
+import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.hatch.storage.PendingItemDrops;
 import net.minecraft.entity.EntityLivingBase;
@@ -135,8 +137,56 @@ public final class MEHatchTile extends TileHatchTickable implements IGridProxyab
     }
 
     @Override
+    public boolean preservesNbtOnDrop() {
+        String path = spec().id().getPath();
+        return "me_item_input".equals(path) || "me_item_output".equals(path);
+    }
+
+    @Override
+    public boolean hasDropNbtData() {
+        if (!preservesNbtOnDrop()) {
+            return false;
+        }
+        FlatItemStorage items = findStorageHandler(FlatItemStorage.class);
+        if (items != null) {
+            for (int i = 0; i < items.getSlots(); i++) {
+                if (!items.getSlotDirect(i).isEmpty()) {
+                    return true;
+                }
+            }
+        }
+        MEHatchTransferBehavior transfer = behavior(MEHatchTransferBehavior.class);
+        if (transfer != null) {
+            if (transfer.outputMaxStackSize() != Integer.MAX_VALUE) {
+                return true;
+            }
+            FlatItemStorage filters = transfer.itemFilters();
+            if (filters != null) {
+                for (int i = 0; i < filters.getSlots(); i++) {
+                    if (!filters.getSlotDirect(i).isEmpty()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        if (!filterData().isEmpty()) {
+            return true;
+        }
+        GroupInputBehavior group = behavior(GroupInputBehavior.class);
+        return group != null && (group.isolated() || group.groupId() != spec().defaultGroupId());
+    }
+
+    @Override
+    public void writeDropNbt(NBTTagCompound tag) {
+        super.writeDropNbt(tag);
+        if (tag.hasKey(BlockHatch.DROP_NBT_KEY, 10)) {
+            tag.getCompoundTag(BlockHatch.DROP_NBT_KEY).removeTag("proxy");
+        }
+    }
+
+    @Override
     public void dropContents(World world, BlockPos pos) {
-        if (world.isRemote) {
+        if (world.isRemote || preservesNbtOnDrop()) {
             return;
         }
         MEGridNodeBehavior node = behavior(MEGridNodeBehavior.class);

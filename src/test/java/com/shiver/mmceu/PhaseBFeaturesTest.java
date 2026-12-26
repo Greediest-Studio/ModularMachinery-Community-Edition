@@ -251,32 +251,25 @@ public class PhaseBFeaturesTest {
         }
 
         assertNull(hatches.getById("mmceu:smart_interface_string"));
-        HatchSpec customStrSpec = HatchSpec.builder("custom_smart_string")
-                .role(com.shiver.mmceu.api.hatch.HatchRole.CONTROL)
-                .behavior(() -> new SmartInterfaceBehavior(SmartInterfaceBehavior.ValueMode.STRING))
-                .guiSchema(com.shiver.mmceu.api.hatch.HatchGuiSchema.smartInterface())
-                .build();
-        TileHatchStatic strSmart = new TileHatchStatic(customStrSpec);
-        SmartInterfaceBehavior sb = strSmart.behavior(SmartInterfaceBehavior.class);
-        assertTrue(sb.isStringMode());
-        sb.setTypeKey("recipe_mode");
-        sb.setString("recipe_mode", "overclock");
+        HatchSpec smartSpec = hatches.getById("mmceu:smart_interface");
+        TileHatchStatic smartTile = new TileHatchStatic(smartSpec);
+        SmartInterfaceBehavior sb = smartTile.behavior(SmartInterfaceBehavior.class);
+        sb.set("recipe_mode", 7.5f);
         assertEquals("recipe_mode", sb.typeKey());
-        assertEquals("overclock", sb.stringValue());
+        assertEquals(7.5f, sb.value(), 1e-5f);
 
-        NBTTagCompound saved = strSmart.writeToNBT(new NBTTagCompound());
-        TileHatchStatic loaded = new TileHatchStatic(customStrSpec);
+        NBTTagCompound saved = smartTile.writeToNBT(new NBTTagCompound());
+        TileHatchStatic loaded = new TileHatchStatic(smartSpec);
         loaded.readFromNBT(saved);
         assertEquals(
                 "recipe_mode", loaded.behavior(SmartInterfaceBehavior.class).typeKey());
-        assertEquals("overclock", loaded.behavior(SmartInterfaceBehavior.class).stringValue());
+        assertEquals(7.5f, loaded.behavior(SmartInterfaceBehavior.class).value(), 1e-5f);
 
         HatchContainer container = new HatchContainer(loaded, new InventoryPlayer(null));
-        assertTrue(container.syncedData().getBoolean("SmartStringMode"));
-        assertEquals("overclock", container.syncedData().getString("SmartStringValue"));
+        assertEquals(7.5, container.syncedData().getDouble("SmartValue"), 1e-5);
         assertEquals("recipe_mode", container.syncedData().getString("SmartType"));
 
-        HatchAction pkt = HatchAction.setText(5, 1, "turbo_mode");
+        HatchAction pkt = HatchAction.setText(5, 0, "turbo_mode");
         ByteBuf buf = Unpooled.buffer();
         pkt.toBytes(buf);
         HatchAction decoded = new HatchAction();

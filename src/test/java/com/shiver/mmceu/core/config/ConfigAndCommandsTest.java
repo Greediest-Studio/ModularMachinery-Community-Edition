@@ -37,8 +37,8 @@ public class ConfigAndCommandsTest {
         File path = new File(folder.newFolder("mmceu"), "mmceu.cfg");
         MMCEUConfig original = MMCEUConfig.current;
         MMCEUConfig config = new MMCEUConfig(path);
-        assertTrue(config.server.enableDurationMultiplier);
-        config.server.enableDurationMultiplier = false;
+        assertFalse(config.server.enableDurationMultiplier);
+        config.server.enableDurationMultiplier = true;
         config.server.perfTopN = 500;
         config.runtime.workers = -1;
         config.runtime.commitBudgetNanos = 2500000;
@@ -59,7 +59,7 @@ public class ConfigAndCommandsTest {
         assertSame(original, MMCEUConfig.current);
         assertEquals(0xFD123456, copy.top.recipeProgressBarFilledColor);
         assertFalse(copy.top.showParallelControllerInfo);
-        assertFalse(copy.server.enableDurationMultiplier);
+        assertTrue(copy.server.enableDurationMultiplier);
         assertEquals(100, copy.server.perfTopN);
         assertEquals(1, copy.runtime.workers);
         assertEquals(2500000, copy.runtime.commitBudgetNanos);

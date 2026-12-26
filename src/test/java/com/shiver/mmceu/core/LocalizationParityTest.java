@@ -317,6 +317,7 @@ public class LocalizationParityTest {
         for (BlockCasing.Variant variant : BlockCasing.Variant.values()) {
             requiredKeys.add(ModContent.CASING.getTranslationKey() + "." + variant.getName() + ".name");
         }
+        requiredKeys.add("tile.mmceu.crushing_wheels.name");
 
         for (Item item : ModContent.TOOLS) {
             requiredKeys.add(item.getTranslationKey() + ".name");

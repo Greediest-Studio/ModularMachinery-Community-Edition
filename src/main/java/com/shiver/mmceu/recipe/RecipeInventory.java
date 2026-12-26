@@ -204,9 +204,7 @@ public final class RecipeInventory {
                 continue;
             }
             var smart = controls.smartInterfaces().get(i);
-            if (!smart.isStringMode()
-                    && requirement.type.equals(smart.typeKey())
-                    && requirement.accepts(smart.value())) {
+            if (requirement.type.equals(smart.typeKey()) && requirement.accepts(smart.value())) {
                 return true;
             }
         }

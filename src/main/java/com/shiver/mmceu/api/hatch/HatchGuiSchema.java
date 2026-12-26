@@ -9,7 +9,6 @@ public final class HatchGuiSchema {
         PARALLEL,
         UPGRADES,
         SMART,
-        GROUP,
         NONE
     }
 
@@ -43,11 +42,7 @@ public final class HatchGuiSchema {
     }
 
     public int filterCount() {
-        return kind == Kind.GROUP ? 9 : count;
-    }
-
-    public int groupTankCount() {
-        return kind == Kind.GROUP ? 2 : 0;
+        return count;
     }
 
     public static HatchGuiSchema itemGrid(int cols, int rows) {
@@ -88,10 +83,6 @@ public final class HatchGuiSchema {
 
     public static HatchGuiSchema smartInterface() {
         return new HatchGuiSchema(Kind.SMART, 1, 1, 1);
-    }
-
-    public static HatchGuiSchema groupInput() {
-        return new HatchGuiSchema(Kind.GROUP, 1, 1, 1);
     }
 
     public static HatchGuiSchema none() {

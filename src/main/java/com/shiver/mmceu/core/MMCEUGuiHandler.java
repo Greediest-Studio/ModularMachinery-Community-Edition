@@ -83,7 +83,6 @@ public final class MMCEUGuiHandler implements IGuiHandler {
             case PARALLEL -> new GuiContainerParallelController(hatch);
             case SMART -> new GuiContainerSmartInterface(hatch);
             case UPGRADES -> new GuiContainerUpgradeBus(hatch);
-            case GROUP -> new GuiContainerGroupInputConfig(hatch);
             case FLUID_TANKS -> new GuiContainerFluidHatch(hatch);
             case ENERGY_BAR, HEADER_BAR -> new GuiContainerEnergyHatch(hatch);
             case ITEM_GRID, NONE -> new GuiContainerItemBus(hatch);

@@ -170,15 +170,14 @@ public class HatchGuiLayoutAndInteractionTest {
         HatchRegistry registry = new HatchRegistry();
         BuiltinHatches.registerAll(registry);
         assertNull(registry.getById("mmceu:group_input"));
-        HatchGuiSchema groupSchema = HatchGuiSchema.groupInput();
         TileHatchStatic group = new TileHatchStatic(
                 com.shiver.mmceu.hatch.behavior.GroupInputBehavior.addTo(HatchSpec.builder("test_group_input")
                                 .role(HatchRole.INPUT)
                                 .resource(com.shiver.mmceu.hatch.resource.BuiltinResources.ITEM)
                                 .resource(com.shiver.mmceu.hatch.resource.BuiltinResources.FLUID)
-                                .behavior(StorageBehaviors.items(groupSchema.filterCount(), 64))
-                                .behavior(StorageBehaviors.fluids(groupSchema.groupTankCount(), 1000, true)))
-                        .guiSchema(groupSchema)
+                                .behavior(StorageBehaviors.items(9, 64))
+                                .behavior(StorageBehaviors.fluids(2, 1000, true)))
+                        .guiSchema(HatchGuiSchema.itemSlots(9))
                         .build());
         HatchContainer panel = new HatchContainer(group, new InventoryPlayer(null));
         assertEquals(9, panel.itemSlots);

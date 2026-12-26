@@ -2,6 +2,7 @@ package com.shiver.mmceu.recipe.loader;
 
 import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.api.structure.FunctionalSlotKind;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.BlockDescriptions;
 import com.shiver.mmceu.core.registry.LegacyBlockAliases;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
@@ -37,11 +38,15 @@ final class MachineJsonParser {
         ResourceLocation id = root.field(root.has("registryName") ? "registryName" : "registryname")
                 .id();
         String display = root.text("localizedname", root.text("localizedName", id.getPath()));
-        int color = root.has("color") ? color(root.field("color")) : 0xffffff;
+        int color = root.has("color")
+                ? color(root.field("color"))
+                : (MMCEUConfig.current.client.generalCasingColor & 0xffffff);
         boolean factoryOnly = root.flag("factory-only", false);
-        boolean hasFactory = root.flag("has-factory", root.has("max-threads"));
+        boolean hasFactory = root.flag(
+                "has-factory", root.has("max-threads") || MMCEUConfig.current.factory.enableFactoryControllerByDefault);
         boolean factory = factoryOnly || hasFactory;
-        int slots = root.number("max-threads", factory ? 2 : 1);
+        int slots = root.number(
+                "max-threads", factory ? Math.max(1, MMCEUConfig.current.factory.defaultFactoryMaxThread) : 1);
         if (slots < 1) {
             throw root.field("max-threads").error("Expected positive slot count");
         }
@@ -112,8 +117,8 @@ final class MachineJsonParser {
             }
             blueprint.dynamic(slice.decode(pattern::build));
         }
-        int parallel =
-                root.number("maxParallel", root.number("max-parallelism", MachineBehaviorSpec.DEFAULT_MAX_PARALLELISM));
+        int defaultMaxParallel = Math.max(1, MMCEUConfig.current.parallel.maxMachineParallelism);
+        int parallel = root.number("maxParallel", root.number("max-parallelism", defaultMaxParallel));
         int internal = root.number("internalParallelism", root.number("internal-parallelism", 1));
         if (internal < 1) {
             throw root.field(root.has("internalParallelism") ? "internalParallelism" : "internal-parallelism")
@@ -124,7 +129,7 @@ final class MachineJsonParser {
                     .error("Expected positive parallel limit");
         }
         MachineBehaviorSpec behavior = new MachineBehaviorSpec(
-                root.flag("parallelizable", true),
+                root.flag("parallelizable", MMCEUConfig.current.parallel.machineParallelizeEnabledByDefault),
                 internal,
                 parallel,
                 root.has("failure-action")

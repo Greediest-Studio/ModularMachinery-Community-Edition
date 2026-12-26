@@ -23,6 +23,7 @@ import com.shiver.mmceu.compat.crafttweaker.event.RecipeStartEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.RecipeTickEvent;
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import com.shiver.mmceu.compat.magic.MagicResourceType;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.hatch.resource.*;
 import com.shiver.mmceu.recipe.adapter.AdapterRuleSpec;
@@ -49,7 +50,8 @@ public class RecipePrimer {
     private final int duration, priority;
     private int multipleParallelism = 1, maxParallelismModifier, recipeMaxParallelism = Integer.MAX_VALUE;
     private int maxThreads = Integer.MAX_VALUE;
-    private boolean parallelized = true, recipeTick, factoryTick;
+    private boolean parallelized = MMCEUConfig.current.parallel.recipeParallelizeEnabledByDefault;
+    private boolean recipeTick, factoryTick;
     private boolean parallelSet, multipleSet, bonusSet, capSet, maxThreadsSet, visibilitySet;
     protected boolean loadJei = true;
     protected String category = "";

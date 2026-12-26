@@ -3,6 +3,7 @@ package com.shiver.mmceu.hatch;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.hatch.behavior.RedstoneBehavior;
+import javax.annotation.Nullable;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockHorizontal;
 import net.minecraft.block.SoundType;
@@ -11,18 +12,28 @@ import net.minecraft.block.state.BlockStateContainer;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Items;
 import net.minecraft.item.EnumDyeColor;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemBlock;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.stats.StatList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
+import net.minecraft.util.NonNullList;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraftforge.fluids.FluidUtil;
 import net.minecraftforge.fluids.capability.CapabilityFluidHandler;
 
 public final class BlockHatch extends BlockHorizontal implements com.shiver.mmceu.api.structure.BlockMatcher.Colorable {
+    public static final String DROP_NBT_KEY = "MMCEUHatchData";
+
     @Override
     public boolean acceptsMachineColor() {
         return spec.colorable();
@@ -87,13 +98,68 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
                 .withProperty(FACING, placer.getHorizontalFacing().getOpposite());
     }
 
+    public ItemStack createDropStack(@Nullable TileHatch hatch) {
+        Item item = Item.getItemFromBlock(this);
+        ItemStack stack = item == Items.AIR ? new ItemStack(new ItemBlock(this)) : new ItemStack(item);
+        if (hatch != null && hatch.preservesNbtOnDrop() && hatch.hasDropNbtData()) {
+            NBTTagCompound tag = new NBTTagCompound();
+            hatch.writeDropNbt(tag);
+            if (!tag.isEmpty()) {
+                stack.setTagCompound(tag);
+            }
+        }
+        return stack;
+    }
+
     @Override
     public void onBlockPlacedBy(
-            World world, BlockPos pos, IBlockState state, EntityLivingBase placer, net.minecraft.item.ItemStack stack) {
+            World world, BlockPos pos, IBlockState state, EntityLivingBase placer, ItemStack stack) {
         super.onBlockPlacedBy(world, pos, state, placer, stack);
         if (!world.isRemote && world.getTileEntity(pos) instanceof TileHatch hatch) {
+            if (hatch.preservesNbtOnDrop() && stack.hasTagCompound()) {
+                hatch.readDropNbt(stack.getTagCompound());
+            }
             hatch.placedBy(placer);
         }
+    }
+
+    @Override
+    public boolean removedByPlayer(
+            IBlockState state, World world, BlockPos pos, EntityPlayer player, boolean willHarvest) {
+        if (willHarvest && world.getTileEntity(pos) instanceof TileHatch hatch && hatch.preservesNbtOnDrop()) {
+            return true;
+        }
+        return super.removedByPlayer(state, world, pos, player, willHarvest);
+    }
+
+    @Override
+    public void harvestBlock(
+            World world,
+            EntityPlayer player,
+            BlockPos pos,
+            IBlockState state,
+            @Nullable TileEntity te,
+            ItemStack stack) {
+        if (te instanceof TileHatch hatch && hatch.preservesNbtOnDrop()) {
+            player.addStat(StatList.getBlockStats(this));
+            player.addExhaustion(0.005F);
+            if (!world.isRemote) {
+                spawnAsEntity(world, pos, createDropStack(hatch));
+            }
+            world.setBlockToAir(pos);
+            return;
+        }
+        super.harvestBlock(world, player, pos, state, te, stack);
+    }
+
+    @Override
+    public void getDrops(
+            NonNullList<ItemStack> drops, IBlockAccess world, BlockPos pos, IBlockState state, int fortune) {
+        if (world.getTileEntity(pos) instanceof TileHatch hatch && hatch.preservesNbtOnDrop()) {
+            drops.add(createDropStack(hatch));
+            return;
+        }
+        super.getDrops(drops, world, pos, state, fortune);
     }
 
     @Override
@@ -130,7 +196,7 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
     public void breakBlock(World world, BlockPos pos, IBlockState state) {
         if (!world.isRemote) {
             TileEntity tile = world.getTileEntity(pos);
-            if (tile instanceof TileHatch hatch) {
+            if (tile instanceof TileHatch hatch && !hatch.preservesNbtOnDrop()) {
                 hatch.dropContents(world, pos);
             }
         }

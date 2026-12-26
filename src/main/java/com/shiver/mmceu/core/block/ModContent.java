@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.shiver.mmceu.core.MMCEUCreativeTab;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.item.*;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.hatch.*;
@@ -72,6 +73,9 @@ public final class ModContent {
     }
 
     public static List<BlockController> discoverDedicatedControllers(Path machineryDir) {
+        if (MMCEUConfig.current.general.onlyOneMachineController) {
+            return Collections.emptyList();
+        }
         List<BlockController> created = scanDedicatedControllers(machineryDir);
         for (BlockController block : created) {
             addDedicatedController(block);
@@ -81,7 +85,7 @@ public final class ModContent {
 
     public static List<BlockController> registerDedicatedController(
             ResourceLocation machineId, String displayName, int color, boolean hasFactory, boolean factoryOnly) {
-        if (controllersLocked) {
+        if (controllersLocked || MMCEUConfig.current.general.onlyOneMachineController) {
             return Collections.emptyList();
         }
         List<BlockController> created =
@@ -148,7 +152,11 @@ public final class ModContent {
                 String display = readString(obj, "localizedname", readString(obj, "localizedName", id.getPath()));
                 int color = parseColor(obj);
                 boolean factoryOnly = readBool(obj, "factory-only", false);
-                boolean hasFactory = factoryOnly || readBool(obj, "has-factory", obj.has("max-threads"));
+                boolean hasFactory = factoryOnly
+                        || readBool(
+                                obj,
+                                "has-factory",
+                                obj.has("max-threads") || MMCEUConfig.current.factory.enableFactoryControllerByDefault);
                 for (BlockController ctrl : buildDedicatedControllers(id, display, color, hasFactory, factoryOnly)) {
                     seen.putIfAbsent(ctrl.getRegistryName(), ctrl);
                 }
@@ -190,8 +198,9 @@ public final class ModContent {
     }
 
     private static int parseColor(JsonObject obj) {
+        int fallback = MMCEUConfig.current.client.generalCasingColor & 0xffffff;
         if (!obj.has("color") || !obj.get("color").isJsonPrimitive()) {
-            return 0xffffff;
+            return fallback;
         }
         try {
             if (obj.get("color").getAsJsonPrimitive().isNumber()) {
@@ -200,7 +209,7 @@ public final class ModContent {
             String hex = obj.get("color").getAsString().trim().replaceFirst("^(#|0[xX])", "");
             return Integer.parseInt(hex, 16) & 0xffffff;
         } catch (RuntimeException ignored) {
-            return 0xffffff;
+            return fallback;
         }
     }
 

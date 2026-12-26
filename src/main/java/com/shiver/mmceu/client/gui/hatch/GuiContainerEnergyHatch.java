@@ -2,6 +2,7 @@ package com.shiver.mmceu.client.gui.hatch;
 
 import com.shiver.mmceu.client.gui.container.HatchContainer;
 import java.util.Collections;
+import java.util.Locale;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.nbt.NBTTagCompound;
@@ -19,6 +20,28 @@ public final class GuiContainerEnergyHatch extends GuiContainerBase<HatchContain
         container.positionOriginal(null, 0, 8, 84);
     }
 
+    static String localizeUnit(String unit) {
+        if (unit == null || unit.isEmpty() || "FE".equals(unit)) {
+            return "FE";
+        }
+        int sep = unit.indexOf(' ');
+        String base = sep >= 0 ? unit.substring(0, sep) : unit;
+        String suffix = sep >= 0 ? unit.substring(sep) : "";
+        String lower = base.toLowerCase(Locale.ROOT);
+        if ("gp".equals(lower)) {
+            lower = "grid_power";
+        }
+        String jeiKey = "jei.mmceu." + lower;
+        if (I18n.hasKey(jeiKey)) {
+            return I18n.format(jeiKey) + suffix;
+        }
+        String infoKey = "info.modularmachinery." + lower.replace("_", "");
+        if (I18n.hasKey(infoKey)) {
+            return I18n.format(infoKey) + suffix;
+        }
+        return unit;
+    }
+
     @Override
     protected void renderHoveredToolTip(int mouseX, int mouseY) {
         super.renderHoveredToolTip(mouseX, mouseY);
@@ -34,7 +57,7 @@ public final class GuiContainerEnergyHatch extends GuiContainerBase<HatchContain
             }
             String line = "FE".equals(unit)
                     ? I18n.format("tooltip.energyhatch.charge", formatNumber(current), formatNumber(max), "FE")
-                    : formatNumber(current) + " / " + formatNumber(max) + " " + unit;
+                    : formatNumber(current) + " / " + formatNumber(max) + " " + localizeUnit(unit);
             drawHoveringText(Collections.singletonList(line), mouseX, mouseY);
         }
     }

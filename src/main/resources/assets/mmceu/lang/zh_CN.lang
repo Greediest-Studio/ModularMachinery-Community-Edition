@@ -1,4 +1,4 @@
-itemGroup.mmceu=模块化机械：终极社区版
+itemGroup.mmceu=模块化机械：社区非官方版
 
 gui.controller.blueprint=找到蓝图：%s
 gui.controller.blueprint.none=无
@@ -292,17 +292,13 @@ item.mmceu.itemmodularium.name=模块化合金锭
 item.mmceu.itemconstructtool.name=建造选择工具
 item.mmceu.machine_projector.name=机器结构投影仪
 
-block.mmceu.crushing_wheels.name=粉碎轮
+tile.mmceu.crushing_wheels.name=粉碎轮
 
 tile.mmceu.blockcontroller.name=机械控制器
 tile.mmceu.machinecontroller.name=%s控制器
-tile.mmceu.machinecontroller.deprecated.tip.0=模块化控制器兼容将会在未来的版本被移除。
-tile.mmceu.machinecontroller.deprecated.tip.1=请联系整合包作者将控制器转移至 MMCE 的控制器中。
 
 tile.mmceu.blockfactorycontroller.name=工厂控制器
 
-# 工厂系统的扩展性太强了，直接叫工厂控制器可能显得不够科幻。
-# 你也可以自行修改名称。
 tile.mmceu.machinefactorycontroller.name=%s集成控制器
 
 tile.mmceu.blockcasing.plain.name=机械外壳
@@ -312,106 +308,12 @@ tile.mmceu.blockcasing.gearbox.name=机械齿轮箱
 tile.mmceu.blockcasing.reinforced.name=强化机械外壳
 tile.mmceu.blockcasing.circuitry.name=机械电路板
 
-tile.mmceu.blockinputbus.tiny.name=微型物品输入仓
-tile.mmceu.blockinputbus.small.name=小型物品输入仓
-tile.mmceu.blockinputbus.normal.name=中型物品输入仓
-tile.mmceu.blockinputbus.reinforced.name=强化物品输入仓
-tile.mmceu.blockinputbus.big.name=大型物品输入仓
-tile.mmceu.blockinputbus.huge.name=巨型物品输入仓
-tile.mmceu.blockinputbus.ludicrous.name=超级物品输入仓
-
-tile.mmceu.blockoutputbus.tiny.name=微型物品输出仓
-tile.mmceu.blockoutputbus.small.name=小型物品输出仓
-tile.mmceu.blockoutputbus.normal.name=中型物品输出仓
-tile.mmceu.blockoutputbus.reinforced.name=强化物品输出仓
-tile.mmceu.blockoutputbus.big.name=大型物品输出仓
-tile.mmceu.blockoutputbus.huge.name=巨型物品输出仓
-tile.mmceu.blockoutputbus.ludicrous.name=超级物品输出仓
-
-tile.mmceu.blockfluidinputhatch.tiny.name=微型流体输入仓
-tile.mmceu.blockfluidinputhatch.small.name=小型流体输入仓
-tile.mmceu.blockfluidinputhatch.normal.name=中型流体输入仓
-tile.mmceu.blockfluidinputhatch.reinforced.name=强化流体输入仓
-tile.mmceu.blockfluidinputhatch.big.name=大型流体输入仓
-tile.mmceu.blockfluidinputhatch.huge.name=巨型流体输入仓
-tile.mmceu.blockfluidinputhatch.ludicrous.name=超级流体输入仓
-tile.mmceu.blockfluidinputhatch.vacuum.name=真空流体输入仓
-
-tile.mmceu.blockfluidoutputhatch.tiny.name=微型流体输出仓
-tile.mmceu.blockfluidoutputhatch.small.name=小型流体输出仓
-tile.mmceu.blockfluidoutputhatch.normal.name=中型流体输出仓
-tile.mmceu.blockfluidoutputhatch.reinforced.name=强化流体输出仓
-tile.mmceu.blockfluidoutputhatch.big.name=大型流体输出仓
-tile.mmceu.blockfluidoutputhatch.huge.name=巨型流体输出仓
-tile.mmceu.blockfluidoutputhatch.ludicrous.name=超级流体输出仓
-tile.mmceu.blockfluidoutputhatch.vacuum.name=真空流体输出仓
-
-tile.mmceu.blockenergyinputhatch.tiny.name=微型能源输入仓
-tile.mmceu.blockenergyinputhatch.small.name=小型能源输入仓
-tile.mmceu.blockenergyinputhatch.normal.name=中型能源输入仓
-tile.mmceu.blockenergyinputhatch.reinforced.name=强化能源输入仓
-tile.mmceu.blockenergyinputhatch.big.name=大型能源输入仓
-tile.mmceu.blockenergyinputhatch.huge.name=巨型能源输入仓
-tile.mmceu.blockenergyinputhatch.ludicrous.name=超级能源输入仓
-tile.mmceu.blockenergyinputhatch.ultimate.name=终极能源输入仓
-
-tile.mmceu.blockenergyoutputhatch.tiny.name=微型能源输出仓
-tile.mmceu.blockenergyoutputhatch.small.name=小型能源输出仓
-tile.mmceu.blockenergyoutputhatch.normal.name=中型能源输出仓
-tile.mmceu.blockenergyoutputhatch.reinforced.name=强化能源输出仓
-tile.mmceu.blockenergyoutputhatch.big.name=大型能源输出仓
-tile.mmceu.blockenergyoutputhatch.huge.name=巨型能源输出仓
-tile.mmceu.blockenergyoutputhatch.ludicrous.name=超级能源输出仓
-tile.mmceu.blockenergyoutputhatch.ultimate.name=终极能源输出仓
-
-tile.mmceu.blocksmartinterface.number.name=智能数据接口（数值）
-tile.mmceu.blocksmartinterface.string.name=智能数据接口（字符串）
-
-tile.mmceu.blockparallelcontroller.normal.name=§a并行控制器
-tile.mmceu.blockparallelcontroller.reinforced.name=§6强化并行控制器
-tile.mmceu.blockparallelcontroller.elite.name=§b精英并行控制器
-tile.mmceu.blockparallelcontroller.super.name=§5超级并行控制器
-tile.mmceu.blockparallelcontroller.ultimate.name=§c终极并行控制器
 tile.mmceu.blockparallelcontroller.tip=最多可以同时运行 §a%s§7 个相同配方。
 tile.mmceu.parallel_equalizer_hatch.name=并行均分仓
 tile.mmceu.parallel_equalizer_hatch.tip=将机器的并行数平均分配给工厂线程。
-
-tile.mmceu.blockupgradebus.normal.name=§a升级总线
-tile.mmceu.blockupgradebus.reinforced.name=§6强化升级总线
-tile.mmceu.blockupgradebus.elite.name=§b精英升级总线
-tile.mmceu.blockupgradebus.super.name=§5超级升级总线
-tile.mmceu.blockupgradebus.ultimate.name=§e终极升级总线
 tile.mmceu.blockupgradebus.tip=最多可以放置 §a%s§7 种不同的升级。
 
-tile.mmceu.blockmeitemoutputbus.name=ME机械物品输出总线
-tile.mmceu.blockmeiteminputbus.name=ME机械物品输入总线
-tile.mmceu.blockmefluidoutputbus.name=ME机械流体输出总线
-tile.mmceu.blockmefluidinputbus.name=ME机械流体输入总线
-tile.mmceu.blockmegasoutputbus.name=ME机械气体输出总线
-tile.mmceu.blockmegasinputbus.name=ME机械气体输入总线
-tile.mmceu.blockmepatternprovider.name=ME机械样板供应器
-tile.mmceu.blockmepatternmirrorimage.name=ME机械样板镜像
-
 info.modularmachinery.lifeessence=生命源质
-
-tile.mmceu.blockwillproviderinput.name=恶魔意志输入仓
-tile.mmceu.blockwillprovideroutput.name=恶魔意志输出仓
-tile.mmceu.blocklifeessenceproviderinput.name=生命源质输入仓
-tile.mmceu.blocklifeessenceprovideroutput.name=生命源质输出仓
-tile.mmceu.blockaspectproviderinput.name=源质输入仓
-tile.mmceu.blockaspectprovideroutput.name=源质输出仓
-tile.mmceu.blockgridproviderinput.name=GP输入仓
-tile.mmceu.blockgridprovideroutput.name=GP输出仓
-tile.mmceu.blockstarlightproviderinput.name=星能聚集仓
-tile.mmceu.blockstarlightprovideroutput.name=星能发散仓
-tile.mmceu.blockconstellationprovider.name=星座检测仓
-tile.mmceu.blockauraproviderinput.name=灵气输入仓
-tile.mmceu.blockauraprovideroutput.name=灵气输出仓
-tile.mmceu.blockrainbowprovider.name=彩虹输入仓
-tile.mmceu.blockmanaproviderinput.name=魔力输入仓
-tile.mmceu.blockmanaprovideroutput.name=魔力输出仓
-tile.mmceu.blockimpetusproviderinput.name=元动输入接口
-tile.mmceu.blockimpetusprovideroutput.name=元动输出接口
 
 tooltip.modularmachinery.machine_projector.controls=§7右键控制器: 吸附投影 | 右键空气: 锁定/解锁 | 潜行+右键空气: 清除投影
 
@@ -461,9 +363,6 @@ mmce.world_preview.action.cancelled=§7已取消结构投影定位
 mmce.world_preview.action.cleared=§7已清除世界结构投影
 mmce.world_preview.action.completed=§a结构 [%s] 已全部搭建完成，自动清除投影！
 
-# Modular Magic
-
-# MMCEU 统一仓室本地化键
 tile.mmceu.item_input_tiny.name=微型物品输入总线
 tile.mmceu.item_input_small.name=小型物品输入总线
 tile.mmceu.item_input_normal.name=普通物品输入总线
@@ -540,7 +439,6 @@ tile.mmceu.will_output.name=恶魔意志输出仓
 jei.category.mmceu.preview=机械结构预览
 jei.category.mmceu.recipes=模块化机械配方
 
-# 阶段 A：缺失 GUI、提示、条件、诊断、TOP 与命令本地化键
 gui.preview.button.project=投影结构
 tooltip.machinery.blueprint=机械：%s
 craftcheck.item.input=输入
@@ -549,12 +447,6 @@ mmceu.thread_limit=已达到工厂线程上限
 mmceu.item_check=物品校验未通过
 mmceu.not_damageable=物品无法消耗耐久
 mmceu.invalid_modified_item=物品修饰器返回了无效物品
-mmceu.condition.altitude=未满足高度条件
-mmceu.condition.biome=未满足生物群系条件
-mmceu.condition.custom_data=未满足自定义数据条件
-mmceu.condition.dimension=未满足维度条件
-mmceu.condition.time_of_day=未满足时间条件
-mmceu.condition.weather=未满足天气条件
 
 gui.diagnostic.tab.overview=概览
 gui.diagnostic.tab.faults=诊断与修饰器
@@ -590,8 +482,6 @@ gui.diagnostic.timing_short=平均 %s / P99 %s µs
 
 gui.hatch.unit.parallel=并行
 gui.hatch.group_id=分组 %s
-gui.hatch.filter_tooltip=过滤：%s ×%s
-gui.hatch.search_placeholder=搜索物品
 
 jei.mmceu.recipe.header=并行 %s  模式 %s  %st
 jei.mmceu.recipe.mode_any=任意
@@ -728,7 +618,6 @@ command.mmceu.reload.success=MMCEU 注册表已发布（%s 个错误，%s 个警
 command.mmceu.reload.rejected=MMCEU 重载被拒绝，注册表未变更（%s 个错误，%s 个警告）
 command.mmceu.reload.diagnostic=%s
 
-# Phase B: Multi-tier Control Hatches, Equalizer, Construct Tool Selection & Syntax Command
 tile.mmceu.parallel_controller_normal.name=§a普通并行控制器
 tile.mmceu.parallel_controller_reinforced.name=§6强化并行控制器
 tile.mmceu.parallel_controller_elite.name=§b精英并行控制器

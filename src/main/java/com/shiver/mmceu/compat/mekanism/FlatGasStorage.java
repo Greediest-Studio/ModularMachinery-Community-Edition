@@ -21,9 +21,19 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
     private long revision;
     private Runnable listener;
     private BooleanSupplier fillGuard;
+    private Object exclusiveLock;
 
     public void setFillGuard(@Nullable BooleanSupplier guard) {
         fillGuard = guard;
+    }
+
+    public void setExclusiveLock(@Nullable Object lock) {
+        exclusiveLock = lock;
+    }
+
+    @Nullable
+    public Object exclusiveLock() {
+        return exclusiveLock;
     }
 
     public FlatGasStorage(int count, int capacity) {
@@ -151,6 +161,7 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
         FlatGasStorage copy = new FlatGasStorage(tanks.length, capacity, oneGasOneSlot);
         System.arraycopy(tanks, 0, copy.tanks, 0, tanks.length);
         copy.fillGuard = fillGuard;
+        copy.exclusiveLock = exclusiveLock;
         return copy;
     }
 

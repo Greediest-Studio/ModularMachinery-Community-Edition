@@ -128,6 +128,10 @@ public final class StorageBehaviors {
 
         public void read(FlatFluidStorage storage, NBTTagCompound tag) {
             FluidStack[] contents = new FluidStack[storage.getTankCount()];
+            if (!storage.canAcceptMutuallyExclusive()) {
+                storage.restoreContents(contents);
+                return;
+            }
             Set<Fluid> seen = storage.isOneFluidOneSlot() ? new HashSet<>() : null;
             NBTTagList entries = tag.getTagList("Fluids", 10);
             for (int i = 0; i < entries.tagCount(); i++) {

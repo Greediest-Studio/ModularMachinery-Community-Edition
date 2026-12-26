@@ -18,7 +18,6 @@ public final class GuiContainerSmartInterface extends GuiContainerBase<HatchCont
     private GuiTextField typeField;
     private GuiTextField textField;
     private double lastSyncedNumber = Double.NaN;
-    private String lastSyncedString = null;
     private String lastSyncedType = null;
 
     public GuiContainerSmartInterface(HatchContainer container) {
@@ -39,29 +38,15 @@ public final class GuiContainerSmartInterface extends GuiContainerBase<HatchCont
         typeField.setText(rawType);
 
         textField = new GuiTextField(0, fontRenderer, guiLeft + 98, guiTop + 35, 70, 12);
-        textField.setMaxStringLength(isStringMode() ? 64 : 16);
-        if (isStringMode()) {
-            String cur = currentStringValue();
-            lastSyncedString = cur;
-            textField.setText(cur);
-        } else {
-            double cur = currentValue();
-            lastSyncedNumber = cur;
-            textField.setText(formatValue(cur));
-        }
+        textField.setMaxStringLength(16);
+        double cur = currentValue();
+        lastSyncedNumber = cur;
+        textField.setText(formatValue(cur));
         addButton(new GuiButton(0, guiLeft + 120, guiTop + 56, 48, 20, I18n.format("gui.done")));
-    }
-
-    private boolean isStringMode() {
-        return container.syncedData().getBoolean("SmartStringMode");
     }
 
     private double currentValue() {
         return container.syncedData().getDouble("SmartValue");
-    }
-
-    private String currentStringValue() {
-        return container.syncedData().getString("SmartStringValue");
     }
 
     private static String formatValue(double value) {
@@ -78,7 +63,7 @@ public final class GuiContainerSmartInterface extends GuiContainerBase<HatchCont
     }
 
     private String displayValue() {
-        return isStringMode() ? currentStringValue() : formatValue(currentValue());
+        return formatValue(currentValue());
     }
 
     private void commitTypeField() {
@@ -89,10 +74,6 @@ public final class GuiContainerSmartInterface extends GuiContainerBase<HatchCont
     }
 
     private void commitValueField() {
-        if (isStringMode()) {
-            MMCEUNetwork.CHANNEL.sendToServer(HatchAction.setText(container.windowId, 1, textField.getText()));
-            return;
-        }
         try {
             float val = Float.parseFloat(textField.getText().trim());
             if (!Float.isFinite(val)) {
@@ -166,8 +147,7 @@ public final class GuiContainerSmartInterface extends GuiContainerBase<HatchCont
                 textField.setFocused(false);
                 return;
             }
-            if (isStringMode()
-                    || Character.isDigit(typedChar)
+            if (Character.isDigit(typedChar)
                     || typedChar == '-'
                     || typedChar == '.'
                     || typedChar == 'E'
@@ -197,21 +177,11 @@ public final class GuiContainerSmartInterface extends GuiContainerBase<HatchCont
                 typeField.setText(curType);
             }
         }
-        if (isStringMode()) {
-            String cur = currentStringValue();
-            if (!cur.equals(lastSyncedString)) {
-                lastSyncedString = cur;
-                if (!textField.isFocused()) {
-                    textField.setText(cur);
-                }
-            }
-        } else {
-            double cur = currentValue();
-            if (cur != lastSyncedNumber) {
-                lastSyncedNumber = cur;
-                if (!textField.isFocused()) {
-                    textField.setText(formatValue(cur));
-                }
+        double cur = currentValue();
+        if (cur != lastSyncedNumber) {
+            lastSyncedNumber = cur;
+            if (!textField.isFocused()) {
+                textField.setText(formatValue(cur));
             }
         }
     }
@@ -249,7 +219,7 @@ public final class GuiContainerSmartInterface extends GuiContainerBase<HatchCont
 
     private String valueLine(String format) {
         if (!format.isEmpty()) {
-            Object value = isStringMode() ? currentStringValue() : (float) currentValue();
+            float value = (float) currentValue();
             try {
                 String text = I18n.hasKey(format) ? I18n.format(format, value) : String.format(format, value);
                 if (!text.startsWith("Format error: ")) {

@@ -7,41 +7,18 @@ import java.util.Objects;
 import net.minecraft.nbt.NBTTagCompound;
 
 public final class SmartInterfaceBehavior implements HatchBehavior {
-    public enum ValueMode {
-        NUMBER,
-        STRING
-    }
-
-    private final ValueMode mode;
     private HatchContext host;
     private String typeKey = "";
     private float value;
-    private String stringValue = "";
-
-    public SmartInterfaceBehavior() {
-        this(ValueMode.NUMBER);
-    }
-
-    public SmartInterfaceBehavior(ValueMode mode) {
-        this.mode = Objects.requireNonNull(mode);
-    }
 
     @Override
     public SmartInterfaceBehavior newInstance() {
-        return new SmartInterfaceBehavior(mode);
+        return new SmartInterfaceBehavior();
     }
 
     @Override
     public void onAttach(HatchContext ctx) {
         host = ctx;
-    }
-
-    public ValueMode valueMode() {
-        return mode;
-    }
-
-    public boolean isStringMode() {
-        return mode == ValueMode.STRING;
     }
 
     public String typeKey() {
@@ -50,10 +27,6 @@ public final class SmartInterfaceBehavior implements HatchBehavior {
 
     public float value() {
         return value;
-    }
-
-    public String stringValue() {
-        return stringValue;
     }
 
     public void setTypeKey(String key) {
@@ -82,32 +55,15 @@ public final class SmartInterfaceBehavior implements HatchBehavior {
         }
     }
 
-    public void setString(String key, String text) {
-        Objects.requireNonNull(key);
-        Objects.requireNonNull(text);
-        if (typeKey.equals(key) && stringValue.equals(text)) {
-            return;
-        }
-        typeKey = key;
-        stringValue = text;
-        if (host != null) {
-            host.notifyContentChanged(ResourceMask.CONTROL);
-        }
-    }
-
     @Override
     public void writeToNbt(HatchContext ctx, NBTTagCompound tag) {
         tag.setString("Type", typeKey);
         tag.setFloat("Value", value);
-        if (mode == ValueMode.STRING || !stringValue.isEmpty()) {
-            tag.setString("StringValue", stringValue);
-        }
     }
 
     @Override
     public void readFromNbt(HatchContext ctx, NBTTagCompound tag) {
         typeKey = tag.getString("Type");
         value = tag.getFloat("Value");
-        stringValue = tag.hasKey("StringValue") ? tag.getString("StringValue") : "";
     }
 }

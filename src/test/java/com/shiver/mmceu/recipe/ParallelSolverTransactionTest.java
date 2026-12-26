@@ -139,25 +139,31 @@ public class ParallelSolverTransactionTest {
 
     @Test
     public void startupAndTickEnergyShareABalanceButOnlyTheRateScales() {
-        LongEnergyStorage buffer = new LongEnergyStorage(100);
-        buffer.setEnergyLong(49);
-        RecipeInventory inv = inventory().add(ENERGY, INPUT, "", 0, buffer).build();
-        CompiledRecipe r = recipe("mixed")
-                .duration(8)
-                .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(5, false)))
-                .add(new RecipeRequirement<>(
-                        ENERGY, INPUT, new EnergyRequirementStack(10, true), true, 1, "", true, false))
-                .build(TYPES::ordinalOf);
-        modifiers.set(ModifierLedger.Layer.UPGRADE, 1, new ModifierLedger.Factor(2, 1, 1, 0.5));
-        assertEquals(1, solver.solve(r, query(inv)).parallel);
-        buffer.setEnergyLong(50);
-        Match match = solver.solve(r, query(inv));
-        assertEquals(2, match.parallel);
-        RecipeExecution exec = match.execution();
-        assertTrue(exec.start());
-        assertEquals(40, buffer.getEnergyLong());
-        assertEquals(BlockingReason.NONE, exec.bind(inv).debit());
-        assertEquals(0, buffer.getEnergyLong());
+        boolean previous = MMCEUConfig.current.server.enableDurationMultiplier;
+        MMCEUConfig.current.server.enableDurationMultiplier = true;
+        try {
+            LongEnergyStorage buffer = new LongEnergyStorage(100);
+            buffer.setEnergyLong(49);
+            RecipeInventory inv = inventory().add(ENERGY, INPUT, "", 0, buffer).build();
+            CompiledRecipe r = recipe("mixed")
+                    .duration(8)
+                    .add(new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(5, false)))
+                    .add(new RecipeRequirement<>(
+                            ENERGY, INPUT, new EnergyRequirementStack(10, true), true, 1, "", true, false))
+                    .build(TYPES::ordinalOf);
+            modifiers.set(ModifierLedger.Layer.UPGRADE, 1, new ModifierLedger.Factor(2, 1, 1, 0.5));
+            assertEquals(1, solver.solve(r, query(inv)).parallel);
+            buffer.setEnergyLong(50);
+            Match match = solver.solve(r, query(inv));
+            assertEquals(2, match.parallel);
+            RecipeExecution exec = match.execution();
+            assertTrue(exec.start());
+            assertEquals(40, buffer.getEnergyLong());
+            assertEquals(BlockingReason.NONE, exec.bind(inv).debit());
+            assertEquals(0, buffer.getEnergyLong());
+        } finally {
+            MMCEUConfig.current.server.enableDurationMultiplier = previous;
+        }
     }
 
     @Test
@@ -956,6 +962,8 @@ public class ParallelSolverTransactionTest {
 
     @Test
     public void ledgerRebindsRunningEnergyOnSpeedChangesAndHonorsAttemptFactors() throws Exception {
+        boolean previous = MMCEUConfig.current.server.enableDurationMultiplier;
+        MMCEUConfig.current.server.enableDurationMultiplier = true;
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             LongEnergyStorage energy = f.hatches[0].storage.getEnergy();
             energy.setEnergyLong(300);
@@ -986,6 +994,8 @@ public class ParallelSolverTransactionTest {
             assertEquals(260, energy.getEnergyLong());
             assertEquals(3, tile.slots().get(0).elapsedTicks());
             tile.detach();
+        } finally {
+            MMCEUConfig.current.server.enableDurationMultiplier = previous;
         }
     }
 }

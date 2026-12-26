@@ -1,6 +1,7 @@
 package com.shiver.mmceu.compat.fluxnetworks;
 
 import com.shiver.mmceu.compat.ICompatPlugin;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.AutoIOBehavior;
@@ -25,6 +26,9 @@ public final class FluxNetworksCompatPlugin implements ICompatPlugin {
 
     @Override
     public void init() {
+        if (!MMCEUConfig.current.general.enableFluxNetworksIntegration) {
+            return;
+        }
         if (!TileEntityHandler.tileEnergyHandlers.contains(BRIDGE)) {
             TileEntityHandler.tileEnergyHandlers.add(0, BRIDGE);
         }

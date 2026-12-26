@@ -727,31 +727,31 @@ public class MEHatchTransferBehaviorTest {
         FlatItemStorage items = tile.findStorageHandler(FlatItemStorage.class);
         tile.setFilter(0, new ItemStack(Items.COAL), 1);
         items.setStackInSlot(0, new ItemStack(Items.APPLE, 300000));
+        assertTrue(tile.preservesNbtOnDrop());
+        assertTrue(tile.hasDropNbtData());
         tile.dropContents(world, BlockPos.ORIGIN);
-        assertEquals(300000, network.itemsSent);
+        assertEquals(0, network.itemsSent);
         assertTrue(world.dropped.isEmpty());
-        network.limit = 800;
-        items.setStackInSlot(0, new ItemStack(Items.APPLE, 930));
-        tile.dropContents(world, BlockPos.ORIGIN);
-        assertEquals(300800, network.itemsSent);
-        assertEquals(3, world.dropped.size());
-        assertEquals(130, world.dropped.stream().mapToInt(ItemStack::getCount).sum());
-        assertTrue(items.getSlotDirect(0).isEmpty());
-        node.disconnect();
-        items.setStackInSlot(0, new ItemStack(Items.APPLE, 5));
-        tile.dropContents(world, BlockPos.ORIGIN);
-        tile.dropContents(world, BlockPos.ORIGIN);
-        assertEquals(300800, network.itemsSent);
-        assertEquals(135, world.dropped.stream().mapToInt(ItemStack::getCount).sum());
+        assertEquals(300000, items.getSlotDirect(0).getCount());
+
+        com.shiver.mmceu.hatch.BlockHatch block = new com.shiver.mmceu.hatch.BlockHatch(tile.spec());
+        ItemStack dropped = block.createDropStack(tile);
+        assertTrue(dropped.hasTagCompound());
+        MEHatchTile restored = new MEHatchTile(tile.spec());
+        restored.readDropNbt(dropped.getTagCompound());
+        assertEquals(
+                300000,
+                restored.findStorageHandler(FlatItemStorage.class)
+                        .getSlotDirect(0)
+                        .getCount());
     }
 
     @Test
     public void largeOfflineDropResumesAfterWorldSaveWithoutAnEntityBurst() {
         DropWorld world = new DropWorld();
-        MEHatchTile tile = new MEHatchTile(SPECS.getById("mmceu:me_item_input"));
-        FlatItemStorage items = tile.findStorageHandler(FlatItemStorage.class);
+        FlatItemStorage items = new FlatItemStorage(16, Integer.MAX_VALUE);
         items.setStackInSlot(0, new ItemStack(Items.COAL, 64 * 67 + 1));
-        tile.dropContents(world, BlockPos.ORIGIN);
+        PendingItemDrops.drop(world, BlockPos.ORIGIN, items);
         assertTrue(items.getSlotDirect(0).isEmpty());
         assertEquals(64, world.dropped.size());
         String key = "mmceu_pending_drops";

@@ -7,7 +7,6 @@ import com.shiver.mmceu.hatch.TileHatch;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
 import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
-import com.shiver.mmceu.hatch.behavior.StorageBehavior;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
 import com.shiver.mmceu.machine.component.StructureHandle;
@@ -40,7 +39,6 @@ public final class HatchContainer extends PanelContainer {
     final int itemSlots;
     public final int filterCount;
     NBTTagCompound data = new NBTTagCompound();
-    private final Object storage;
     private final boolean readOnlyBuffer;
     private int[] bufferCounts = new int[0];
 
@@ -56,15 +54,13 @@ public final class HatchContainer extends PanelContainer {
                 hatch.maxFilterTarget(),
                 16,
                 hatch.ioRole() == HatchRole.OUTPUT ? GhostFilterModel.Mode.OUTPUT : GhostFilterModel.Mode.INPUT);
-        StorageBehavior<?> behavior = hatch.behavior(StorageBehavior.class);
-        storage = behavior == null ? null : behavior.handler();
         IItemHandlerModifiable guiHandler = hatch.guiItemHandler();
         HatchGuiSchema.Kind kind = schema.kind();
         boolean hasItemSlots = kind != HatchGuiSchema.Kind.ENERGY_BAR
                 && kind != HatchGuiSchema.Kind.HEADER_BAR
                 && kind != HatchGuiSchema.Kind.PARALLEL
                 && kind != HatchGuiSchema.Kind.SMART;
-        if (guiHandler != null && (hasItemSlots || (kind == HatchGuiSchema.Kind.GROUP && filterCount > 0))) {
+        if (guiHandler != null && hasItemSlots) {
             int maxSlots = Math.min(guiHandler.getSlots(), filterCount);
             for (int i = 0; i < maxSlots; i++) {
                 addSyncedSlot(guiHandler, i, -10000, -10000, true);
@@ -302,16 +298,12 @@ public final class HatchContainer extends PanelContainer {
         if (index == 0) {
             smart.setTypeKey(safe);
         } else if (index == 1) {
-            if (smart.isStringMode()) {
-                smart.setString(smart.typeKey(), text == null ? "" : text);
-            } else {
-                try {
-                    float parsed = Float.parseFloat(safe);
-                    if (Float.isFinite(parsed)) {
-                        smart.set(smart.typeKey(), parsed);
-                    }
-                } catch (NumberFormatException ignored) {
+            try {
+                float parsed = Float.parseFloat(safe);
+                if (Float.isFinite(parsed)) {
+                    smart.set(smart.typeKey(), parsed);
                 }
+            } catch (NumberFormatException ignored) {
             }
         }
     }
@@ -469,13 +461,6 @@ public final class HatchContainer extends PanelContainer {
             tag.setString("Unit", gauge.unit());
         }
         FlatFluidStorage tanks = hatch.findStorageHandler(FlatFluidStorage.class);
-        if (tanks == null && schema.kind() == HatchGuiSchema.Kind.GROUP) {
-            java.util.List<net.minecraftforge.fluids.capability.IFluidHandler> fluids = new java.util.ArrayList<>();
-            hatch.collectResourceHandlers(com.shiver.mmceu.hatch.resource.BuiltinResources.FLUID, fluids);
-            if (!fluids.isEmpty() && fluids.get(0) instanceof FlatFluidStorage) {
-                tanks = (FlatFluidStorage) fluids.get(0);
-            }
-        }
         if (tanks != null) {
             tag.setInteger("TankCount", tanks.getTankCount());
             for (int i = 0; i < tanks.getTankCount(); i++) {
@@ -512,10 +497,7 @@ public final class HatchContainer extends PanelContainer {
         if (smart != null) {
             tag.setString("SmartType", smart.typeKey() == null ? "" : smart.typeKey());
             tag.setDouble("SmartValue", smart.value());
-            tag.setBoolean("SmartStringMode", smart.isStringMode());
-            tag.setString("SmartStringValue", smart.stringValue() == null ? "" : smart.stringValue());
-            String displayVal = smart.isStringMode() ? smart.stringValue() : Float.toString(smart.value());
-            tag.setString("Value", smart.typeKey() + "  " + displayVal);
+            tag.setString("Value", smart.typeKey() + "  " + smart.value());
         }
         if (index != null
                 && (schema.kind() == HatchGuiSchema.Kind.UPGRADES || schema.kind() == HatchGuiSchema.Kind.SMART)) {

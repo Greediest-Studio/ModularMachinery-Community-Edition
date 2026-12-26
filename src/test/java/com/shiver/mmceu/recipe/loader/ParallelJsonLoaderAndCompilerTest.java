@@ -285,6 +285,8 @@ public class ParallelJsonLoaderAndCompilerTest {
         assertEquals(1, recipe.requiredModeMask);
         assertEquals("feed", recipe.input(0).get(0).selectorTag);
         assertTrue(recipe.hasPerTickRequirement);
+        boolean prevDur = com.shiver.mmceu.core.config.MMCEUConfig.current.server.enableDurationMultiplier;
+        com.shiver.mmceu.core.config.MMCEUConfig.current.server.enableDurationMultiplier = true;
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             RegistryHolder holder = new RegistryHolder();
             holder.swap(snapshot);
@@ -313,6 +315,8 @@ public class ParallelJsonLoaderAndCompilerTest {
             assertNull(h.getFluids().getTankDirect(0));
             assertEquals(1, h.getItems().countItemMeta(Items.GOLD_INGOT, 0));
             tile.detach();
+        } finally {
+            com.shiver.mmceu.core.config.MMCEUConfig.current.server.enableDurationMultiplier = prevDur;
         }
     }
 

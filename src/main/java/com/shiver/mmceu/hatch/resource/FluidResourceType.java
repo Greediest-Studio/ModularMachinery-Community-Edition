@@ -83,7 +83,7 @@ public final class FluidResourceType extends BaseResourceType<Fluid, FluidRequir
                 action = new NativeAction((FlatFluidStorage) handler);
                 tx.record(action);
             }
-            return action.stage(stack, requested, output);
+            return action.stage(stack, requested, output, tx);
         }
         ForgePlan plan = tx.find(handler, ForgePlan.class);
         if (plan == null) {
@@ -117,7 +117,11 @@ public final class FluidResourceType extends BaseResourceType<Fluid, FluidRequir
             working = storage.fork();
         }
 
-        long stage(FluidRequirementStack stack, long requested, boolean output) {
+        long stage(FluidRequirementStack stack, long requested, boolean output, TransactionLog tx) {
+            Object lock = output ? storage.exclusiveLock() : null;
+            if (lock != null && !tx.isExclusiveAvailable(lock, storage)) {
+                return 0;
+            }
             if (!output) {
                 if (inputs == null) {
                     inputs = new FluidLedger();
@@ -152,6 +156,9 @@ public final class FluidResourceType extends BaseResourceType<Fluid, FluidRequir
                 }
             }
             long moved = requested - left;
+            if (output && moved > 0 && lock != null) {
+                tx.claimExclusive(lock, storage);
+            }
             if (!output) {
                 check(inputs.tryDeduct(new FluidRequirementStack(stack.fluid(), stack.tag(), moved), 1));
             }

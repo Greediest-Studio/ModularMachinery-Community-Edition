@@ -344,6 +344,35 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         }
     }
 
+    public boolean preservesNbtOnDrop() {
+        return false;
+    }
+
+    public boolean hasDropNbtData() {
+        return false;
+    }
+
+    public void writeDropNbt(NBTTagCompound tag) {
+        NBTTagCompound data = writeToNBT(new NBTTagCompound());
+        data.removeTag("x");
+        data.removeTag("y");
+        data.removeTag("z");
+        data.removeTag("id");
+        data.removeTag("Revision");
+        tag.setTag(BlockHatch.DROP_NBT_KEY, data);
+    }
+
+    public void readDropNbt(NBTTagCompound tag) {
+        if (tag == null || !tag.hasKey(BlockHatch.DROP_NBT_KEY, 10)) {
+            return;
+        }
+        NBTTagCompound data = tag.getCompoundTag(BlockHatch.DROP_NBT_KEY).copy();
+        data.setInteger("x", pos.getX());
+        data.setInteger("y", pos.getY());
+        data.setInteger("z", pos.getZ());
+        readFromNBT(data);
+    }
+
     public void dropContents(World world, BlockPos pos) {
         if (behaviors == null) {
             return;

@@ -20,6 +20,14 @@ public final class BlockTooltips {
             return;
         }
         if (item.getBlock() instanceof BlockHatch hatch) {
+            if (stack.hasTagCompound() && stack.getTagCompound().hasKey(BlockHatch.DROP_NBT_KEY, 10)) {
+                String path = hatch.spec().id().getPath();
+                if ("me_item_input".equals(path) || "me_item_output".equals(path)) {
+                    event.getToolTip().add(TextFormatting.GRAY + I18n.format("gui.meitembus.nbt_stored"));
+                } else if ("me_pattern_provider".equals(path)) {
+                    event.getToolTip().add(TextFormatting.GRAY + I18n.format("gui.mepatternprovider.nbt_stored"));
+                }
+            }
             for (HatchSpec.Tooltip line : hatch.spec().tooltips()) {
                 String key = line.key;
                 Object[] values = line.values.toArray();

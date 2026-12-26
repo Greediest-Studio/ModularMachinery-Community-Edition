@@ -13,6 +13,7 @@ import com.shiver.mmceu.compat.crafttweaker.event.SmartInterfaceUpdateEvent;
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeFailureActions;
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import com.shiver.mmceu.compat.crafttweaker.value.SmartInterfaceType;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.recipe.loader.MachineDefinitionIR;
 import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
@@ -40,8 +41,9 @@ public class MachineBuilder {
     private final BlockArrayBuilder blocks = BlockArrayBuilder.newBuilder();
     private final List<MultiBlockModifierReplacement> modifiers = new ArrayList<>();
     final MachineEdits edits;
-    private boolean requires, factory, onlyFactory, even, parallel = true;
-    private int color = 0xffffff;
+    private boolean requires, factory, onlyFactory, even;
+    private boolean parallel = MMCEUConfig.current.parallel.machineParallelizeEnabledByDefault;
+    private int color = MMCEUConfig.current.client.generalCasingColor & 0xffffff;
     private RecipeFailureActions failure = RecipeFailureActions.STILL;
     private AxisAlignedBB bounds;
 
@@ -68,7 +70,7 @@ public class MachineBuilder {
         MachineBehaviorSpec behavior = new MachineBehaviorSpec(
                 parallel,
                 1,
-                MachineBehaviorSpec.DEFAULT_MAX_PARALLELISM,
+                Math.max(1, MMCEUConfig.current.parallel.maxMachineParallelism),
                 MachineBehaviorSpec.FailurePolicy.valueOf(failure.name()),
                 Collections.emptyList(),
                 false,
@@ -79,7 +81,9 @@ public class MachineBuilder {
                 getBlockArray().blueprint(modifiers),
                 behavior,
                 new MachineVisualSpec(null, false, bounds, color));
-        return edits.freeze(id).apply(base, factory || onlyFactory ? 2 : 1);
+        int defaultThreads =
+                factory || onlyFactory ? Math.max(1, MMCEUConfig.current.factory.defaultFactoryMaxThread) : 1;
+        return edits.freeze(id).apply(base, defaultThreads);
     }
 
     public Collection<SmartInterfaceType> interfaces() {
@@ -126,14 +130,15 @@ public class MachineBuilder {
                 localizedName,
                 false,
                 RecipeFailureActions.getDefaultAction(),
-                0xffffff,
+                MMCEUConfig.current.client.generalCasingColor & 0xffffff,
                 hasFactory,
                 factoryOnly);
     }
 
     @ZenMethod
     public static void registerMachine(String registryName, String localizedName) {
-        registerMachine(registryName, localizedName, false, false);
+        registerMachine(
+                registryName, localizedName, MMCEUConfig.current.factory.enableFactoryControllerByDefault, false);
     }
 
     @ZenMethod

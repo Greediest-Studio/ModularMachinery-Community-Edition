@@ -59,7 +59,7 @@ public final class GasResourceType extends BaseResourceType<Gas, GasRequirementS
             action = new Reservation(storage);
             tx.record(action);
         }
-        return action.stage(stack.gas(), requested, output);
+        return action.stage(stack.gas(), requested, output, tx);
     }
 
     private static final class Reservation implements TransactionLog.Action {
@@ -74,9 +74,17 @@ public final class GasResourceType extends BaseResourceType<Gas, GasRequirementS
             working = storage.fork();
         }
 
-        long stage(Gas gas, long requested, boolean output) {
+        long stage(Gas gas, long requested, boolean output, TransactionLog tx) {
             if (output) {
-                return working.fill(gas, requested, true);
+                Object lock = storage.exclusiveLock();
+                if (lock != null && !tx.isExclusiveAvailable(lock, storage)) {
+                    return 0;
+                }
+                long moved = working.fill(gas, requested, true);
+                if (moved > 0 && lock != null) {
+                    tx.claimExclusive(lock, storage);
+                }
+                return moved;
             }
             if (inputs == null) {
                 inputs = new GasLedger();

@@ -111,6 +111,9 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
             List<IFluidHandler> fluids = new ArrayList<>(1);
             ctx.collectResourceHandlers(BuiltinResources.FLUID, fluids);
             if (!fluids.isEmpty() && fluids.get(0) instanceof FlatFluidStorage fluidStorage) {
+                Object lock = new Object();
+                fluidStorage.setExclusiveLock(lock);
+                storage.setExclusiveLock(lock);
                 fluidStorage.setFillGuard(() -> storage.amount() == 0L);
                 storage.setFillGuard(fluidStorage::isEmpty);
             }

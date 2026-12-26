@@ -31,6 +31,11 @@ public final class PatternProviderTile extends TileHatchStatic
     private final AppEngInternalInventory patterns =
             new AppEngInternalInventory(this, PatternSlotTable.DEFAULT_SLOTS, 1) {
                 @Override
+                protected boolean eventsEnabled() {
+                    return world == null || !world.isRemote || enableClientEvents;
+                }
+
+                @Override
                 public boolean isItemValid(int slot, ItemStack stack) {
                     return !stack.isEmpty()
                             && stack.getItem() instanceof appeng.api.implementations.ICraftingPatternItem;
@@ -42,7 +47,14 @@ public final class PatternProviderTile extends TileHatchStatic
                 }
             };
     private final AENetworkProxy proxy = new AENetworkProxy(this, "proxy", ItemStack.EMPTY, true);
-    private final DualityInterface duality = new DualityInterface(proxy, this);
+    private DualityInterface duality;
+
+    private DualityInterface duality() {
+        if (duality == null) {
+            duality = new DualityInterface(proxy, this);
+        }
+        return duality;
+    }
 
     public PatternProviderTile() {
         proxy.setFlags(GridFlags.REQUIRE_CHANNEL);
@@ -76,7 +88,7 @@ public final class PatternProviderTile extends TileHatchStatic
 
     @Override
     public DualityInterface getInterfaceDuality() {
-        return duality;
+        return duality();
     }
 
     @Override
@@ -106,10 +118,10 @@ public final class PatternProviderTile extends TileHatchStatic
 
     @Override
     public void gridChanged() {
-        if (world == null || world.isRemote || duality == null) {
+        if (world == null || world.isRemote) {
             return;
         }
-        duality.gridChanged();
+        duality().gridChanged();
         MEGridNodeBehavior link = behavior(MEGridNodeBehavior.class);
         if (link == null) {
             return;
@@ -185,63 +197,44 @@ public final class PatternProviderTile extends TileHatchStatic
     }
 
     @Override
-    public void dropContents(net.minecraft.world.World world, net.minecraft.util.math.BlockPos pos) {
-        super.dropContents(world, pos);
-        dropAll(
-                patterns,
-                provider(),
-                stack -> net.minecraft.inventory.InventoryHelper.spawnItemStack(
-                        world, pos.getX(), pos.getY(), pos.getZ(), stack));
+    public boolean preservesNbtOnDrop() {
+        return true;
     }
 
-    public static void dropAll(
-            @javax.annotation.Nullable net.minecraftforge.items.IItemHandlerModifiable patterns,
-            @javax.annotation.Nullable MEPatternProviderBehavior prov,
-            java.util.function.Consumer<ItemStack> dropper) {
-        if (patterns != null) {
-            for (int i = 0; i < patterns.getSlots(); i++) {
-                ItemStack stack = patterns.getStackInSlot(i);
-                if (!stack.isEmpty()) {
-                    patterns.setStackInSlot(i, ItemStack.EMPTY);
-                    dropper.accept(stack.copy());
-                }
+    @Override
+    public boolean hasDropNbtData() {
+        for (int i = 0; i < patterns.getSlots(); i++) {
+            if (!patterns.getStackInSlot(i).isEmpty()) {
+                return true;
             }
         }
+        MEPatternProviderBehavior prov = provider();
         if (prov != null) {
-            PatternSlotTable table = prov.table();
-            drainItemStorage(table.singleItems(), dropper);
-            drainItemStorage(table.existingItems(), dropper);
-            for (int i = 0; i < table.size(); i++) {
-                PatternSlotTable.SlotBuffer slot = table.get(i);
-                if (slot != null) {
-                    drainItemStorage(slot.itemStorage(), dropper);
+            if (!prov.table().isEmpty() || prov.state().mode() != PatternBlockingStateMachine.Mode.DEFAULT) {
+                return true;
+            }
+            com.shiver.mmceu.hatch.storage.FlatItemStorage single = prov.table().singleItems();
+            for (int i = 0; i < single.getSlots(); i++) {
+                if (!single.getSlotDirect(i).isEmpty()) {
+                    return true;
                 }
             }
         }
+        com.shiver.mmceu.hatch.behavior.GroupInputBehavior group =
+                behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior.class);
+        return group != null && (group.isolated() || group.groupId() != spec().defaultGroupId());
     }
 
-    private static void drainItemStorage(
-            @javax.annotation.Nullable com.shiver.mmceu.hatch.storage.FlatItemStorage storage,
-            java.util.function.Consumer<ItemStack> dropper) {
-        if (storage == null) {
-            return;
-        }
-        for (int i = 0; i < storage.getSlots(); i++) {
-            ItemStack stack = storage.getSlotDirect(i);
-            if (stack.isEmpty()) {
-                continue;
-            }
-            ItemStack copy = stack.copy();
-            storage.setStackInSlot(i, ItemStack.EMPTY);
-            int max = Math.max(1, copy.getMaxStackSize());
-            int remaining = copy.getCount();
-            while (remaining > 0) {
-                int take = Math.min(remaining, max);
-                dropper.accept(net.minecraftforge.items.ItemHandlerHelper.copyStackWithSize(copy, take));
-                remaining -= take;
-            }
+    @Override
+    public void writeDropNbt(NBTTagCompound tag) {
+        super.writeDropNbt(tag);
+        if (tag.hasKey(BlockHatch.DROP_NBT_KEY, 10)) {
+            tag.getCompoundTag(BlockHatch.DROP_NBT_KEY).removeTag("proxy");
         }
     }
+
+    @Override
+    public void dropContents(net.minecraft.world.World world, net.minecraft.util.math.BlockPos pos) {}
 
     @Override
     public void onLoad() {
@@ -266,17 +259,17 @@ public final class PatternProviderTile extends TileHatchStatic
 
     @Override
     public int getInstalledUpgrades(Upgrades upgrade) {
-        return duality.getInstalledUpgrades(upgrade);
+        return duality().getInstalledUpgrades(upgrade);
     }
 
     @Override
     public IConfigManager getConfigManager() {
-        return duality.getConfigManager();
+        return duality().getConfigManager();
     }
 
     @Override
     public IItemHandler getInventoryByName(String name) {
-        return duality.getInventoryByName(name);
+        return duality().getInventoryByName(name);
     }
 
     @Override
@@ -286,22 +279,22 @@ public final class PatternProviderTile extends TileHatchStatic
 
     @Override
     public void provideCrafting(ICraftingProviderHelper helper) {
-        duality.provideCrafting(helper);
+        duality().provideCrafting(helper);
     }
 
     @Override
     public ImmutableSet<ICraftingLink> getRequestedJobs() {
-        return duality.getRequestedJobs();
+        return duality().getRequestedJobs();
     }
 
     @Override
     public IAEItemStack injectCraftedItems(ICraftingLink link, IAEItemStack stack, Actionable mode) {
-        return duality.injectCraftedItems(link, stack, mode);
+        return duality().injectCraftedItems(link, stack, mode);
     }
 
     @Override
     public void jobStateChange(ICraftingLink link) {
-        duality.jobStateChange(link);
+        duality().jobStateChange(link);
     }
 
     @Override

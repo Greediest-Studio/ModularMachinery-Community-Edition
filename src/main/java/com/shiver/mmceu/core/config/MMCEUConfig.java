@@ -15,8 +15,27 @@ public final class MMCEUConfig {
     public final ClientConfig client = new ClientConfig();
     public final PreviewConfig preview = new PreviewConfig();
     public final TopConfig top = new TopConfig();
+    public final GeneralConfig general = new GeneralConfig();
+    public final ParallelConfig parallel = new ParallelConfig();
+    public final FactoryConfig factory = new FactoryConfig();
     public final HatchConfig hatches = new HatchConfig();
     private Configuration file;
+
+    public static final class GeneralConfig {
+        public boolean onlyOneMachineController = false;
+        public boolean enableFluxNetworksIntegration = true;
+    }
+
+    public static final class ParallelConfig {
+        public boolean machineParallelizeEnabledByDefault = true;
+        public boolean recipeParallelizeEnabledByDefault = true;
+        public int maxMachineParallelism = 2048;
+    }
+
+    public static final class FactoryConfig {
+        public boolean enableFactoryControllerByDefault = false;
+        public int defaultFactoryMaxThread = 10;
+    }
 
     public static final class HatchConfig {
         public static final HatchTier[] ITEM_TIERS = {
@@ -134,7 +153,7 @@ public final class MMCEUConfig {
     }
 
     public static final class ServerConfig {
-        public boolean enableDurationMultiplier = true;
+        public boolean enableDurationMultiplier = false;
         public int perfTopN = 10;
         public int commandPermission = 2;
         public boolean resetCasingColorOnUnform = true;
@@ -383,6 +402,31 @@ public final class MMCEUConfig {
     private void sync(boolean load) {
         syncTop(load);
         syncHatches(load);
+        general.onlyOneMachineController =
+                flag(load, "general", "onlyOneMachineController", general.onlyOneMachineController);
+        general.enableFluxNetworksIntegration =
+                flag(load, "general", "enableFluxNetworksIntegration", general.enableFluxNetworksIntegration);
+        parallel.machineParallelizeEnabledByDefault = flag(
+                load,
+                "parallel-controller",
+                "machineParallelizeEnabledByDefault",
+                parallel.machineParallelizeEnabledByDefault);
+        parallel.recipeParallelizeEnabledByDefault = flag(
+                load,
+                "parallel-controller",
+                "recipeParallelizeEnabledByDefault",
+                parallel.recipeParallelizeEnabledByDefault);
+        parallel.maxMachineParallelism = number(
+                load,
+                "parallel-controller",
+                "maxMachineParallelism",
+                parallel.maxMachineParallelism,
+                1,
+                Integer.MAX_VALUE);
+        factory.enableFactoryControllerByDefault = flag(
+                load, "factory-system", "enableFactoryControllerByDefault", factory.enableFactoryControllerByDefault);
+        factory.defaultFactoryMaxThread =
+                number(load, "factory-system", "defaultFactoryMaxThread", factory.defaultFactoryMaxThread, 1, 100);
         server.enableDurationMultiplier =
                 flag(load, "server", "enableDurationMultiplier", server.enableDurationMultiplier);
         server.perfTopN = number(load, "server", "perfTopN", server.perfTopN, 1, 100);

@@ -41,6 +41,51 @@ public final class TransactionLog {
         return null;
     }
 
+    public boolean isExclusiveAvailable(Object lock, Object claimant) {
+        requireOpen();
+        if (lock == null) {
+            return true;
+        }
+        for (int i = 0; i < actions.size(); i++) {
+            Action action = actions.get(i);
+            if (action instanceof ExclusiveClaim claim && claim.lock == lock) {
+                return claim.claimant == claimant;
+            }
+        }
+        return true;
+    }
+
+    public boolean claimExclusive(Object lock, Object claimant) {
+        requireOpen();
+        if (lock == null) {
+            return true;
+        }
+        for (int i = 0; i < actions.size(); i++) {
+            Action action = actions.get(i);
+            if (action instanceof ExclusiveClaim claim && claim.lock == lock) {
+                return claim.claimant == claimant;
+            }
+        }
+        actions.add(new ExclusiveClaim(lock, claimant));
+        return true;
+    }
+
+    private static final class ExclusiveClaim implements Action {
+        final Object lock;
+        final Object claimant;
+
+        ExclusiveClaim(Object lock, Object claimant) {
+            this.lock = lock;
+            this.claimant = claimant;
+        }
+
+        @Override
+        public void commit() {}
+
+        @Override
+        public void rollback() {}
+    }
+
     public boolean isEmpty() {
         return actions.isEmpty();
     }

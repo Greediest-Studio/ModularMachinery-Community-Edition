@@ -859,28 +859,34 @@ public class CraftTweakerRuntimeFacadeTest {
                             return x == 2 ? bus : fixture.hatches[0];
                         }
                     };
-            tile.attach(fixture.scheduler, fixture.index, world);
-            while (fixture.index.pendingCount() > 0) {
-                assertTrue(fixture.validator.tick(world) > 0);
+            boolean prevDur = com.shiver.mmceu.core.config.MMCEUConfig.current.server.enableDurationMultiplier;
+            com.shiver.mmceu.core.config.MMCEUConfig.current.server.enableDurationMultiplier = true;
+            try {
+                tile.attach(fixture.scheduler, fixture.index, world);
+                while (fixture.index.pendingCount() > 0) {
+                    assertTrue(fixture.validator.tick(world) > 0);
+                }
+                tick(3);
+                var slot = tile.slots().get(0);
+                assertEquals(!active, slot.timedWait());
+                cards.setStackInSlot(0, card.copy());
+                assertEquals(6, slot.durationTicks());
+                assertEquals(1, slot.elapsedTicks());
+                tick(1);
+                assertEquals(active ? 85 : 100, storage.getEnergy().getEnergyLong());
+                cards.setStackInSlot(0, ItemStack.EMPTY);
+                assertEquals(12, slot.durationTicks());
+                assertEquals(2, slot.elapsedTicks());
+                tick(5);
+                assertTrue(slot.active());
+                assertEquals(active ? 60 : 100, storage.getEnergy().getEnergyLong());
+                assertEquals(active ? 7 : 0, tile.metrics().activeCalls());
+                tick(5);
+                assertFalse(slot.active());
+                tile.detach();
+            } finally {
+                com.shiver.mmceu.core.config.MMCEUConfig.current.server.enableDurationMultiplier = prevDur;
             }
-            tick(3);
-            var slot = tile.slots().get(0);
-            assertEquals(!active, slot.timedWait());
-            cards.setStackInSlot(0, card.copy());
-            assertEquals(6, slot.durationTicks());
-            assertEquals(1, slot.elapsedTicks());
-            tick(1);
-            assertEquals(active ? 85 : 100, storage.getEnergy().getEnergyLong());
-            cards.setStackInSlot(0, ItemStack.EMPTY);
-            assertEquals(12, slot.durationTicks());
-            assertEquals(2, slot.elapsedTicks());
-            tick(5);
-            assertTrue(slot.active());
-            assertEquals(active ? 60 : 100, storage.getEnergy().getEnergyLong());
-            assertEquals(active ? 7 : 0, tile.metrics().activeCalls());
-            tick(5);
-            assertFalse(slot.active());
-            tile.detach();
             fixture.close();
             tile = null;
             fixture = null;
