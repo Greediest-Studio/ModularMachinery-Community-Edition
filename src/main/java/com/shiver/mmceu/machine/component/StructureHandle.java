@@ -44,10 +44,6 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         }
 
         ModifierLedger.Factor modifier(FunctionalSlot slot, Object tile);
-
-        default boolean hasRequiredBlueprint(ResourceLocation machineId) {
-            return true;
-        }
     }
 
     public final ResourceLocation machineId;
@@ -194,7 +190,6 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
                 && state == StructureState.FORMED
                 && definition.meta.maxExecutionSlots == next.meta.maxExecutionSlots
                 && definition.meta.coreThreads.equals(next.meta.coreThreads)
-                && definition.meta.requiresBlueprint == next.meta.requiresBlueprint
                 && definition.meta.modes.equals(next.meta.modes)
                 && definition.blueprint.sameLayout(next.blueprint);
     }
@@ -477,13 +472,6 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
                 hatch.clearMachineColor();
             }
         }
-    }
-
-    @Override
-    public boolean canFormStructure() {
-        return definition == null
-                || !definition.meta.requiresBlueprint
-                || listener.hasRequiredBlueprint(definition.meta.id);
     }
 
     @Override

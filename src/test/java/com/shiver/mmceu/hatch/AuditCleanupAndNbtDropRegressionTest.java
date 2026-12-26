@@ -62,7 +62,6 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.profiler.Profiler;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.NonNullList;
-import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldProviderSurface;
@@ -405,7 +404,6 @@ public class AuditCleanupAndNbtDropRegressionTest {
             File cfgFile = new File(folder.newFolder("global_cfg"), "mmceu.cfg");
             MMCEUConfig cfg = new MMCEUConfig(cfgFile);
             assertFalse(cfg.server.enableDurationMultiplier);
-            assertFalse(cfg.general.onlyOneMachineController);
             assertTrue(cfg.general.enableFluxNetworksIntegration);
             assertTrue(cfg.parallel.machineParallelizeEnabledByDefault);
             assertTrue(cfg.parallel.recipeParallelizeEnabledByDefault);
@@ -414,7 +412,6 @@ public class AuditCleanupAndNbtDropRegressionTest {
             assertEquals(10, cfg.factory.defaultFactoryMaxThread);
 
             cfg.server.enableDurationMultiplier = true;
-            cfg.general.onlyOneMachineController = true;
             cfg.general.enableFluxNetworksIntegration = false;
             cfg.parallel.machineParallelizeEnabledByDefault = false;
             cfg.parallel.recipeParallelizeEnabledByDefault = false;
@@ -426,7 +423,6 @@ public class AuditCleanupAndNbtDropRegressionTest {
 
             MMCEUConfig reloaded = new MMCEUConfig(cfgFile);
             assertTrue(reloaded.server.enableDurationMultiplier);
-            assertTrue(reloaded.general.onlyOneMachineController);
             assertFalse(reloaded.general.enableFluxNetworksIntegration);
             assertFalse(reloaded.parallel.machineParallelizeEnabledByDefault);
             assertFalse(reloaded.parallel.recipeParallelizeEnabledByDefault);
@@ -460,12 +456,6 @@ public class AuditCleanupAndNbtDropRegressionTest {
             assertFalse(ir.behavior.parallelizable);
             assertEquals(777, ir.behavior.maxParallelism);
 
-            assertTrue(ModContent.discoverDedicatedControllers(machineryDir).isEmpty());
-            assertTrue(ModContent.registerDedicatedController(
-                            new ResourceLocation("mmceu", "suppressed_ctrl"), "Suppressed", 0x112233, true, false)
-                    .isEmpty());
-
-            reloaded.general.onlyOneMachineController = false;
             List<BlockController> scanned = ModContent.scanDedicatedControllers(machineryDir);
             assertEquals(2, scanned.size());
             assertEquals(0x112233, scanned.get(0).defaultColor());
@@ -507,7 +497,7 @@ public class AuditCleanupAndNbtDropRegressionTest {
             assertFalse(langFile, text.contains("gui.hatch.search_placeholder="));
             assertTrue(langFile, text.contains("tile.mmceu.blockcasing.plain.name="));
             assertTrue(langFile, text.contains("tile.mmceu.blockcontroller.name="));
-            assertTrue(langFile, text.contains("tile.mmceu.blockfactorycontroller.name="));
+            assertTrue(langFile, text.contains("item.mmceu.blockfactorycontroller.name="));
             assertTrue(langFile, text.contains("tile.mmceu.blockparallelcontroller.tip="));
             assertTrue(langFile, text.contains("tile.mmceu.blockupgradebus.tip="));
         }

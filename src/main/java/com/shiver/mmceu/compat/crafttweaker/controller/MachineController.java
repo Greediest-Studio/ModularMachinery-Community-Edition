@@ -509,7 +509,6 @@ public final class MachineController implements IMachineController {
                 || tile.getWorld().isRemote
                 || tile.structure() == null
                 || tile.structure().definition == null
-                || !tile.structure().canFormStructure()
                 || tile.structure().structureState() != com.shiver.mmceu.api.structure.StructureState.FORMED)
             return false;
         boolean changed = tile.modes().select(name, value);

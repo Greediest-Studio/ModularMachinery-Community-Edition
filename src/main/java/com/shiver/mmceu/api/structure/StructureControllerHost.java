@@ -17,10 +17,6 @@ public interface StructureControllerHost<C> {
         return 0;
     }
 
-    default boolean canFormStructure() {
-        return true;
-    }
-
     void onStructureFormed(int[] dynamicRepeats);
 
     default void onStructureFormed(int[] dynamicRepeats, int[] directions) {

@@ -119,8 +119,7 @@ public final class ControllerFixture implements StructureAccess, AutoCloseable {
                         "Test controller",
                         0x445566,
                         Arrays.asList("first", "second"),
-                        slots,
-                        false),
+                        slots),
                 builder.build(),
                 new MachineBehaviorSpec(16, MachineBehaviorSpec.FailurePolicy.STILL, Collections.emptyList(), false),
                 new MachineVisualSpec(null, false, null, 0x445566));

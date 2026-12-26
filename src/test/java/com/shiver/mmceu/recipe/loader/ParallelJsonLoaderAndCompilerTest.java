@@ -53,7 +53,7 @@ public class ParallelJsonLoaderAndCompilerTest {
             + "'parts':[{'x':1,'elements':'minecraft:stone@*','tag':'feed'},"
             + "{'x':{'min':2,'max':3},'elements':['minecraft:stone@0','minecraft:dirt']}],"
             + "'modifiers':[{'x':4,'elements':'minecraft:stone','modifier':{'target':'duration','multiplier':0.5}}]}";
-    private static final String SECOND = "{'registryname':'mill','requires-blueprint':true,"
+    private static final String SECOND = "{'registryname':'mill',"
             + "'parts':[{'x':[1,3],'elements':'minecraft:stone[variant=stone]','nbt':{'v':1}}],"
             + "'dynamic-patterns':[{'name':'banks','start':[5,0,0],'step':[1,0,0],'minSize':1,'maxSize':3,"
             + "'parts':[{'elements':'minecraft:stone'}]}]}";
@@ -260,7 +260,6 @@ public class ParallelJsonLoaderAndCompilerTest {
         assertEquals(3, press.blueprint.core.size());
         assertEquals(1, press.blueprint.modifiers.size());
         MachineDefinition mill = snapshot.machines.get(NamespaceAliases.parse("mill"));
-        assertTrue(mill.meta.requiresBlueprint);
         assertEquals(2, mill.blueprint.core.size());
         assertEquals(1, mill.blueprint.core.matcher(0).placementNbt().getInteger("v"));
         for (EnumFacing direction : EnumFacing.Plane.HORIZONTAL) {

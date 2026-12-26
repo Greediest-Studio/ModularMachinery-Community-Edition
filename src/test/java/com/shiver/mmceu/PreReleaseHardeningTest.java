@@ -46,6 +46,7 @@ import mezz.jei.api.gui.ITooltipCallback;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.InventoryPlayer;
+import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
@@ -162,6 +163,12 @@ public class PreReleaseHardeningTest {
     private static final class CapturingWorld extends World {
         final List<ItemStack> dropped = new ArrayList<>();
         net.minecraft.tileentity.TileEntity tile;
+        net.minecraft.block.state.IBlockState state = Blocks.AIR.getDefaultState();
+
+        @Override
+        public net.minecraft.block.state.IBlockState getBlockState(BlockPos pos) {
+            return state;
+        }
 
         @Override
         public net.minecraft.tileentity.TileEntity getTileEntity(BlockPos pos) {
@@ -192,12 +199,49 @@ public class PreReleaseHardeningTest {
     }
 
     @Test
+    public void staleControllerUpdatesCannotReplaceTheMachineAtTheSamePosition() {
+        try (var fixture = new com.shiver.mmceu.machine.ControllerFixture(1, 2, 0)) {
+            var world = new CapturingWorld();
+            var block =
+                    com.shiver.mmceu.machine.BlockController.dedicated(fixture.definition.meta.id, "Test", 0, false);
+            world.state = block.getDefaultState();
+            var tile = new com.shiver.mmceu.machine.TileController(
+                    fixture.definition,
+                    net.minecraft.util.EnumFacing.NORTH,
+                    fixture.types,
+                    new com.shiver.mmceu.machine.ControllerFixture.Driver(),
+                    false);
+            tile.setWorld(world);
+            var original = tile.structure();
+            var tag = tile.getUpdateTag();
+            var other = tag.copy();
+            other.setString("Machine", "mmceu:another");
+            tile.handleUpdateTag(other);
+            var factory = tag.copy();
+            factory.setBoolean("FactoryController", true);
+            tile.handleUpdateTag(factory);
+            var west = tag.copy();
+            west.setInteger("Facing", net.minecraft.util.EnumFacing.WEST.getHorizontalIndex());
+            tile.handleUpdateTag(west);
+            assertSame(original, tile.structure());
+            assertFalse(tile.isFactoryMachine());
+            assertEquals(net.minecraft.util.EnumFacing.NORTH, tile.facing());
+            var owner = java.util.UUID.randomUUID();
+            tag.setUniqueId("OwnerUUID", owner);
+            tile.handleUpdateTag(tag);
+            assertEquals(owner, tile.ownerUuid());
+        }
+    }
+
+    @Test
     public void controllerDropsRestoreOriginalOwnerAndPreserveOtherDrops() {
         var world = new CapturingWorld();
         var owner = java.util.UUID.randomUUID();
         var blockItems = net.minecraftforge.registries.GameData.getBlockItemMap();
         for (var block : Arrays.asList(
-                new com.shiver.mmceu.machine.BlockController(),
+                new com.shiver.mmceu.machine.BlockControllerBase(),
+                com.shiver.mmceu.machine.BlockController.dedicated(
+                        new ResourceLocation("mmceu:owner_test"), "Test", 0, false),
                 com.shiver.mmceu.machine.BlockController.dedicated(
                         new ResourceLocation("mmceu:owner_test"), "Test", 0, true))) {
             var item = new net.minecraft.item.ItemBlock(block);
@@ -212,6 +256,10 @@ public class PreReleaseHardeningTest {
                 assertEquals(2, drops.size());
                 assertFalse(drops.get(0).hasTagCompound());
                 assertSame(item, drops.get(1).getItem());
+                if (!(block instanceof com.shiver.mmceu.machine.BlockController)) {
+                    assertFalse(drops.get(1).hasTagCompound());
+                    continue;
+                }
                 assertEquals(owner.toString(), drops.get(1).getTagCompound().getString("owner"));
                 var restored = new com.shiver.mmceu.machine.TileController();
                 world.tile = restored;

@@ -14,7 +14,7 @@ import net.minecraft.world.chunk.Chunk;
 public final class SlicedScanSession {
     private final CompiledStructure structure;
     private final int ox, oy, oz;
-    private final boolean diagnostic, probe;
+    private final boolean diagnostic;
     private final StructureDiagnostic.Builder faults = new StructureDiagnostic.Builder();
     private final int[] repeats, directions;
     private int direction, best = -1, prefix;
@@ -27,15 +27,10 @@ public final class SlicedScanSession {
     private long missingKey;
 
     SlicedScanSession(StructureControllerHost<CompiledStructure> host, boolean diagnostic) {
-        this(host.compiledStructure(), host.originX(), host.originY(), host.originZ(), diagnostic, false);
-    }
-
-    SlicedScanSession(CompiledStructure structure, int x, int y, int z, boolean diagnostic, boolean probe) {
-        this.structure = structure;
-        ox = x;
-        oy = y;
-        oz = z;
-        this.probe = probe;
+        structure = host.compiledStructure();
+        ox = host.originX();
+        oy = host.originY();
+        oz = host.originZ();
         this.diagnostic = diagnostic;
         repeats = new int[structure.dynamicPatternCount()];
         directions = new int[repeats.length];
@@ -259,12 +254,8 @@ public final class SlicedScanSession {
     }
 
     private boolean unavailable(int x, int z) {
-        if (probe) {
-            complete = failed = true;
-        } else {
-            missing = true;
-            missingKey = WorldStructureIndex.packChunk(x >> 4, z >> 4);
-        }
+        missing = true;
+        missingKey = WorldStructureIndex.packChunk(x >> 4, z >> 4);
         return false;
     }
 

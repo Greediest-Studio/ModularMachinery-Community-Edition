@@ -1,6 +1,5 @@
 package com.shiver.mmceu;
 
-import com.shiver.mmceu.client.gui.hatch.PreviewMachineBridge;
 import com.shiver.mmceu.client.preview.state.PreviewSceneCache;
 import com.shiver.mmceu.client.preview.world.WorldPreviewInputHandler;
 import com.shiver.mmceu.client.preview.world.WorldPreviewManager;
@@ -20,7 +19,6 @@ import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.TileHatch;
 import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.machine.TileController;
-import com.shiver.mmceu.structure.spec.MachineDefinition;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -125,8 +123,12 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
                 ModContent.CASING);
         items.registerItemColorHandler((stack, tint) -> tint == 1 ? casingColor() : -1, ModContent.CASING);
 
-        registerControllerColors(blocks, items, ModContent.CONTROLLER);
-        registerControllerColors(blocks, items, ModContent.FACTORY_CONTROLLER);
+        blocks.registerBlockColorHandler(
+                (state, world, pos, tint) -> tint == 1 ? resolveColor(0xffffff) : -1, ModContent.CONTROLLER);
+        items.registerItemColorHandler(
+                (stack, tint) -> tint == 1 ? resolveColor(0xffffff) : -1,
+                Item.getItemFromBlock(ModContent.CONTROLLER),
+                ModContent.FACTORY_CONTROLLER);
         for (BlockController dedicated : ModContent.DEDICATED_CONTROLLERS) {
             registerControllerColors(blocks, items, dedicated);
         }
@@ -204,10 +206,15 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
                 Item.getItemFromBlock(ModContent.CONTROLLER),
                 0,
                 new ModelResourceLocation("mmceu:blockcontroller", "inventory"));
-        ModelLoader.setCustomModelResourceLocation(
-                Item.getItemFromBlock(ModContent.FACTORY_CONTROLLER),
-                0,
-                new ModelResourceLocation("mmceu:blockfactorycontroller", "inventory"));
+        ModelLoader.setCustomStateMapper(ModContent.CONTROLLER, block -> {
+            Map<IBlockState, ModelResourceLocation> states = new IdentityHashMap<>();
+            for (IBlockState state : block.getBlockState().getValidStates()) {
+                String variant =
+                        "facing=" + state.getValue(BlockController.FACING).getName() + ",formed=false";
+                states.put(state, new ModelResourceLocation("mmceu:blockcontroller", variant));
+            }
+            return states;
+        });
         for (BlockController dedicated : ModContent.DEDICATED_CONTROLLERS) {
             String base = dedicated.isFactory() ? "mmceu:blockfactorycontroller" : "mmceu:blockcontroller";
             ModelLoader.setCustomModelResourceLocation(
@@ -265,15 +272,6 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
     @Override
     public int projectedSize(ResourceLocation machine, int dimension) {
         return WorldPreviewManager.INSTANCE.projectedSize(machine, dimension);
-    }
-
-    @Override
-    public void inspect(ResourceLocation id) {
-        MachineDefinition machine = PreviewMachineBridge.resolve(id);
-        if (machine != null) {
-            Minecraft.getMinecraft()
-                    .displayGuiScreen(new com.shiver.mmceu.client.preview.ui.GuiBlueprintInspector(machine));
-        }
     }
 
     @SubscribeEvent

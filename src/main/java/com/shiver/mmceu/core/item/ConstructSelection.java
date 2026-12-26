@@ -4,7 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.shiver.mmceu.machine.BlockController;
+import com.shiver.mmceu.machine.BlockControllerBase;
 import com.shiver.mmceu.structure.compiled.HorizontalRotation;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -141,9 +141,9 @@ public final class ConstructSelection {
             for (int z = minZ; z <= maxZ && origin == null; z++) {
                 for (int x = minX; x <= maxX; x++) {
                     IBlockState state = source.getBlockState(x, y, z);
-                    if (state.getBlock() instanceof BlockController) {
+                    if (state.getBlock() instanceof BlockControllerBase) {
                         origin = new BlockPos(x, y, z);
-                        facing = state.getValue(BlockController.FACING);
+                        facing = state.getValue(BlockControllerBase.FACING);
                         break;
                     }
                 }
@@ -169,7 +169,7 @@ public final class ConstructSelection {
                     int rx = x - origin.getX();
                     int ry = y - origin.getY();
                     int rz = z - origin.getZ();
-                    if (rx == 0 && ry == 0 && rz == 0 && block instanceof BlockController) {
+                    if (rx == 0 && ry == 0 && rz == 0 && block instanceof BlockControllerBase) {
                         continue;
                     }
                     if (inverse != HorizontalRotation.NORTH) {

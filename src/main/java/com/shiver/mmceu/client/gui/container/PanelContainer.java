@@ -93,13 +93,6 @@ public class PanelContainer extends Container {
             return;
         }
         net.minecraft.item.ItemStack heldStack = player.getHeldItemMainhand();
-        net.minecraft.item.Item held = heldStack.getItem();
-        if (tile instanceof TileController controller
-                && controller.structure() == null
-                && held instanceof com.shiver.mmceu.core.item.ItemBlueprint
-                && com.shiver.mmceu.core.item.ItemBlueprint.getAssociatedMachineKey(heldStack) != null) {
-            return;
-        }
         if (tile instanceof TileHatch hatch
                 && !heldStack.isEmpty()
                 && net.minecraftforge.fluids.FluidUtil.getFluidHandler(heldStack) != null

@@ -7,8 +7,6 @@ import com.shiver.mmceu.client.gui.container.UiRect;
 import com.shiver.mmceu.client.gui.hatch.PreviewMachineBridge;
 import com.shiver.mmceu.client.preview.world.WorldPreviewManager;
 import com.shiver.mmceu.compat.magic.MagicResourceType;
-import com.shiver.mmceu.core.block.ModContent;
-import com.shiver.mmceu.core.item.ItemBlueprint;
 import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
@@ -26,7 +24,6 @@ import mezz.jei.api.gui.IGuiItemStackGroup;
 import mezz.jei.api.gui.IRecipeLayout;
 import mezz.jei.api.ingredients.IIngredients;
 import mezz.jei.api.ingredients.VanillaTypes;
-import mezz.jei.api.recipe.IFocus;
 import mezz.jei.api.recipe.IRecipeWrapper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
@@ -588,24 +585,13 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
         if (button != 0) {
             return false;
         }
-        return view().click(
-                        x,
-                        y,
-                        () -> {
-                            ItemStack blueprint = new ItemStack(ModContent.blueprint());
-                            ItemBlueprint.setAssociatedMachine(blueprint, recipe.machineId);
-                            FlowJeiPlugin.jeiRuntime
-                                    .getRecipesGui()
-                                    .show(FlowJeiPlugin.recipeRegistry.createFocus(IFocus.Mode.OUTPUT, blueprint));
-                        },
-                        () -> {
-                            MachineDefinition machine = PreviewMachineBridge.resolve(recipe.machineId);
-                            if (machine != null
-                                    && mc.world != null
-                                    && WorldPreviewManager.INSTANCE.startPreview(
-                                            machine, 1, mc.world.getTotalWorldTime())) {
-                                mc.player.closeScreen();
-                            }
-                        });
+        return view().click(x, y, () -> FlowJeiPlugin.showStructure(recipe.machineId), () -> {
+            MachineDefinition machine = PreviewMachineBridge.resolve(recipe.machineId);
+            if (machine != null
+                    && mc.world != null
+                    && WorldPreviewManager.INSTANCE.startPreview(machine, 1, mc.world.getTotalWorldTime())) {
+                mc.player.closeScreen();
+            }
+        });
     }
 }

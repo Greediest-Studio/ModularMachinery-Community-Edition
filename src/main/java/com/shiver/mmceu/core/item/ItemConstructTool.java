@@ -2,7 +2,7 @@ package com.shiver.mmceu.core.item;
 
 import com.shiver.mmceu.core.network.MMCEUNetwork;
 import com.shiver.mmceu.core.network.PktSyncSelection;
-import com.shiver.mmceu.machine.TileController;
+import com.shiver.mmceu.machine.BlockControllerBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.Item;
@@ -35,7 +35,7 @@ public final class ItemConstructTool extends Item {
         int dim = world.provider.getDimension();
         ConstructSelection.Selection previous = ConstructSelection.getServer(player.getUniqueID());
         if (player.isSneaking()) {
-            if (world.getTileEntity(pos) instanceof TileController) {
+            if (world.getBlockState(pos).getBlock() instanceof BlockControllerBase) {
                 if (!previous.isComplete() || previous.dimension != dim) {
                     mp.sendMessage(new TextComponentTranslation(
                             previous.isComplete()

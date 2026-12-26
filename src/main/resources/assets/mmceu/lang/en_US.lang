@@ -1,7 +1,5 @@
 itemGroup.mmceu=MMCEU
 
-gui.controller.blueprint=Blueprint Found: %s
-gui.controller.blueprint.none=None
 gui.controller.structure=Structure Found: %s
 gui.controller.structure.none=None
 gui.controller.structure.refresh=Force a machine structure refresh
@@ -103,7 +101,6 @@ gui.preview.button.machine_info.max_parallelism=Max Parallelism：§a%s§f
 gui.preview.button.machine_info.max_threads=Max Threads(Only Factory Controller)：§b%s§f
 gui.preview.button.machine_info.core_threads=Special Threads(Only Factory Controller)：§9%s§f
 gui.preview.button.machine_info.dynamic_pattern=§eDynamic structures exist.
-gui.preview.button.machine_info.requires_blueprint=§cRequires blueprint.
 gui.preview.button.toggle_layer_render.tip=Click to switch to slice preview mode.
 gui.preview.button.toggle_3d_render.tip=Click to switch to 3D preview mode.
 gui.preview.button.place_world_preview.tip=Click to project the current preview to the world.
@@ -129,8 +126,8 @@ gui.preview.compiling.progress=Compiling structure... (%s%%)
 gui.preview.optifine_shader_pack_warn=§4OptiFine Shader detected! Performance will drop dramatically.
 gui.preview.vbo_unsupported_warn=§4VBO is not supported on GPU! Performance will drop dramatically.
 gui.preview.vbo_disabled_warn=§4VBO is not enabled! Performance will drop dramatically.
-gui.preview.inspector.title=MULTIBLOCK BLUEPRINT INSPECTOR
-gui.preview.button.fullscreen.tip=Open fullscreen Blueprint Inspector.
+gui.preview.inspector.title=MULTIBLOCK STRUCTURE INSPECTOR
+gui.preview.button.fullscreen.tip=Open fullscreen Structure Inspector.
 gui.preview.button.close.tip=Close and return (ESC)
 gui.preview.button.project_world=Project to World
 gui.preview.tab.materials=Materials
@@ -173,7 +170,6 @@ top.machine.owner.unknown=Unknown
 top.machine.working=Processing
 top.machine.structure.found=Structure formed
 top.machine.structure.none=Missing structure
-top.machine.structure.requires_blueprint=Requires blueprint
 top.max_parallelism=Max Parallelism:
 top.parallelism=Parallelism:
 top.factory.thread=Thread #
@@ -236,8 +232,6 @@ tooltip.machinery.fuel.item=BurnTime: %s
 tooltip.machinery.fuel.in=Required total Fuel Burntime:
 tooltip.machinery.fuel.in.total=%s ticks.
 
-tooltip.machinery.blueprint.required=Requires Blueprint
-tooltip.machinery.blueprint.upgrades=Upgrades
 
 tooltip.machinery.duration.seconds=Processing Time：%.1f Seconds
 tooltip.machinery.duration.tick=(%s Tick)
@@ -284,14 +278,13 @@ tooltip.energyhatch.storage=Stores %s
 tooltip.energyhatch.out.transfer=Transfers %s per tick
 tooltip.energyhatch.in.accept=Accepts %s per tick
 
-item.mmceu.itemblueprint.name=Machine Blueprint
 item.mmceu.itemmodularium.name=Modularium
 item.mmceu.itemconstructtool.name=Construct Selection Tool
 
 tile.mmceu.blockcontroller.name=Machine Controller
 tile.mmceu.machinecontroller.name=%s Controller
 
-tile.mmceu.blockfactorycontroller.name=Factory Controller
+item.mmceu.blockfactorycontroller.name=Factory Controller Base
 
 tile.mmceu.machinefactorycontroller.name=%s Integration Controller
 
@@ -430,7 +423,6 @@ jei.category.mmceu.preview=Machine Structure Preview
 jei.category.mmceu.recipes=Modular Machinery Recipes
 
 gui.preview.button.project=Project Structure
-tooltip.machinery.blueprint=Machine: %s
 craftcheck.item.input=Input
 craftcheck.item.output=Output
 mmceu.thread_limit=Factory thread limit reached
@@ -582,10 +574,6 @@ top.mmceu.me.online=Online
 top.mmceu.me.missing_channel=Missing channel
 top.mmceu.me.offline=Offline
 
-command.mmceu.blueprint.usage=/mm-get_blueprint <machine>
-command.mmceu.blueprint.not_found=Unknown machine: %s
-command.mmceu.blueprint.inventory_full=Inventory is full
-command.mmceu.blueprint.info=%s (%s)  Fixed: %s  Dynamic: %s  Max Parallel: %s
 command.mmceu.diagnose.usage=/mm-diagnose [x y z]
 command.mmceu.diagnose.no_controller=No loaded controller found
 command.mmceu.diagnose.unavailable=Machine definition unavailable or chunks unloaded
@@ -615,7 +603,7 @@ tile.mmceu.upgrade_bus_elite.name=§bElite Upgrade Bus
 tile.mmceu.upgrade_bus_super.name=§5Super Upgrade Bus
 tile.mmceu.upgrade_bus_ultimate.name=§eUltimate Upgrade Bus
 top.mmceu.parallel_equalizer=Equalized
-tooltip.constructtool.selection_hint=Right-click two corners. Sneak-right-click a controller to export or air to clear. Use a stick to assemble, sneak to dismantle.
+tooltip.constructtool.selection_hint=Right-click two corners. Sneak-right-click a controller to export or air to clear. Right-click a dedicated controller with a stick to assemble. Sneak to dismantle.
 message.constructtool.pos1=Selection point 1 set to (%s, %s, %s)
 message.constructtool.pos2=Selection point 2 set to (%s, %s, %s)
 message.constructtool.cleared=Selection cleared

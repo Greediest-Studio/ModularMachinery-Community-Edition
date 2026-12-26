@@ -2,7 +2,6 @@ package com.shiver.mmceu.client.jei;
 
 import com.shiver.mmceu.client.preview.ui.*;
 import com.shiver.mmceu.core.block.ModContent;
-import com.shiver.mmceu.core.item.ItemBlueprint;
 import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import java.util.ArrayList;
@@ -11,7 +10,6 @@ import mezz.jei.api.ingredients.IIngredients;
 import mezz.jei.api.ingredients.VanillaTypes;
 import mezz.jei.api.recipe.IRecipeWrapper;
 import net.minecraft.client.Minecraft;
-import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 public final class StructurePreviewWrapper implements IRecipeWrapper {
@@ -29,30 +27,19 @@ public final class StructurePreviewWrapper implements IRecipeWrapper {
     }
 
     List<ItemStack> outputStacks() {
-        return outputStacks(machine.meta.id, ModContent.blueprint(), ModContent.DEDICATED_CONTROLLERS);
+        return outputStacks(machine.meta, ModContent.DEDICATED_CONTROLLERS, ItemStack::new);
     }
 
     static List<ItemStack> outputStacks(
-            net.minecraft.util.ResourceLocation machineId,
-            Item blueprint,
-            Iterable<BlockController> dedicatedControllers) {
-        return outputStacks(machineId, blueprint, dedicatedControllers, ItemStack::new);
-    }
-
-    static List<ItemStack> outputStacks(
-            net.minecraft.util.ResourceLocation machineId,
-            Item blueprint,
+            com.shiver.mmceu.structure.spec.MachineMeta meta,
             Iterable<BlockController> dedicatedControllers,
             java.util.function.Function<BlockController, ItemStack> controllerStackFactory) {
         List<ItemStack> outputs = new ArrayList<>();
-        if (blueprint != null) {
-            ItemStack stack = new ItemStack(blueprint);
-            ItemBlueprint.setAssociatedMachine(stack, machineId);
-            outputs.add(stack);
-        }
         if (dedicatedControllers != null) {
             for (BlockController block : dedicatedControllers) {
-                if (block != null && machineId.equals(block.boundMachineId())) {
+                if (block != null
+                        && meta.id.equals(block.boundMachineId())
+                        && meta.supportsController(block.isFactory())) {
                     ItemStack controllerStack = controllerStackFactory.apply(block);
                     if (controllerStack != null && !controllerStack.isEmpty()) {
                         outputs.add(controllerStack);
@@ -110,7 +97,7 @@ public final class StructurePreviewWrapper implements IRecipeWrapper {
         }
         if (code == org.lwjgl.input.Keyboard.KEY_RETURN) {
             Minecraft mc = Minecraft.getMinecraft();
-            mc.displayGuiScreen(new GuiBlueprintInspector(machine, mc.currentScreen));
+            mc.displayGuiScreen(new GuiStructureInspector(machine, mc.currentScreen));
             return true;
         }
         return panel.onKeyTyped(ch, code);

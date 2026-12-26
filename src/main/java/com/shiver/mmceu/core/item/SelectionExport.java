@@ -2,7 +2,7 @@ package com.shiver.mmceu.core.item;
 
 import com.google.gson.stream.JsonWriter;
 import com.shiver.mmceu.MMCEUMod;
-import com.shiver.mmceu.machine.BlockController;
+import com.shiver.mmceu.machine.BlockControllerBase;
 import com.shiver.mmceu.structure.compiled.HorizontalRotation;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -38,7 +38,7 @@ public final class SelectionExport {
         this.world = world;
         this.base = base;
         origin = pos.toImmutable();
-        rotation = HorizontalRotation.of(world.getBlockState(pos).getValue(BlockController.FACING))
+        rotation = HorizontalRotation.of(world.getBlockState(pos).getValue(BlockControllerBase.FACING))
                 .inverse();
         cells = BlockPos.getAllInBox(selection.pos1, selection.pos2).iterator();
         temporary = Files.createTempFile(Files.createDirectories(directory), "export-", ".tmp");

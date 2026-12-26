@@ -3,9 +3,6 @@ package com.shiver.mmceu.client.preview.world;
 import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
-import com.shiver.mmceu.machine.BlockController;
-import com.shiver.mmceu.machine.TileController;
-import com.shiver.mmceu.structure.spec.MachineDefinition;
 import it.unimi.dsi.fastutil.ints.Int2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.util.Arrays;
@@ -47,16 +44,10 @@ public final class WorldChunkSnapshot {
     private final Int2BooleanOpenHashMap advancedCheckResults;
 
     @Nullable
-    private final Boolean controllerBlueprintMatches;
-
-    @Nullable
     private final Int2ObjectOpenHashMap<NBTTagCompound> neighborTileNbtBy2D;
 
     @Nullable
     private final Int2BooleanOpenHashMap neighborAdvCheckBy2D;
-
-    @Nullable
-    private final Boolean neighborControllerBlueprintMatches;
 
     private WorldChunkSnapshot(
             int worldOriginX,
@@ -68,10 +59,8 @@ public final class WorldChunkSnapshot {
             boolean hasUnloadedInnerBlocks,
             @Nullable Int2ObjectOpenHashMap<NBTTagCompound> tileNbtByLocalIdx,
             @Nullable Int2BooleanOpenHashMap advancedCheckResults,
-            @Nullable Boolean controllerBlueprintMatches,
             @Nullable Int2ObjectOpenHashMap<NBTTagCompound> neighborTileNbtBy2D,
-            @Nullable Int2BooleanOpenHashMap neighborAdvCheckBy2D,
-            @Nullable Boolean neighborControllerBlueprintMatches) {
+            @Nullable Int2BooleanOpenHashMap neighborAdvCheckBy2D) {
         this.worldOriginX = worldOriginX;
         this.worldOriginY = worldOriginY;
         this.worldOriginZ = worldOriginZ;
@@ -81,10 +70,8 @@ public final class WorldChunkSnapshot {
         this.hasUnloadedInnerBlocks = hasUnloadedInnerBlocks;
         this.tileNbtByLocalIdx = tileNbtByLocalIdx;
         this.advancedCheckResults = advancedCheckResults;
-        this.controllerBlueprintMatches = controllerBlueprintMatches;
         this.neighborTileNbtBy2D = neighborTileNbtBy2D;
         this.neighborAdvCheckBy2D = neighborAdvCheckBy2D;
-        this.neighborControllerBlueprintMatches = neighborControllerBlueprintMatches;
     }
 
     public static int paddedIndex(int lx, int ly, int lz) {
@@ -100,18 +87,6 @@ public final class WorldChunkSnapshot {
             @Nonnull World world,
             @Nonnull PreviewVoxelGrid grid,
             @Nonnull PreviewSubChunk section,
-            int renderOriginX,
-            int renderOriginY,
-            int renderOriginZ) {
-        return capture(world, grid, section, null, renderOriginX, renderOriginY, renderOriginZ);
-    }
-
-    @Nonnull
-    public static WorldChunkSnapshot capture(
-            @Nonnull World world,
-            @Nonnull PreviewVoxelGrid grid,
-            @Nonnull PreviewSubChunk section,
-            @Nullable MachineDefinition machine,
             int renderOriginX,
             int renderOriginY,
             int renderOriginZ) {
@@ -135,17 +110,13 @@ public final class WorldChunkSnapshot {
                     null,
                     null,
                     null,
-                    null,
-                    null,
                     null);
         }
 
         Int2ObjectOpenHashMap<NBTTagCompound> nbtMap = null;
         Int2BooleanOpenHashMap advMap = null;
-        Boolean ctrlBlueprintOk = null;
         BlockPos.MutableBlockPos worldPos = null;
         BlockPos.MutableBlockPos lookupPos = new BlockPos.MutableBlockPos();
-        BlockPos ctrlGridPos = grid.getControllerWorldPos();
 
         for (int wordIdx = 0; wordIdx < 64; wordIdx++) {
             long mask = section.getNonEmptyMaskWord(wordIdx);
@@ -170,24 +141,6 @@ public final class WorldChunkSnapshot {
                 int gx = section.originX + lx;
                 int gy = section.originY + ly;
                 int gz = section.originZ + lz;
-                boolean isCtrl = (gx == ctrlGridPos.getX() && gy == ctrlGridPos.getY() && gz == ctrlGridPos.getZ());
-
-                if (isCtrl
-                        && machine != null
-                        && worldState.getBlock() instanceof BlockController ctrlBlock
-                        && ctrlBlock.definition() == null) {
-                    int rx = worldOriginX + lx;
-                    int ry = worldOriginY + ly;
-                    int rz = worldOriginZ + lz;
-                    if (ry >= 0 && ry < 256) {
-                        if (worldPos == null) {
-                            worldPos = new BlockPos.MutableBlockPos();
-                        }
-                        worldPos.setPos(rx, ry, rz);
-                        ctrlBlueprintOk = evaluateGenericControllerBlueprint(world, worldPos, machine);
-                    }
-                }
-
                 BlockMatcher primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
                 List<BlockMatcher> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
                 if (!requiresNbtOrAdvancedCheck(primary, modifiers)) {
@@ -237,8 +190,6 @@ public final class WorldChunkSnapshot {
                 anyUnloadedInner,
                 nbtMap,
                 advMap,
-                ctrlBlueprintOk,
-                null,
                 null,
                 null);
     }
@@ -251,7 +202,6 @@ public final class WorldChunkSnapshot {
             int ly,
             boolean includeBelowY,
             boolean includeAboveY,
-            @Nullable MachineDefinition machine,
             int renderOriginX,
             int renderOriginY,
             int renderOriginZ) {
@@ -269,10 +219,8 @@ public final class WorldChunkSnapshot {
 
         Int2ObjectOpenHashMap<NBTTagCompound> nbtMap = null;
         Int2BooleanOpenHashMap advMap = null;
-        Boolean ctrlBlueprintOk = null;
         BlockPos.MutableBlockPos worldPos = null;
         BlockPos.MutableBlockPos lookupPos = null;
-        BlockPos ctrlGridPos = grid.getControllerWorldPos();
 
         if (section.hasNbtOrAdvancedCheck()) {
             lookupPos = new BlockPos.MutableBlockPos();
@@ -301,24 +249,6 @@ public final class WorldChunkSnapshot {
                     int gx = section.originX + lx;
                     int gy = section.originY + ly;
                     int gz = section.originZ + lz;
-                    boolean isCtrl = (gx == ctrlGridPos.getX() && gy == ctrlGridPos.getY() && gz == ctrlGridPos.getZ());
-
-                    if (isCtrl
-                            && machine != null
-                            && worldState.getBlock() instanceof BlockController ctrlBlock
-                            && ctrlBlock.definition() == null) {
-                        int rx = worldOriginX + lx;
-                        int ry = worldOriginY + ly;
-                        int rz = worldOriginZ + lz;
-                        if (ry >= 0 && ry < 256) {
-                            if (worldPos == null) {
-                                worldPos = new BlockPos.MutableBlockPos();
-                            }
-                            worldPos.setPos(rx, ry, rz);
-                            ctrlBlueprintOk = evaluateGenericControllerBlueprint(world, worldPos, machine);
-                        }
-                    }
-
                     BlockMatcher primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
                     List<BlockMatcher> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
                     if (!requiresNbtOrAdvancedCheck(primary, modifiers)) {
@@ -360,7 +290,6 @@ public final class WorldChunkSnapshot {
 
         Int2ObjectOpenHashMap<NBTTagCompound> neighborNbtMap = null;
         Int2BooleanOpenHashMap neighborAdvMap = null;
-        Boolean neighborCtrlBlueprintOk = null;
         if (includeBelowY != includeAboveY) {
             int adjLyInCurrent = includeBelowY ? (ly - 1) : (ly + 1);
             PreviewSubChunk adjSec;
@@ -406,25 +335,6 @@ public final class WorldChunkSnapshot {
                         int gy = adjSec.originY + adjSecLy;
                         int gz = adjSec.originZ + lz;
                         int key2D = (lz << 4) | lx;
-                        boolean isCtrl =
-                                (gx == ctrlGridPos.getX() && gy == ctrlGridPos.getY() && gz == ctrlGridPos.getZ());
-
-                        if (isCtrl
-                                && machine != null
-                                && worldState.getBlock() instanceof BlockController ctrlBlock
-                                && ctrlBlock.definition() == null) {
-                            int rx = worldOriginX + lx;
-                            int ry = worldOriginY + adjLyInCurrent;
-                            int rz = worldOriginZ + lz;
-                            if (ry >= 0 && ry < 256) {
-                                if (worldPos == null) {
-                                    worldPos = new BlockPos.MutableBlockPos();
-                                }
-                                worldPos.setPos(rx, ry, rz);
-                                neighborCtrlBlueprintOk = evaluateGenericControllerBlueprint(world, worldPos, machine);
-                            }
-                        }
-
                         BlockMatcher primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
                         List<BlockMatcher> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
                         if (!requiresNbtOrAdvancedCheck(primary, modifiers)) {
@@ -475,10 +385,8 @@ public final class WorldChunkSnapshot {
                 anyUnloadedInner,
                 nbtMap,
                 advMap,
-                ctrlBlueprintOk,
                 neighborNbtMap,
-                neighborAdvMap,
-                neighborCtrlBlueprintOk);
+                neighborAdvMap);
     }
 
     private static boolean captureBlockStatesYRange(
@@ -587,20 +495,6 @@ public final class WorldChunkSnapshot {
         }
     }
 
-    @Nullable
-    private static Boolean evaluateGenericControllerBlueprint(
-            @Nonnull World world, @Nonnull BlockPos pos, @Nonnull MachineDefinition machine) {
-        Chunk chunk = world.getChunkProvider().getLoadedChunk(pos.getX() >> 4, pos.getZ() >> 4);
-        if (chunk == null) {
-            return null;
-        }
-        TileEntity te = chunk.getTileEntity(pos, Chunk.EnumCreateEntityType.CHECK);
-        if (!(te instanceof TileController ctrlTe)) {
-            return false;
-        }
-        return ctrlTe.structure() != null && machine.meta.id.equals(ctrlTe.machineId());
-    }
-
     @Nonnull
     public static WorldChunkSnapshot createSynthetic(
             int worldOriginX,
@@ -625,8 +519,6 @@ public final class WorldChunkSnapshot {
                 tileNbtByLocalIdx,
                 advancedCheckResults,
                 null,
-                null,
-                null,
                 null);
     }
 
@@ -635,19 +527,7 @@ public final class WorldChunkSnapshot {
         IBlockState[] states = new IBlockState[PADDED_VOLUME];
         Arrays.fill(states, AIR);
         return new WorldChunkSnapshot(
-                worldOriginX,
-                worldOriginY,
-                worldOriginZ,
-                -1,
-                PADDED_DIM,
-                states,
-                false,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null);
+                worldOriginX, worldOriginY, worldOriginZ, -1, PADDED_DIM, states, false, null, null, null, null);
     }
 
     @Nonnull
@@ -664,19 +544,7 @@ public final class WorldChunkSnapshot {
         IBlockState[] states = new IBlockState[yCount * PADDED_SLICE];
         Arrays.fill(states, AIR);
         return new WorldChunkSnapshot(
-                worldOriginX,
-                worldOriginY,
-                worldOriginZ,
-                minLy,
-                yCount,
-                states,
-                false,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null);
+                worldOriginX, worldOriginY, worldOriginZ, minLy, yCount, states, false, null, null, null, null);
     }
 
     private static boolean requiresNbtOrAdvancedCheck(
@@ -798,11 +666,6 @@ public final class WorldChunkSnapshot {
     }
 
     @Nullable
-    public Boolean getControllerBlueprintMatches() {
-        return controllerBlueprintMatches;
-    }
-
-    @Nullable
     public NBTTagCompound getNeighborTileNbt(int lx, int lz) {
         return neighborTileNbtBy2D == null ? null : neighborTileNbtBy2D.get((lz << 4) | lx);
     }
@@ -814,10 +677,5 @@ public final class WorldChunkSnapshot {
         }
         int key = (lz << 4) | lx;
         return neighborAdvCheckBy2D.containsKey(key) ? neighborAdvCheckBy2D.get(key) : null;
-    }
-
-    @Nullable
-    public Boolean getNeighborControllerBlueprintMatches() {
-        return neighborControllerBlueprintMatches;
     }
 }

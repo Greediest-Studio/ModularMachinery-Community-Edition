@@ -489,10 +489,10 @@ public class LocalizationParityTest {
                 assertFalse(tr.format("gui.smartinterface.header").isEmpty());
                 assertTrue(tr.format("gui.smartinterface.type", "heat").contains("heat"));
                 assertTrue(tr.format("gui.smartinterface.value", "1.25").contains("1.25"));
-                assertTrue(tr.format("tooltip.machinery.blueprint", "Blast Furnace")
+                assertTrue(tr.format("tile.mmceu.machinecontroller.name", "Blast Furnace")
                         .contains("Blast Furnace"));
-                assertTrue(tr.format("command.mmceu.blueprint.info", "mmceu:a", "A", 4, 1, 16)
-                        .contains("16"));
+                assertTrue(tr.format("tile.mmceu.machinefactorycontroller.name", "Blast Furnace")
+                        .contains("Blast Furnace"));
                 assertTrue(
                         tr.format("command.mmceu.diagnose.result", "mmceu:a", 2).contains("2"));
                 assertTrue(tr.format("command.mmceu.hand.block", "minecraft:stone", 0, 1, "{}", "minecraft:stone")

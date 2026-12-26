@@ -387,7 +387,6 @@ public class FlowRecipeLayoutTest {
                 0,
                 Arrays.asList("lang.speed=1", "lang.speed=2"),
                 2,
-                false,
                 Collections.emptyList(),
                 Collections.emptyList(),
                 Collections.singletonMap("lang.speed=2", "lang.fast"));
@@ -441,13 +440,20 @@ public class FlowRecipeLayoutTest {
         var allControllers = new ArrayList<com.shiver.mmceu.machine.BlockController>();
         allControllers.addAll(controllers);
         allControllers.addAll(otherControllers);
-        var blueprint = new com.shiver.mmceu.core.item.ItemBlueprint();
-        var previewOutputs = StructurePreviewWrapper.outputStacks(id, blueprint, allControllers);
-        assertEquals(1, previewOutputs.size());
-        assertEquals(id, com.shiver.mmceu.core.item.ItemBlueprint.getAssociatedMachineKey(previewOutputs.get(0)));
-        var previewOutputsWithItems = StructurePreviewWrapper.outputStacks(
-                id, blueprint, allControllers, block -> new ItemStack(net.minecraft.init.Items.IRON_INGOT));
-        assertEquals(3, previewOutputsWithItems.size());
+        var outputs = StructurePreviewWrapper.outputStacks(
+                meta,
+                allControllers,
+                block -> new ItemStack(
+                        block.isFactory() ? net.minecraft.init.Items.GOLD_INGOT : net.minecraft.init.Items.IRON_INGOT));
+        assertEquals(2, outputs.size());
+        assertSame(net.minecraft.init.Items.IRON_INGOT, outputs.get(0).getItem());
+        assertSame(net.minecraft.init.Items.GOLD_INGOT, outputs.get(1).getItem());
+        MachineMeta ordinary = new MachineMeta(id, "", "Forge", 0, Collections.emptyList(), 1);
+        assertEquals(
+                1,
+                StructurePreviewWrapper.outputStacks(
+                                ordinary, allControllers, block -> new ItemStack(net.minecraft.init.Items.IRON_INGOT))
+                        .size());
     }
 
     private FlowRecipeCategory category(ResourceLocation id, String sub) {

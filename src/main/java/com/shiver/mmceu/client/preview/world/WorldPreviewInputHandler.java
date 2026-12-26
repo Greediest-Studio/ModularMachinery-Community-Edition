@@ -1,13 +1,14 @@
 package com.shiver.mmceu.client.preview.world;
 
 import com.shiver.mmceu.core.config.MMCEUConfig;
-import com.shiver.mmceu.core.item.ItemBlueprint;
+import com.shiver.mmceu.machine.BlockController;
 import javax.annotation.Nonnull;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumFacing;
 import net.minecraftforge.client.event.GuiOpenEvent;
@@ -237,6 +238,6 @@ public final class WorldPreviewInputHandler {
         if (stack.isEmpty()) {
             return false;
         }
-        return stack.getItem() instanceof ItemBlueprint && ItemBlueprint.getAssociatedMachineKey(stack) != null;
+        return stack.getItem() instanceof ItemBlock item && item.getBlock() instanceof BlockController;
     }
 }

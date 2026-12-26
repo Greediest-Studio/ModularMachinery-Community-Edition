@@ -14,18 +14,13 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import net.minecraft.block.Block;
-import net.minecraft.block.BlockHorizontal;
-import net.minecraft.block.SoundType;
-import net.minecraft.block.material.Material;
 import net.minecraft.block.properties.PropertyBool;
 import net.minecraft.block.state.BlockStateContainer;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.inventory.InventoryHelper;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.NonNullList;
 import net.minecraft.util.ResourceLocation;
@@ -35,7 +30,7 @@ import net.minecraft.util.text.translation.I18n;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 
-public final class BlockController extends BlockHorizontal {
+public final class BlockController extends BlockControllerBase {
     public static final PropertyBool FORMED = PropertyBool.create("formed");
     private static volatile Function<CompiledRecipeBook, RecipeDriver> driverFactory = CompiledRecipeDriver::new;
 
@@ -61,32 +56,22 @@ public final class BlockController extends BlockHorizontal {
                 definition,
                 types,
                 drivers,
-                definition != null && definition.meta.maxExecutionSlots > 1,
-                definition == null ? new ResourceLocation("mmceu", "blockcontroller") : definition.meta.id,
-                definition == null ? null : definition.meta.id,
+                definition.meta.factoryOnly || definition.meta.maxExecutionSlots > 1,
+                definition.meta.id,
+                definition.meta.id,
                 null,
-                definition == null ? 0xffffff : definition.visual.displayColor,
+                definition.visual.displayColor,
                 "mmceu.blockcontroller");
     }
 
-    public BlockController(boolean factory) {
-        this(
-                null,
-                ResourceTypeRegistry.GLOBAL,
-                null,
-                factory,
-                new ResourceLocation("mmceu", factory ? "blockfactorycontroller" : "blockcontroller"),
-                null,
-                null,
-                0xffffff,
-                factory ? "mmceu.blockfactorycontroller" : "mmceu.blockcontroller");
+    public static ResourceLocation registryId(ResourceLocation machineId, boolean factory) {
+        return new ResourceLocation("mmceu", machineId.getPath() + (factory ? "_factory_controller" : "_controller"));
     }
 
     public static BlockController dedicated(
             ResourceLocation machineId, String displayName, int color, boolean factory) {
         ResourceLocation normalized = NamespaceAliases.normalize(machineId);
-        String suffix = factory ? "_factory_controller" : "_controller";
-        ResourceLocation registryName = new ResourceLocation("mmceu", normalized.getPath() + suffix);
+        ResourceLocation registryName = registryId(normalized, factory);
         String label = displayName == null || displayName.isEmpty() ? normalized.getPath() : displayName;
         String translationKey = factory ? "mmceu.machinefactorycontroller" : "mmceu.machinecontroller";
         return new BlockController(
@@ -111,7 +96,7 @@ public final class BlockController extends BlockHorizontal {
             String displayName,
             int defaultColor,
             String translationKey) {
-        super(Material.IRON);
+        super(registryName, translationKey);
         this.definition = definition;
         this.types = types;
         this.drivers = drivers;
@@ -119,12 +104,6 @@ public final class BlockController extends BlockHorizontal {
         this.boundMachineId = boundMachineId;
         this.displayName = displayName;
         this.defaultColor = defaultColor & 0xffffff;
-        setRegistryName(registryName);
-        setTranslationKey(translationKey);
-        setHardness(3);
-        setSoundType(SoundType.METAL);
-        setResistance(10.0F * 5 / 3);
-        setHarvestLevel("pickaxe", 1);
         setDefaultState(
                 blockState.getBaseState().withProperty(FACING, EnumFacing.NORTH).withProperty(FORMED, false));
     }
@@ -138,7 +117,7 @@ public final class BlockController extends BlockHorizontal {
     }
 
     public ResourceLocation boundMachineId() {
-        return definition != null ? definition.meta.id : boundMachineId;
+        return boundMachineId;
     }
 
     public String displayName() {
@@ -149,16 +128,13 @@ public final class BlockController extends BlockHorizontal {
         return defaultColor;
     }
 
-    public BlockController() {
-        this(false);
+    public boolean supports(MachineDefinition machine) {
+        return boundMachineId.equals(machine.meta.id) && machine.meta.supportsController(factory);
     }
 
     @SuppressWarnings("deprecation")
     @Override
     public String getLocalizedName() {
-        if (boundMachineId == null) {
-            return super.getLocalizedName();
-        }
         RegistrySnapshot snapshot = RegistryHolder.GLOBAL.current();
         MachineDefinition machine = snapshot == null ? null : snapshot.machines.get(boundMachineId);
         if (machine == null) {
@@ -172,7 +148,10 @@ public final class BlockController extends BlockHorizontal {
 
     public static TileController create(ResourceLocation id, EnumFacing facing) {
         TileController tile = new TileController();
-        if (!bind(tile, id, facing)) {
+        RegistrySnapshot snapshot = RegistryHolder.GLOBAL.current();
+        MachineDefinition target = snapshot == null ? null : snapshot.machines.get(NamespaceAliases.normalize(id));
+        if (target != null) tile.controllerKind(target.meta.factoryOnly);
+        if (!bind(tile, snapshot, id, facing)) {
             throw new IllegalArgumentException("Unknown controller " + id);
         }
         return tile;
@@ -184,16 +163,21 @@ public final class BlockController extends BlockHorizontal {
 
     static boolean bind(TileController tile, RegistrySnapshot snapshot, ResourceLocation id, EnumFacing facing) {
         ResourceLocation normalized = NamespaceAliases.normalize(id);
-        if (snapshot != null && snapshot.machines.containsKey(normalized)) {
+        MachineDefinition machine = snapshot == null ? null : snapshot.machines.get(normalized);
+        if (machine != null) {
+            if (!machine.meta.supportsController(tile.isFactoryMachine())) return false;
             tile.bind(
-                    snapshot.machines.get(normalized),
+                    machine,
                     facing,
                     snapshot.books.get(normalized).resources(),
                     createDriver(snapshot.books.get(normalized)));
             return true;
         }
         Block block = Block.REGISTRY.getObject(normalized);
-        if (block instanceof BlockController controller && controller.definition != null) {
+        if (block instanceof BlockController controller
+                && controller.definition != null
+                && controller.isFactory() == tile.isFactoryMachine()
+                && controller.boundMachineId.equals(normalized)) {
             tile.bind(controller.definition, facing, controller.types, controller.drivers.get());
             return true;
         }
@@ -216,16 +200,9 @@ public final class BlockController extends BlockHorizontal {
         if (definition != null && definition.visual.controllerBounds != null) {
             return definition.visual.controllerBounds;
         }
-        if (boundMachineId != null) {
-            RegistrySnapshot snap = RegistryHolder.GLOBAL.current();
-            if (snap != null) {
-                MachineDefinition def = snap.machines.get(boundMachineId);
-                if (def != null && def.visual.controllerBounds != null) {
-                    return def.visual.controllerBounds;
-                }
-            }
-        }
-        return null;
+        RegistrySnapshot snapshot = RegistryHolder.GLOBAL.current();
+        MachineDefinition machine = snapshot == null ? null : snapshot.machines.get(boundMachineId);
+        return machine == null ? null : machine.visual.controllerBounds;
     }
 
     public static AxisAlignedBB resolveBoundingBox(@Nullable TileController tile, @Nullable AxisAlignedBB fallback) {
@@ -308,18 +285,8 @@ public final class BlockController extends BlockHorizontal {
     }
 
     @Override
-    public boolean canRenderInLayer(IBlockState state, BlockRenderLayer layer) {
-        return layer == BlockRenderLayer.CUTOUT;
-    }
-
-    @Override
     protected BlockStateContainer createBlockState() {
         return new BlockStateContainer(this, FACING, FORMED);
-    }
-
-    @Override
-    public IBlockState withRotation(IBlockState state, net.minecraft.util.Rotation rotation) {
-        return state.withProperty(FACING, rotation.rotate(state.getValue(FACING)));
     }
 
     @Override
@@ -357,13 +324,6 @@ public final class BlockController extends BlockHorizontal {
     }
 
     @Override
-    public IBlockState getStateForPlacement(
-            World world, BlockPos pos, EnumFacing side, float x, float y, float z, int meta, EntityLivingBase placer) {
-        return getDefaultState()
-                .withProperty(FACING, placer.getHorizontalFacing().getOpposite());
-    }
-
-    @Override
     public void onBlockPlacedBy(
             World world, BlockPos pos, IBlockState state, EntityLivingBase placer, ItemStack stack) {
         super.onBlockPlacedBy(world, pos, state, placer, stack);
@@ -374,11 +334,6 @@ public final class BlockController extends BlockHorizontal {
                 tile.setOwner(owner, online == null ? null : online.getName());
             } else if (placer instanceof EntityPlayer player) {
                 tile.setOwner(player.getUniqueID(), player.getName());
-            }
-            if (boundMachineId != null && tile.structure() == null) {
-                tile.rebindBlueprint(boundMachineId, state.getValue(FACING));
-            } else if (boundMachineId == null) {
-                tile.requestAutoForm();
             }
         }
     }
@@ -462,10 +417,6 @@ public final class BlockController extends BlockHorizontal {
             if (tile.structure() != null) {
                 tile.structure().resetCasingColorsIfFormed();
             }
-            ItemStack blueprint = tile.getBlueprintStack();
-            if (!blueprint.isEmpty()) {
-                InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), blueprint.copy());
-            }
         }
         super.breakBlock(world, pos, state);
     }
@@ -477,21 +428,14 @@ public final class BlockController extends BlockHorizontal {
 
     @Override
     public TileController createTileEntity(World world, IBlockState state) {
+        EnumFacing facing = state.getValue(FACING);
         if (definition != null) {
-            TileController tile = new TileController(definition, state.getValue(FACING), types, drivers.get());
-            tile.markDedicated();
-            return tile;
+            return new TileController(definition, facing, types, drivers.get(), factory);
         }
         TileController tile = new TileController();
         tile.controllerKind(factory);
-        if (boundMachineId == null) {
-            tile.configureGeneric(state.getValue(FACING), factory);
-        } else {
-            tile.markDedicated();
-            EnumFacing facing = state.getValue(FACING);
-            if (!bind(tile, boundMachineId, facing)) {
-                tile.deferDedicatedBinding(boundMachineId, facing, defaultColor);
-            }
+        if (!bind(tile, boundMachineId, facing)) {
+            tile.deferDedicatedBinding(boundMachineId, facing, defaultColor);
         }
         return tile;
     }

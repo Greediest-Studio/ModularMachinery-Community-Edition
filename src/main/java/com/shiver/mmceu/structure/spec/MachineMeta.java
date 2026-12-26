@@ -48,7 +48,7 @@ public final class MachineMeta {
         return modeButtons.getOrDefault(group, ModeButton.DEFAULT);
     }
 
-    public final boolean requiresBlueprint, hasFactory, factoryOnly;
+    public final boolean hasFactory, factoryOnly;
     public final List<JeiCategorySpec> jeiCategories;
     public final List<String> coreThreads;
 
@@ -58,8 +58,7 @@ public final class MachineMeta {
             String displayName,
             int color,
             List<String> modes,
-            int maxExecutionSlots,
-            boolean requiresBlueprint) {
+            int maxExecutionSlots) {
         this(
                 id,
                 translationKey,
@@ -67,7 +66,6 @@ public final class MachineMeta {
                 color,
                 modes,
                 maxExecutionSlots,
-                requiresBlueprint,
                 Collections.emptyList(),
                 Collections.emptyList());
     }
@@ -79,18 +77,8 @@ public final class MachineMeta {
             int color,
             List<String> modes,
             int maxExecutionSlots,
-            boolean requiresBlueprint,
             List<JeiCategorySpec> jeiCategories) {
-        this(
-                id,
-                translationKey,
-                displayName,
-                color,
-                modes,
-                maxExecutionSlots,
-                requiresBlueprint,
-                jeiCategories,
-                Collections.emptyList());
+        this(id, translationKey, displayName, color, modes, maxExecutionSlots, jeiCategories, Collections.emptyList());
     }
 
     public MachineMeta(
@@ -100,7 +88,6 @@ public final class MachineMeta {
             int color,
             List<String> modes,
             int maxExecutionSlots,
-            boolean requiresBlueprint,
             List<JeiCategorySpec> jeiCategories,
             List<String> coreThreads) {
         this(
@@ -110,7 +97,6 @@ public final class MachineMeta {
                 color,
                 modes,
                 maxExecutionSlots,
-                requiresBlueprint,
                 jeiCategories,
                 coreThreads,
                 Collections.emptyMap());
@@ -123,7 +109,6 @@ public final class MachineMeta {
             int color,
             List<String> modes,
             int maxExecutionSlots,
-            boolean requiresBlueprint,
             List<JeiCategorySpec> jeiCategories,
             List<String> coreThreads,
             java.util.Map<String, String> modeLabels) {
@@ -134,7 +119,6 @@ public final class MachineMeta {
                 color,
                 modes,
                 maxExecutionSlots,
-                requiresBlueprint,
                 jeiCategories,
                 coreThreads,
                 modeLabels,
@@ -149,7 +133,6 @@ public final class MachineMeta {
             int color,
             List<String> modes,
             int maxExecutionSlots,
-            boolean requiresBlueprint,
             List<JeiCategorySpec> jeiCategories,
             List<String> coreThreads,
             java.util.Map<String, String> modeLabels,
@@ -162,7 +145,6 @@ public final class MachineMeta {
                 color,
                 modes,
                 maxExecutionSlots,
-                requiresBlueprint,
                 jeiCategories,
                 coreThreads,
                 modeLabels,
@@ -178,7 +160,6 @@ public final class MachineMeta {
             int color,
             List<String> modes,
             int maxExecutionSlots,
-            boolean requiresBlueprint,
             List<JeiCategorySpec> jeiCategories,
             List<String> coreThreads,
             java.util.Map<String, String> modeLabels,
@@ -198,7 +179,6 @@ public final class MachineMeta {
         this.color = color;
         this.modes = immutableStrings(modes);
         this.maxExecutionSlots = maxExecutionSlots;
-        this.requiresBlueprint = requiresBlueprint;
         List<JeiCategorySpec> cats = new ArrayList<>();
         if (jeiCategories != null) {
             for (JeiCategorySpec cat : jeiCategories) {
@@ -229,8 +209,8 @@ public final class MachineMeta {
         return I18n.canTranslate(fallback) ? I18n.translateToLocal(fallback) : fallback;
     }
 
-    public boolean acceptsGeneric(boolean factory) {
-        return !requiresBlueprint && (factory ? hasFactory || factoryOnly : !factoryOnly);
+    public boolean supportsController(boolean factory) {
+        return factory ? hasFactory || factoryOnly : !factoryOnly;
     }
 
     static List<String> immutableStrings(List<String> values) {

@@ -206,21 +206,20 @@ public final class WorldPreviewManager {
         return true;
     }
 
-    public void projectOrSnapToController(
-            @Nonnull MachineDefinition machine, @Nonnull BlockPos controllerPos, @Nonnull EnumFacing controllerFacing) {
+    public void projectOrSnapToController(@Nonnull MachineDefinition machine, @Nonnull BlockPos controllerPos) {
         Minecraft mc = Minecraft.getMinecraft();
         World world = mc.world;
-        if (world == null) {
-            return;
-        }
-        EnumFacing facing = controllerFacing.getAxis().isHorizontal() ? controllerFacing : EnumFacing.NORTH;
+        if (world == null || !world.isBlockLoaded(controllerPos)) return;
+        IBlockState state = world.getBlockState(controllerPos);
+        if (!(state.getBlock() instanceof BlockController controller) || !controller.supports(machine)) return;
+        EnumFacing facing = state.getValue(BlockController.FACING);
 
         if (placement != null && placement.getMachine().equals(machine)) {
             if (placement.isPlaced() && placement.isLocked()) {
                 sendTransientActionBar("mmce.world_preview.action.locked_blocked");
                 return;
             }
-            snapActiveToController(controllerPos, facing);
+            snapActiveToController(controllerPos, facing, controller);
             return;
         }
 
@@ -236,7 +235,7 @@ public final class WorldPreviewManager {
                 dynSize,
                 tick,
                 world.provider.getDimension());
-        this.placement.setSnappedToController(true);
+        this.placement.snapTo(controller, facing, controllerPos);
         this.placement.setAutoFollowLayer(MMCEUConfig.current.preview.worldPreviewAutoFollowLayer);
         this.adaptDistanceOnFirstBuild = false;
         this.placedTimestampMs = System.currentTimeMillis();
@@ -252,30 +251,18 @@ public final class WorldPreviewManager {
                 facingDisplay(facing));
     }
 
-    public boolean snapActiveToController(@Nonnull BlockPos controllerPos, @Nonnull EnumFacing facing) {
-        if (placement == null) {
-            return false;
-        }
-        if (placement.isPlaced() && placement.isLocked()) {
-            sendTransientActionBar("mmce.world_preview.action.locked_blocked");
-            return false;
-        }
-
-        EnumFacing normFacing = facing.getAxis().isHorizontal() ? facing : EnumFacing.NORTH;
-        boolean facingChanged = placement.getFacing() != normFacing;
+    private void snapActiveToController(BlockPos controllerPos, EnumFacing facing, BlockController controller) {
+        boolean changed = placement.snapTo(controller, facing, controllerPos);
         placement.setState(WorldPreviewPlacement.State.PLACED);
-        placement.setOriginPos(controllerPos);
-        placement.setFacing(normFacing);
-        placement.setSnappedToController(true);
         lastPlacingTargetBase = null;
         pendingConfirmTargetBase = null;
         placedTimestampMs = System.currentTimeMillis();
         pendingMoveRefreshDeadlineMs = 0L;
 
-        if (facingChanged || activeGrid == null || activeGrid.getRotation() != normFacing) {
+        if (changed || activeGrid == null || activeGrid.getRotation() != facing) {
             pendingRotateRebuildDeadlineMs = 0L;
             submitAsyncStructureBuild(
-                    placement.getMachine(), placement.getDynamicPatternSize(), placement.getTickSnap(), normFacing);
+                    placement.getMachine(), placement.getDynamicPatternSize(), placement.getTickSnap(), facing);
         } else {
             invalidateAllSectionsForVerification();
         }
@@ -286,8 +273,7 @@ public final class WorldPreviewManager {
                 controllerPos.getX(),
                 controllerPos.getY(),
                 controllerPos.getZ(),
-                facingDisplay(normFacing));
-        return true;
+                facingDisplay(facing));
     }
 
     public boolean confirmPlacement() {
@@ -912,7 +898,7 @@ public final class WorldPreviewManager {
             }
 
             WorldChunkSnapshot snapshot = verifyAgainstWorld
-                    ? WorldChunkSnapshot.capture(world, grid, sec, machine, renderOriginX, renderOriginY, renderOriginZ)
+                    ? WorldChunkSnapshot.capture(world, grid, sec, renderOriginX, renderOriginY, renderOriginZ)
                     : WorldChunkSnapshot.createAllAir(
                             renderOriginX + sec.originX, renderOriginY + sec.originY, renderOriginZ + sec.originZ);
 
@@ -1152,7 +1138,6 @@ public final class WorldPreviewManager {
                             ly,
                             includeBelowY,
                             includeAboveY,
-                            machine,
                             renderOriginX,
                             renderOriginY,
                             renderOriginZ)
@@ -1253,13 +1238,11 @@ public final class WorldPreviewManager {
             IBlockState hitState = world.getBlockState(hitPos);
             Block hitBlock = hitState.getBlock();
 
-            if (isCompatibleController(hitBlock, world, hitPos, placement.getMachine())) {
-                EnumFacing ctrlFacing = resolveControllerFacing(world, hitPos, hitState);
-                placement.setOriginPos(hitPos);
-                placement.setSnappedToController(true);
+            if (hitBlock instanceof BlockController controller
+                    && world.isBlockLoaded(hitPos)
+                    && controller.supports(placement.getMachine())) {
                 lastPlacingTargetBase = null;
-                if (placement.getFacing() != ctrlFacing) {
-                    placement.setFacing(ctrlFacing);
+                if (placement.snapTo(controller, hitState.getValue(BlockController.FACING), hitPos)) {
                     pendingRotateRebuildDeadlineMs = System.currentTimeMillis() + ROTATE_DEBOUNCE_MS;
                 }
                 return;
@@ -1294,8 +1277,8 @@ public final class WorldPreviewManager {
     private void submitAsyncStructureBuild(
             @Nonnull MachineDefinition machine, int dynamicPatternSize, long tickSnap, @Nonnull EnumFacing rotation) {
         int gen = buildGeneration.incrementAndGet();
-        PreviewStructureBuilder.BuildRequest req =
-                new PreviewStructureBuilder.BuildRequest(machine, dynamicPatternSize, false, tickSnap, gen, rotation);
+        PreviewStructureBuilder.BuildRequest req = new PreviewStructureBuilder.BuildRequest(
+                machine, dynamicPatternSize, false, tickSnap, gen, rotation, placement.isFactory());
         this.pendingBuild = PreviewStructureBuilder.submitBuild(req, buildGeneration);
     }
 
@@ -1466,43 +1449,6 @@ public final class WorldPreviewManager {
         if (player != null) {
             player.sendStatusMessage(new TextComponentTranslation(translationKey, args), true);
         }
-    }
-
-    public static boolean isCompatibleController(
-            @Nonnull Block block,
-            @Nonnull World world,
-            @Nonnull BlockPos pos,
-            @Nonnull MachineDefinition targetMachine) {
-        if (!(block instanceof BlockController ctrlBlock)) {
-            return false;
-        }
-        if (ctrlBlock.definition() != null) {
-            return ctrlBlock.definition().meta.id.equals(targetMachine.meta.id);
-        }
-        if (!world.isBlockLoaded(pos)) {
-            return false;
-        }
-        return world.getTileEntity(pos) instanceof TileController tile
-                && tile.structure() != null
-                && tile.machineId().equals(targetMachine.meta.id);
-    }
-
-    public static EnumFacing resolveControllerFacing(
-            @Nonnull World world, @Nonnull BlockPos pos, @Nonnull IBlockState state) {
-        TileEntity te = world.getTileEntity(pos);
-        if (te instanceof TileController ctrl) {
-            EnumFacing rot = ctrl.facing();
-            if (rot != null && rot.getAxis().isHorizontal()) {
-                return rot;
-            }
-        }
-        if (state.getBlock() instanceof BlockController) {
-            EnumFacing f = state.getValue(BlockController.FACING);
-            if (f != null && f.getAxis().isHorizontal()) {
-                return f;
-            }
-        }
-        return EnumFacing.NORTH;
     }
 
     @Nullable

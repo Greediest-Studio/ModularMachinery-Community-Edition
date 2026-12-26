@@ -201,7 +201,6 @@ public class PhaseCFeaturesTest {
                     f.definition.meta.color,
                     f.definition.meta.modes,
                     2,
-                    false,
                     Collections.emptyList(),
                     Arrays.asList("smelting_core", "alloy_core"));
             MachineDefinition def = new MachineDefinition(meta, bp, f.definition.behavior, f.definition.visual);
@@ -447,7 +446,6 @@ public class PhaseCFeaturesTest {
                     0xFFFFFF,
                     Collections.emptyList(),
                     2,
-                    false,
                     Collections.emptyList(),
                     Collections.singletonList("alpha"));
             MachineDefinition def = new MachineDefinition(meta, bp, f.definition.behavior, f.definition.visual);
@@ -503,7 +501,6 @@ public class PhaseCFeaturesTest {
                     f.definition.meta.color,
                     f.definition.meta.modes,
                     2,
-                    false,
                     Collections.emptyList(),
                     Arrays.asList("smelter", "crusher"));
             MachineDefinition def = new MachineDefinition(meta, bp, f.definition.behavior, f.definition.visual);

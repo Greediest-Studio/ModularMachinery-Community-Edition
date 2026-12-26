@@ -23,7 +23,6 @@ public final class MMCEUConfig {
     private Configuration file;
 
     public static final class GeneralConfig {
-        public boolean onlyOneMachineController = false;
         public boolean enableFluxNetworksIntegration = true;
     }
 
@@ -432,8 +431,6 @@ public final class MMCEUConfig {
     private void sync(boolean load) {
         syncTop(load);
         syncHatches(load);
-        general.onlyOneMachineController =
-                flag(load, "general", "onlyOneMachineController", general.onlyOneMachineController);
         general.enableFluxNetworksIntegration =
                 flag(load, "general", "enableFluxNetworksIntegration", general.enableFluxNetworksIntegration);
         parallel.machineParallelizeEnabledByDefault = flag(

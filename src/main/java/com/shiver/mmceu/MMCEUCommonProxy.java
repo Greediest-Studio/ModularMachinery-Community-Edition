@@ -7,8 +7,6 @@ public class MMCEUCommonProxy {
 
     public void postInit() {}
 
-    public void inspect(ResourceLocation id) {}
-
     public int projectedSize(ResourceLocation machine, int dimension) {
         return -1;
     }

@@ -11,7 +11,7 @@ import mods.modularmachinery.RecipePrimer;
 // 1. 默认标签页行为：不调用 setJEICategory
 // -----------------------------------------------------------------------
 // 如果创建配方时不加 setJEICategory，该配方将自动进入机械的【默认标签页】。
-// 默认标签页标题为机械本身的名称，图标为机械蓝图与控制器。
+// 默认标签页标题为机械本身的名称，图标为该机械的专用控制器。
 RecipeBuilder.newBuilder("default_smelting", "elysia_forger", 100)
     .addItemInput(<minecraft:iron_ingot>)
     .addItemOutput(<minecraft:gold_ingot>)
@@ -21,7 +21,7 @@ RecipeBuilder.newBuilder("default_smelting", "elysia_forger", 100)
 // 2. 配方级别指定标签页（setJEICategory）
 // -----------------------------------------------------------------------
 // 支持多种重载：
-// - setJEICategory(key) : 仅指定分类标识，标题回退为 "机械名 - key"，图标使用默认蓝图
+// - setJEICategory(key) : 仅指定分类标识，标题回退为 "机械名 - key"，图标使用该机械的专用控制器
 // - setJEICategory(key, displayName) : 指定分类标识与显示标题（支持样式代码）
 // - setJEICategory(key, icon) : 指定分类标识与专属图标
 // - setJEICategory(key, displayName, icon) : 指定分类标识、显示标题与专属图标

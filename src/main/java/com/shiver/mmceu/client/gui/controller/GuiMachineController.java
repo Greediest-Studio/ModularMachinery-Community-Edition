@@ -8,7 +8,6 @@ import com.shiver.mmceu.client.gui.container.ControllerDiagnosticModel;
 import com.shiver.mmceu.client.gui.hatch.GuiContainerBase;
 import com.shiver.mmceu.client.gui.hatch.PreviewMachineBridge;
 import com.shiver.mmceu.client.preview.world.WorldPreviewManager;
-import com.shiver.mmceu.core.item.ItemBlueprint;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
@@ -24,7 +23,6 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.renderer.texture.TextureUtil;
 import net.minecraft.client.resources.I18n;
-import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.common.Loader;
 import org.lwjgl.input.Mouse;
@@ -141,7 +139,7 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
                 } else {
                     MachineDefinition def = PreviewMachineBridge.resolve(machine);
                     if (def != null) {
-                        WorldPreviewManager.INSTANCE.projectOrSnapToController(def, pos, facing);
+                        WorldPreviewManager.INSTANCE.projectOrSnapToController(def, pos);
                     }
                 }
                 mc.player.closeScreen();
@@ -150,8 +148,7 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
         }
         TileController tile = container.controller();
         if (tile.structure() != null && tile.structure().definition != null) {
-            WorldPreviewManager.INSTANCE.projectOrSnapToController(
-                    tile.structure().definition, tile.getPos(), tile.facing());
+            WorldPreviewManager.INSTANCE.projectOrSnapToController(tile.structure().definition, tile.getPos());
             mc.player.closeScreen();
         }
     }
@@ -183,12 +180,6 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
         TileController tile = container.controller();
         MachineDefinition machine = tile.structure() != null ? tile.structure().definition : null;
         if (machine == null) {
-            ItemStack bp = tile.getBlueprintStack();
-            if (!bp.isEmpty()) {
-                machine = ItemBlueprint.getAssociatedMachine(bp);
-            }
-        }
-        if (machine == null) {
             return false;
         }
         ResourceLocation background =
@@ -218,16 +209,9 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
         if (state == MachineState.REDSTONE_DISABLED) {
             return Collections.singletonList("§c" + localizeState(state));
         }
-        ItemStack bpStack = tile.getBlueprintStack();
-        MachineDefinition blueprint = bpStack.isEmpty() ? null : ItemBlueprint.getAssociatedMachine(bpStack);
         boolean formed = tile.structure() != null
                 && tile.structure().definition != null
                 && tile.structure().structureState() == StructureState.FORMED;
-        if (blueprint != null || !formed) {
-            lines.add(I18n.format(
-                    "gui.controller.blueprint",
-                    blueprint == null ? I18n.format("gui.controller.blueprint.none") : blueprint.meta.localizedName()));
-        }
         lines.add(I18n.format(
                 "gui.controller.structure",
                 formed

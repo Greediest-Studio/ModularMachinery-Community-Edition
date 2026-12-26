@@ -75,8 +75,8 @@ public class PhaseBFeaturesTest {
         assertEquals(
                 new ResourceLocation("mmceu", "blockfactorycontroller"),
                 ModContent.FACTORY_CONTROLLER.getRegistryName());
-        assertTrue(ModContent.FACTORY_CONTROLLER.isFactory());
-        assertFalse(ModContent.CONTROLLER.isFactory());
+        assertFalse(ModContent.FACTORY_CONTROLLER instanceof net.minecraft.item.ItemBlock);
+        assertFalse(ModContent.CONTROLLER.hasTileEntity(ModContent.CONTROLLER.getDefaultState()));
 
         Path tmp = Files.createTempDirectory("mmceu-b1-dedicated");
         Files.write(
@@ -131,7 +131,7 @@ public class PhaseBFeaturesTest {
             byId.put(bc.getRegistryName(), bc);
         }
 
-        assertEquals(4, discovered.size());
+        assertEquals(5, discovered.size());
         assertTrue(byId.containsKey(new ResourceLocation("mmceu", "basic_smelter_controller")));
         assertFalse(byId.containsKey(new ResourceLocation("mmceu", "basic_smelter_factory_controller")));
         assertEquals(
@@ -150,7 +150,7 @@ public class PhaseBFeaturesTest {
 
         assertFalse(byId.containsKey(new ResourceLocation("mmceu", "mega_factory_controller")));
         assertTrue(byId.containsKey(new ResourceLocation("mmceu", "mega_factory_factory_controller")));
-        assertFalse(byId.containsKey(new ResourceLocation("mmceu", "hidden_machine_controller")));
+        assertTrue(byId.containsKey(new ResourceLocation("mmceu", "hidden_machine_controller")));
 
         try (ControllerFixture f = new ControllerFixture(1, 3, 6)) {
             BlockController dedicated = BlockController.dedicated(f.definition.meta.id, "Test Machine", 0x336699, true);
@@ -167,7 +167,9 @@ public class PhaseBFeaturesTest {
             assertNotNull(early.structure());
             assertEquals(f.definition.meta.id, early.machineId());
             assertEquals(EnumFacing.SOUTH, early.facing());
-            assertTrue(new ControllerContainer(early, new InventoryPlayer(null)).isFactory());
+            var container = new ControllerContainer(early, new InventoryPlayer(null));
+            assertTrue(container.isFactory());
+            assertEquals(36, container.inventorySlots.size());
         }
     }
 
@@ -349,7 +351,7 @@ public class PhaseBFeaturesTest {
 
     @Test
     public void b4ConstructSelectionExportPacketAndSyntaxCommandWork() throws Exception {
-        BlockController ctrlBlock = new BlockController();
+        var ctrlBlock = new com.shiver.mmceu.machine.BlockControllerBase();
         Map<BlockPos, IBlockState> blocks = new HashMap<>();
         blocks.put(
                 new BlockPos(10, 64, 20),
@@ -445,7 +447,7 @@ public class PhaseBFeaturesTest {
     public void ironMachineBlocksUseMetalSoundsStonePickaxesAndTenBlastResistance() {
         net.minecraft.block.Block[] blocks = {
             new BlockCasing(),
-            new BlockController(),
+            new com.shiver.mmceu.machine.BlockControllerBase(),
             new com.shiver.mmceu.hatch.BlockHatch(
                     HatchSpec.builder("metal_test").build()),
             new com.shiver.mmceu.core.block.BlockStatedComponent(

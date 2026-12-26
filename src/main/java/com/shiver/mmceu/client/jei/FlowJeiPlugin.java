@@ -8,7 +8,6 @@ import com.shiver.mmceu.client.gui.me.GuiMEFluidBus;
 import com.shiver.mmceu.client.gui.me.GuiMEGasBus;
 import com.shiver.mmceu.client.gui.me.GuiMEItemBus;
 import com.shiver.mmceu.core.block.ModContent;
-import com.shiver.mmceu.core.item.ItemBlueprint;
 import com.shiver.mmceu.core.registry.RegistryHolder;
 import com.shiver.mmceu.core.registry.RegistrySnapshot;
 import com.shiver.mmceu.core.registry.ReloadListener;
@@ -81,15 +80,19 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
     private IJeiRuntime runtime;
     private long generation;
 
-    @Override
-    public void registerItemSubtypes(mezz.jei.api.ISubtypeRegistry registry) {
-        net.minecraft.item.Item item = ModContent.blueprint();
-        if (item instanceof ItemBlueprint) {
-            registry.registerSubtypeInterpreter(item, stack -> {
-                ResourceLocation key = ItemBlueprint.getAssociatedMachineKey(stack);
-                return key == null ? mezz.jei.api.ISubtypeRegistry.ISubtypeInterpreter.NONE : key.toString();
-            });
+    static void showStructure(ResourceLocation machineId) {
+        if (active == null || jeiRuntime == null) return;
+        String uid = resolvePreviewCategoryUid(machineId, active.previewCategoriesByUid.keySet());
+        if (StructurePreviewCategory.UID.equals(uid)) {
+            MachineDefinition machine = com.shiver.mmceu.client.gui.hatch.PreviewMachineBridge.resolve(machineId);
+            if (machine != null) {
+                Minecraft mc = Minecraft.getMinecraft();
+                mc.displayGuiScreen(
+                        new com.shiver.mmceu.client.preview.ui.GuiStructureInspector(machine, mc.currentScreen));
+            }
+            return;
         }
+        jeiRuntime.getRecipesGui().showCategories(Collections.singletonList(uid));
     }
 
     @Override
@@ -130,37 +133,10 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
     private void registerMachinePreviewCategory(
             IGuiHelper gui, IDrawable previewBackground, MachineDefinition machine) {
         String uid = StructurePreviewCategory.uidFor(machine.meta.id);
-        ItemStack iconStack = previewIconStack(machine.meta.id);
+        ItemStack iconStack = ModContent.controllerIcon(machine);
         IDrawable icon = !iconStack.isEmpty() ? gui.createDrawableIngredient(iconStack) : null;
         previewCategoriesByUid.putIfAbsent(
                 uid, new StructurePreviewCategory(uid, "", previewBackground, icon, machine.meta.id));
-    }
-
-    private static ItemStack previewIconStack(ResourceLocation machineId) {
-        ItemStack fallbackDedicated = ItemStack.EMPTY;
-        for (var block : ModContent.DEDICATED_CONTROLLERS) {
-            if (block != null && machineId.equals(block.boundMachineId())) {
-                ItemStack stack = new ItemStack(block);
-                if (!stack.isEmpty()) {
-                    if (!block.isFactory()) {
-                        return stack;
-                    }
-                    if (fallbackDedicated.isEmpty()) {
-                        fallbackDedicated = stack;
-                    }
-                }
-            }
-        }
-        if (!fallbackDedicated.isEmpty()) {
-            return fallbackDedicated;
-        }
-        net.minecraft.item.Item blueprint = ModContent.blueprint();
-        if (blueprint != null) {
-            ItemStack stack = new ItemStack(blueprint);
-            ItemBlueprint.setAssociatedMachine(stack, machineId);
-            return stack;
-        }
-        return ItemStack.EMPTY;
     }
 
     private void addMachineCategory(FlowRecipeCategory category) {
@@ -183,8 +159,10 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
             @Nullable CompiledRecipeBook book) {
         String machineTitle = localizeMachineTitle(machine);
         String defaultUid = FlowRecipeCategory.uidFor(machine.meta.id, "");
+        ItemStack controller = ModContent.controllerIcon(machine);
+        IDrawable defaultIcon = controller.isEmpty() ? null : gui.createDrawableIngredient(controller);
         addMachineCategory(new FlowRecipeCategory(
-                defaultUid, machineTitle, blank, null, tankOverlay, machine.meta.id, "", ItemStack.EMPTY));
+                defaultUid, machineTitle, blank, defaultIcon, tankOverlay, machine.meta.id, "", ItemStack.EMPTY));
 
         Map<String, MachineMeta.JeiCategorySpec> subSpecs = new LinkedHashMap<>();
         for (MachineMeta.JeiCategorySpec spec : machine.meta.jeiCategories) {
@@ -212,7 +190,7 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
             String subUid = FlowRecipeCategory.uidFor(machine.meta.id, subKey);
             String title = localizeSubCategoryTitle(machine, machineTitle, subKey, spec);
             ItemStack iconStack = spec != null ? spec.icon : ItemStack.EMPTY;
-            IDrawable icon = !iconStack.isEmpty() ? gui.createDrawableIngredient(iconStack) : null;
+            IDrawable icon = !iconStack.isEmpty() ? gui.createDrawableIngredient(iconStack) : defaultIcon;
             addMachineCategory(new FlowRecipeCategory(
                     subUid, title, blank, icon, tankOverlay, machine.meta.id, subKey, iconStack));
         }
@@ -390,34 +368,14 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
             MekGasGhostSupport.register(registry);
         }
 
-        ItemStack controllerStack = new ItemStack(ModContent.CONTROLLER);
-        ItemStack factoryControllerStack = new ItemStack(ModContent.FACTORY_CONTROLLER);
-        registry.addRecipeCatalyst(controllerStack, StructurePreviewCategory.UID);
-        registry.addRecipeCatalyst(factoryControllerStack, StructurePreviewCategory.UID);
-
-        Set<ResourceLocation> machinesWithDedicatedController = new LinkedHashSet<>();
+        RegistrySnapshot current = RegistryHolder.GLOBAL.current();
         for (var block : ModContent.DEDICATED_CONTROLLERS) {
             ResourceLocation machineId = block.boundMachineId();
-            if (machineId != null) {
-                machinesWithDedicatedController.add(machineId);
-            }
+            MachineDefinition machine = current == null ? null : current.machines.get(machineId);
+            if (machine == null || !block.supports(machine)) continue;
             registry.addRecipeCatalyst(
                     new ItemStack(block),
                     catalystCategories(machineId, machineCategories, previewCategoriesByUid.keySet()));
-        }
-        RegistrySnapshot current = RegistryHolder.GLOBAL.current();
-        for (StructurePreviewCategory previewCategory : previewCategoriesByUid.values()) {
-            ResourceLocation machineId = previewCategory.machineId();
-            if (machineId == null || machinesWithDedicatedController.contains(machineId)) {
-                continue;
-            }
-            MachineDefinition def = current == null ? null : current.machines.get(machineId);
-            if (def == null || !def.meta.factoryOnly) {
-                registry.addRecipeCatalyst(controllerStack, previewCategory.getUid());
-            }
-            if (def != null && (def.meta.hasFactory || def.meta.factoryOnly)) {
-                registry.addRecipeCatalyst(factoryControllerStack, previewCategory.getUid());
-            }
         }
         NativeJeiResources.register(registry.getIngredientRegistry());
         boolean ae2Loaded = Loader.isModLoaded("appliedenergistics2");
@@ -427,11 +385,6 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
             String uid = category.getUid();
             if (!category.iconStack().isEmpty()) {
                 registry.addRecipeCatalyst(category.iconStack(), uid);
-            }
-            if (category.machineId() != null) {
-                ItemStack blueprint = new ItemStack(ModContent.blueprint());
-                ItemBlueprint.setAssociatedMachine(blueprint, category.machineId());
-                registry.addRecipeCatalyst(blueprint, uid);
             }
         }
         if (transferHandler != null) {

@@ -149,7 +149,7 @@ public class CompiledStructureRotationTest {
     public void machineDefinitionFreezesInputsAndNormalizesLegacyId() throws Exception {
         List<String> values = new ArrayList<>(Collections.singletonList("normal"));
         MachineMeta meta = new MachineMeta(
-                new ResourceLocation("modularmachinery:mill"), "machine.mill", "Mill", 0x112233, values, 4, true);
+                new ResourceLocation("modularmachinery:mill"), "machine.mill", "Mill", 0x112233, values, 4);
         MachineBehaviorSpec behavior =
                 new MachineBehaviorSpec(32, MachineBehaviorSpec.FailurePolicy.STILL, values, true);
         values.clear();

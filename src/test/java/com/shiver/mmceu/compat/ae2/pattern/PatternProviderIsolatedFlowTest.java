@@ -226,13 +226,7 @@ public class PatternProviderIsolatedFlowTest {
                     .slot(-1, 0, 0, BlockMatcher.wildcard(Blocks.STONE), FunctionalSlotKind.HATCH)
                     .build();
             MachineMeta meta = new MachineMeta(
-                    machineId,
-                    "machine.mmceu.isolated_mixer",
-                    "Isolated Mixer",
-                    0xFFFFFF,
-                    Collections.emptyList(),
-                    2,
-                    false);
+                    machineId, "machine.mmceu.isolated_mixer", "Isolated Mixer", 0xFFFFFF, Collections.emptyList(), 2);
             MachineDefinition def = new MachineDefinition(meta, bp, f.definition.behavior, f.definition.visual);
             TileController ctrl = new TileController(def, EnumFacing.NORTH, types, new CompiledRecipeDriver(book));
             StructureAccess world = new StructureAccess() {

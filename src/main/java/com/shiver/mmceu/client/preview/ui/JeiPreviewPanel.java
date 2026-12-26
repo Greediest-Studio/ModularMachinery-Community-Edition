@@ -533,7 +533,7 @@ public final class JeiPreviewPanel {
 
         if (mouseButton == 0 && inRect(mx, my, EXPAND_X, EXPAND_Y, EXPAND_W, EXPAND_H)) {
             GuiScreen parent = Minecraft.getMinecraft().currentScreen;
-            Minecraft.getMinecraft().displayGuiScreen(new GuiBlueprintInspector(machine, parent));
+            Minecraft.getMinecraft().displayGuiScreen(new GuiStructureInspector(machine, parent));
             return true;
         }
 

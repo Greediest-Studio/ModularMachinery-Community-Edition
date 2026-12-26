@@ -2,7 +2,7 @@ package com.shiver.mmceu.structure.validation;
 
 import java.util.function.LongSupplier;
 
-/** Shared by all registered scans and generic controller probes in one world tick. */
+/** Shared by all structure scans in one world tick. */
 final class ScanBudget {
     // Dense, state-only volumes need more throughput. Keep the shorter deadline for
     // ordinary jobs, NBT and user predicates, which can take an unbounded time per call.

@@ -85,7 +85,6 @@ public class ControllerDiagnosticModelTest {
                     0,
                     Arrays.asList("heat=1", "power=2", "heat=3"),
                     2,
-                    false,
                     Collections.emptyList(),
                     Collections.singletonList("core.smelter"));
             assertTrue(meta.modeButton("heat").visible);

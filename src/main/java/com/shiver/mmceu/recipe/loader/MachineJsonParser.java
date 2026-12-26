@@ -85,7 +85,6 @@ final class MachineJsonParser {
                 color,
                 modes,
                 effectiveSlots,
-                root.flag("requires-blueprint", false),
                 Collections.emptyList(),
                 coreThreads,
                 Collections.emptyMap(),

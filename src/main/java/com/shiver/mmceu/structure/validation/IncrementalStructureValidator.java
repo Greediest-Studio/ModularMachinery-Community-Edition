@@ -19,7 +19,6 @@ public final class IncrementalStructureValidator {
     private final WorldStructureIndex index;
     private final int maxCellsPerTick;
     private final LongSupplier clock;
-    private boolean probesFirst;
 
     public IncrementalStructureValidator(WorldStructureIndex index) {
         this(index, DEFAULT_MAX_CELLS_PER_TICK);
@@ -43,9 +42,6 @@ public final class IncrementalStructureValidator {
     }
 
     public void onBlockChanged(StructureAccess world, int wx, int wy, int wz, boolean stateChanged) {
-        if (index.autoForm.size() != 0) {
-            index.autoForm.changed(wx, wy, wz, stateChanged);
-        }
         StructureControllerHost<CompiledStructure>[] hosts = index.getAtBlock(wx, wy, wz);
         if (hosts == null) {
             return;
@@ -245,7 +241,6 @@ public final class IncrementalStructureValidator {
     }
 
     public void onChunkUnload(int cx, int cz) {
-        index.autoForm.chunkChanged(cx, cz);
         StructureControllerHost<CompiledStructure>[] hosts = index.getAtChunk(cx, cz);
         if (hosts == null) {
             return;
@@ -280,7 +275,6 @@ public final class IncrementalStructureValidator {
     }
 
     public void onChunkLoad(StructureAccess world, int cx, int cz) {
-        index.autoForm.chunkChanged(cx, cz);
         StructureControllerHost<CompiledStructure>[] hosts = index.getAtChunk(cx, cz);
         if (hosts == null || !world.isChunkLoaded(cx, cz)) {
             return;
@@ -326,14 +320,7 @@ public final class IncrementalStructureValidator {
             return 0;
         }
         ScanBudget budget = new ScanBudget(maxCellsPerTick, clock);
-        int jobs = index.registeredJobs();
-        boolean probes = index.autoForm.size() != 0;
-        if (probes) {
-            probesFirst = !probesFirst;
-        }
-        if (probes && probesFirst) {
-            index.autoForm.tick(world, budget);
-        }
+        int jobs = index.pendingCount();
         while (jobs-- > 0 && !budget.exhausted()) {
             Registration r = index.poll();
             if (r == null) {
@@ -358,8 +345,7 @@ public final class IncrementalStructureValidator {
                     continue;
                 }
             }
-            boolean canForm = r.host.canFormStructure();
-            if (cell != null && canForm) {
+            if (cell != null) {
                 budget.consume(1);
                 MatchFailure failure = cell.checkLoaded(world);
                 if (failure != null) {
@@ -371,23 +357,6 @@ public final class IncrementalStructureValidator {
                 }
             }
             if (!resuming && !available(world, r)) {
-                continue;
-            }
-            if (!canForm) {
-                StructureDiagnostic.Builder b = new StructureDiagnostic.Builder();
-                b.add(
-                        r.host.originX(),
-                        r.host.originY(),
-                        r.host.originZ(),
-                        StructureDiagnostic.FaultKind.WRONG_BLOCK,
-                        "blueprint");
-                broken(r, b.build());
-                if (r.requests != null) {
-                    java.util.Map<java.util.UUID, java.util.function.Consumer<StructureDiagnostic>> reqs = r.requests;
-                    r.requests = null;
-                    StructureDiagnostic diag = b.build();
-                    reqs.values().forEach(cb -> cb.accept(diag));
-                }
                 continue;
             }
             if (!resuming) {
@@ -425,9 +394,6 @@ public final class IncrementalStructureValidator {
             if (requests != null) {
                 requests.values().forEach(callback -> callback.accept(scan.diagnostic()));
             }
-        }
-        if (probes && !probesFirst && !budget.exhausted()) {
-            index.autoForm.tick(world, budget);
         }
         return budget.used();
     }

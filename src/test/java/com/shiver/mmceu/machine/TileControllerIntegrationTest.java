@@ -381,20 +381,19 @@ public class TileControllerIntegrationTest {
     }
 
     @Test
-    public void failedRebindAndPendingUnbindDoNotLeaveStaleStructure() {
+    public void releasingBoundAndPendingControllersClearsTheirState() {
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             TileController bound = f.attach(0, new Driver());
             assertNotNull(bound.structure());
             NBTTagCompound saved = bound.writeToNBT(new NBTTagCompound());
 
-            bound.rebindBlueprint(
-                    new net.minecraft.util.ResourceLocation("mmceu", "nonexistent_machine"), EnumFacing.NORTH);
+            bound.releaseMachine();
             assertNull(bound.structure());
 
             TileController pending = new TileController();
             pending.readFromNBT(saved);
             assertTrue(pending.hasPendingNbt());
-            pending.unbindBlueprint();
+            pending.releaseMachine();
             assertFalse(pending.hasPendingNbt());
             com.shiver.mmceu.recipe.loader.MachineDefinitionIR ir =
                     new com.shiver.mmceu.recipe.loader.MachineDefinitionIR(
@@ -424,7 +423,6 @@ public class TileControllerIntegrationTest {
                     0,
                     Arrays.asList("first", "second"),
                     2,
-                    false,
                     Collections.emptyList(),
                     Arrays.asList("A", "B", "C"));
             MachineDefinition second =

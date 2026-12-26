@@ -36,7 +36,16 @@ public final class TileController extends ControllerBinding
 
     public TileController(
             MachineDefinition definition, EnumFacing facing, ResourceTypeRegistry types, RecipeDriver driver) {
-        controllerKind(definition.meta.factoryOnly || definition.meta.maxExecutionSlots > 1);
+        this(definition, facing, types, driver, definition.meta.factoryOnly || definition.meta.maxExecutionSlots > 1);
+    }
+
+    public TileController(
+            MachineDefinition definition,
+            EnumFacing facing,
+            ResourceTypeRegistry types,
+            RecipeDriver driver,
+            boolean factory) {
+        controllerKind(factory);
         bind(definition, facing, types, driver);
     }
 
@@ -107,14 +116,13 @@ public final class TileController extends ControllerBinding
         return color;
     }
 
-    void unbindBlueprint() {
+    void releaseMachine() {
         if (structure != null) {
             structure.resetCasingColorsIfFormed();
         }
         clearPendingNbt();
         clearPendingListener(this, registry);
         detachMachine();
-        automatic = false;
         clearBinding();
         syncFormedState();
     }
@@ -128,10 +136,6 @@ public final class TileController extends ControllerBinding
         pool = null;
         modes = null;
         color = 0xffffff;
-    }
-
-    void rebindBlueprint(ResourceLocation target, EnumFacing dir) {
-        changeBinding(target, dir);
     }
 
     void readPower() {
@@ -267,10 +271,6 @@ public final class TileController extends ControllerBinding
         if (!keep) {
             pool.cancelAll(scheduler);
         }
-        if (automatic && (!keep || !replacement.meta.acceptsGeneric(factoryController()))) {
-            changeBinding(null, facing());
-            return;
-        }
         if (resize) {
             hatches.clear();
             hatches = new HatchBusIndex(types, this::hatchChanged, () -> driver.controlsChanged(this));
@@ -292,11 +292,11 @@ public final class TileController extends ControllerBinding
         dirty(ALL);
     }
 
-    void attachMachine(StructureAccess access, int[] repeats, int[] directions) {
+    void attachMachine(StructureAccess access) {
         structure.attach(pos, access);
         updateState();
         scheduler.register(this);
-        if (repeats == null && structure.definition != null) {
+        if (structure.definition != null) {
             index.register(structure);
         }
         RegistrySnapshot current = registry.current();
@@ -309,9 +309,6 @@ public final class TileController extends ControllerBinding
             generation = current.snapshotVersion;
         } else if (current != null) {
             onRegistryReloaded(current);
-        }
-        if (repeats != null) {
-            index.registerValidated(structure, repeats, directions);
         }
     }
 
@@ -371,18 +368,6 @@ public final class TileController extends ControllerBinding
         }
     }
 
-    void blueprintChanged() {
-        if (structure == null || structure.definition == null || !structure.definition.meta.requiresBlueprint) return;
-        if (!structure.canFormStructure() && structure.structureState() == StructureState.FORMED) {
-            structure.onStructureBroken(structure.diagnostic());
-        }
-        if (world != null && !world.isRemote && index != null) {
-            com.shiver.mmceu.structure.validation.StructureEventHook.forWorld(world)
-                    .validator()
-                    .requestRefresh(structure, true);
-        }
-    }
-
     public void requestSearch() {
         if (pool != null) {
             pool.resetSearchCursor();
@@ -423,12 +408,6 @@ public final class TileController extends ControllerBinding
             syncVisual();
         }
         driver.structureChanged(structure.structureState() == StructureState.FORMED);
-        if (broken && automatic) {
-            StructureHandle previous = structure;
-            changeBinding(null, facing());
-            // Unbinding replaces the registration with a generic probe at this position.
-            index.autoForm.rememberFailure(this, previous.compiledStructure(), previous.diagnostic());
-        }
     }
 
     @Override
@@ -543,9 +522,6 @@ public final class TileController extends ControllerBinding
             writePendingNbt(tag);
             return tag;
         }
-        if (automatic) {
-            tag.setBoolean("AutoForm", true);
-        }
         tag.setString("Machine", machineId().toString());
         tag.setInteger("Facing", facing().getHorizontalIndex());
         tag.setInteger("Color", color);
@@ -569,19 +545,13 @@ public final class TileController extends ControllerBinding
         modeMemory = tag.getCompoundTag("MachineModes").copy();
         if (structure == null && tag.hasKey("FactoryController")) controllerKind(tag.getBoolean("FactoryController"));
         clearPendingNbt();
-        automatic = tag.getBoolean("AutoForm") && getBlueprintStack().isEmpty();
         if (!tag.hasKey("Machine")) {
-            return;
-        }
-        if (automatic) {
-            storePendingNbt(tag);
             return;
         }
         ResourceLocation id = NamespaceAliases.parse(tag.getString("Machine"));
         EnumFacing direction = EnumFacing.byHorizontalIndex(tag.getInteger("Facing"));
         if (structure == null) {
-            // Saves predating the controller kind must wait for the actual block in onLoad.
-            if (!tag.hasKey("FactoryController") || !BlockController.bind(this, id, direction)) {
+            if (!BlockController.bind(this, id, direction)) {
                 storePendingNbt(tag);
                 if (tag.hasKey("Color")) {
                     color = tag.getInteger("Color") & 0xffffff;
@@ -593,7 +563,7 @@ public final class TileController extends ControllerBinding
         } else if (!machineId().equals(id) || direction != facing()) {
             throw new IllegalArgumentException("Wrong controller");
         }
-        restoreBoundState(tag);
+        if (!tag.getBoolean("DedicatedFresh")) restoreBoundState(tag);
     }
 
     void restoreBoundState(NBTTagCompound tag) {

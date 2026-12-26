@@ -41,7 +41,7 @@ public class MachineBuilder {
     private final BlockArrayBuilder blocks = BlockArrayBuilder.newBuilder();
     private final List<MultiBlockModifierReplacement> modifiers = new ArrayList<>();
     final MachineEdits edits;
-    private boolean requires, factory, onlyFactory, even;
+    private boolean factory, onlyFactory, even;
     private boolean parallel = MMCEUConfig.current.parallel.machineParallelizeEnabledByDefault;
     private int color = MMCEUConfig.current.client.generalCasingColor & 0xffffff;
     private RecipeFailureActions failure = RecipeFailureActions.STILL;
@@ -61,7 +61,6 @@ public class MachineBuilder {
                 color,
                 Collections.emptyList(),
                 1,
-                requires,
                 Collections.emptyList(),
                 Collections.emptyList(),
                 Collections.emptyMap(),
@@ -128,7 +127,6 @@ public class MachineBuilder {
         registerMachine(
                 registryName,
                 localizedName,
-                false,
                 RecipeFailureActions.getDefaultAction(),
                 MMCEUConfig.current.client.generalCasingColor & 0xffffff,
                 hasFactory,
@@ -145,7 +143,6 @@ public class MachineBuilder {
     public static void registerMachine(
             String registryName,
             String localizedName,
-            boolean requiresBlueprint,
             RecipeFailureActions failureAction,
             int color,
             boolean hasFactory,
@@ -153,8 +150,7 @@ public class MachineBuilder {
         ResourceLocation id = NamespaceAliases.parse(registryName);
         MachineBuilder builder =
                 new MachineBuilder(id, localizedName, ScriptBuilders.current().takeEdits(id));
-        builder.setRequiresBlueprint(requiresBlueprint)
-                .setFailureAction(failureAction)
+        builder.setFailureAction(failureAction)
                 .setColor(color)
                 .setHasFactory(hasFactory)
                 .setFactoryOnly(factoryOnly);
@@ -165,12 +161,8 @@ public class MachineBuilder {
 
     @ZenMethod
     public static void registerMachine(
-            String registryName,
-            String localizedName,
-            boolean requiresBlueprint,
-            RecipeFailureActions failureAction,
-            int color) {
-        registerMachine(registryName, localizedName, requiresBlueprint, failureAction, color, false, false);
+            String registryName, String localizedName, RecipeFailureActions failureAction, int color) {
+        registerMachine(registryName, localizedName, failureAction, color, false, false);
     }
 
     @ZenMethod
@@ -319,12 +311,6 @@ public class MachineBuilder {
     @ZenMethod
     public MachineBuilder setBlockChecker(AdvancedBlockCheckerCT checker) {
         blocks.setBlockChecker(checker);
-        return this;
-    }
-
-    @ZenMethod
-    public MachineBuilder setRequiresBlueprint(boolean requiresBlueprint) {
-        requires = requiresBlueprint;
         return this;
     }
 

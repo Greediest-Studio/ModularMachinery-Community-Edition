@@ -82,7 +82,7 @@ public class ReloadLeakAndConsistencyTest {
         }
         MachineDefinitionIR machine = new MachineDefinitionIR(
                 "reload/" + n,
-                new MachineMeta(ID, "reload", "Reload", n, Collections.emptyList(), 1, false),
+                new MachineMeta(ID, "reload", "Reload", n, Collections.emptyList(), 1),
                 blueprint.build(),
                 new MachineBehaviorSpec(1, MachineBehaviorSpec.FailurePolicy.STILL, Collections.emptyList(), false),
                 new MachineVisualSpec(null, false, null, n));

@@ -7,10 +7,6 @@ import com.shiver.mmceu.core.network.PktStructureDiagnostic;
 import com.shiver.mmceu.core.registry.*;
 import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.TileController;
-import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
-import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
-import com.shiver.mmceu.recipe.loader.MachineDefinitionIR;
-import com.shiver.mmceu.structure.spec.MachineDefinition;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -143,24 +139,6 @@ public class ConfigAndCommandsTest {
     }
 
     @Test
-    public void blueprintResolvesLegacyAliasAgainstPublishedSnapshot() {
-        try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
-            MachineDefinition d = f.definition;
-            MachineDefinitionIR ir = new MachineDefinitionIR("test", d.meta, d.blueprint, d.behavior, d.visual);
-            RegistryHolder holder = new RegistryHolder();
-            holder.swap(new RegistrySnapshotCompiler(f.types, new AdapterRegistry(), 1)
-                    .compile(new DefinitionIRBundle.Builder().add(ir).build()));
-            MachineDefinition found = CommandBlueprint.find(holder, "modularmachinery:test_controller");
-            assertNotNull(found);
-            assertSame(found, CommandBlueprint.find(holder, "mmceu:test_controller"));
-            net.minecraft.util.text.TextComponentTranslation bpMsg = CommandBlueprint.describeMessage(found);
-            assertEquals("command.mmceu.blueprint.info", bpMsg.getKey());
-            assertEquals(16, bpMsg.getFormatArgs()[4]);
-            assertNull(CommandBlueprint.find(holder, "unknown"));
-        }
-    }
-
-    @Test
     public void handPrintsBlockMetaAndTagAndTreeIncludesShortCommands() {
         ItemStack stack = new ItemStack(Blocks.STONE, 2, 1);
         NBTTagCompound data = new NBTTagCompound();
@@ -177,7 +155,8 @@ public class ConfigAndCommandsTest {
                 "command.mmceu.hand.empty",
                 CommandHand.formatMessage(ItemStack.EMPTY).getKey());
         MMCEUCommands tree = new MMCEUCommands(new CommandReload(s -> null));
-        for (String name : new String[] {"hand", "perf", "diagnose", "blueprint", "reload"}) {
+        assertFalse(tree.getUsage(null).contains("blueprint"));
+        for (String name : new String[] {"hand", "perf", "diagnose", "reload"}) {
             assertTrue(tree.getUsage(null).contains(name));
         }
     }

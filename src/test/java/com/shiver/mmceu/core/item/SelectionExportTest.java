@@ -5,7 +5,7 @@ import static org.junit.Assert.*;
 import com.google.gson.JsonParser;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
-import com.shiver.mmceu.machine.BlockController;
+import com.shiver.mmceu.machine.BlockControllerBase;
 import com.shiver.mmceu.recipe.loader.ParallelJsonDefinitionLoader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -37,7 +37,7 @@ public class SelectionExportTest {
     }
 
     private static final class ExportWorld extends World {
-        final BlockController controller = new BlockController();
+        final BlockControllerBase controller = new BlockControllerBase();
         final BlockPos clicked = new BlockPos(30, 64, 20);
         boolean loaded = true;
         int reads;
@@ -60,7 +60,7 @@ public class SelectionExportTest {
         public IBlockState getBlockState(BlockPos pos) {
             reads++;
             if (pos.equals(clicked))
-                return controller.getDefaultState().withProperty(BlockController.FACING, EnumFacing.EAST);
+                return controller.getDefaultState().withProperty(BlockControllerBase.FACING, EnumFacing.EAST);
             if (pos.equals(clicked.west(4))) return controller.getDefaultState();
             if (pos.equals(clicked.east())) return Blocks.IRON_BLOCK.getDefaultState();
             if (pos.equals(clicked.east(1023))) return Blocks.GOLD_BLOCK.getDefaultState();

@@ -188,41 +188,14 @@ public final class WorldSectionCompiler {
             boolean isControllerSlot,
             @Nullable MachineDefinition machine,
             @Nonnull EnumFacing expectedFacing) {
-        return classifyBlock(
-                primaryInfo,
-                modifierInfos,
-                worldState,
-                worldTileNbt,
-                advancedCheckResult,
-                isControllerSlot,
-                machine,
-                expectedFacing,
-                null);
-    }
-
-    @Nonnull
-    public static BlockMatchStatus classifyBlock(
-            @Nullable BlockMatcher primaryInfo,
-            @Nullable List<BlockMatcher> modifierInfos,
-            @Nullable IBlockState worldState,
-            @Nullable NBTTagCompound worldTileNbt,
-            @Nullable Boolean advancedCheckResult,
-            boolean isControllerSlot,
-            @Nullable MachineDefinition machine,
-            @Nonnull EnumFacing expectedFacing,
-            @Nullable Boolean controllerBlueprintMatches) {
         if (worldState == null) {
             return BlockMatchStatus.UNLOADED;
         }
-        if (primaryInfo == null && (modifierInfos == null || modifierInfos.isEmpty())) {
-            return BlockMatchStatus.CORRECT;
-        }
-
         Block worldBlock = worldState.getBlock();
 
-        if (isControllerSlot && worldBlock instanceof BlockController ctrlBlock) {
-            MachineDefinition parent = ctrlBlock.definition();
-            if (parent != null && machine != null && !parent.meta.id.equals(machine.meta.id)) {
+        if (isControllerSlot) {
+            if (WorldChunkSnapshot.isBlockStateConsideredEmpty(worldState)) return BlockMatchStatus.MISSING;
+            if (!(worldBlock instanceof BlockController ctrlBlock) || machine != null && !ctrlBlock.supports(machine)) {
                 return BlockMatchStatus.WRONG_BLOCK;
             }
 
@@ -230,9 +203,9 @@ public final class WorldSectionCompiler {
             if (actualFacing != expectedFacing) {
                 return BlockMatchStatus.WRONG_STATE;
             }
-            if (Boolean.FALSE.equals(controllerBlueprintMatches)) {
-                return BlockMatchStatus.WRONG_NBT;
-            }
+            return BlockMatchStatus.CORRECT;
+        }
+        if (primaryInfo == null && (modifierInfos == null || modifierInfos.isEmpty())) {
             return BlockMatchStatus.CORRECT;
         }
 
@@ -415,8 +388,7 @@ public final class WorldSectionCompiler {
                                     snapshot.getAdvancedCheckResult(idx),
                                     isCtrl,
                                     machine,
-                                    expectedFacing,
-                                    isCtrl ? snapshot.getControllerBlueprintMatches() : null);
+                                    expectedFacing);
                         }
                     }
 
@@ -473,7 +445,7 @@ public final class WorldSectionCompiler {
                     }
 
                     if (section.isOpaqueByIndex(idx)
-                            && isOccludedByBlueprintOrWorld(
+                            && isOccludedByPreviewOrWorld(
                                     grid, section, snapshot, verifyAgainstWorld, lx, ly, lz, gx, gy, gz)) {
                         continue;
                     }
@@ -623,8 +595,7 @@ public final class WorldSectionCompiler {
                                     snapshot.getAdvancedCheckResult(idx),
                                     isCtrl,
                                     machine,
-                                    expectedFacing,
-                                    isCtrl ? snapshot.getControllerBlueprintMatches() : null);
+                                    expectedFacing);
                         }
                     }
 
@@ -807,8 +778,7 @@ public final class WorldSectionCompiler {
                         snapshot.getNeighborAdvancedCheckResult(lx, lz),
                         isCtrl,
                         machine,
-                        expectedFacing,
-                        isCtrl ? snapshot.getNeighborControllerBlueprintMatches() : null);
+                        expectedFacing);
                 byte code = statusToOverlayCode(st);
                 if (code != OVERLAY_NONE) {
                     if (adjOverlay == null) {
@@ -1238,7 +1208,7 @@ public final class WorldSectionCompiler {
         buf.pos(x1, y1, z1).color(r, g, b, a).endVertex();
     }
 
-    private static boolean isOccludedByBlueprintOrWorld(
+    private static boolean isOccludedByPreviewOrWorld(
             PreviewVoxelGrid grid,
             PreviewSubChunk sec,
             WorldChunkSnapshot snapshot,
@@ -1271,13 +1241,13 @@ public final class WorldSectionCompiler {
         if (verifyAgainstWorld && snapshot.isOpaque(nlx, nly, nlz)) {
             return true;
         }
-        boolean blueprintOpaque;
+        boolean previewOpaque;
         if (nlx >= 0 && nlx <= 15 && nly >= 0 && nly <= 15 && nlz >= 0 && nlz <= 15) {
-            blueprintOpaque = sec.isOpaque(nlx, nly, nlz);
+            previewOpaque = sec.isOpaque(nlx, nly, nlz);
         } else {
-            blueprintOpaque = grid.isOpaque(ngx, ngy, ngz);
+            previewOpaque = grid.isOpaque(ngx, ngy, ngz);
         }
-        if (!blueprintOpaque) {
+        if (!previewOpaque) {
             return false;
         }
         if (!verifyAgainstWorld) {

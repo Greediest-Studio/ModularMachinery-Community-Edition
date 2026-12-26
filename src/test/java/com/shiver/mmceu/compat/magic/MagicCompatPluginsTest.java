@@ -178,7 +178,7 @@ public class MagicCompatPluginsTest {
         hatches.all().forEach(spec -> {
             TileHatch hatch = spec.requiresTick() ? new TileHatchTickable(spec) : new TileHatchStatic(spec);
             List<String> lines = new ArrayList<>();
-            var context = new TopContext(false, false, false, null, false, false, "thaumcraft"::equals);
+            var context = new TopContext(false, false, false, null, false, "thaumcraft"::equals);
             chain.appendHatch(hatch, context, lines::add);
             if (spec.resource() == AspectResourceType.INSTANCE) {
                 assertTrue(lines.toString(), lines.isEmpty());

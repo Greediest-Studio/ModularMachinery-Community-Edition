@@ -139,8 +139,8 @@ public class MaintenanceCompletionTest {
 
     private static MachineDefinitionIR dummyMachine(String id) {
         ResourceLocation rl = NamespaceAliases.parse(id);
-        MachineMeta meta = new MachineMeta(
-                rl, "machine." + rl.getPath(), rl.getPath(), 0xFFFFFF, Collections.emptyList(), 1, false);
+        MachineMeta meta =
+                new MachineMeta(rl, "machine." + rl.getPath(), rl.getPath(), 0xFFFFFF, Collections.emptyList(), 1);
         StructureBlueprint bp = StructureBlueprint.builder()
                 .slot(1, 0, 0, BlockMatcher.wildcard(Blocks.STONE), FunctionalSlotKind.HATCH)
                 .build();
@@ -603,7 +603,7 @@ public class MaintenanceCompletionTest {
             f.scheduler.tick(5);
             assertSame(running, states[1]);
             assertEquals(def.visual.displayColor, casing.machineColor());
-            java.lang.reflect.Method unbind = TileController.class.getDeclaredMethod("unbindBlueprint");
+            java.lang.reflect.Method unbind = TileController.class.getDeclaredMethod("releaseMachine");
             unbind.setAccessible(true);
             unbind.invoke(tile);
             for (int x : new int[] {1, 3, 4}) {
@@ -654,8 +654,7 @@ public class MaintenanceCompletionTest {
         BuiltinResources.registerAll(types);
         ResourceLocation modelMachineId = new ResourceLocation("mmceu", "geo_event_machine");
         CompiledRecipeBook emptyBook = new CompiledRecipeBook(types, modelMachineId, Collections.emptyList());
-        MachineMeta geoMeta =
-                new MachineMeta(modelMachineId, "m.geo", "Geo", 0xFFFFFF, Collections.emptyList(), 1, false);
+        MachineMeta geoMeta = new MachineMeta(modelMachineId, "m.geo", "Geo", 0xFFFFFF, Collections.emptyList(), 1);
         AxisAlignedBB customBox = new AxisAlignedBB(0.1, 0.0, 0.1, 0.9, 1.5, 0.9);
         MachineDefinition geoDef = new MachineDefinition(
                 geoMeta,
@@ -701,36 +700,14 @@ public class MaintenanceCompletionTest {
                 BlockController.computeComparatorSignal(geoTile));
 
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
-            MachineMeta bpMeta = new MachineMeta(
-                    new ResourceLocation("mmceu", "bp_required"),
-                    "m.bp",
-                    "BP",
-                    0xFFFFFF,
-                    Collections.emptyList(),
-                    1,
-                    true);
-            MachineDefinition bpDef =
-                    new MachineDefinition(bpMeta, f.definition.blueprint, f.definition.behavior, f.definition.visual);
-            TileController genericTile =
-                    new TileController(bpDef, EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
-            genericTile.attach(f.scheduler, f.index, f);
-            f.validator.tick(f);
-            assertEquals(StructureState.UNFORMED, genericTile.structure().structureState());
-            ItemStack matchingBp = new ItemStack(Items.PAPER);
-            NBTTagCompound bpTag = new NBTTagCompound();
-            bpTag.setString("dynamicmachine", "mmceu:bp_required");
-            matchingBp.setTagCompound(bpTag);
-            genericTile.setBlueprintStack(matchingBp);
-            f.validator.requestRefresh(genericTile.structure(), false);
-            while (f.index.pendingCount() > 0 && genericTile.structure().structureState() != StructureState.FORMED) {
-                f.validator.tick(f);
-            }
-            assertEquals(StructureState.FORMED, genericTile.structure().structureState());
+            TileController dedicated = f.attach(0, new ControllerFixture.Driver());
+            f.form();
+            assertEquals(StructureState.FORMED, dedicated.structure().structureState());
             assertEquals(
                     "Formed idle controller must output 1 comparator signal",
                     1,
-                    BlockController.computeComparatorSignal(genericTile));
-            genericTile.detach();
+                    BlockController.computeComparatorSignal(dedicated));
+            dedicated.detach();
         }
 
         for (MachineBehaviorSpec.FailurePolicy policy : MachineBehaviorSpec.FailurePolicy.values()) {
@@ -754,7 +731,7 @@ public class MaintenanceCompletionTest {
                         .build(f.types::ordinalOf);
                 CompiledRecipeBook book =
                         new CompiledRecipeBook(f.types, mid, Collections.singletonList(perTickRecipe));
-                MachineMeta meta = new MachineMeta(mid, "m.fp", "FP", 0xFFFFFF, Collections.emptyList(), 1, false);
+                MachineMeta meta = new MachineMeta(mid, "m.fp", "FP", 0xFFFFFF, Collections.emptyList(), 1);
                 MachineBehaviorSpec behavior = new MachineBehaviorSpec(1, policy, Collections.emptyList(), false);
                 MachineDefinition def =
                         new MachineDefinition(meta, f.definition.blueprint, behavior, f.definition.visual);

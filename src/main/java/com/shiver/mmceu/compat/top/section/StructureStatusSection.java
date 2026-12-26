@@ -31,15 +31,8 @@ public final class StructureStatusSection implements ITopSectionProvider {
             box.line("§a" + loc("top.machine.structure.found"));
             return;
         }
-        boolean needsBlueprint = structure == null
-                ? ctx.requiresBlueprint && tile.getBlueprintStack().isEmpty()
-                : structure.definition != null
-                        && structure.definition.meta.requiresBlueprint
-                        && (tile.getBlueprintStack().isEmpty() || !tile.hasRequiredBlueprint(structure.machineId));
         if (state == StructureState.PARTIAL_UNLOADED) {
             box.line("§e" + loc("top.mmceu.structure.partial_unloaded"));
-        } else if (needsBlueprint) {
-            box.line("§e" + loc("top.machine.structure.requires_blueprint"));
         } else {
             box.line("§c" + loc("top.machine.structure.none"));
         }

@@ -20,9 +20,7 @@ public final class PktControllerAction extends TileRequest<PktControllerAction> 
         if (!(target instanceof TileController tile)) {
             return;
         }
-        if (action == REFRESH && tile.structure() == null) {
-            tile.requestAutoForm();
-        } else if (tile.structure() == null || tile.structure().definition == null) {
+        if (tile.structure() == null || tile.structure().definition == null) {
             return;
         } else if (action == REFRESH) {
             StructureEventHook.forWorld(player.world).validator().requestRefresh(tile.structure(), true);

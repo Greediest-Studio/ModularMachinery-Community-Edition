@@ -47,8 +47,6 @@ import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
-import net.minecraft.init.Items;
-import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
@@ -100,7 +98,7 @@ public class MachineStructureParityTest {
 
     @Test
     public void exportedDirectionalMetadataRoundTripsThroughTheMachineCompiler() {
-        BlockController block = new BlockController(false);
+        var block = new com.shiver.mmceu.machine.BlockControllerBase();
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
             BlockHatch hatch = new BlockHatch(f.hatches[0].spec());
             for (EnumFacing facing : EnumFacing.Plane.HORIZONTAL) {
@@ -155,6 +153,7 @@ public class MachineStructureParityTest {
                 + "'dynamic-patterns':[{'name':'arm','start':[4,0,0],'faces':['north','south'],'minSize':1,'maxSize':3,"
                 + "'parts':[{'elements':'minecraft:stone'}],'modifiers':[{'y':1,'elements':'minecraft:dirt',"
                 + "'description':'slice','target':'duration','value':0.5}]}]");
+        registerPreviewController(def);
         for (int length : new int[] {1, 2, 3}) {
             PreviewStructureBuilder.BuildResult preview = PreviewStructureBuilder.build(
                     new PreviewStructureBuilder.BuildRequest(def, length, false, 0, 4, EnumFacing.EAST),
@@ -225,104 +224,88 @@ public class MachineStructureParityTest {
         return holder;
     }
 
-    private static TileController generic(boolean factory, EnumFacing facing) {
-        BlockController block = new BlockController(factory);
+    private static void registerPreviewController(MachineDefinition machine) {
+        var meta = machine.meta;
+        com.shiver.mmceu.core.block.ModContent.registerDedicatedController(
+                meta.id, meta.displayName, meta.color, meta.hasFactory, meta.factoryOnly);
+    }
+
+    private static TileController dedicated(String id, boolean factory, EnumFacing facing) {
+        var block = BlockController.dedicated(new net.minecraft.util.ResourceLocation("mmceu", id), id, 0, factory);
         return block.createTileEntity(null, block.getDefaultState().withProperty(BlockController.FACING, facing));
     }
 
-    private static ItemStack blueprint(String id) {
-        ItemStack stack = new ItemStack(Items.PAPER);
-        NBTTagCompound nbt = new NBTTagCompound();
-        nbt.setString("dynamicmachine", "mmceu:" + id);
-        stack.setTagCompound(nbt);
-        return stack;
-    }
-
     @Test
-    public void ordinaryAndFactoryControllersRematchOnlyAfterBreakingAndRespectBlueprints() {
+    public void identicalStructuresStayBoundToTheirOwnControllerAcrossBreakRepairAndReload() {
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
-            RegistryHolder holder = registry(
-                    f,
-                    "{'registryname':'exclusive','factory-only':true,'parts':[{'x':1,'elements':'minecraft:glass'}]}",
-                    "{'registryname':'manual','requires-blueprint':true,'parts':[{'x':1,'elements':'minecraft:glass'}]}",
-                    "{'registryname':'shared','has-factory':true,'parts':[{'x':1,'elements':'minecraft:dirt'}]}",
-                    "{'registryname':'basic','parts':[{'x':1,'elements':'minecraft:stone'}]}");
+            String[] machines = {
+                "{'registryname':'first','parts':[{'x':1,'elements':'minecraft:stone'}]}",
+                "{'registryname':'second','has-factory':true,'max-threads':4,'parts':[{'x':1,'elements':'minecraft:stone'}]}",
+                "{'registryname':'other','parts':[{'x':1,'elements':'minecraft:dirt'}]}"
+            };
+            RegistryHolder holder = registry(f, machines);
             World world = new World();
-            world.put(0, 0, 1, Blocks.GLASS);
-            TileController tile = generic(false, EnumFacing.EAST);
-            tile.attach(f.scheduler, f.index, world, holder);
-            assertEquals(2, f.validator.tick(world));
-            assertNull(tile.structure());
-            for (int i = 0; i < 39; i++) {
-                assertEquals(0, f.validator.tick(world));
+            for (boolean factory : new boolean[] {false, true}) {
+                world.put(0, 0, 1, Blocks.STONE);
+                TileController tile = dedicated("second", factory, EnumFacing.EAST);
+                tile.attach(f.scheduler, f.index, world, holder);
+                f.validator.tick(world);
+                assertEquals("second", tile.machineId().getPath());
+                assertEquals(factory, tile.isFactoryMachine());
+                assertEquals(factory ? 4 : 1, tile.baseExecutionSlots());
+                assertTrue(tile.canRun());
+                world.reads = 0;
+                for (int i = 0; i < 1000; i++) assertEquals(0, f.validator.tick(world));
+                assertEquals(0, world.reads);
+                world.put(0, 0, 1, Blocks.DIRT);
+                f.validator.onBlockChanged(world, 0, 0, 1);
+                assertFalse(tile.canRun());
+                f.validator.tick(world);
+                assertEquals(StructureState.UNFORMED, tile.structure().structureState());
+                assertEquals("second", tile.machineId().getPath());
+                holder.swap(registry(f, machines).current());
+                world.put(0, 0, 1, Blocks.STONE);
+                f.validator.onBlockChanged(world, 0, 0, 1);
+                f.validator.tick(world);
+                assertTrue(tile.canRun());
+                assertEquals("second", tile.machineId().getPath());
+                NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
+                tile.detach();
+                TileController restored = dedicated("second", factory, EnumFacing.EAST);
+                restored.readFromNBT(saved);
+                restored.attach(f.scheduler, f.index, world, holder);
+                f.validator.tick(world);
+                assertTrue(restored.canRun());
+                assertEquals("second", restored.machineId().getPath());
+                assertEquals(factory, restored.isFactoryMachine());
+                restored.detach();
+                assertEquals(0, f.index.pendingCount());
             }
-            assertEquals(2, f.validator.tick(world));
-            assertEquals(4, world.reads);
-            world.put(0, 0, 1, Blocks.STONE);
-            f.validator.onBlockChanged(world, 0, 0, 1);
-            f.validator.tick(world);
-            assertEquals("basic", tile.machineId().getPath());
-            assertEquals(StructureState.FORMED, tile.structure().structureState());
-            assertEquals(0, f.index.pendingCount());
-            world.reads = 0;
-            for (int i = 0; i < 1000; i++) {
-                assertEquals(0, f.validator.tick(world));
-            }
-            assertEquals(0, world.reads);
-
-            world.put(0, 0, 1, Blocks.DIRT);
-            f.validator.onBlockChanged(world, 0, 0, 1);
-            assertNull(tile.structure());
-            assertEquals(0, f.index.size());
-            f.validator.tick(world);
-            assertEquals("shared", tile.machineId().getPath());
-            tile.setBlueprintStack(blueprint("shared"));
-            world.put(0, 0, 1, Blocks.STONE);
-            f.validator.onBlockChanged(world, 0, 0, 1);
-            assertEquals("shared", tile.machineId().getPath());
-            assertEquals(StructureState.UNFORMED, tile.structure().structureState());
-            tile.setBlueprintStack(blueprint("manual"));
-            f.validator.tick(world);
-            assertEquals("manual", tile.machineId().getPath());
-            assertEquals(StructureState.UNFORMED, tile.structure().structureState());
-            world.put(0, 0, 1, Blocks.GLASS);
-            f.validator.onBlockChanged(world, 0, 0, 1);
-            f.validator.tick(world);
-            assertTrue(tile.canRun());
-            tile.setBlueprintStack(ItemStack.EMPTY);
-            f.validator.tick(world);
-            assertNull(tile.structure());
-            tile.detach();
-            assertEquals(0, f.index.pendingCount());
-
-            TileController factory = generic(true, EnumFacing.EAST);
-            factory.attach(f.scheduler, f.index, world, holder);
-            f.validator.tick(world);
-            assertEquals("exclusive", factory.machineId().getPath());
-            assertTrue(factory.canRun());
-            NBTTagCompound saved = factory.writeToNBT(new NBTTagCompound());
-            factory.detach();
-            world.put(0, 0, 1, Blocks.STONE);
-            TileController restored = generic(true, EnumFacing.EAST);
-            restored.readFromNBT(saved);
-            restored.attach(f.scheduler, f.index, world, holder);
-            f.validator.tick(world);
-            assertNull(restored.structure());
-            world.put(0, 0, 1, Blocks.DIRT);
-            restored.requestAutoForm();
-            f.validator.tick(world);
-            assertEquals("shared", restored.machineId().getPath());
-            restored.detach();
-            world.put(0, 0, 1, Blocks.GLASS);
-            restored.attach(f.scheduler, f.index, world, holder);
-            f.validator.tick(world);
-            assertEquals("exclusive", restored.machineId().getPath());
-            restored.detach();
         }
     }
 
     @Test
-    public void genericBreakRemembersTheFailedCellPerCandidateAndRescansAfterRepair() {
+    public void pendingControllerCannotBindTheWrongVariant() {
+        try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
+            RegistryHolder holder = registry(
+                    f,
+                    "{'registryname':'only','factory-only':true,'parts':[{'x':1,'elements':'minecraft:stone'}]}",
+                    "{'registryname':'plain','has-factory':false,'parts':[{'x':1,'elements':'minecraft:stone'}]}");
+            World world = new World();
+            world.put(1, 0, 0, Blocks.STONE);
+            for (String id : new String[] {"only", "plain"}) {
+                var tile = dedicated(id, id.equals("plain"), EnumFacing.NORTH);
+                tile.attach(f.scheduler, f.index, world, holder);
+                assertNull(tile.structure());
+                assertEquals(0, f.validator.tick(world));
+                assertEquals(0, world.reads);
+                tile.detach();
+            }
+        }
+    }
+
+    @Test
+    public void brokenDedicatedControllerOnlyRechecksTheFailedCellUntilRepair() {
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
             RegistryHolder holder = registry(
                     f,
@@ -330,72 +313,51 @@ public class MachineStructureParityTest {
                     "{'registryname':'other','parts':[{'x':1,'elements':'minecraft:glass'}]}");
             World world = new World();
             for (int x : new int[] {1, 2, 3, 17}) world.put(x, 0, 0, Blocks.STONE);
-            TileController tile = generic(false, EnumFacing.NORTH);
+            TileController tile = dedicated("line", false, EnumFacing.NORTH);
             tile.attach(f.scheduler, f.index, world, holder);
             f.validator.tick(world);
             assertEquals("line", tile.machineId().getPath());
             world.put(17, 0, 0, Blocks.AIR);
             f.validator.onBlockChanged(world, 17, 0, 0);
-            assertNull(tile.structure());
+            assertEquals(StructureState.UNFORMED, tile.structure().structureState());
             world.reads = 0;
-            assertEquals(2, f.validator.tick(world));
-            assertEquals(2, world.reads);
+            for (int i = 0; i < 40; i++) f.validator.tick(world);
+            assertEquals(1, world.reads);
             world.missing = 1;
             f.validator.onChunkUnload(1, 0);
-            assertEquals(2, f.validator.tick(world));
-            assertEquals(3, world.reads);
+            f.validator.tick(world);
+            assertFalse(tile.canRun());
             world.missing = -99;
             world.put(17, 0, 0, Blocks.STONE);
-            world.put(3, 0, 0, Blocks.AIR);
             f.validator.onChunkLoad(world, 1, 0);
-            assertEquals(5, f.validator.tick(world));
-            assertNull(tile.structure());
-            for (int i = 1; i < 40; i++) assertEquals(0, f.validator.tick(world));
-            assertEquals(2, f.validator.tick(world));
-            world.put(1, 0, 0, Blocks.GLASS);
-            f.validator.onBlockChanged(world, 1, 0, 0);
             f.validator.tick(world);
-            assertEquals("other", tile.machineId().getPath());
+            assertTrue(tile.canRun());
+            assertEquals("line", tile.machineId().getPath());
             tile.detach();
             assertEquals(0, f.index.pendingCount());
         }
     }
 
     @Test
-    public void autoFormUsesNearestNonAirAnchorAndSharesOneCellBudgetAcrossFrames() {
+    public void dedicatedScanSuspendsAtUnloadedColumnsAndRespectsOneCellBudget() {
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
             RegistryHolder holder = registry(
                     f,
                     "{'registryname':'column','parts':[{'x':1,'elements':'minecraft:air'},"
                             + "{'x':[17,2],'elements':'minecraft:stone'}]}");
-            for (HorizontalRotation rotation : HorizontalRotation.values()) {
-                assertEquals(
-                        rotation.toWorld(BlockPos.ORIGIN, 2, 0, 0),
-                        holder.current()
-                                .autoForm
-                                .candidates(rotation.facing, false)
-                                .get(0)
-                                .offset);
-            }
             IncrementalStructureValidator validator = new IncrementalStructureValidator(f.index, 1);
             World world = new World();
-            TileController tile = generic(false, EnumFacing.NORTH);
-            tile.attach(f.scheduler, f.index, world, holder);
-            assertEquals(1, validator.tick(world));
-            assertEquals(1, world.reads);
+            TileController tile = dedicated("column", false, EnumFacing.NORTH);
             world.put(2, 0, 0, Blocks.STONE);
             world.put(17, 0, 0, Blocks.STONE);
             world.missing = 1;
-            validator.onBlockChanged(world, 2, 0, 0);
-            for (int i = 0; i < 4; i++) {
-                assertEquals(1, validator.tick(world));
-            }
-            assertNull(tile.structure());
+            tile.attach(f.scheduler, f.index, world, holder);
+            for (int i = 0; i < 4; i++) assertTrue(validator.tick(world) <= 1);
+            assertFalse(tile.canRun());
             world.missing = -99;
             validator.onChunkLoad(world, 1, 0);
-            for (int i = 0; i < 4; i++) {
-                assertEquals(1, validator.tick(world));
-            }
+            for (int i = 0; i < 4 && !tile.canRun(); i++) assertTrue(validator.tick(world) <= 1);
+            assertTrue(world.reads >= 3);
             assertTrue(tile.canRun());
             assertEquals(0, f.index.pendingCount());
             tile.detach();
@@ -979,6 +941,7 @@ public class MachineStructureParityTest {
                         + "{'x':-1023,'y':-128,'z':1023,'elements':'minecraft:stone','tag':'edge'},"
                         + "{'x':1023,'y':127,'z':-1023,'elements':'minecraft:glass'}],"
                         + "'modifiers':[{'x':-1023,'y':-128,'z':1023,'elements':'minecraft:dirt','target':'duration','value':0.5}]");
+        registerPreviewController(machine);
         for (HorizontalRotation rotation : HorizontalRotation.values()) {
             CompiledStructure c = machine.compiled.get(rotation.facing);
             int x = rotation.x(-1023, 1023), z = rotation.z(-1023, 1023);

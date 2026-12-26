@@ -23,7 +23,6 @@ public final class WorldStructureIndex {
     private final IdentityHashMap<StructureControllerHost<CompiledStructure>, Registration> registrations =
             new IdentityHashMap<>();
     private final IdentityHashMap<CompiledStructure, DynamicLookup> lookups = new IdentityHashMap<>();
-    public final AutoFormQueue autoForm = new AutoFormQueue();
     private final ArrayDeque<Registration> pending = new ArrayDeque<>();
 
     public static long packSection(int cx, int cy, int cz) {
@@ -57,24 +56,10 @@ public final class WorldStructureIndex {
     }
 
     public int pendingCount() {
-        return pending.size() + autoForm.size();
-    }
-
-    int registeredJobs() {
         return pending.size();
     }
 
     public void register(StructureControllerHost<CompiledStructure> host) {
-        register(host, true);
-    }
-
-    public void registerValidated(StructureControllerHost<CompiledStructure> host, int[] repeats, int[] directions) {
-        register(host, false);
-        registrations.get(host).directions = directions;
-        host.onStructureFormed(repeats, directions);
-    }
-
-    private void register(StructureControllerHost<CompiledStructure> host, boolean validate) {
         if (registrations.containsKey(host)) {
             return;
         }
@@ -141,7 +126,7 @@ public final class WorldStructureIndex {
             add(columns, key, host);
         }
         registrations.put(host, r);
-        if (validate && host.structureState() == StructureState.UNFORMED) {
+        if (host.structureState() == StructureState.UNFORMED) {
             enqueue(r);
         }
     }
@@ -166,7 +151,6 @@ public final class WorldStructureIndex {
     }
 
     public void clear() {
-        autoForm.clear();
         pending.clear();
         sections.clear();
         columns.clear();

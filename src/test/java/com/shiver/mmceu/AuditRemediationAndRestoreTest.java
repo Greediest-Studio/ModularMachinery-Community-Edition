@@ -34,7 +34,6 @@ import com.shiver.mmceu.hatch.TileHatchStatic;
 import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
 import com.shiver.mmceu.hatch.builtin.BuiltinHatches;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
-import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.recipe.ParallelRecipeSolver;
@@ -129,7 +128,7 @@ public class AuditRemediationAndRestoreTest {
     @Test
     public void blocksRenderInCutoutLayerAndHaveProperTranslationKeys() {
         BlockCasing casing = new BlockCasing();
-        BlockController controller = new BlockController();
+        var controller = new com.shiver.mmceu.machine.BlockControllerBase();
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
         BlockHatch hatch = new BlockHatch(hatches.getById("mmceu:item_input_tiny"));
@@ -143,10 +142,12 @@ public class AuditRemediationAndRestoreTest {
     @Test
     public void retiredContentHasNoClassesAssetsOrTranslations() throws Exception {
         var loader = getClass().getClassLoader();
+        assertNull(loader.getResource("com/shiver/mmceu/core/item/ItemBlueprint.class"));
+        assertNull(loader.getResource("com/shiver/mmceu/core/command/CommandBlueprint.class"));
         assertNull(loader.getResource("com/shiver/mmceu/core/item/ItemMachineProjector.class"));
         assertNull(loader.getResource("com/shiver/mmceu/compat/magic/ExtraUtils2Plugin.class"));
-        var retired =
-                java.util.regex.Pattern.compile("machine_?projector|crushing_wheels|grid_power|gridprovider|rainbow");
+        var retired = java.util.regex.Pattern.compile(
+                "blueprint|machine_?projector|crushing_wheels|grid_power|gridprovider|rainbow");
         Path assets = Paths.get("src/main/resources/assets/mmceu");
         try (Stream<Path> paths = Files.walk(assets)) {
             for (Path file : paths.filter(Files::isRegularFile).toList()) {
@@ -171,7 +172,7 @@ public class AuditRemediationAndRestoreTest {
         Set<String> validMmceuIds = new HashSet<>();
         validMmceuIds.add("mmceu:blockcasing");
         validMmceuIds.add("mmceu:blockcontroller");
-        validMmceuIds.add("mmceu:itemblueprint");
+        validMmceuIds.add("mmceu:blockfactorycontroller");
         validMmceuIds.add("mmceu:itemmodularium");
         validMmceuIds.add("mmceu:itemconstructtool");
         for (HatchSpec spec : hatches.all()) {
@@ -340,13 +341,19 @@ public class AuditRemediationAndRestoreTest {
     }
 
     @Test
-    public void controllerContainerHasBlueprintSlotAndHatchContainerSupportsShiftClickAndPreviewUnchanged() {
+    public void controllerAndHatchContainersSupportShiftClick() {
         TileController controller = new TileController();
         InventoryPlayer inv = new InventoryPlayer(null);
         ControllerContainer cc = new ControllerContainer(controller, inv);
-        assertEquals(37, cc.inventorySlots.size());
-        assertEquals(151, cc.getSlot(36).xPos);
-        assertEquals(8, cc.getSlot(36).yPos);
+        assertEquals(36, cc.inventorySlots.size());
+        inv.setInventorySlotContents(0, new ItemStack(Items.IRON_INGOT, 10));
+        assertEquals(10, cc.transferStackInSlot(null, 27).getCount());
+        assertTrue(cc.getSlot(27).getStack().isEmpty());
+        assertEquals(10, cc.getSlot(0).getStack().getCount());
+        assertEquals(10, cc.transferStackInSlot(null, 0).getCount());
+        assertTrue(cc.getSlot(0).getStack().isEmpty());
+        assertEquals(10, cc.getSlot(27).getStack().getCount());
+        inv.clear();
 
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
@@ -592,8 +599,8 @@ public class AuditRemediationAndRestoreTest {
             NBTTagCompound tag = ctrl.writeToNBT(new NBTTagCompound());
             pending.readFromNBT(tag);
             assertTrue(pending.hasPendingNbt());
-            pending.setBlueprintStack(ItemStack.EMPTY);
             pending.handleUpdateTag(new NBTTagCompound());
+            assertFalse(pending.hasPendingNbt());
             assertNull(pending.structure());
         }
     }

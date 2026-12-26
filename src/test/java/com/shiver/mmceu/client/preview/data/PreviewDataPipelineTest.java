@@ -3,7 +3,6 @@ package com.shiver.mmceu.client.preview.data;
 import static org.junit.Assert.*;
 
 import com.shiver.mmceu.api.structure.BlockMatcher;
-import com.shiver.mmceu.core.block.ModContent;
 import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
@@ -37,7 +36,7 @@ public class PreviewDataPipelineTest {
     }
 
     @Test
-    public void dedicatedControllerSelectionUsesRegisteredSuffixesAndCorrectFallback() {
+    public void previewRequiresTheCorrectRegisteredControllerVariant() {
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
             MachineDefinition regular = f.definition;
             MachineMeta meta = regular.meta;
@@ -49,7 +48,6 @@ public class PreviewDataPipelineTest {
                             0,
                             Collections.emptyList(),
                             2,
-                            false,
                             Collections.emptyList(),
                             Collections.emptyList(),
                             Collections.emptyMap(),
@@ -61,39 +59,28 @@ public class PreviewDataPipelineTest {
             Map<ResourceLocation, Block> registry = new HashMap<>();
             BlockController factory = BlockController.dedicated(meta.id, "Forge", 0, true);
             BlockController ordinary = BlockController.dedicated(meta.id, "Forge", 0, false);
-            assertSame(
-                    ModContent.CONTROLLER,
-                    PreviewStructureBuilder.buildControllerInfo(regular, EnumFacing.WEST)
-                            .representativeState()
-                            .getBlock());
-            assertSame(
-                    ModContent.FACTORY_CONTROLLER,
-                    PreviewStructureBuilder.buildControllerInfo(only, EnumFacing.EAST)
-                            .representativeState()
-                            .getBlock());
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> PreviewStructureBuilder.buildControllerInfo(regular, EnumFacing.WEST, false, registry::get));
             registry.put(factory.getRegistryName(), factory);
-            assertSame(
-                    factory,
-                    PreviewStructureBuilder.buildControllerInfo(regular, EnumFacing.NORTH, registry::get)
-                            .representativeState()
-                            .getBlock());
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> PreviewStructureBuilder.buildControllerInfo(regular, EnumFacing.NORTH, false, registry::get));
             registry.put(ordinary.getRegistryName(), ordinary);
             for (EnumFacing facing : EnumFacing.Plane.HORIZONTAL) {
                 assertSame(
                         ordinary.getDefaultState().withProperty(BlockController.FACING, facing),
-                        PreviewStructureBuilder.buildControllerInfo(regular, facing, registry::get)
+                        PreviewStructureBuilder.buildControllerInfo(regular, facing, false, registry::get)
                                 .representativeState());
                 assertSame(
                         factory.getDefaultState().withProperty(BlockController.FACING, facing),
-                        PreviewStructureBuilder.buildControllerInfo(only, facing, registry::get)
+                        PreviewStructureBuilder.buildControllerInfo(only, facing, true, registry::get)
                                 .representativeState());
             }
             registry.remove(factory.getRegistryName());
-            assertSame(
-                    ModContent.FACTORY_CONTROLLER,
-                    PreviewStructureBuilder.buildControllerInfo(only, EnumFacing.WEST, registry::get)
-                            .representativeState()
-                            .getBlock());
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> PreviewStructureBuilder.buildControllerInfo(only, EnumFacing.WEST, true, registry::get));
         }
     }
 

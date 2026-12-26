@@ -171,7 +171,7 @@ public class CraftTweakerRuntimeFacadeTest {
     private void attach(int slots, int iron, boolean energy, com.shiver.mmceu.api.recipe.RecipeCallbacks callbacks) {
         fixture = new ControllerFixture(1, slots, 0);
         MachineDefinition base = fixture.definition;
-        MachineMeta meta = new MachineMeta(MACHINE, "machine.test", "Test", 123, base.meta.modes, slots, false);
+        MachineMeta meta = new MachineMeta(MACHINE, "machine.test", "Test", 123, base.meta.modes, slots);
         MachineBehaviorSpec behavior = new MachineBehaviorSpec(
                 true, 4, 16, base.behavior.failurePolicy, Collections.emptyList(), false, false);
         MachineDefinition definition = new MachineDefinition(meta, base.blueprint, behavior, base.visual);
@@ -727,7 +727,7 @@ public class CraftTweakerRuntimeFacadeTest {
                 .slot(3, 0, 0, matcher, hatch, "", 9, null)
                 .build();
         MachineMeta meta =
-                new MachineMeta(MACHINE, "test", "test", 0, Arrays.asList("a=0", "a=1", "b=0", "b=1", "b=2"), 1, false);
+                new MachineMeta(MACHINE, "test", "test", 0, Arrays.asList("a=0", "a=1", "b=0", "b=1", "b=2"), 1);
         MachineBehaviorSpec spec = new MachineBehaviorSpec(
                 true,
                 1,
@@ -820,7 +820,7 @@ public class CraftTweakerRuntimeFacadeTest {
                     .slot(1, 0, 0, matcher, hatch, "", 7, null)
                     .slot(2, 0, 0, matcher, hatch, "", 0, null)
                     .build();
-            MachineMeta meta = new MachineMeta(MACHINE, "test", "test", 0, Collections.emptyList(), 1, false);
+            MachineMeta meta = new MachineMeta(MACHINE, "test", "test", 0, Collections.emptyList(), 1);
             MachineDefinition definition =
                     new MachineDefinition(meta, blueprint, fixture.definition.behavior, fixture.definition.visual);
             CompiledRecipe.Builder recipe = new CompiledRecipe.Builder(MACHINE, RECIPE)

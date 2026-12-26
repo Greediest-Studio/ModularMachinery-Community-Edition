@@ -48,7 +48,6 @@ public final class LegacyBlockAliases {
 
         SINGLE_BLOCKS.put("blockparallelequalizerhatch", "parallel_equalizer_hatch");
         SINGLE_BLOCKS.put("blocksmartinterface", "smart_interface");
-        SINGLE_BLOCKS.put("blockfactorycontroller", "blockfactorycontroller");
         SINGLE_BLOCKS.put("blockmeiteminputbus", "me_item_input");
         SINGLE_BLOCKS.put("blockmeitemoutputbus", "me_item_output");
         SINGLE_BLOCKS.put("blockmefluidinputbus", "me_fluid_input");

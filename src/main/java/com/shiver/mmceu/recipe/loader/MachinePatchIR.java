@@ -86,7 +86,6 @@ public final class MachinePatchIR {
                 m.color,
                 new ArrayList<>(mergedModes),
                 count,
-                m.requiresBlueprint,
                 ordered,
                 core,
                 mergedLabels,

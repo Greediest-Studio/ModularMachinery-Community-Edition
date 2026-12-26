@@ -117,20 +117,16 @@ public class TopSectionChainTest {
     }
 
     @Test
-    public void ownerBlueprintAndFaultsStopBeforeRuntime() throws Exception {
+    public void ownerAndFaultsStopBeforeRuntime() throws Exception {
         TileController unbound = new TileController();
         java.util.UUID owner = java.util.UUID.randomUUID();
         unbound.setOwner(owner, "Alice");
         assertEquals("§b{*top.machine.owner*}§cAlice\n§c{*top.machine.structure.none*}", render(unbound, normal));
-        TopContext self = new TopContext(false, false, false, owner, false, false, id -> false);
+        TopContext self = new TopContext(false, false, false, owner, false, id -> false);
         assertTrue(render(unbound, self).startsWith("§b{*top.machine.owner*}§a{*top.machine.owner.self*}"));
         unbound.setOwner(owner, null);
         assertTrue(render(unbound, normal).contains("§e{*top.machine.owner.unknown*}(UUID: " + owner + ")"));
-        unbound.setBlueprintStack(new ItemStack(Items.PAPER));
         assertTrue(render(unbound, normal).endsWith("§c{*top.machine.structure.none*}"));
-        TopContext dedicated = new TopContext(false, false, false, owner, false, true, id -> false);
-        assertTrue(render(unbound, dedicated).endsWith("§c{*top.machine.structure.none*}"));
-        assertEquals("§e{*top.machine.structure.requires_blueprint*}", render(new TileController(), dedicated));
         try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
             TileController tile = f.attach(0, new ControllerFixture.Driver());
             assertEquals("§c{*top.machine.structure.none*}", render(tile, normal));
@@ -271,7 +267,7 @@ public class TopSectionChainTest {
         com.shiver.mmceu.hatch.builtin.BuiltinHatches.registerAll(registry);
         new com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin().registerHatches(registry);
         var tile = new TileHatchStatic(registry.getById("fluid_input_normal"));
-        var ctx = new TopContext(false, false, false, null, false, false, "mekanism"::equals);
+        var ctx = new TopContext(false, false, false, null, false, "mekanism"::equals);
         chain.appendHatch(tile, ctx, lines::add);
         assertTrue(lines.isEmpty());
         var gas = new mekanism.api.gas.Gas("test_hatch_gas", 0x123456);
@@ -334,7 +330,7 @@ public class TopSectionChainTest {
                     assertEquals("setChangeListener", method.getName());
                     return null;
                 });
-        TopContext ae = new TopContext(false, false, false, null, false, false, "appliedenergistics2"::equals);
+        TopContext ae = new TopContext(false, false, false, null, false, "appliedenergistics2"::equals);
         for (String id :
                 "item_input item_output fluid_input fluid_output gas_input gas_output pattern_provider".split(" ")) {
             HatchSpec spec = registry.getById("me_" + id);
@@ -372,7 +368,6 @@ public class TopSectionChainTest {
                     0,
                     Collections.emptyList(),
                     8,
-                    false,
                     Collections.emptyList(),
                     Collections.singletonList("core.alpha"));
             var definition = new com.shiver.mmceu.structure.spec.MachineDefinition(
@@ -465,7 +460,7 @@ public class TopSectionChainTest {
             tile.readFromNBT(saved);
             tile.attach(f.scheduler, f.index, f);
             f.form();
-            TopContext mek = new TopContext(false, false, false, null, true, false, "mekanism"::equals);
+            TopContext mek = new TopContext(false, false, false, null, true, "mekanism"::equals);
             String text = render(tile, mek);
             assertTrue(text, text.contains("§b{*top.energy.input*}§c50k FE/t"));
             assertTrue(text, text.contains("§b{*top.energy.output*}§c3.2k FE/t"));

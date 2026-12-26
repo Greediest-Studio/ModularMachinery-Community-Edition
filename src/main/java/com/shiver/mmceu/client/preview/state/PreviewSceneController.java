@@ -10,7 +10,6 @@ import com.shiver.mmceu.client.preview.data.PreviewUpgrade;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
 import com.shiver.mmceu.client.preview.render.PreviewRenderEngine;
 import com.shiver.mmceu.client.preview.render.VoxelRaycaster;
-import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.structure.spec.DynamicPatternSpec;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
@@ -126,7 +125,7 @@ public final class PreviewSceneController {
 
     public PreviewSceneController(@Nonnull MachineDefinition machine) {
         this.machine = machine;
-        this.controllerIconStack = resolveControllerIcon(machine);
+        this.controllerIconStack = com.shiver.mmceu.core.block.ModContent.controllerIcon(machine);
         for (DynamicPatternSpec dp : machine.blueprint.patterns) {
             this.dynamicPatternSize = Math.max(this.dynamicPatternSize, dp.minRepeats);
         }
@@ -810,9 +809,6 @@ public final class PreviewSceneController {
         if (hasDynamicPatterns()) {
             tips.add(I18n.format("gui.preview.button.machine_info.dynamic_pattern"));
         }
-        if (machine.meta.requiresBlueprint) {
-            tips.add(I18n.format("gui.preview.button.machine_info.requires_blueprint"));
-        }
         return tips;
     }
 
@@ -829,12 +825,6 @@ public final class PreviewSceneController {
 
     public boolean isDisposed() {
         return disposed;
-    }
-
-    private static ItemStack resolveControllerIcon(MachineDefinition machine) {
-        net.minecraft.block.Block block = net.minecraft.block.Block.REGISTRY.getObject(machine.meta.id);
-        return new ItemStack(
-                block instanceof BlockController ? block : com.shiver.mmceu.core.block.ModContent.CONTROLLER);
     }
 
     private static int clamp(int val, int min, int max) {

@@ -1,7 +1,6 @@
 package com.shiver.mmceu.compat.top;
 
 import com.shiver.mmceu.core.config.MMCEUConfig;
-import com.shiver.mmceu.core.registry.RegistryHolder;
 import com.shiver.mmceu.hatch.TileHatch;
 import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.machine.TileController;
@@ -44,24 +43,13 @@ public final class MMCEUTopProvider implements IProbeInfoProvider, Function<IThe
         if (!(tile instanceof TileController || tile instanceof TileHatch)) {
             return;
         }
-        boolean factory = false, requiresBlueprint = false;
-        if (state.getBlock() instanceof BlockController block) {
-            factory = block.isFactory();
-            if (tile instanceof TileController controller
-                    && controller.structure() == null
-                    && block.boundMachineId() != null) {
-                var registry = RegistryHolder.GLOBAL.current();
-                var definition = registry == null ? null : registry.machines.get(block.boundMachineId());
-                requiresBlueprint = definition != null && definition.meta.requiresBlueprint;
-            }
-        }
+        boolean factory = state.getBlock() instanceof BlockController block && block.isFactory();
         TopContext context = new TopContext(
                 mode != ProbeMode.NORMAL,
                 player.isSneaking(),
                 false,
                 player.getUniqueID(),
                 factory,
-                requiresBlueprint,
                 Loader::isModLoaded);
         Sink out = new Sink(info);
         if (tile instanceof TileController controller) {

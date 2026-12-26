@@ -9,6 +9,7 @@ import com.shiver.mmceu.core.item.*;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.hatch.*;
 import com.shiver.mmceu.machine.BlockController;
+import com.shiver.mmceu.machine.BlockControllerBase;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -32,8 +33,10 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
 public final class ModContent {
     public static final MMCEUCreativeTab TAB = new MMCEUCreativeTab();
     public static final BlockCasing CASING = new BlockCasing();
-    public static final BlockController CONTROLLER = new BlockController(false);
-    public static final BlockController FACTORY_CONTROLLER = new BlockController(true);
+    public static final BlockControllerBase CONTROLLER = new BlockControllerBase();
+    public static final Item FACTORY_CONTROLLER = new Item()
+            .setTranslationKey("mmceu.blockfactorycontroller")
+            .setRegistryName("mmceu", "blockfactorycontroller");
     private static final List<BlockController> dedicatedControllers = new ArrayList<>();
     private static final Map<ResourceLocation, BlockController> dedicatedById = new LinkedHashMap<>();
     private static boolean controllersLocked;
@@ -48,7 +51,7 @@ public final class ModContent {
             Collections.unmodifiableMap(statedById);
     public static final List<BlockHatch> HATCHES = new ArrayList<>();
     public static final ItemModularium MODULARIUM = new ItemModularium();
-    public static final Item[] TOOLS = {new ItemBlueprint(), MODULARIUM, new ItemConstructTool()};
+    public static final Item[] TOOLS = {MODULARIUM, new ItemConstructTool(), FACTORY_CONTROLLER};
 
     public static BlockStatedComponent registerStatedComponent(ResourceLocation id, boolean colourable) {
         ResourceLocation normalized = NamespaceAliases.normalize(id);
@@ -62,14 +65,25 @@ public final class ModContent {
         return block;
     }
 
-    public static Item blueprint() {
-        return Item.REGISTRY.getObject(new ResourceLocation("mmceu", "itemblueprint"));
+    public static BlockController controller(ResourceLocation machine, boolean factory) {
+        BlockController block = dedicatedById.get(BlockController.registryId(machine, factory));
+        return block != null
+                        && block.isFactory() == factory
+                        && block.boundMachineId().equals(machine)
+                ? block
+                : null;
+    }
+
+    public static ItemStack controllerIcon(com.shiver.mmceu.structure.spec.MachineDefinition machine) {
+        BlockController block = controller(machine.meta.id, machine.meta.factoryOnly);
+        return block == null ? ItemStack.EMPTY : new ItemStack(block);
+    }
+
+    public static boolean controllersLocked() {
+        return controllersLocked;
     }
 
     public static List<BlockController> discoverDedicatedControllers(Path machineryDir) {
-        if (MMCEUConfig.current.general.onlyOneMachineController) {
-            return Collections.emptyList();
-        }
         List<BlockController> created = scanDedicatedControllers(machineryDir);
         for (BlockController block : created) {
             addDedicatedController(block);
@@ -79,7 +93,7 @@ public final class ModContent {
 
     public static List<BlockController> registerDedicatedController(
             ResourceLocation machineId, String displayName, int color, boolean hasFactory, boolean factoryOnly) {
-        if (controllersLocked || MMCEUConfig.current.general.onlyOneMachineController) {
+        if (controllersLocked) {
             return Collections.emptyList();
         }
         List<BlockController> created =
@@ -133,11 +147,6 @@ public final class ModContent {
                     continue;
                 }
                 JsonObject obj = element.getAsJsonObject();
-                if (obj.has("generate-controller")
-                        && obj.get("generate-controller").isJsonPrimitive()
-                        && !obj.get("generate-controller").getAsBoolean()) {
-                    continue;
-                }
                 String rawId = readString(obj, "registryName", readString(obj, "registryname", null));
                 if (rawId == null || rawId.trim().isEmpty()) {
                     continue;
@@ -212,11 +221,7 @@ public final class ModContent {
         if (net.minecraftforge.fml.common.Loader.isModLoaded("crafttweaker")) {
             com.shiver.mmceu.compat.crafttweaker.builder.ScriptBuilders.syncPreInitBlocks();
         }
-        event.getRegistry()
-                .registerAll(
-                        CASING.setCreativeTab(TAB),
-                        CONTROLLER.setCreativeTab(TAB),
-                        FACTORY_CONTROLLER.setCreativeTab(TAB));
+        event.getRegistry().registerAll(CASING.setCreativeTab(TAB), CONTROLLER.setCreativeTab(TAB));
         for (BlockController dedicated : DEDICATED_CONTROLLERS) {
             event.getRegistry().register(dedicated.setCreativeTab(TAB));
         }
@@ -271,8 +276,6 @@ public final class ModContent {
                             }
                         }.setHasSubtypes(true).setRegistryName(CASING.getRegistryName()));
         event.getRegistry().register(new ItemBlock(CONTROLLER).setRegistryName(CONTROLLER.getRegistryName()));
-        event.getRegistry()
-                .register(new ItemBlock(FACTORY_CONTROLLER).setRegistryName(FACTORY_CONTROLLER.getRegistryName()));
         for (BlockController dedicated : DEDICATED_CONTROLLERS) {
             event.getRegistry()
                     .register(

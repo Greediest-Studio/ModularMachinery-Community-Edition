@@ -23,7 +23,7 @@ import net.minecraft.util.text.TextFormatting;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
-public class GuiBlueprintInspector extends GuiScreen {
+public class GuiStructureInspector extends GuiScreen {
     private static final int HEADER_H = 22;
     private static final int PAD = 6;
     private static final int SLOT_SZ = 18;
@@ -65,11 +65,7 @@ public class GuiBlueprintInspector extends GuiScreen {
     private ItemStack hoveredJeiStack = ItemStack.EMPTY;
     private List<String> pendingTooltip = Collections.emptyList();
 
-    public GuiBlueprintInspector(@Nonnull MachineDefinition machine) {
-        this(machine, null);
-    }
-
-    public GuiBlueprintInspector(@Nonnull MachineDefinition machine, @Nullable GuiScreen parentScreen) {
+    public GuiStructureInspector(@Nonnull MachineDefinition machine, @Nullable GuiScreen parentScreen) {
         this.machine = machine;
         this.parentScreen = parentScreen;
         this.controller = PreviewSceneCache.getOrCreate(machine);

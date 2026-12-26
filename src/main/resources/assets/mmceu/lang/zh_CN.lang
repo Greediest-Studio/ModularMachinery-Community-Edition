@@ -1,7 +1,5 @@
 itemGroup.mmceu=模块化机械：社区非官方版
 
-gui.controller.blueprint=找到蓝图：%s
-gui.controller.blueprint.none=无
 gui.controller.structure=找到结构：%s
 gui.controller.structure.none=无
 gui.controller.structure.refresh=强制刷新机器结构
@@ -103,7 +101,6 @@ gui.preview.button.machine_info.max_parallelism=最大并行数：§a%s§f
 gui.preview.button.machine_info.max_threads=基础线程数（仅集成控制器）：§b%s§f
 gui.preview.button.machine_info.core_threads=特殊线程数（仅集成控制器）：§9%s§f
 gui.preview.button.machine_info.dynamic_pattern=§e存在动态结构。
-gui.preview.button.machine_info.requires_blueprint=§c需要蓝图。
 gui.preview.button.toggle_layer_render.tip=点击切换至片式预览模式。
 gui.preview.button.toggle_3d_render.tip=点击切换至 3D 预览模式。
 gui.preview.button.place_world_preview.tip=点击将当前预览投影至世界。
@@ -129,8 +126,8 @@ gui.preview.compiling.progress=渲染器预编译中！（进度：%s%%）
 gui.preview.optifine_shader_pack_warn=§4Optifine 光影不兼容！预览性能将大幅下降。
 gui.preview.vbo_unsupported_warn=§4显卡不兼容顶点缓冲器！预览性能将大幅下降。
 gui.preview.vbo_disabled_warn=§4顶点缓冲器未启用！预览性能将大幅下降。
-gui.preview.inspector.title=多方块蓝图检视器
-gui.preview.button.fullscreen.tip=点击展开全屏蓝图检视器。
+gui.preview.inspector.title=多方块结构检视器
+gui.preview.button.fullscreen.tip=点击展开全屏结构检视器。
 gui.preview.button.close.tip=关闭并返回（ESC）
 gui.preview.button.project_world=投影至世界
 gui.preview.tab.materials=所需材料
@@ -173,7 +170,6 @@ top.machine.owner.unknown=未知
 top.machine.working=工作中
 top.machine.structure.found=结构已形成
 top.machine.structure.none=结构不完整
-top.machine.structure.requires_blueprint=需要蓝图
 top.max_parallelism=最大并行数：
 top.parallelism=并行数：
 top.factory.thread=线程 #
@@ -236,8 +232,6 @@ tooltip.machinery.fuel.item=燃烧时间：%s
 tooltip.machinery.fuel.in=合计需要的燃料燃烧时间：
 tooltip.machinery.fuel.in.total=%s tick。
 
-tooltip.machinery.blueprint.required=需要蓝图
-tooltip.machinery.blueprint.upgrades=升级
 
 tooltip.machinery.duration.seconds=加工时间：%.1f 秒
 tooltip.machinery.duration.tick=（%s Tick）
@@ -285,7 +279,6 @@ tooltip.energyhatch.out.transfer=最大传输 %s/t
 tooltip.energyhatch.in.accept=最大输入 %s/t
 
 
-item.mmceu.itemblueprint.name=机械蓝图
 item.mmceu.itemmodularium.name=模块化合金锭
 item.mmceu.itemconstructtool.name=建造选择工具
 
@@ -293,7 +286,7 @@ item.mmceu.itemconstructtool.name=建造选择工具
 tile.mmceu.blockcontroller.name=机械控制器
 tile.mmceu.machinecontroller.name=%s控制器
 
-tile.mmceu.blockfactorycontroller.name=工厂控制器
+item.mmceu.blockfactorycontroller.name=工厂控制器基件
 
 tile.mmceu.machinefactorycontroller.name=%s集成控制器
 
@@ -433,7 +426,6 @@ jei.category.mmceu.preview=机械结构预览
 jei.category.mmceu.recipes=模块化机械配方
 
 gui.preview.button.project=投影结构
-tooltip.machinery.blueprint=机械：%s
 craftcheck.item.input=输入
 craftcheck.item.output=输出
 mmceu.thread_limit=已达到工厂线程上限
@@ -585,10 +577,6 @@ top.mmceu.me.online=在线
 top.mmceu.me.missing_channel=缺少频道
 top.mmceu.me.offline=离线
 
-command.mmceu.blueprint.usage=/mm-get_blueprint <机器名>
-command.mmceu.blueprint.not_found=未知机械：%s
-command.mmceu.blueprint.inventory_full=背包空间不足
-command.mmceu.blueprint.info=%s（%s） 固定格：%s  动态段：%s  并行上限：%s
 command.mmceu.diagnose.usage=/mm-diagnose [x y z]
 command.mmceu.diagnose.no_controller=未找到已加载的控制器
 command.mmceu.diagnose.unavailable=机械定义不可用或部分区块未加载
@@ -618,7 +606,7 @@ tile.mmceu.upgrade_bus_elite.name=§b精英升级总线
 tile.mmceu.upgrade_bus_super.name=§5超级升级总线
 tile.mmceu.upgrade_bus_ultimate.name=§e终极升级总线
 top.mmceu.parallel_equalizer=均衡分配
-tooltip.constructtool.selection_hint=右键选两角，潜行右键控制器导出，潜行右键空气清空。木棍右键组装，潜行右键拆解。
+tooltip.constructtool.selection_hint=右键选两角，潜行右键控制器导出，潜行右键空气清空。手持木棍右键专用控制器组装，潜行右键拆解。
 message.constructtool.pos1=已设置选区起点：(%s, %s, %s)
 message.constructtool.pos2=已设置选区终点：(%s, %s, %s)
 message.constructtool.cleared=已清空选区

@@ -1,5 +1,7 @@
 package com.shiver.mmceu.core.registry;
 
+import com.shiver.mmceu.core.block.ModContent;
+import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
 import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
 import com.shiver.mmceu.recipe.loader.LoadDiagnostic;
@@ -61,6 +63,11 @@ public final class ReloadCoordinator {
                 next = recoverFiles(files, scripted, next);
             }
             if (next.report.valid()) {
+                if (holder == RegistryHolder.GLOBAL && ModContent.controllersLocked()) {
+                    LoadReport check =
+                            checkControllers(holder.current(), next, ModContent.DEDICATED_CONTROLLER_MAP.keySet());
+                    if (!check.valid()) return check;
+                }
                 holder.swap(next, publishScripts);
             }
             return next.report;
@@ -69,6 +76,40 @@ public final class ReloadCoordinator {
         } finally {
             loading = false;
         }
+    }
+
+    static LoadReport checkControllers(RegistrySnapshot live, RegistrySnapshot next, Set<ResourceLocation> registered) {
+        LoadReport.Builder report = new LoadReport.Builder();
+        report.add(next.report);
+        for (var machine : next.machines.values()) {
+            var meta = machine.meta;
+            for (boolean factory : new boolean[] {false, true}) {
+                if (!meta.supportsController(factory)) continue;
+                ResourceLocation block = BlockController.registryId(meta.id, factory);
+                if (!registered.contains(block)) {
+                    report.error(
+                            meta.id.toString(),
+                            "$",
+                            "Missing dedicated controller " + block
+                                    + ". Declare the machine and controller type before block registration, then restart both client and server.");
+                }
+            }
+        }
+        if (live != null) {
+            for (var machine : live.machines.values()) {
+                var meta = machine.meta;
+                var replacement = next.machines.get(meta.id);
+                if (replacement == null
+                        || meta.supportsController(false) != replacement.meta.supportsController(false)
+                        || meta.supportsController(true) != replacement.meta.supportsController(true)) {
+                    report.error(
+                            meta.id.toString(),
+                            "$",
+                            "Changing registered controller types or removing a machine requires a client and server restart.");
+                }
+            }
+        }
+        return report.build();
     }
 
     // Only file-local errors and references to unavailable machines can be isolated.

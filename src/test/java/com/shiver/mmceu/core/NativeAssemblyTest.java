@@ -4,7 +4,6 @@ import static org.junit.Assert.*;
 
 import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
-import com.shiver.mmceu.core.item.ItemBlueprint;
 import com.shiver.mmceu.structure.compiled.HorizontalRotation;
 import com.shiver.mmceu.structure.spec.DynamicPatternSpec;
 import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
@@ -16,7 +15,6 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
-import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
@@ -32,7 +30,8 @@ public class NativeAssemblyTest {
 
     @Test
     public void controllerAlwaysHasTileEntityAndRoundTripsFormedMeta() {
-        com.shiver.mmceu.machine.BlockController controller = new com.shiver.mmceu.machine.BlockController();
+        var controller = com.shiver.mmceu.machine.BlockController.dedicated(
+                new ResourceLocation("mmceu:press"), "Press", 0, false);
         for (EnumFacing facing : EnumFacing.HORIZONTALS) {
             net.minecraft.block.state.IBlockState unformed =
                     controller.getDefaultState().withProperty(com.shiver.mmceu.machine.BlockController.FACING, facing);
@@ -47,14 +46,15 @@ public class NativeAssemblyTest {
     }
 
     @Test
-    public void blueprintNormalizesLegacyTagsWithoutLosingOtherData() {
-        ItemStack stack = new ItemStack(Blocks.STONE);
-        stack.getOrCreateSubCompound("display").setString("Name", "custom");
-        stack.getTagCompound().setString("dynamicmachine", "modularmachinery:forge");
-        assertEquals(new ResourceLocation("mmceu:forge"), ItemBlueprint.getAssociatedMachineKey(stack));
-        ItemBlueprint.setAssociatedMachine(stack, new ResourceLocation("modularmachinery:press"));
-        assertEquals("mmceu:press", stack.getTagCompound().getString("dynamicmachine"));
-        assertEquals("custom", stack.getSubCompound("display").getString("Name"));
+    public void craftingMarkerRoundTripsFacingWithoutMachineState() {
+        var marker = com.shiver.mmceu.core.block.ModContent.CONTROLLER;
+        for (EnumFacing facing : EnumFacing.HORIZONTALS) {
+            var state =
+                    marker.getDefaultState().withProperty(com.shiver.mmceu.machine.BlockControllerBase.FACING, facing);
+            assertFalse(marker.hasTileEntity(state));
+            assertSame(state, marker.getStateFromMeta(marker.getMetaFromState(state)));
+            assertEquals(1, state.getPropertyKeys().size());
+        }
     }
 
     @Test
@@ -70,16 +70,11 @@ public class NativeAssemblyTest {
                 .build();
         MachineDefinition machine = new MachineDefinition(
                 new MachineMeta(
-                        new ResourceLocation("mmceu:preview_test"),
-                        "tower",
-                        "tower",
-                        0,
-                        Collections.emptyList(),
-                        1,
-                        false),
+                        new ResourceLocation("mmceu:preview_test"), "tower", "tower", 0, Collections.emptyList(), 1),
                 blueprint,
                 new MachineBehaviorSpec(1, MachineBehaviorSpec.FailurePolicy.RESET, Collections.emptyList(), false),
                 new MachineVisualSpec(null, false, null, 0));
+        com.shiver.mmceu.core.block.ModContent.registerDedicatedController(machine.meta.id, "Tower", 0, false, false);
         for (EnumFacing facing : EnumFacing.HORIZONTALS) {
             for (int count : new int[] {0, 2, 5}) {
                 int expected = Math.min(3, Math.max(1, count));

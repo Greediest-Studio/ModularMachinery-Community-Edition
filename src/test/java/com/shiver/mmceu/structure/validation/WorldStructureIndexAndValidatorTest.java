@@ -11,14 +11,12 @@ import com.shiver.mmceu.api.structure.StructureControllerHost;
 import com.shiver.mmceu.api.structure.StructureDiagnostic;
 import com.shiver.mmceu.api.structure.StructureState;
 import com.shiver.mmceu.core.network.PktStructureDiagnostic;
-import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import com.shiver.mmceu.structure.spec.DynamicPatternSpec;
 import com.shiver.mmceu.structure.spec.StructureBlueprint;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
-import java.util.Collections;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
@@ -686,40 +684,6 @@ public class WorldStructureIndexAndValidatorTest {
         assertEquals(1, second.formed);
         assertEquals(1, first.formed);
         assertEquals(3, world.reads);
-    }
-
-    @Test
-    public void genericProbeAndBoundHostShareDeadlinesAndPreserveProbeProgress() {
-        try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
-            long[] time = {0};
-            BlockMatcher slow = stone.withPredicate("slow", (state, nbt) -> {
-                time[0] += 4_000_000L;
-                return true;
-            });
-            var def = new com.shiver.mmceu.structure.spec.MachineDefinition(
-                    f.definition.meta,
-                    StructureBlueprint.builder()
-                            .place(1, 0, 0, slow)
-                            .place(2, 0, 0, slow)
-                            .build(),
-                    f.definition.behavior,
-                    f.definition.visual);
-            var candidate = new AutoFormIndex.Candidate(def, EnumFacing.NORTH);
-            int[] matched = {0};
-            index.autoForm.schedule(
-                    (c, repeats, directions) -> matched[0]++, BlockPos.ORIGIN, Collections.singletonList(candidate));
-            Host host = register(StructureBlueprint.builder().place(1, 0, 0, slow), UNFORMED);
-            IncrementalStructureValidator timed = new IncrementalStructureValidator(index, 100, () -> time[0]);
-            assertEquals(1, timed.tick(world)); // Anchor.
-            assertEquals(0, host.formed);
-            assertEquals(1, timed.tick(world)); // Bound host.
-            assertEquals(1, host.formed);
-            assertEquals(1, timed.tick(world));
-            assertEquals(0, matched[0]);
-            assertEquals(1, timed.tick(world));
-            assertEquals(1, matched[0]);
-            assertEquals(0, index.pendingCount());
-        }
     }
 
     @Test

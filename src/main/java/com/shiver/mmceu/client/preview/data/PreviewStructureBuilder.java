@@ -57,6 +57,7 @@ public final class PreviewStructureBuilder {
         private final long tickSnap;
         private final int generation;
         private final EnumFacing rotation;
+        private final boolean factory;
 
         public BuildRequest(
                 @Nonnull MachineDefinition machine,
@@ -74,6 +75,25 @@ public final class PreviewStructureBuilder {
                 long tickSnap,
                 int generation,
                 @Nullable EnumFacing rotation) {
+            this(
+                    machine,
+                    dynamicPatternSize,
+                    structureFormed,
+                    tickSnap,
+                    generation,
+                    rotation,
+                    machine.meta.factoryOnly);
+        }
+
+        public BuildRequest(
+                @Nonnull MachineDefinition machine,
+                int dynamicPatternSize,
+                boolean structureFormed,
+                long tickSnap,
+                int generation,
+                @Nullable EnumFacing rotation,
+                boolean factory) {
+            this.factory = factory;
             this.machine = machine;
             this.dynamicPatternSize = dynamicPatternSize;
             this.structureFormed = structureFormed;
@@ -273,7 +293,8 @@ public final class PreviewStructureBuilder {
         EnumFacing rotation = request.rotation;
         PreviewPattern pattern = new PreviewPattern(machine.compiled.get(rotation), request.dynamicPatternSize);
         int resolvedDynSize = pattern.size;
-        BlockMatcher controllerInfo = buildControllerInfo(machine, rotation);
+        BlockMatcher controllerInfo =
+                buildControllerInfo(machine, rotation, request.factory, ModContent.DEDICATED_CONTROLLER_MAP::get);
         BlockPos[] bounds = pattern.bounds();
         int yOffset = -bounds[0].getY();
         PreviewVoxelGrid grid =
@@ -505,7 +526,7 @@ public final class PreviewStructureBuilder {
             boolean isController,
             @Nullable boolean[] failedOut) {
         try {
-            if (isController && machine != null && block instanceof BlockController) {
+            if (isController && machine != null && block instanceof BlockController controller) {
                 com.shiver.mmceu.core.registry.ResourceTypeRegistry types =
                         com.shiver.mmceu.core.registry.ResourceTypeRegistry.GLOBAL;
                 TileController preview = new TileController(
@@ -513,7 +534,8 @@ public final class PreviewStructureBuilder {
                         state.getValue(BlockController.FACING),
                         types,
                         new com.shiver.mmceu.recipe.CompiledRecipeDriver(new com.shiver.mmceu.recipe.CompiledRecipeBook(
-                                types, machine.meta.id, Collections.emptyList())));
+                                types, machine.meta.id, Collections.emptyList())),
+                        controller.isFactory());
                 preview.setPos(new BlockPos(wx, wy, wz));
                 return preview;
             }
@@ -564,20 +586,17 @@ public final class PreviewStructureBuilder {
         }
     }
 
-    public static BlockMatcher buildControllerInfo(MachineDefinition machine, EnumFacing facing) {
-        return buildControllerInfo(machine, facing, Block.REGISTRY::getObject);
-    }
-
     static BlockMatcher buildControllerInfo(
-            MachineDefinition machine, EnumFacing facing, java.util.function.Function<ResourceLocation, Block> lookup) {
-        String path = machine.meta.id.getPath();
-        boolean factoryOnly = machine.meta.factoryOnly;
-        Block block = factoryOnly ? null : lookup.apply(new ResourceLocation("mmceu", path + "_controller"));
-        if (!(block instanceof BlockController)) {
-            block = lookup.apply(new ResourceLocation("mmceu", path + "_factory_controller"));
-        }
-        if (!(block instanceof BlockController)) {
-            block = factoryOnly ? ModContent.FACTORY_CONTROLLER : ModContent.CONTROLLER;
+            MachineDefinition machine,
+            EnumFacing facing,
+            boolean factory,
+            java.util.function.Function<ResourceLocation, Block> lookup) {
+        ResourceLocation id = BlockController.registryId(machine.meta.id, factory);
+        Block block = lookup.apply(id);
+        if (!(block instanceof BlockController controller)
+                || !controller.supports(machine)
+                || controller.isFactory() != factory) {
+            throw new IllegalStateException("Missing dedicated controller " + id + " for " + machine.meta.id);
         }
         return BlockMatcher.of(block.getDefaultState().withProperty(BlockController.FACING, facing));
     }

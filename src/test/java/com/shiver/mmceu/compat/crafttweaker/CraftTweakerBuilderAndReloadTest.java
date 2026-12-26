@@ -323,6 +323,8 @@ public class CraftTweakerBuilderAndReloadTest {
         MachineDefinition def = holder.current().machines.get(MACHINE);
         assertTrue(def.meta.hasFactory);
         assertEquals(1, def.blueprint.core.size());
+        com.shiver.mmceu.core.block.ModContent.registerDedicatedController(
+                def.meta.id, def.meta.displayName, def.meta.color, def.meta.hasFactory, def.meta.factoryOnly);
         PreviewStructureBuilder.BuildResult preview = PreviewStructureBuilder.build(
                 new PreviewStructureBuilder.BuildRequest(def, 0, false, 0, 1, EnumFacing.WEST),
                 new java.util.concurrent.atomic.AtomicInteger(1));
