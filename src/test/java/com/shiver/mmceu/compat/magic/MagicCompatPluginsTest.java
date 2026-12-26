@@ -215,8 +215,8 @@ public class MagicCompatPluginsTest {
                     label += "({*top.mmceu.aura.overworld*}) ";
                 } else if (type.detector) {
                     buffer.detect(Collections.singleton(""));
-                } else if ("life_essence".equals(type.id().getPath())) {
-                    assertEquals(0L, buffer.capacity());
+                } else if ("life_essence".equals(type.id().getPath()) || buffer.will != null) {
+                    if (buffer.will == null) assertEquals(0L, buffer.capacity());
                     assertEquals(0L, buffer.fill("", type.scale, false));
                 } else {
                     assertEquals(type.scale, buffer.fill("", type.scale, false));
@@ -226,15 +226,17 @@ public class MagicCompatPluginsTest {
                         Collections.singletonList(label
                                 + (type.detector
                                         ? "{*top.mmceu.magic.active*}"
-                                        : ("life_essence".equals(type.id().getPath()) ? "0" : "1") + "/"
-                                                + type.format(buffer.capacity()))),
+                                        : ("life_essence".equals(type.id().getPath()) || buffer.will != null
+                                                        ? "0"
+                                                        : "1")
+                                                + "/" + type.format(buffer.capacity()))),
                         lines);
             }
         });
     }
 
     @Test
-    public void seventeenExpansionsAreExecutableThroughTheRegisteredTypes() {
+    public void seventeenExpansionsAreExecutableThroughTheRegisteredTypes() throws Exception {
         load();
         RecipePrimer p = RecipeBuilder.newBuilder("arcane", "mmceu:test", 2)
                 .setParallelized(true)
@@ -283,7 +285,7 @@ public class MagicCompatPluginsTest {
         }
         in.get("aura").fill("overworld", 10, false);
         in.get("aura").fill("nether", 10, false);
-        in.get("will").fill("default", 35, false);
+        in.get("will").fill("default", 35_000_000, false);
         in.get("starlight").fill("", 23000000, false);
         RecipeInventory inv = inventory.build();
         RecipeQuery query = new RecipeQuery(
@@ -295,11 +297,16 @@ public class MagicCompatPluginsTest {
         assertEquals(1, match.parallel);
         RecipeExecution execution = match.execution();
         assertTrue(execution.start());
+        assertEquals(0L, out.get("starlight").amount());
+        var tick = RecipeExecution.class.getDeclaredMethod("bind", RecipeInventory.class);
+        tick.setAccessible(true);
+        var cost = (com.shiver.mmceu.machine.component.ExecutionSlotPool.TickCost) tick.invoke(execution, inv);
+        assertEquals("NONE", cost.debit().name());
         assertTrue(execution.finish(inv));
-        assertEquals(7, in.get("will").stored("raw"));
-        assertEquals(30, out.get("will").stored("raw"));
+        assertEquals(7_000_000, in.get("will").stored("raw"));
+        assertEquals(30_000_000, out.get("will").stored("raw"));
         assertEquals(1, in.get("constellation").amount());
-        assertEquals(11500000, in.get("starlight").amount());
+        assertEquals(23000000, in.get("starlight").amount());
         assertEquals(12500000, out.get("starlight").amount());
         assertEquals(4, out.get("aura").stored("nether"));
     }
@@ -598,5 +605,103 @@ public class MagicCompatPluginsTest {
         assertEquals(51_234, source.lastStore);
         assertEquals(300_001, source.raw);
         assertEquals(3, buffer.stored("overworld"));
+    }
+
+    @Test
+    public void willBalancesAreLiveTypedAndRecheckedWithCompensation() {
+        MagicResourceType type = MagicResourceType.of("will");
+        class WorldWill implements MagicBuffer.WillBackend {
+            long raw = 3_000_000, vengeful = 2_500_000;
+            boolean partial;
+
+            public Object location() {
+                return this;
+            }
+
+            public Iterable<String> variants() {
+                return Arrays.asList("default", "vengeful");
+            }
+
+            public long balance(String key) {
+                return key.equals("default") ? raw : vengeful;
+            }
+
+            public long move(String key, long change, boolean execute) {
+                if (execute) {
+                    if (partial) {
+                        change /= 2;
+                        partial = false;
+                    }
+                    if (key.equals("default")) raw += change;
+                    else vengeful += change;
+                }
+                return change;
+            }
+        }
+        WorldWill world = new WorldWill();
+        MagicBuffer a = new MagicBuffer(type, 20_000_000), b = new MagicBuffer(type, 20_000_000);
+        a.attachWill(world);
+        b.attachWill(world);
+        for (int i = 0; i < 20; i++) {
+            a.sampleWill();
+            b.sampleWill();
+        }
+        var ledger = type.createLedgerView();
+        type.accumulateIntoLedger(a, ledger);
+        type.accumulateIntoLedger(b, ledger);
+        assertEquals(3_000_000, ledger.available("default"));
+        assertEquals(2_500_000, ledger.available("vengeful"));
+        var handlers = Arrays.asList(a, b);
+        var cost = type.cost("raw", 2, 1, 10);
+        assertFalse(type.reserveInput(type.cost("vengeful", 2, 1, 10), 1, handlers, new TransactionLog()));
+        TransactionLog tx = new TransactionLog();
+        assertTrue(type.reserveInput(cost, 1, handlers, tx));
+        tx.commit();
+        assertEquals(1_000_000, world.raw);
+        assertEquals(2_500_000, world.vengeful);
+        world.raw = 8_000_000;
+        tx.clear();
+        assertTrue(type.reserveOutput(cost, 1, handlers, tx));
+        world.raw = 9_000_000;
+        assertThrows(TransactionLog.TransferRejected.class, tx::commit);
+        assertFalse(type.reserveOutput(cost, 1, handlers, new TransactionLog()));
+        assertEquals(9_000_000, world.raw);
+        world.raw = 8_000_000;
+        tx.clear();
+        assertTrue(type.reserveOutput(cost, 1, handlers, tx));
+        world.partial = true;
+        assertThrows(TransactionLog.TransferRejected.class, tx::commit);
+        assertEquals(8_000_000, world.raw);
+        tx.clear();
+        assertTrue(type.reserveOutput(cost, 1, handlers, tx));
+        tx.commit();
+        assertEquals(10_000_000, world.raw);
+        var highBalance = type.createLedgerView();
+        type.accumulateIntoLedger(a, highBalance);
+        var input = type.cost("raw", 2, 1, 4);
+        assertEquals(1, type.computeMaxInputParallel(input, 1, highBalance));
+        tx.clear();
+        assertTrue(type.reserveInput(input, 1, handlers, tx));
+        tx.commit();
+        assertEquals(8_000_000, world.raw);
+        assertEquals(0, MagicResourceType.of("aura").cost("overworld", 2, 1, 4).debit(10, 2, 0));
+    }
+
+    @Test
+    public void starlightThresholdAdmitsOnlyParallelismSupportedByOneHatchWithoutSpending() {
+        MagicResourceType type = MagicResourceType.of("starlight");
+        MagicBuffer a = new MagicBuffer(type, 100_000_000), b = new MagicBuffer(type, 100_000_000);
+        a.fill("", 23_000_000, false);
+        b.fill("", 10_000_000, false);
+        var ledger = type.createLedgerView();
+        type.accumulateIntoLedger(a, ledger);
+        type.accumulateIntoLedger(b, ledger);
+        var cost = type.cost("", 11, Integer.MIN_VALUE, Integer.MAX_VALUE);
+        assertEquals(2, type.computeMaxInputParallel(cost, 4, ledger));
+        assertFalse(ledger.tryDeduct(cost, 3));
+        assertTrue(ledger.tryDeduct(cost, 2));
+        assertTrue(ledger.tryDeduct(cost, 2));
+        assertEquals(23_000_000, a.amount());
+        assertEquals(10_000_000, b.amount());
     }
 }

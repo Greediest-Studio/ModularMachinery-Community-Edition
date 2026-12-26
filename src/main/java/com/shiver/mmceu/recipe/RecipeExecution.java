@@ -38,6 +38,8 @@ public final class RecipeExecution {
     private final double[] localFactors;
     private final CostAdjustments localAdjustments;
     public final int parallel, parallelLimit, group;
+    final net.minecraft.util.math.BlockPos providerPos;
+    final int providerSlot;
     public long duration;
     private final boolean ignoreOverflow;
     private CostAdjustments adjustments;
@@ -69,13 +71,25 @@ public final class RecipeExecution {
         final int triggerIndex;
         boolean attempted;
 
-        Line(int ordinal, RecipeRequirement r, boolean input, double multiplier, double rate, int triggerIndex) {
+        Line(
+                int ordinal,
+                RecipeRequirement r,
+                boolean input,
+                double multiplier,
+                double rate,
+                int triggerIndex,
+                int parallel) {
             this.ordinal = ordinal;
             this.multiplier = multiplier;
             this.triggerIndex = triggerIndex;
             requirement = r;
             this.input = input;
-            scaled = scaled(r, multiplier, rate);
+            if (r.perTick && r.stack instanceof EnergyRequirementStack energy && multiplier > 0) {
+                long unit = amount(r, multiplier, 1);
+                scaled = energy.withAmount((long) (unit * (double) (r.fixedAmount ? 1 : parallel) * rate));
+            } else {
+                scaled = scaled(r, multiplier, rate);
+            }
             stack = r.chance == 0 ? null : scaled;
         }
 
@@ -106,6 +120,9 @@ public final class RecipeExecution {
         duration = match.duration;
         durationMultiplier = match.durationMultiplier;
         group = match.group;
+        var ref = match.query.inventory.ref(group);
+        providerPos = ref == null ? null : ref.provider.providerPosition();
+        providerSlot = ref == null ? -1 : ref.slot;
         initial = match.scope;
         items = match.check == null ? null : match.check.items;
         ignoreOverflow = match.query.ignoreOverflow;
@@ -154,6 +171,10 @@ public final class RecipeExecution {
         duration = data.getLong("Duration");
         durationMultiplier = data.hasKey("DurationMultiplier") ? data.getDouble("DurationMultiplier") : 1;
         group = data.getInteger("Group");
+        providerPos = data.hasKey("ProviderPos") && data.hasKey("ProviderSlot")
+                ? net.minecraft.util.math.BlockPos.fromLong(data.getLong("ProviderPos"))
+                : null;
+        providerSlot = providerPos == null ? -1 : data.getInteger("ProviderSlot");
         ignoreOverflow = data.getBoolean("Overflow");
         multipliers = new double[this.recipe.inputCount() + this.recipe.outputCount()];
         localFactors = data.hasKey("LocalFactor0") ? new double[multipliers.length] : null;
@@ -296,6 +317,10 @@ public final class RecipeExecution {
         data.setInteger("ParallelLimit", parallelLimit);
         data.setDouble("DurationMultiplier", durationMultiplier);
         data.setInteger("Group", group);
+        if (providerPos != null) {
+            data.setLong("ProviderPos", providerPos.toLong());
+            data.setInteger("ProviderSlot", providerSlot);
+        }
         data.setBoolean("Overflow", ignoreOverflow);
         data.setLong("TriggeredMask", triggeredMask);
         if (extraMasks != null) {
@@ -371,7 +396,8 @@ public final class RecipeExecution {
                         i < recipe.inputCount(),
                         multipliers[i],
                         durationMultiplier,
-                        r.isTriggered() ? triggers++ : -1);
+                        r.isTriggered() ? triggers++ : -1,
+                        parallel);
             }
         }
         if (triggers > 64 && extraMasks == null) {
@@ -458,7 +484,7 @@ public final class RecipeExecution {
                     && !r.isTriggered()
                     && r.chance > 0
                     && line.scaled instanceof EnergyRequirementStack energy) {
-                sum = ResourceAmounts.add(sum, total(energy.amount(), r));
+                sum = ResourceAmounts.add(sum, energy.amount());
             }
         }
         return sum;
@@ -507,7 +533,15 @@ public final class RecipeExecution {
         if (ordinal < 0) {
             return;
         }
-        List handlers = scope.handlers(ordinal, false, "");
+        String selector = null;
+        for (Line line : lines) {
+            if (!line.input && line.ordinal == ordinal) {
+                selector = line.requirement.selectorTag;
+                break;
+            }
+        }
+        if (selector == null) return;
+        List handlers = scope.handlers(ordinal, false, selector);
         for (ItemRequirementStack stack : dynamic) {
             TransactionLog tx = new TransactionLog();
             try {
@@ -535,7 +569,7 @@ public final class RecipeExecution {
             rollBatch(false, source);
             outputsRolled = true;
         }
-        RecipeInventory.Scope scope = inventory.group(group);
+        RecipeInventory.Scope scope = inventory.resume(group, providerPos, providerSlot);
         if (scope == null || transact(scope, false, false, false) != BlockingReason.NONE) {
             return false;
         }
@@ -596,7 +630,7 @@ public final class RecipeExecution {
         if (!hasDue) {
             return BlockingReason.NONE;
         }
-        RecipeInventory.Scope scope = inventory.group(group);
+        RecipeInventory.Scope scope = inventory.resume(group, providerPos, providerSlot);
         if (scope == null) {
             return BlockingReason.MISSING_INPUT;
         }
@@ -622,9 +656,13 @@ public final class RecipeExecution {
                 }
                 ResourceType type = r.type;
                 List handlers = scope.handlers(line.ordinal, line.input, r.selectorTag);
-                int count = r.fixedAmount ? 1 : parallel;
+                int count = r.fixedAmount || r.perTick && line.stack instanceof EnergyRequirementStack ? 1 : parallel;
                 boolean skipCheck = !line.input && (ignoreOverflow || r.ignoreOutputCheck);
                 if (skipCheck) {
+                    if (line.stack instanceof ItemRequirementStack item) {
+                        BuiltinResources.ITEM.insertAvailable(item.withAmount(total(item.amount(), r)), handlers, tx);
+                        continue;
+                    }
                     count = type.computeMaxOutputParallel(line.stack, count, handlers);
                 }
                 if (count == 0) {
@@ -644,6 +682,8 @@ public final class RecipeExecution {
                 }
             }
             return BlockingReason.NONE;
+        } catch (TransactionLog.TransferRejected rejected) {
+            return BlockingReason.MISSING_INPUT;
         } finally {
             tx.clear();
         }
@@ -701,9 +741,13 @@ public final class RecipeExecution {
                 }
                 ResourceType type = r.type;
                 List handlers = scope.handlers(line.ordinal, line.input, r.selectorTag);
-                int count = r.fixedAmount ? 1 : parallel;
+                int count = r.fixedAmount || r.perTick && line.stack instanceof EnergyRequirementStack ? 1 : parallel;
                 if ((ignoreOverflow || r.ignoreOutputCheck) && !line.input) {
                     if (probe) {
+                        continue;
+                    }
+                    if (line.stack instanceof ItemRequirementStack item) {
+                        BuiltinResources.ITEM.insertAvailable(item.withAmount(total(item.amount(), r)), handlers, tx);
                         continue;
                     }
                     count = type.computeMaxOutputParallel(line.stack, count, handlers);
@@ -711,9 +755,14 @@ public final class RecipeExecution {
                 if (count == 0) {
                     continue;
                 }
+                Object requested = probe && r.perTick && line.stack instanceof EnergyRequirementStack
+                        ? scaled(r, line.multiplier, 1)
+                        : line.stack;
+                if (probe && r.perTick && requested instanceof EnergyRequirementStack)
+                    count = r.fixedAmount ? 1 : parallel;
                 boolean accepted = line.input
-                        ? type.reserveInput(line.stack, count, handlers, tx)
-                        : type.reserveOutput(line.stack, count, handlers, tx);
+                        ? type.reserveInput(requested, count, handlers, tx)
+                        : type.reserveOutput(requested, count, handlers, tx);
                 if (!accepted && (line.input || !(ignoreOverflow || r.ignoreOutputCheck))) {
                     return failure(line);
                 }
@@ -722,13 +771,15 @@ public final class RecipeExecution {
                 tx.commit();
             }
             return BlockingReason.NONE;
+        } catch (TransactionLog.TransferRejected rejected) {
+            return input ? BlockingReason.MISSING_INPUT : BlockingReason.OUTPUT_FULL;
         } finally {
             tx.clear();
         }
     }
 
     TickCost bind(RecipeInventory inventory) {
-        RecipeInventory.Scope scope = initial != null ? initial : inventory.group(group);
+        RecipeInventory.Scope scope = initial != null ? initial : inventory.resume(group, providerPos, providerSlot);
         if (scope == null) {
             return null;
         }
@@ -762,8 +813,7 @@ public final class RecipeExecution {
                     && line.stack instanceof EnergyRequirementStack
                     && energy == null) {
                 energy = (LongEnergyStorage) handler;
-                fe = ResourceAmounts.required(
-                        ((EnergyRequirementStack) line.stack).amount(), line.requirement.fixedAmount ? 1 : parallel);
+                fe = ((EnergyRequirementStack) line.stack).amount();
                 if (fe < 0) {
                     return null;
                 }

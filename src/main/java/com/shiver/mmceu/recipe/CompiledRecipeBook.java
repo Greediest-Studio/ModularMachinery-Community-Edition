@@ -120,9 +120,7 @@ public final class CompiledRecipeBook {
         recipes = all.toArray(new CompiledRecipe[0]);
         Arrays.sort(
                 recipes,
-                Comparator.comparingInt((CompiledRecipe r) -> r.priority)
-                        .reversed()
-                        .thenComparing(r -> r.id.toString()));
+                Comparator.comparingInt((CompiledRecipe r) -> r.priority).thenComparing(r -> r.id.toString()));
         words = (recipes.length + 63) >>> 6;
         alwaysEvaluateMask = new long[words];
         modes = new long[32][words];

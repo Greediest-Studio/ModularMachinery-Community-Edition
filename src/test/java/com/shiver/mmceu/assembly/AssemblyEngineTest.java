@@ -314,8 +314,9 @@ public class AssemblyEngineTest {
         ItemStackHandler slots = new ItemStackHandler(1);
         PlayerInventorySource source = new PlayerInventorySource(slots);
         world.placeBlock(1, 1, 1, Blocks.WOOL.getStateFromMeta(6), null);
-        assertEquals(
-                STOPPED_OBSTRUCTED, run(world, ASSEMBLE, one(stone), source).status());
+        AssemblySession skipped = run(world, ASSEMBLE, one(stone), source);
+        assertEquals(COMPLETED, skipped.status());
+        assertEquals(0, skipped.changed());
         assertEquals(0, run(world, DISASSEMBLE, one(stone), source).changed());
         assertEquals(
                 1,
@@ -401,7 +402,8 @@ public class AssemblyEngineTest {
                     long elapsed = System.nanoTime() - start;
                     times.recordNanos(elapsed);
                     assertTrue(tick.visited <= 128);
-                    assertEquals(tick.visited, tick.changed);
+                    assertTrue(tick.changed <= tick.visited);
+                    if (mode == DISASSEMBLE) assertEquals(tick.visited, tick.changed);
                     stored = 0;
                     for (int i = 0; i < slots.getSlots(); i++) {
                         ItemStack stack = slots.getStackInSlot(i);
@@ -435,6 +437,38 @@ public class AssemblyEngineTest {
                     assertTrue(mode + " Max=" + s.maxMicros + " us", s.maxMicros < 1000.0);
                 }
             }
+        }
+    }
+
+    @Test
+    public void completeMaterialCheckPrecedesPlacementAndCanBeDisabled() {
+        var config = com.shiver.mmceu.core.config.MMCEUConfig.current.server;
+        boolean previous = config.needAllBlocks;
+        try {
+            AssemblyPlan two = new AssemblyPlan(CompiledStructure.compile(
+                    StructureBlueprint.builder()
+                            .place(1, 1, 1, stone)
+                            .place(1, 2, 1, stone)
+                            .build(),
+                    EnumFacing.NORTH));
+            Grid grid = new Grid();
+            var stock = new ItemStackHandler(1);
+            stock.setStackInSlot(0, new ItemStack(Blocks.STONE, 1));
+            var source = new PlayerInventorySource(stock);
+            config.needAllBlocks = true;
+            var blocked = run(grid, ASSEMBLE, two, source);
+            assertEquals(STOPPED_MISSING_MATERIAL, blocked.status());
+            assertEquals(1, blocked.shortage().amount);
+            assertEquals(0, grid.count);
+            assertEquals(1, stock.getStackInSlot(0).getCount());
+            config.needAllBlocks = false;
+            var partial = run(grid, ASSEMBLE, two, source);
+            assertEquals(COMPLETED, partial.status());
+            assertEquals(1, partial.changed());
+            assertEquals(1, grid.count);
+            assertTrue(stock.getStackInSlot(0).isEmpty());
+        } finally {
+            config.needAllBlocks = previous;
         }
     }
 }

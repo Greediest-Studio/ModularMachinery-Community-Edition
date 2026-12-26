@@ -202,7 +202,7 @@ public class MachineBuilder {
 
     @ZenMethod
     public MachineBuilder setInternalParallelism(int parallelism) {
-        edits.internal = parallelism;
+        edits.internal(parallelism);
         return this;
     }
 

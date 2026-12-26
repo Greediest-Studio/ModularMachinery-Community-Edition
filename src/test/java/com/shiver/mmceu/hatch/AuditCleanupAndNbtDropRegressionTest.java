@@ -288,7 +288,7 @@ public class AuditCleanupAndNbtDropRegressionTest {
 
         HatchSpec normalItemSpec = hatches.getById("mmceu:item_input_normal");
         BlockHatch normalBlock = new BlockHatch(normalItemSpec);
-        TileHatchStatic normalTile = new TileHatchStatic(normalItemSpec);
+        var normalTile = new com.shiver.mmceu.hatch.TileHatchTickable(normalItemSpec);
         normalTile.findStorageHandler(FlatItemStorage.class).setStackInSlot(0, new ItemStack(Items.COAL, 10));
         world.setTileEntity(pos, normalTile);
         normalBlock.breakBlock(world, pos, normalBlock.getDefaultState());

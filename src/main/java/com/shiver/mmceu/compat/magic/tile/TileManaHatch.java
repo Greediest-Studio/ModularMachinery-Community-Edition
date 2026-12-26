@@ -7,12 +7,17 @@ import com.shiver.mmceu.hatch.TileHatchTickable;
 import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.entity.Entity;
+import net.minecraft.item.EnumDyeColor;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.AxisAlignedBB;
+import vazkii.botania.api.mana.IManaPool;
+import vazkii.botania.api.mana.IManaReceiver;
+import vazkii.botania.api.mana.ManaNetworkEvent;
 import vazkii.botania.api.mana.spark.ISparkAttachable;
 import vazkii.botania.api.mana.spark.ISparkEntity;
+import vazkii.botania.common.core.handler.ManaNetworkHandler;
 
-public final class TileManaHatch extends TileHatchTickable implements ISparkAttachable {
+public class TileManaHatch extends TileHatchTickable implements ISparkAttachable, IManaReceiver {
     private ISparkEntity attachedSpark;
 
     public TileManaHatch() {}
@@ -92,5 +97,49 @@ public final class TileManaHatch extends TileHatchTickable implements ISparkAtta
     public int getCurrentMana() {
         MagicBuffer buf = manaBuffer();
         return buf == null ? 0 : (int) Math.min(Integer.MAX_VALUE, Math.max(0L, buf.stored("")));
+    }
+
+    public static final class Output extends TileManaHatch implements IManaPool {
+        public Output() {}
+
+        public Output(HatchSpec spec) {
+            super(spec);
+        }
+
+        @Override
+        public void update() {
+            super.update();
+            if (world != null && !isInvalid() && !ManaNetworkHandler.instance.isPoolIn(this))
+                ManaNetworkEvent.addPool(this);
+        }
+
+        private void removePool() {
+            if (world != null && ManaNetworkHandler.instance.isPoolIn(this)) ManaNetworkEvent.removePool(this);
+        }
+
+        @Override
+        public void invalidate() {
+            removePool();
+            super.invalidate();
+        }
+
+        @Override
+        public void onChunkUnload() {
+            removePool();
+            super.onChunkUnload();
+        }
+
+        @Override
+        public boolean isOutputtingPower() {
+            return true;
+        }
+
+        @Override
+        public EnumDyeColor getColor() {
+            return EnumDyeColor.WHITE;
+        }
+
+        @Override
+        public void setColor(EnumDyeColor color) {}
     }
 }

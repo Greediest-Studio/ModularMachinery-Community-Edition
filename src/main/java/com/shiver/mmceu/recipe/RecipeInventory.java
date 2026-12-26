@@ -106,7 +106,20 @@ public final class RecipeInventory {
                 if (!entry.provider.hasIsolatedSlotContent(slot)) {
                     continue;
                 }
-                int isolatedGroupId = -(p * 1024 + slot + 1);
+                var pos = entry.provider.providerPosition();
+                int isolatedGroupId = pos == null
+                        ? -(p * 1024 + slot + 1)
+                        : (java.util.Objects.hash(pos.getX(), pos.getY(), pos.getZ(), slot) | Integer.MIN_VALUE);
+                while (isolatedMap.containsKey(isolatedGroupId)
+                        && (isolatedMap.get(isolatedGroupId).slot != slot
+                                || !java.util.Objects.equals(
+                                        pos,
+                                        isolatedMap
+                                                .get(isolatedGroupId)
+                                                .provider
+                                                .providerPosition()))) {
+                    isolatedGroupId = (isolatedGroupId + 1) | Integer.MIN_VALUE;
+                }
                 boolean addedAny = false;
                 for (int i = 0; i < registry.size(); i++) {
                     tmp.clear();
@@ -336,6 +349,31 @@ public final class RecipeInventory {
         return result;
     }
 
+    IsolatedSlotRef ref(int group) {
+        return isolatedGroups.get(group);
+    }
+
+    private IsolatedSlotRef ref(net.minecraft.util.math.BlockPos position, int slot) {
+        for (IsolatedSlotProvider p : isolatedProviders) {
+            if (p.isIsolatedMode()
+                    && position.equals(p.providerPosition())
+                    && slot >= 0
+                    && slot < p.isolatedSlotCount()) return new IsolatedSlotRef(p, slot);
+        }
+        return null;
+    }
+
+    Scope resume(int group, net.minecraft.util.math.BlockPos position, int slot) {
+        if (position == null) return group(group);
+        for (var entry : isolatedGroups.entrySet()) {
+            IsolatedSlotRef ref = entry.getValue();
+            if (slot == ref.slot && position.equals(ref.provider.providerPosition())) return group(entry.getKey());
+        }
+        // An empty pattern disappears from the search index after its ingredients are paid.
+        IsolatedSlotRef existing = ref(position, slot);
+        return existing != null && !existing.provider.hasIsolatedSlotContent(slot) ? sharedScope : null;
+    }
+
     Scope group(int id) {
         for (int i = scopes.length - 1; i >= 0; i--) {
             if (scopes[i].group == id) {
@@ -343,6 +381,17 @@ public final class RecipeInventory {
             }
         }
         return id < 0 ? sharedScope : null;
+    }
+
+    void completedCraft() {
+        for (var provider : isolatedProviders) provider.onCraftCompleted();
+    }
+
+    boolean resumeLock(RecipeExecution work) {
+        IsolatedSlotRef ref = ref(work.providerPos, work.providerSlot);
+        if (ref == null) return false;
+        ref.provider.onControllerRecipeStarted(ref.slot);
+        return true;
     }
 
     void notifyRecipeStarted(int groupId) {
@@ -359,14 +408,15 @@ public final class RecipeInventory {
         }
     }
 
-    void notifyRecipeFinished(int groupId, boolean controllerIdle) {
+    void notifyRecipeFinished(RecipeExecution work, boolean controllerIdle) {
         if (isolatedProviders.isEmpty()) {
             return;
         }
-        IsolatedSlotRef ref = isolatedGroups.get(groupId);
+        IsolatedSlotRef ref =
+                work.providerPos == null ? isolatedGroups.get(work.group) : ref(work.providerPos, work.providerSlot);
         if (ref != null) {
             ref.provider.onControllerRecipeFinished(ref.slot);
-        } else {
+        } else if (work.providerPos == null) {
             for (int i = 0; i < isolatedProviders.size(); i++) {
                 isolatedProviders.get(i).onControllerRecipeFinished(-1);
             }

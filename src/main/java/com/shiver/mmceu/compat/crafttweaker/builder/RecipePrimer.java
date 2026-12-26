@@ -122,7 +122,9 @@ public class RecipePrimer {
 
     RecipePrimer magic(String kind, String variant, double value, int min, int max, HatchRole io, boolean tick) {
         MagicResourceType type = MagicResourceType.of(kind);
-        return line(type, io, type.cost(variant, value, min, max), tick);
+        line(type, io, type.cost(variant, value, min, max), tick);
+        if ("starlight".equals(kind)) last().unaffected = true;
+        return this;
     }
 
     private RecipePrimer catalyst(ItemRequirementStack item, String[] tips, RecipeModifier[] factors, boolean consume) {

@@ -15,6 +15,12 @@ final class MachineEdits {
     final Map<String, ControllerMode> modes = new LinkedHashMap<>();
     final Map<String, MachineJEICategory> categories = new LinkedHashMap<>();
     Integer limit, internal, maxSlots;
+
+    void internal(int value) {
+        internal = value;
+        if (limit != null && value > limit) limit = value;
+    }
+
     ResourceLocation model;
     String prefix;
 

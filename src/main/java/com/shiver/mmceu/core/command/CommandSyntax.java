@@ -3,6 +3,7 @@ package com.shiver.mmceu.core.command;
 import com.shiver.mmceu.MMCEUConstants;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
+import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
 import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
 import com.shiver.mmceu.recipe.loader.LoadDiagnostic;
 import com.shiver.mmceu.recipe.loader.ParallelJsonDefinitionLoader;
@@ -21,6 +22,7 @@ public final class CommandSyntax extends CommandBase {
     private static final int MAX_REPORTED_DIAGNOSTICS = 12;
 
     private final Path machineryDir;
+    private final AdapterRegistry adapters;
     private final Supplier<DefinitionIRBundle> scriptSupplier;
 
     public CommandSyntax() {
@@ -32,6 +34,11 @@ public final class CommandSyntax extends CommandBase {
     }
 
     public CommandSyntax(Path machineryDir, Supplier<DefinitionIRBundle> scriptSupplier) {
+        this(machineryDir, scriptSupplier, new AdapterRegistry());
+    }
+
+    public CommandSyntax(Path machineryDir, Supplier<DefinitionIRBundle> scriptSupplier, AdapterRegistry adapters) {
+        this.adapters = adapters;
         this.machineryDir = machineryDir;
         this.scriptSupplier = scriptSupplier == null ? () -> new DefinitionIRBundle.Builder().build() : scriptSupplier;
     }
@@ -62,12 +69,22 @@ public final class CommandSyntax extends CommandBase {
 
     public static ValidationResult validate(
             ResourceTypeRegistry types, Path machineryDir, Supplier<DefinitionIRBundle> scriptSupplier) {
+        return validate(types, machineryDir, scriptSupplier, new AdapterRegistry(), null);
+    }
+
+    private static ValidationResult validate(
+            ResourceTypeRegistry types,
+            Path machineryDir,
+            Supplier<DefinitionIRBundle> scriptSupplier,
+            AdapterRegistry adapters,
+            ICommandSender sender) {
         List<String> diagnostics = new ArrayList<>();
         int errors = 0;
         int warnings = 0;
         int machineCount = 0;
         int recipeCount = 0;
 
+        if (sender != null) sender.sendMessage(new TextComponentTranslation("command.mmceu.syntax.machines"));
         try {
             DefinitionIRBundle jsonBundle = new ParallelJsonDefinitionLoader(types, 2).loadMachinery(machineryDir);
             DefinitionIRBundle ctBundle = scriptSupplier == null ? null : scriptSupplier.get();
@@ -78,9 +95,22 @@ public final class CommandSyntax extends CommandBase {
             DefinitionIRBundle bundle = merged.build();
             machineCount = bundle.machines.size();
             recipeCount = bundle.recipes.size() + bundle.adapters.size();
-            errors += bundle.report.errors;
-            warnings += bundle.report.warnings;
-            for (LoadDiagnostic d : bundle.report.diagnostics) {
+            var compiler = new com.shiver.mmceu.core.registry.RegistrySnapshotCompiler(types, adapters, 2);
+            if (sender != null) {
+                DefinitionIRBundle.Builder definitions = new DefinitionIRBundle.Builder();
+                bundle.machines.forEach(definitions::add);
+                bundle.machinePatches.forEach(definitions::add);
+                definitions.report.add(jsonBundle.report);
+                var checked = compiler.compile(definitions.build());
+                sender.sendMessage(new TextComponentTranslation(
+                        "command.mmceu.syntax.machine_result", checked.machines.size(), checked.report.errors));
+                sender.sendMessage(new TextComponentTranslation(
+                        "command.mmceu.syntax.recipes", bundle.recipes.size(), bundle.adapters.size()));
+            }
+            var report = compiler.compile(bundle).report;
+            errors += report.errors;
+            warnings += report.warnings;
+            for (LoadDiagnostic d : report.diagnostics) {
                 diagnostics.add(d.toString());
             }
         } catch (RuntimeException ex) {
@@ -108,7 +138,7 @@ public final class CommandSyntax extends CommandBase {
 
     @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args) {
-        ValidationResult result = validate(ResourceTypeRegistry.GLOBAL, machineryDir, scriptSupplier);
+        ValidationResult result = validate(ResourceTypeRegistry.GLOBAL, machineryDir, scriptSupplier, adapters, sender);
         sender.sendMessage(new TextComponentTranslation(
                 result.valid() ? "command.mmceu.syntax.ok" : "command.mmceu.syntax.failed",
                 result.machines,

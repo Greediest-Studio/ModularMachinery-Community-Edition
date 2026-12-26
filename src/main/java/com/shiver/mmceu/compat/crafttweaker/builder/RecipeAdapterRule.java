@@ -30,7 +30,7 @@ public class RecipeAdapterRule extends RecipePrimer {
                 rule.forInput(Ingredients.item(value));
             }
         }
-        filtered = true;
+        filtered |= inputs.length > 0;
         return this;
     }
 
@@ -43,7 +43,7 @@ public class RecipeAdapterRule extends RecipePrimer {
                 rule.forOutput(Ingredients.item(value));
             }
         }
-        filtered = true;
+        filtered |= outputs.length > 0;
         return this;
     }
 
@@ -114,7 +114,8 @@ public class RecipeAdapterRule extends RecipePrimer {
     @ZenMethod
     public void build() {
         if (!filtered) {
-            throw new IllegalArgumentException("Adapter rule needs a filter");
+            crafttweaker.CraftTweakerAPI.logError("Skipping adapter rule without filters for " + parent.machine);
+            return;
         }
         exportRule(rule);
         parent.rule(rule.build());

@@ -42,7 +42,7 @@ public final class ParallelRecipeSolver {
             this.recipe = recipe;
             this.parallel = parallel;
             parallelLimit = Math.min(
-                    recipe.calculateEffectiveMaxParallelism(query.cap),
+                    effectiveLimit(recipe, query.modifiers, check, query.cap, query.machineLimit),
                     check == null ? Integer.MAX_VALUE : check.limit);
             this.scope = scope;
             this.group = scope.group;
@@ -69,6 +69,18 @@ public final class ParallelRecipeSolver {
         }
     }
 
+    static int effectiveLimit(
+            CompiledRecipe recipe, ResolvedModifiers modifiers, RecipeCheck check, int base, int ceiling) {
+        double raw = (recipe.durationTicks + modifiers.durationAdd + (check == null ? 0 : check.durationAdd))
+                * modifiers.duration
+                * (check == null ? 1 : check.time);
+        if (raw > 0 && raw < 1 && recipe.parallelized) {
+            long accelerated = (long) base * (int) (1 / raw);
+            return Math.min(ceiling, recipe.calculateEffectiveMaxParallelism((int) Math.min(ceiling, accelerated)));
+        }
+        return recipe.calculateEffectiveMaxParallelism(base);
+    }
+
     static long duration(CompiledRecipe recipe, ResolvedModifiers modifiers, RecipeCheck check) {
         double ticks = recipe.durationTicks + modifiers.durationAdd + (check == null ? 0 : check.durationAdd);
         double factor = modifiers.duration * (check == null ? 1 : check.time);
@@ -84,7 +96,8 @@ public final class ParallelRecipeSolver {
     static long amount(RecipeRequirement line, double factor, double durationMultiplier) {
         long base = ((RecipeStack) line.stack).amount();
         if (line.perTick && line.stack instanceof EnergyRequirementStack) {
-            factor *= durationMultiplier;
+            long unit = Math.max(0L, (long) ((base + line.amountAdd) * factor));
+            return (long) (unit * durationMultiplier);
         }
         if (factor == 1 && line.amountAdd == 0) {
             return base;
@@ -242,7 +255,7 @@ public final class ParallelRecipeSolver {
     private Match measure(CompiledRecipe recipe, RecipeQuery q, RecipeInventory.Scope scope, RecipeCheck check) {
         long duration = duration(recipe, q.modifiers, check);
         double rate = durationMultiplier(recipe, duration);
-        int cap = inputs(recipe, q.modifiers, check, scope.balances, q.cap, rate);
+        int cap = inputs(recipe, q.modifiers, check, scope.balances, q.cap, 1, q.machineLimit);
         if (cap == 0) {
             return null;
         }
@@ -257,7 +270,7 @@ public final class ParallelRecipeSolver {
                             .limit(b, (ItemLedger) scope.balances[b.ordinal], scope, multiplier, cap);
                 }
             } else if (!b.get(0).selectorTag.isEmpty()) {
-                cap = tagged(b, scope, factor(q.modifiers, check, b.ordinal, true), cap, true, rate);
+                cap = tagged(b, scope, factor(q.modifiers, check, b.ordinal, true), cap, true, 1);
             }
         }
         if (!q.ignoreOverflow) {
@@ -273,7 +286,7 @@ public final class ParallelRecipeSolver {
                     individual = b.get(j).fixedAmount;
                 }
                 if (individual) {
-                    cap = tagged(b, scope, factor, cap, false, rate);
+                    cap = tagged(b, scope, factor, cap, false, 1);
                 } else {
                     List<Object> outputs = new ArrayList<>(b.size());
                     for (int j = 0; j < b.size(); j++) {
@@ -301,13 +314,7 @@ public final class ParallelRecipeSolver {
             RecipeCheck check,
             ResourceLedgerView[] balances,
             int limit) {
-        return inputs(
-                recipe,
-                modifiers,
-                check,
-                balances,
-                limit,
-                durationMultiplier(recipe, duration(recipe, modifiers, check)));
+        return inputs(recipe, modifiers, check, balances, limit, 1, Integer.MAX_VALUE);
     }
 
     private int inputs(
@@ -316,8 +323,9 @@ public final class ParallelRecipeSolver {
             RecipeCheck check,
             ResourceLedgerView[] balances,
             int limit,
-            double rate) {
-        int cap = recipe.calculateEffectiveMaxParallelism(limit);
+            double rate,
+            int ceiling) {
+        int cap = effectiveLimit(recipe, modifiers, check, limit, ceiling);
         if (check != null) {
             cap = Math.min(cap, check.limit);
         }

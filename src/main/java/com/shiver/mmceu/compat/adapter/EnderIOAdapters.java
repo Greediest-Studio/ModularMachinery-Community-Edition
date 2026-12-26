@@ -24,9 +24,7 @@ public final class EnderIOAdapters implements BuiltinAdapterPlugin.Factory {
                         if (input == null || !input.isValid()) {
                             continue;
                         }
-                        if (input.isFluid()) {
-                            row.input(input.getFluidInput());
-                        } else {
+                        if (!input.isFluid()) {
                             ItemStack[] options = input.getEquivelentInputs();
                             row.choices(
                                     options == null || options.length == 0
@@ -39,10 +37,8 @@ public final class EnderIOAdapters implements BuiltinAdapterPlugin.Factory {
                         if (product == null || !product.isValid()) {
                             continue;
                         }
-                        if (product.isFluid()) {
-                            row.output(product.getFluidOutput());
-                        } else {
-                            row.output(product.getOutput(), product.getChance());
+                        if (!product.isFluid()) {
+                            row.output(product.getOutput());
                         }
                     }
                 });

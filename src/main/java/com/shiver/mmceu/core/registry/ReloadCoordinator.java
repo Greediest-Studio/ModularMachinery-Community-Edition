@@ -2,10 +2,14 @@ package com.shiver.mmceu.core.registry;
 
 import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
 import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
+import com.shiver.mmceu.recipe.loader.LoadDiagnostic;
 import com.shiver.mmceu.recipe.loader.LoadReport;
 import com.shiver.mmceu.recipe.loader.ParallelJsonDefinitionLoader;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.Supplier;
+import net.minecraft.util.ResourceLocation;
 
 public final class ReloadCoordinator {
     private final RegistryHolder holder;
@@ -48,14 +52,14 @@ public final class ReloadCoordinator {
         }
         loading = true;
         try {
-            DefinitionIRBundle merged = new DefinitionIRBundle.Builder()
-                    .add(json.get())
-                    .add(scripts.get())
-                    .build();
-            if (!merged.report.valid()) {
-                return merged.report;
-            }
+            DefinitionIRBundle files = json.get(), scripted = scripts.get();
+            if (!scripted.report.valid()) return scripted.report;
+            DefinitionIRBundle merged =
+                    new DefinitionIRBundle.Builder().add(files).add(scripted).build();
             RegistrySnapshot next = compiler.compile(merged);
+            if (!next.report.valid() && !next.machines.isEmpty()) {
+                next = recoverFiles(files, scripted, next);
+            }
             if (next.report.valid()) {
                 holder.swap(next, publishScripts);
             }
@@ -65,6 +69,66 @@ public final class ReloadCoordinator {
         } finally {
             loading = false;
         }
+    }
+
+    // Only file-local errors and references to unavailable machines can be isolated.
+    // Keep the compiler strict for /mm-syntax and for unrelated script errors.
+    private RegistrySnapshot recoverFiles(
+            DefinitionIRBundle files, DefinitionIRBundle scripted, RegistrySnapshot failed) {
+        DefinitionIRBundle.Builder good = new DefinitionIRBundle.Builder();
+        boolean retry = false;
+        for (var d : files.report.diagnostics) {
+            if (d.severity == LoadDiagnostic.Severity.ERROR) {
+                if (!d.sourceLocation.endsWith(".json")) return failed;
+                retry = true;
+            }
+            good.report.warning(d.sourceLocation, d.jsonPath, d.message);
+        }
+        Set<String> paths = new HashSet<>();
+        files.machines.forEach(m -> paths.add(m.sourceLocation));
+        Set<String> rejected = new HashSet<>();
+        for (var d : failed.report.diagnostics) {
+            if (d.severity == LoadDiagnostic.Severity.ERROR
+                    && paths.contains(d.sourceLocation)
+                    && ("$.parts".equals(d.jsonPath) || "$.registryname".equals(d.jsonPath))) {
+                rejected.add(d.sourceLocation);
+                good.report.warning(d.sourceLocation, d.jsonPath, d.message);
+                retry = true;
+            }
+        }
+        Set<ResourceLocation> ids = new HashSet<>();
+        for (var m : files.machines) {
+            if (!rejected.contains(m.sourceLocation)) {
+                ids.add(m.meta.id);
+                good.add(m);
+            }
+        }
+        scripted.machines.forEach(m -> {
+            ids.add(m.meta.id);
+            good.add(m);
+        });
+        scripted.machinePatches.forEach(good::add);
+        good.report.add(scripted.report);
+        for (var r : scripted.recipes) {
+            if (ids.contains(r.machineId)) good.add(r);
+            else {
+                good.report.warning(
+                        r.sourceLocation, "$.machine", "Skipping recipe for missing machine " + r.machineId);
+                retry = true;
+            }
+        }
+        for (var b : scripted.adapters) {
+            if (ids.contains(b.machineId) && (ids.contains(b.sourceId) || compiler.hasAdapter(b.sourceId))) {
+                good.add(b);
+            } else {
+                good.report.warning(
+                        b.sourceLocation,
+                        "$.adapter",
+                        "Skipping unavailable binding " + b.sourceId + " -> " + b.machineId);
+                retry = true;
+            }
+        }
+        return retry && !ids.isEmpty() ? compiler.compile(good.build()) : failed;
     }
 
     public static LoadReport failure(String message) {

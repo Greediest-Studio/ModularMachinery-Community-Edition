@@ -61,17 +61,38 @@ public final class GuiMEItemOutputBusStackSize extends GuiScreen {
         long next = Math.max(1L, Math.min((long) Integer.MAX_VALUE, parsed + delta));
         currentValue = (int) next;
         sizeField.setText(Integer.toString(currentValue));
+        send(currentValue);
     }
 
     private int parseCurrent() {
-        return MathExpr.evaluate(sizeField.getText(), currentValue);
+        int synced = container.syncedData().getInteger("MEOutputStackSize");
+        return MathExpr.evaluate(sizeField.getText(), synced > 0 ? synced : currentValue);
     }
 
     private void commitAndReturn() {
-        int committed = parseCurrent();
-        currentValue = committed;
-        MMCEUNetwork.CHANNEL.sendToServer(new PktMEStackSize(container.hatch().getPos(), committed));
         mc.displayGuiScreen(parent);
+    }
+
+    private void send(int value) {
+        MMCEUNetwork.CHANNEL.sendToServer(new PktMEStackSize(container.hatch().getPos(), value));
+    }
+
+    @Override
+    public void onGuiClosed() {
+        if (sizeField != null && !sizeField.getText().trim().isEmpty()) send(parseCurrent());
+        super.onGuiClosed();
+    }
+
+    @Override
+    public void handleMouseInput() throws IOException {
+        super.handleMouseInput();
+        int wheel = org.lwjgl.input.Mouse.getEventDWheel();
+        int x = org.lwjgl.input.Mouse.getEventX() * width / mc.displayWidth - guiLeft;
+        int y = height - org.lwjgl.input.Mouse.getEventY() * height / mc.displayHeight - 1 - guiTop;
+        if (wheel != 0 && isShiftKeyDown() && x >= 62 && x < 134 && y >= 57 && y < 67) {
+            long value = parseCurrent();
+            adjust(isCtrlKeyDown() ? (wheel > 0 ? value : value / 2 - value) : Integer.signum(wheel));
+        }
     }
 
     @Override

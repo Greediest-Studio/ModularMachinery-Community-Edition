@@ -36,6 +36,16 @@ public final class AE2MemoryCardHandler {
         MinecraftForge.EVENT_BUS.register(new AE2MemoryCardHandler());
     }
 
+    public static boolean canBuild(EntityPlayer player, appeng.api.networking.IGridNode node) {
+        if (player.world.isRemote || node == null || node.getGrid() == null) return true;
+        appeng.api.networking.IGrid grid = node.getGrid();
+        appeng.api.networking.energy.IEnergyGrid power = grid.getCache(appeng.api.networking.energy.IEnergyGrid.class);
+        if (power == null || !power.isNetworkPowered()) return true;
+        appeng.api.networking.security.ISecurityGrid security =
+                grid.getCache(appeng.api.networking.security.ISecurityGrid.class);
+        return security != null && security.hasPermission(player, appeng.api.config.SecurityPermissions.BUILD);
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGH)
     public void onRightClick(PlayerInteractEvent.RightClickBlock event) {
         if (event.getHand() != EnumHand.MAIN_HAND) {
@@ -46,6 +56,22 @@ public final class AE2MemoryCardHandler {
         EntityPlayer player = event.getEntityPlayer();
         TileEntity tile = world.getTileEntity(pos);
         ItemStack held = player.getHeldItemMainhand();
+        if (player.isSpectator()) return;
+        if (tile instanceof PatternProviderTile provider
+                && held.getItem() instanceof appeng.items.tools.quartz.ToolQuartzCuttingKnife) {
+            if (!world.isRemote
+                    && provider.canOpenPanel(player)
+                    && net.minecraftforge.event.ForgeEventFactory.onItemUseStart(player, held, 1) > 0) {
+                appeng.util.Platform.openGUI(
+                        player,
+                        provider,
+                        appeng.api.util.AEPartLocation.fromFacing(event.getFace()),
+                        appeng.core.sync.GuiBridge.GUI_RENAMER);
+            }
+            event.setCancellationResult(EnumActionResult.SUCCESS);
+            event.setCanceled(true);
+            return;
+        }
 
         if (tile instanceof PatternProviderTile
                 && player.isSneaking()
@@ -110,7 +136,7 @@ public final class AE2MemoryCardHandler {
                 event.setCanceled(true);
                 return;
             }
-            if (!player.isSneaking()) {
+            {
                 if (!world.isRemote) {
                     BlockPos pPos = behavior.providerPos();
                     if (pPos == null) {

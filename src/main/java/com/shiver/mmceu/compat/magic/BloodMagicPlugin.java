@@ -111,33 +111,55 @@ public final class BloodMagicPlugin extends MagicPlugin {
         }
     }
 
-    private static final class Will extends Exchange {
+    private static final class Will extends Exchange implements MagicBuffer.WillBackend {
+        private HatchContext context;
+        private final java.util.Map<String, EnumDemonWillType> types = new java.util.HashMap<>();
+
         @Override
-        void exchange(HatchContext ctx, boolean input) {
-            for (EnumDemonWillType type : EnumDemonWillType.values()) {
-                String key = type.name();
-                long target = Math.min(100, input ? buffer.space() : buffer.stored(key));
-                if (target <= 0) {
-                    continue;
-                }
-                if (input) {
-                    double n = Math.floor(WorldDemonWillHandler.drainWill(ctx.world(), ctx.pos(), type, target, false));
-                    if (n > 0) {
-                        buffer.fill(
-                                key,
-                                (long) WorldDemonWillHandler.drainWill(ctx.world(), ctx.pos(), type, n, true),
-                                false);
-                    }
-                } else {
-                    double n = Math.floor(WorldDemonWillHandler.fillWill(ctx.world(), ctx.pos(), type, target, false));
-                    if (n > 0) {
-                        buffer.drain(
-                                key,
-                                (long) WorldDemonWillHandler.fillWill(ctx.world(), ctx.pos(), type, n, true),
-                                false);
-                    }
-                }
-            }
+        public void onAttach(HatchContext ctx) {
+            super.onAttach(ctx);
+            context = ctx;
+            for (EnumDemonWillType t : EnumDemonWillType.values()) types.put(buffer.type.normalize(t.name()), t);
+            buffer.attachWill(this);
+        }
+
+        @Override
+        public void onTick(HatchContext ctx) {
+            if (ctx.world() != null && !ctx.world().isRemote) buffer.sampleWill();
+        }
+
+        @Override
+        void exchange(HatchContext ctx, boolean input) {}
+
+        @Override
+        public Object location() {
+            return java.util.Arrays.asList(
+                    context.world(), context.pos().getX() >> 4, context.pos().getZ() >> 4);
+        }
+
+        @Override
+        public Iterable<String> variants() {
+            return types.keySet();
+        }
+
+        @Override
+        public long balance(String key) {
+            EnumDemonWillType type = types.get(key);
+            return type == null || context.world() == null
+                    ? 0
+                    : Math.round(WorldDemonWillHandler.getCurrentWill(context.world(), context.pos(), type)
+                            * buffer.type.scale);
+        }
+
+        @Override
+        public long move(String key, long delta, boolean execute) {
+            EnumDemonWillType type = types.get(key);
+            if (type == null || context.world() == null || delta == 0) return 0;
+            double amount = Math.abs((double) delta) / buffer.type.scale;
+            double moved = delta > 0
+                    ? WorldDemonWillHandler.fillWill(context.world(), context.pos(), type, amount, execute)
+                    : -WorldDemonWillHandler.drainWill(context.world(), context.pos(), type, amount, execute);
+            return Math.round(moved * buffer.type.scale);
         }
     }
 }

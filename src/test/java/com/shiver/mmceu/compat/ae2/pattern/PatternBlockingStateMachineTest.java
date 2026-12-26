@@ -73,4 +73,21 @@ public class PatternBlockingStateMachineTest {
         assertFalse(state.running(1));
         assertTrue(state.canAcceptPush(1, "b", true, true));
     }
+
+    @Test
+    public void craftingLockSurvivesAnEmptyBufferAndSaveUntilCompletion() {
+        PatternBlockingStateMachine state = new PatternBlockingStateMachine(CRAFTING_LOCK);
+        assertTrue(state.canAcceptPush(2, "iron", true, true));
+        state.onPatternPushed(2, "iron");
+        state.onBuffersEmpty();
+        NBTTagCompound nbt = new NBTTagCompound();
+        state.writeToNbt(nbt);
+        state = new PatternBlockingStateMachine();
+        state.readFromNbt(nbt);
+        assertTrue(state.busy());
+        assertFalse(state.canAcceptPush(3, "copper", true, true));
+        assertTrue(state.completeCraft());
+        assertFalse(state.completeCraft());
+        assertTrue(state.canAcceptPush(3, "copper", true, true));
+    }
 }

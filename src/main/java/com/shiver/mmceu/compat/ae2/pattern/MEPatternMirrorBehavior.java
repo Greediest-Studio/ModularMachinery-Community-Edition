@@ -69,6 +69,17 @@ public final class MEPatternMirrorBehavior implements HatchBehavior, IsolatedSlo
     }
 
     @Nullable
+    @Override
+    public BlockPos providerPosition() {
+        return providerPos;
+    }
+
+    @Override
+    public void onCraftCompleted() {
+        MEPatternProviderBehavior provider = resolveProviderBehavior();
+        if (provider != null) provider.onCraftCompleted();
+    }
+
     public BlockPos providerPos() {
         return providerPos;
     }

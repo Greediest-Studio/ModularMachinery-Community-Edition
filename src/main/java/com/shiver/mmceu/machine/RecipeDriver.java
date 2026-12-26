@@ -84,6 +84,12 @@ public interface RecipeDriver {
 
     default void recipeTick(TileController tile, ExecutionSlotView slot, long tick) {}
 
+    default void afterRecipeTick(ExecutionSlotView slot) {}
+
+    default boolean hasRecipe(ResourceLocation id) {
+        return true;
+    }
+
     default void factoryTick(TileController tile, ExecutionSlotView slot, long tick) {}
 
     @Nullable

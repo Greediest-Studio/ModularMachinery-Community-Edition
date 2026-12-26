@@ -250,6 +250,7 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
 
     @Override
     public void structureChanged(boolean now) {
+        super.structureChanged(now);
         lastControlFingerprint = Long.MIN_VALUE;
         if (now) {
             syncHatchControls(controller.getController(), true);
@@ -340,7 +341,7 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
             thread.getActiveRecipe().restoreData(data);
         }
         controller.duringStart(thread, () -> {
-            if (handles(slot.recipeId(), RecipeStartEvent.class)) {
+            if (!(thread instanceof FactoryRecipeThread) && handles(slot.recipeId(), RecipeStartEvent.class)) {
                 bridge.post(RECIPE_START, new RecipeStartEvent(controller, thread));
             }
             if (thread instanceof FactoryRecipeThread && handles(slot.recipeId(), FactoryRecipeStartEvent.class)) {
@@ -353,7 +354,7 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
 
     @Override
     public void beforeRecipeTick(ExecutionSlotView slot) {
-        recipePhase(slot, Phase.START);
+        if (!controller.getController().isFactoryMachine()) recipePhase(slot, Phase.START);
     }
 
     @Override
@@ -362,12 +363,8 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
     }
 
     @Override
-    public void recipeTick(TileController tile, ExecutionSlotView slot, long tick) {
-        super.recipeTick(tile, slot, tick);
-        if (slot.active()
-                && !((com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot) slot).isProgressPrevented()) {
-            recipePhase(slot, Phase.END);
-        }
+    public void afterRecipeTick(ExecutionSlotView slot) {
+        if (!controller.getController().isFactoryMachine()) recipePhase(slot, Phase.END);
     }
 
     @Override
@@ -414,7 +411,7 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
 
     private void failure(RecipeThread thread, String reason, boolean destruct) {
         ResourceLocation id = thread.slot().recipeId();
-        if (handles(id, RecipeFailureEvent.class)) {
+        if (!(thread instanceof FactoryRecipeThread) && handles(id, RecipeFailureEvent.class)) {
             RecipeFailureEvent event = new RecipeFailureEvent(controller, thread, reason, destruct);
             bridge.post(RECIPE_FAILURE, event);
             destruct = event.isDestructRecipe();
@@ -436,7 +433,7 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
             return false;
         }
         RecipeThread thread = controller.thread(slot.slotIndex());
-        if (handles(slot.recipeId(), RecipeFinishEvent.class)) {
+        if (!(thread instanceof FactoryRecipeThread) && handles(slot.recipeId(), RecipeFinishEvent.class)) {
             bridge.post(RECIPE_FINISH, new RecipeFinishEvent(controller, thread));
         }
         if (thread instanceof FactoryRecipeThread && handles(slot.recipeId(), FactoryRecipeFinishEvent.class)) {

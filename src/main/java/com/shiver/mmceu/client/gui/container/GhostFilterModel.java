@@ -69,7 +69,7 @@ public final class GhostFilterModel<T> {
         long next = shift && ctrl
                 ? (delta > 0 ? current * 2L : current / 2L)
                 : current + Integer.signum(delta) * (ctrl ? 100L : shift ? 10L : 1L);
-        return (int) Math.min(65535L, Math.max(1L, next));
+        return (int) Math.min((long) Integer.MAX_VALUE, Math.max(1L, next));
     }
 
     static int adjustMillibuckets(int current, int delta, boolean shift) {

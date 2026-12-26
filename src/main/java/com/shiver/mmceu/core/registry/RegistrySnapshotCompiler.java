@@ -29,6 +29,7 @@ public final class RegistrySnapshotCompiler {
         final MachineDefinitionIR machine;
         final List<RecipeDefinitionIR> recipes = new ArrayList<>();
         final List<AdapterBindingIR> externalBindings = new ArrayList<>();
+        final List<Integer> copyIndices = new ArrayList<>();
         final List<AdapterBindingIR> machineBindings = new ArrayList<>();
         final LoadReport.Builder report = new LoadReport.Builder();
         CompletableFuture<MachineDefinition> structure;
@@ -73,6 +74,10 @@ public final class RegistrySnapshotCompiler {
         }
     }
 
+    boolean hasAdapter(ResourceLocation id) {
+        return adapters.ids().contains(id);
+    }
+
     public RegistrySnapshot compile(DefinitionIRBundle bundle) {
         long start = System.nanoTime();
         LoadReport.Builder report = new LoadReport.Builder();
@@ -96,6 +101,7 @@ public final class RegistrySnapshotCompiler {
             report.error("resources", "$", "Resource mask capacity exceeded");
         }
         RecipeAdapterEngine engine = new RecipeAdapterEngine(frozen, adapters);
+        Map<ResourceLocation, Integer> copyBatches = new HashMap<>();
         for (AdapterBindingIR b : bundle.adapters) {
             Plan plan = plans.get(b.machineId);
             if (plan == null) {
@@ -122,6 +128,7 @@ public final class RegistrySnapshotCompiler {
                             "Cyclic machine adapter: " + b.machineId + " -> " + b.sourceId);
                 } else {
                     plan.machineBindings.add(b);
+                    plan.copyIndices.add(copyBatches.merge(b.sourceId, 1, Integer::sum) - 1);
                 }
             }
         }
@@ -345,13 +352,14 @@ public final class RegistrySnapshotCompiler {
             }
         }
         if (includeMachineBindings) {
-            for (AdapterBindingIR b : plan.machineBindings) {
+            for (int batch = 0; batch < plan.machineBindings.size(); batch++) {
+                AdapterBindingIR b = plan.machineBindings.get(batch);
                 List<SharedRecipePrototype> rows = machinePrototypes.get(b.sourceId);
                 if (rows == null) {
                     continue;
                 }
                 try {
-                    for (CompiledRecipe recipe : engine.adapt(b.binding, rows)) {
+                    for (CompiledRecipe recipe : engine.adapt(b.binding, rows, plan.copyIndices.get(batch))) {
                         if (all.putIfAbsent(recipe.id, recipe) != null) {
                             plan.report.error(b.sourceLocation, "$.adapter", "Duplicate adapted recipe " + recipe.id);
                         }

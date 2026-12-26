@@ -103,7 +103,14 @@ public final class ThaumcraftPlugin extends MagicPlugin {
             return;
         }
         SoundEvent sound;
-        if (player.isSneaking() && hatch.isLabelFace(face)) {
+        if (held.getItem() instanceof com.shiver.mmceu.core.item.ItemConstructTool) return;
+        if (!hatch.isBlocked() && held.getItem() == ItemsTC.jarBrace) {
+            if (!world.isRemote) {
+                hatch.attachBrace();
+                held.shrink(1);
+            }
+            sound = SoundsTC.key;
+        } else if (player.isSneaking() && hatch.isLabelFace(face)) {
             if (!world.isRemote) {
                 hatch.setLabel(null, face);
                 Block.spawnAsEntity(world, pos, new ItemStack(ItemsTC.label));
@@ -137,11 +144,7 @@ public final class ThaumcraftPlugin extends MagicPlugin {
                 held.shrink(1);
             }
             sound = SoundsTC.jar;
-        } else if (player.isSneaking()
-                && held.isEmpty()
-                && !hatch.hasLabel()
-                && player.getHeldItemMainhand().isEmpty()
-                && player.getHeldItemOffhand().isEmpty()) {
+        } else if (player.isSneaking() && held.isEmpty() && !hatch.hasLabel()) {
             int total = hatch.aspectList().visSize();
             if (total <= 0) {
                 return;

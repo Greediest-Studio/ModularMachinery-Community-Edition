@@ -258,7 +258,7 @@ public final class HatchContainer extends PanelContainer {
             int total = inventorySlots.size();
 
             if (index < itemSlots) {
-                if (!this.mergeItemStack(stack, playerStart, total, true)) {
+                if (!this.mergeItemStack(stack, playerStart, total, false)) {
                     return ItemStack.EMPTY;
                 }
             } else {

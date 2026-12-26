@@ -30,4 +30,6 @@ public interface AssemblyWorldAccess {
     default boolean removeFor(UUID player, int x, int y, int z) {
         return removeBlock(x, y, z);
     }
+
+    default void skipped(UUID player, int x, int y, int z, boolean missing) {}
 }

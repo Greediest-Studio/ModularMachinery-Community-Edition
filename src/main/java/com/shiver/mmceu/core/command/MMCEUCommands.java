@@ -15,7 +15,7 @@ public final class MMCEUCommands extends CommandBase {
     public MMCEUCommands(CommandReload reload, CommandSyntax syntax) {
         for (ICommand cmd : Arrays.asList(
                 new CommandPerf(), new CommandDiagnose(), new CommandBlueprint(), new CommandHand(), syntax, reload)) {
-            commands.put(cmd.getName().substring(3), cmd);
+            if (cmd != null) commands.put(cmd.getName().substring(3), cmd);
         }
     }
 

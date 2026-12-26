@@ -17,6 +17,17 @@ import thaumcraft.api.aspects.IEssentiaTransport;
 
 public final class TileAspectHatch extends TileHatchTickable implements IAspectContainer, IEssentiaTransport {
     private Aspect aspectFilter;
+    private boolean blocked;
+
+    public boolean isBlocked() {
+        return blocked;
+    }
+
+    public void attachBrace() {
+        blocked = true;
+        notifyContentChanged(ResourceMask.CONTROL);
+    }
+
     private int labelFacing = -1;
     private String lastSyncedPrimary = "";
     private int lastSyncedAmount;
@@ -225,6 +236,7 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
     @Override
     public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         super.writeToNBT(tag);
+        tag.setBoolean("blocked", blocked);
         tag.setString("aspectFilter", aspectFilter == null ? "" : aspectFilter.getTag());
         tag.setInteger("labelFacing", labelFacing);
         return tag;
@@ -233,6 +245,7 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
     @Override
     public void readFromNBT(NBTTagCompound tag) {
         super.readFromNBT(tag);
+        blocked = tag.getBoolean("blocked");
         int face = tag.getInteger("labelFacing");
         aspectFilter = face >= 2 && face < 6 ? Aspect.getAspect(tag.getString("aspectFilter")) : null;
         labelFacing = aspectFilter == null ? -1 : face;

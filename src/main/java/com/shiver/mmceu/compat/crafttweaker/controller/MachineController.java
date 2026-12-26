@@ -134,9 +134,8 @@ public final class MachineController implements IMachineController {
         Slot slot = tile.slots().get(index);
         if (threads[index] == null || threads[index].slot() != slot) {
             String coreName = slot.threadName().isEmpty() ? null : slot.threadName();
-            threads[index] = threads.length == 1 && coreName == null
-                    ? new MachineRecipeThread(slot)
-                    : new FactoryRecipeThread(slot, coreName);
+            threads[index] =
+                    !tile.isFactoryMachine() ? new MachineRecipeThread(slot) : new FactoryRecipeThread(slot, coreName);
         }
         return threads[index];
     }
@@ -194,7 +193,7 @@ public final class MachineController implements IMachineController {
 
     @Override
     public void setExtraThreadCount(int value) {
-        int clamped = Math.max(0, value);
+        int clamped = tile.isFactoryMachine() ? Math.max(0, value) : 0;
         if (extra == clamped && tile.slots().size() == tile.baseExecutionSlots() + clamped) {
             return;
         }
@@ -506,6 +505,13 @@ public final class MachineController implements IMachineController {
 
     @Override
     public boolean setControllerMode(String name, int value) {
+        if (tile.getWorld() == null
+                || tile.getWorld().isRemote
+                || tile.structure() == null
+                || tile.structure().definition == null
+                || !tile.structure().canFormStructure()
+                || tile.structure().structureState() != com.shiver.mmceu.api.structure.StructureState.FORMED)
+            return false;
         boolean changed = tile.modes().select(name, value);
         if (changed && tile.getWorld() != null && !tile.getWorld().isRemote) {
             var state = tile.getWorld().getBlockState(tile.getPos());

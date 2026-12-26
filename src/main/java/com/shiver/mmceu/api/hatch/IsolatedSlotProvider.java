@@ -6,6 +6,12 @@ import java.util.List;
 public interface IsolatedSlotProvider extends HatchBehavior {
     boolean isIsolatedMode();
 
+    default net.minecraft.util.math.BlockPos providerPosition() {
+        return null;
+    }
+
+    default void onCraftCompleted() {}
+
     int isolatedSlotCount();
 
     boolean hasIsolatedSlotContent(int slot);

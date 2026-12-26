@@ -18,12 +18,12 @@ import net.minecraft.util.text.TextComponentTranslation;
 public final class CommandBlueprint extends CommandBase {
     @Override
     public String getName() {
-        return "mm-blueprint";
+        return "mm-get_blueprint";
     }
 
     @Override
     public java.util.List<String> getAliases() {
-        return java.util.Collections.singletonList("mm-get_blueprint");
+        return java.util.Collections.singletonList("mm-blueprint");
     }
 
     @Override
@@ -33,7 +33,7 @@ public final class CommandBlueprint extends CommandBase {
 
     @Override
     public int getRequiredPermissionLevel() {
-        return 0;
+        return 2;
     }
 
     public static MachineDefinition find(RegistryHolder holder, String id) {
@@ -53,23 +53,21 @@ public final class CommandBlueprint extends CommandBase {
 
     @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        if (args.length < 1 || args.length > 2 || args.length == 2 && !"give".equals(args[1])) {
+        if (args.length != 1) {
             throw new WrongUsageException(getUsage(sender));
         }
         MachineDefinition machine = find(RegistryHolder.GLOBAL, args[0]);
         if (machine == null) {
             throw new CommandException("command.mmceu.blueprint.not_found", args[0]);
         }
-        if (args.length == 2) {
-            if (!sender.canUseCommand(2, getName())) {
-                throw new CommandException("commands.generic.permission");
-            }
-            EntityPlayerMP player = getCommandSenderAsPlayer(sender);
-            ItemStack blueprint = new ItemStack(ModContent.blueprint());
-            ItemBlueprint.setAssociatedMachine(blueprint, machine.meta.id);
-            if (!player.addItemStackToInventory(blueprint)) {
-                throw new CommandException("command.mmceu.blueprint.inventory_full");
-            }
+        if (!sender.canUseCommand(2, getName())) {
+            throw new CommandException("commands.generic.permission");
+        }
+        EntityPlayerMP player = getCommandSenderAsPlayer(sender);
+        ItemStack blueprint = new ItemStack(ModContent.blueprint());
+        ItemBlueprint.setAssociatedMachine(blueprint, machine.meta.id);
+        if (!player.addItemStackToInventory(blueprint)) {
+            throw new CommandException("command.mmceu.blueprint.inventory_full");
         }
         sender.sendMessage(describeMessage(machine));
     }

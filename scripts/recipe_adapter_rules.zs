@@ -1,34 +1,35 @@
 import mods.modularmachinery.RecipeAdapterBuilder;
 
 // 将 my_machine 替换为目标机械的注册名。
-val adapter = RecipeAdapterBuilder.create("my_machine", "minecraft:furnace");
+// 示例需要安装热力膨胀，并启用相应的磨粉机配方。
+val adapter = RecipeAdapterBuilder.create("my_machine", "thermalexpansion:pulverizer");
 
 // 全局追加：每条适配后的配方都额外消耗煤、产出石头。
 adapter.addItemInput(<minecraft:coal>);
 adapter.addItemOutput(<minecraft:stone>);
 
-// 单独调整：铁矿石配方额外产出砂砾。
-adapter.forInput(<minecraft:iron_ore>)
+// 单独调整：圆石配方额外产出砂砾。
+adapter.forInput(<minecraft:cobblestone>)
     .addItemOutput(<minecraft:gravel>)
     .build();
 
 // 同一适配器可以定义多条规则；也可以按原有输出筛选。
-adapter.forOutput(<minecraft:gold_ingot>)
+adapter.forOutput(<minecraft:sand>)
     .addItemInput(<minecraft:redstone>)
     .addFluidInput(<liquid:water> * 1000)
     .build();
 
 // 输入和输出条件可以组合；所有条件必须同时满足。
-// 这条与铁矿石规则同时命中时，额外砂砾和概率沙子会叠加。
-adapter.forInput(<minecraft:iron_ore>)
-    .forOutput(<minecraft:iron_ingot>)
-    .addItemOutput(<minecraft:sand>)
+// 这条与圆石规则同时命中时，额外砂砾和概率燧石会叠加。
+adapter.forInput(<minecraft:cobblestone>)
+    .forOutput(<minecraft:sand>)
+    .addItemOutput(<minecraft:flint>)
     .setChance(0.25)
     .build();
 
 // 按物品输入/输出的物品种数筛选：每种物品、矿辞或物品组需求各计一种，
-// 流体、气体、能量和可选催化剂不计入，物品组内部的可选材料不重复计数。
-// 只有一个物品输入的配方（例如熔炉、单输入研磨）：
+// 流体、气体、能量、燃料和可选催化剂不计入，物品组内部的可选材料不重复计数。
+// 只有一个物品输入的配方（例如单输入研磨）：
 adapter.forInputItemTypes(1)
     .addItemOutput(<minecraft:gravel>)
     .build();
@@ -45,6 +46,7 @@ adapter.forInputItemTypes(0)
 
 // 物品输出种类数恰好为 2 的配方：
 adapter.forOutputItemTypes(2)
+    .addItemOutput(<minecraft:flint>)
     .setChance(0.5)
     .build();
 
@@ -56,11 +58,11 @@ adapter.forOutputItemTypes(0)
 // 物品种数条件同样可以和 forInput/forOutput 组合，且多次设置时取交集：
 adapter.forInputItemTypes(1)
     .forOutputItemTypes(1)
-    .forInput(<minecraft:iron_ore>)
+    .forInput(<minecraft:cobblestone>)
     .build();
 
 // 移除命中的配方：不注册、不进入 JEI，其余配方照常注册。
-// remove() 必须搭配至少一个筛选条件，否则会移除适配器的全部配方；
+// remove() 必须搭配至少一个筛选条件，缺少条件的规则将记录错误并跳过；
 // 移除优先于追加，同一配方即使被其他规则追加过也不会注册。
 // 例如删除只有一种物品输入的配方：
 // adapter.forInputItemTypes(1)
@@ -80,7 +82,7 @@ adapter.build();
 //     .addItemOutput(<minecraft:gravel>)
 //     .build();
 // otherAdapter.forInput([<ore:ingotIron>, <minecraft:coal>, <liquid:water>])
-//     .forOutput(<minecraft:iron_ingot>)
+//     .forOutput(<minecraft:sand>)
 //     .addFluidOutput(<liquid:lava> * 1000)
 //     .build();
 

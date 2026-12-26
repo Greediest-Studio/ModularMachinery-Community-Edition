@@ -6,7 +6,6 @@ import static com.shiver.mmceu.recipe.adapter.AdapterRuleSpec.builder;
 import static org.junit.Assert.*;
 
 import com.shiver.mmceu.api.recipe.*;
-import com.shiver.mmceu.compat.adapter.VanillaFurnaceAdapter;
 import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
 import com.shiver.mmceu.compat.crafttweaker.ScriptData;
 import com.shiver.mmceu.compat.crafttweaker.builder.IngredientArrayPrimer;
@@ -464,32 +463,34 @@ public class RecipeAdapterEngineTest {
     }
 
     @Test
-    public void realSmeltingAndFusionShareAnIndexedBookAndExecute() {
-        sources.register(new VanillaFurnaceAdapter());
-        sources.register(new ParameterizedFusionSource<>(
-                SOURCE,
-                2,
-                () -> Arrays.asList(1, 2),
-                i -> i,
-                i -> new ItemStack(Items.DIAMOND),
-                "catalyst",
-                (i, row) -> row.input(new ItemStack(Items.REDSTONE)),
-                i -> new ItemStack(Items.EMERALD),
-                i -> 505L,
-                i -> 32));
+    public void TwoCustomSourcesShareAnIndexedBookAndExecute() {
+        sources.register(new com.shiver.mmceu.recipe.adapter.TabularMachineSource<>(
+                "test:ore_processing",
+                () -> java.util.Arrays.asList(net.minecraft.init.Blocks.IRON_ORE, net.minecraft.init.Blocks.GOLD_ORE),
+                (ore, row) -> row.input(new net.minecraft.item.ItemStack(ore))
+                        .output(new net.minecraft.item.ItemStack(
+                                ore == net.minecraft.init.Blocks.IRON_ORE ? Items.IRON_INGOT : Items.GOLD_INGOT))
+                        .duration(120)
+                        .energyPerTick(20)));
+        sources.register(new TabularMachineSource<>(SOURCE, () -> Collections.singletonList(1), (i, row) -> row.input(
+                        new ItemStack(Items.DIAMOND), "catalyst")
+                .input(new ItemStack(Items.REDSTONE))
+                .output(new ItemStack(Items.EMERALD))
+                .energyTotal(505)
+                .duration(32)));
         CompiledRecipe existing = new CompiledRecipe.Builder(MACHINE, new ResourceLocation("pack:unrelated"))
                 .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Items.SLIME_BALL, 0, 1)))
                 .build(types::ordinalOf);
         CompiledRecipeBook book = engine.compile(
                         Arrays.asList(
                                 binding().build(),
-                                AdapterBinding.builder("machine", "minecraft:furnace")
+                                AdapterBinding.builder("machine", "test:ore_processing")
                                         .build()),
                         Collections.singleton(existing))
                 .get(MACHINE);
         assertSame(existing, book.get(existing.id));
         assertEquals(
-                engine.prototypes(new ResourceLocation("minecraft:furnace")).size() + 2, book.size());
+                engine.prototypes(new ResourceLocation("test:ore_processing")).size() + 2, book.size());
         FlatItemStorage core = new FlatItemStorage(1), in = new FlatItemStorage(1), output = new FlatItemStorage(2);
         LongEnergyStorage energy = new LongEnergyStorage(5000);
         RecipeInventory inv = new RecipeInventory.Builder(types)
@@ -646,6 +647,85 @@ public class RecipeAdapterEngineTest {
             assertFalse(derived.hasPreCheckMutator);
         } finally {
             bridge.abortReload();
+        }
+    }
+
+    @Test
+    public void secondaryProbabilitySplitsAfterModifiersAndRatesRoundBySource() {
+        sources.register(new TabularMachineSource<>(
+                SOURCE, () -> Arrays.asList(0.75D, 1D, 1.25D), (chance, row) -> row.input(dye(0))
+                        .output(new ItemStack(Items.GOLD_INGOT))
+                        .secondaryOutput(new ItemStack(Items.IRON_INGOT), chance)
+                        .durationFromEnergy(111, 20)));
+        var recipes = engine.adapt(binding()
+                .global(builder().modify(ITEM.id(), false, 2F, true, true).build())
+                .build());
+        assertEquals(3, recipes.size());
+        for (int i = 0; i < 3; i++) {
+            var recipe = recipes.get(i);
+            assertEquals(6, recipe.durationTicks);
+            assertEquals(1, ((ItemRequirementStack) recipe.output(0).get(0).stack).amount());
+            assertEquals(
+                    i == 0 ? 1 : 2, ((ItemRequirementStack) recipe.output(0).get(1).stack).amount());
+            assertEquals(1F, recipe.output(0).get(1).chance, 0);
+            if (i == 1) assertEquals(2, recipe.output(0).size());
+            else assertEquals(.5F, recipe.output(0).get(2).chance, 0);
+        }
+        sources.register(new TabularMachineSource<>(
+                "thermalexpansion:centrifuge", () -> Collections.singletonList(111), (total, row) -> row.input(dye(0))
+                        .output(new ItemStack(Items.DIAMOND))
+                        .centrifugeEnergy(total, 20)));
+        var centrifuge = engine.adapt(AdapterBinding.builder("machine", "thermalexpansion:centrifuge")
+                        .build())
+                .get(0);
+        assertEquals(5, centrifuge.durationTicks);
+        assertEquals("thermalexpansion:centrifuge_0", centrifuge.id.toString());
+    }
+
+    @Test
+    public void copyIdsAdvancePerBatchAndResetForReload() {
+        ResourceLocation source = new ResourceLocation(SOURCE);
+        var recipe = new CompiledRecipe.Builder(source, new ResourceLocation("test:ore"))
+                .duration(1)
+                .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Items.IRON_INGOT, 0, 1)))
+                .build(types::ordinalOf);
+        var rows = engine.prototypesFromMachine(
+                source, new CompiledRecipeBook(types, source, Collections.singletonList(recipe)));
+        for (int n : new int[] {0, 1, 0}) {
+            assertEquals(
+                    "mmceu:ore.copy.mmceu.machine_" + n,
+                    engine.adapt(binding().build(), rows).get(0).id.toString());
+            if (n == 1) engine.beginReload();
+        }
+    }
+
+    @Test
+    public void alloyOutputModifiersNeverChangeIngredientsAndInputModifiersNeverChangeProducts() {
+        for (boolean fluid : new boolean[] {false, true}) {
+            String source = fluid ? "tconstruct:smeltery_alloy" : "nuclearcraft:alloy_furnace";
+            sources.register(new TabularMachineSource<>(source, () -> Collections.singletonList(4), (amount, row) -> {
+                if (fluid)
+                    row.input(new FluidStack(FluidRegistry.WATER, amount))
+                            .output(new FluidStack(FluidRegistry.LAVA, amount))
+                            .duration(4);
+                else
+                    row.input(new ItemStack(Items.IRON_INGOT, amount))
+                            .output(new ItemStack(Items.GOLD_INGOT, amount))
+                            .duration(400);
+            }));
+            for (boolean input : new boolean[] {false, true}) {
+                var type = fluid ? FLUID.id() : ITEM.id();
+                var recipe = engine.adapt(AdapterBinding.builder("machine", source)
+                                .global(builder()
+                                        .modify(type, input, 0.5F, true, false)
+                                        .build())
+                                .build())
+                        .get(0);
+                assertEquals(type, recipe.input(0).get(0).type.id());
+                assertEquals(type, recipe.output(0).get(0).type.id());
+                assertEquals(input ? 2 : 4, ((RecipeStack<?>) recipe.input(0).get(0).stack).amount());
+                assertEquals(input ? 4 : 2, ((RecipeStack<?>) recipe.output(0).get(0).stack).amount());
+            }
         }
     }
 }

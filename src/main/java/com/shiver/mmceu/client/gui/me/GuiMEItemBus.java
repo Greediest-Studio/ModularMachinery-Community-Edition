@@ -102,7 +102,7 @@ public final class GuiMEItemBus extends GuiContainerBase<HatchContainer> {
             return;
         }
         ItemStack copy = stack.copy();
-        int count = copy.isEmpty() ? 0 : Math.min(65535, Math.max(1, copy.getCount()));
+        int count = copy.isEmpty() ? 0 : Math.max(1, copy.getCount());
         if (!copy.isEmpty()) {
             copy.setCount(1);
         }

@@ -200,8 +200,7 @@ public final class TileStarlightOutput extends TileHatchTickable implements ISta
             if (buffer == null || buffer.amount() == 0) {
                 return 0F;
             }
-            long spent = buffer.drain("", buffer.amount(), false);
-            return (float) (spent / (TileStarlightInput.BEAM_FACTOR * buffer.type.scale));
+            return (float) (buffer.amount() / (4000D * buffer.type.scale));
         }
 
         @Override

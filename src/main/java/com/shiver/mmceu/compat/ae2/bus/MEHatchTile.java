@@ -61,6 +61,11 @@ public final class MEHatchTile extends TileHatchTickable implements IGridProxyab
     }
 
     @Override
+    public boolean canOpenPanel(net.minecraft.entity.player.EntityPlayer player) {
+        return com.shiver.mmceu.compat.ae2.network.AE2MemoryCardHandler.canBuild(player, proxy.getNode());
+    }
+
+    @Override
     public IGridNode getActionableNode() {
         return proxy.getNode();
     }

@@ -239,8 +239,8 @@ public class PhaseBFeaturesTest {
                     .setEnabled(true);
             assertTrue(ctrl.hatches().hasParallelEqualizer());
 
-            assertEquals(16, ExecutionSlotPool.equalizedParallelCap(ctrl.slots(), 64));
-            assertEquals(3, ExecutionSlotPool.equalizedParallelCap(ctrl.slots(), 10));
+            assertEquals(64, ExecutionSlotPool.equalizedParallelCap(ctrl.slots(), 64));
+            assertEquals(10, ExecutionSlotPool.equalizedParallelCap(ctrl.slots(), 10));
 
             List<String> topLines = new ArrayList<>();
             TopSectionChain.defaults().appendController(ctrl, new TopContext(true, false, false), topLines::add);
@@ -393,6 +393,24 @@ public class PhaseBFeaturesTest {
         CommandSyntax.ValidationResult bad = CommandSyntax.validate(types, machinery);
         assertFalse(bad.valid());
         assertTrue(bad.errors >= 1);
+        var holder = new com.shiver.mmceu.core.registry.RegistryHolder();
+        var reload = new com.shiver.mmceu.core.registry.ReloadCoordinator(
+                holder,
+                types,
+                new com.shiver.mmceu.recipe.adapter.AdapterRegistry(),
+                2,
+                () -> new com.shiver.mmceu.recipe.loader.ParallelJsonDefinitionLoader(types, 2)
+                        .loadMachinery(machinery),
+                () -> new com.shiver.mmceu.recipe.loader.DefinitionIRBundle.Builder().build());
+        LoadReport partial = reload.reload();
+        assertTrue(partial.diagnostics.toString(), partial.valid());
+        assertTrue(partial.diagnostics.toString().contains("broken_machine.json"));
+        assertEquals(1, holder.current().machines.size());
+        assertEquals(holder.current().machines.keySet(), holder.current().books.keySet());
+        var previous = holder.current();
+        Files.write(machinery.resolve("exported_east.json"), new byte[] {'{'});
+        assertFalse(reload.reload().valid());
+        assertSame(previous, holder.current());
 
         MMCEUCommands tree = new MMCEUCommands(new CommandReload(s -> new LoadReport(Collections.emptyList())));
         assertTrue(tree.getUsage(null).contains("syntax"));

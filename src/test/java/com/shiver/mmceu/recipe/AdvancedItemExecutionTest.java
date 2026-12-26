@@ -434,7 +434,10 @@ public class AdvancedItemExecutionTest {
         assertTrue(partial.start());
         partial.prepareDynamicOutputs();
         assertTrue(partial.finish(inventory.build()));
-        assertEquals(64, out.getSlotDirect(0).getCount());
+        assertEquals(
+                "No ordinary output selects a destination",
+                60,
+                out.getSlotDirect(0).getCount());
         assertEquals(2, calls.get());
     }
 
@@ -516,5 +519,31 @@ public class AdvancedItemExecutionTest {
         assertFalse(batch.compatible(compile(recipe().addIngredientArrayInput(choice.setChance(.5f)))));
         assertFalse(batch.compatible(
                 compile(recipe().addIngredientArrayInput(choice.setChance(1).setMinMaxAmount(1, 2)))));
+    }
+
+    @Test
+    public void dynamicItemsUseFirstOrdinaryOutputEvenWhenAnotherDestinationHasRoom() {
+        FlatItemStorage b = new FlatItemStorage(2);
+        FlatItemStorage a = new FlatItemStorage(2);
+        inventory.add(ITEM, OUTPUT, "B", 0, b).add(ITEM, OUTPUT, "A", 0, a);
+        CompiledRecipe recipe = compile(recipe().item(item(Items.COAL, 1), INPUT)
+                .item(item(Items.GOLD_INGOT, 1), OUTPUT)
+                .setTag("A")
+                .item(item(Items.IRON_INGOT, 1), OUTPUT)
+                .setTag("B")
+                .addDynamicOutput(c -> new IItemStack[] {ct(Items.EMERALD, 3)}));
+        in.setStackInSlot(0, new ItemStack(Items.COAL, 2));
+        for (int batchIndex = 0; batchIndex < 2; batchIndex++) {
+            if (batchIndex == 1) a.setStackInSlot(1, new ItemStack(Items.EMERALD, 64));
+            RecipeExecution batch = find(recipe, 1).execution();
+            assertTrue(batch.start());
+            batch.prepareDynamicOutputs();
+            assertTrue(restore(batch, recipe).finish(inventory.build()));
+            assertEquals(batchIndex + 1, a.countItemMeta(Items.GOLD_INGOT, 0));
+            assertEquals(batchIndex + 1, b.countItemMeta(Items.IRON_INGOT, 0));
+            assertEquals(batchIndex == 0 ? 3 : 64, a.countItemMeta(Items.EMERALD, 0));
+            assertEquals(0, b.countItemMeta(Items.EMERALD, 0));
+            assertTrue(out.getStackInSlot(0).isEmpty());
+        }
     }
 }

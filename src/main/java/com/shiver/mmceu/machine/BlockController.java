@@ -1,5 +1,6 @@
 package com.shiver.mmceu.machine;
 
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.core.registry.RegistryHolder;
 import com.shiver.mmceu.core.registry.RegistrySnapshot;
@@ -333,6 +334,28 @@ public final class BlockController extends BlockHorizontal {
                 .withProperty(FORMED, (meta & 4) != 0);
     }
 
+    @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = "mmceu")
+    public static final class Ownership {
+        @net.minecraftforge.fml.common.eventhandler.SubscribeEvent
+        public static void place(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) {
+            ItemStack stack = event.getItemStack();
+            if (stack.getItem() instanceof net.minecraft.item.ItemBlock item
+                    && item.getBlock() instanceof BlockController
+                    && denied(event.getEntityPlayer(), stackOwner(stack))) {
+                event.setUseItem(net.minecraftforge.fml.common.eventhandler.Event.Result.DENY);
+            }
+        }
+
+        @net.minecraftforge.fml.common.eventhandler.SubscribeEvent
+        public static void destroy(net.minecraftforge.event.world.BlockEvent.BreakEvent event) {
+            if (event.getWorld().getTileEntity(event.getPos()) instanceof TileController tile
+                    && event.getPlayer() != null
+                    && denied(event.getPlayer(), tile.ownerUuid())) {
+                event.setCanceled(true);
+            }
+        }
+    }
+
     @Override
     public IBlockState getStateForPlacement(
             World world, BlockPos pos, EnumFacing side, float x, float y, float z, int meta, EntityLivingBase placer) {
@@ -376,6 +399,28 @@ public final class BlockController extends BlockHorizontal {
         }
     }
 
+    private static boolean denied(EntityPlayer player, UUID owner) {
+        return MMCEUConfig.current.server.enableSecuritySystem
+                && owner != null
+                && !player.isCreative()
+                && !owner.equals(player.getUniqueID());
+    }
+
+    @Override
+    public ItemStack getPickBlock(
+            IBlockState state,
+            net.minecraft.util.math.RayTraceResult hit,
+            World world,
+            BlockPos pos,
+            EntityPlayer player) {
+        ItemStack stack = super.getPickBlock(state, hit, world, pos, player);
+        if (world.getTileEntity(pos) instanceof TileController tile && tile.ownerUuid() != null) {
+            stack.setTagInfo(
+                    "owner", new net.minecraft.nbt.NBTTagString(tile.ownerUuid().toString()));
+        }
+        return stack;
+    }
+
     @Override
     public void getDrops(
             NonNullList<ItemStack> drops, IBlockAccess world, BlockPos pos, IBlockState state, int fortune) {
@@ -395,6 +440,7 @@ public final class BlockController extends BlockHorizontal {
     @Override
     public boolean removedByPlayer(
             IBlockState state, World world, BlockPos pos, EntityPlayer player, boolean willHarvest) {
+        if (world.getTileEntity(pos) instanceof TileController tile && denied(player, tile.ownerUuid())) return false;
         return willHarvest || super.removedByPlayer(state, world, pos, player, false);
     }
 
@@ -437,6 +483,7 @@ public final class BlockController extends BlockHorizontal {
             return tile;
         }
         TileController tile = new TileController();
+        tile.controllerKind(factory);
         if (boundMachineId == null) {
             tile.configureGeneric(state.getValue(FACING), factory);
         } else {

@@ -26,7 +26,11 @@ public final class RecipeAdapterEngine {
 
     public synchronized void beginReload() {
         cache.clear();
+        copyBatches.clear();
     }
+
+    private final java.util.concurrent.ConcurrentMap<ResourceLocation, java.util.concurrent.atomic.AtomicInteger>
+            copyBatches = new java.util.concurrent.ConcurrentHashMap<>();
 
     public synchronized List<SharedRecipePrototype> prototypes(ResourceLocation id) {
         RecipeSource<?> source = sources.get(id);
@@ -38,11 +42,12 @@ public final class RecipeAdapterEngine {
         ResourceLocation id = NamespaceAliases.normalize(source.id());
         int row = 0;
         for (R raw : source.rawRecipes()) {
-            SharedRecipePrototype.Builder out = new SharedRecipePrototype.Builder(id, row++);
+            SharedRecipePrototype.Builder out = new SharedRecipePrototype.Builder(id, row);
             source.extract(raw, out);
             SharedRecipePrototype p = out.freeze();
             if (p != null) {
                 result.add(p);
+                row++;
             }
         }
         return Collections.unmodifiableList(result);
@@ -72,10 +77,19 @@ public final class RecipeAdapterEngine {
     }
 
     public List<CompiledRecipe> adapt(AdapterBinding binding, List<SharedRecipePrototype> rows) {
+        int copyIndex = rows.isEmpty() || rows.get(0).sourceRecipe == null
+                ? 0
+                : copyBatches
+                        .computeIfAbsent(binding.source, ignored -> new java.util.concurrent.atomic.AtomicInteger())
+                        .getAndIncrement();
+        return adapt(binding, rows, copyIndex);
+    }
+
+    public List<CompiledRecipe> adapt(AdapterBinding binding, List<SharedRecipePrototype> rows, int copyIndex) {
         CompiledRulePipeline pipeline = new CompiledRulePipeline(binding, types);
         List<CompiledRecipe> result = new ArrayList<>(rows.size());
         for (SharedRecipePrototype p : rows) {
-            CompiledRecipe recipe = pipeline.apply(p);
+            CompiledRecipe recipe = pipeline.apply(p, copyIndex);
             if (recipe != null) {
                 result.add(recipe);
             }

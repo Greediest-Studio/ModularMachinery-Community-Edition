@@ -350,7 +350,7 @@ public class AuditRemediationAndRestoreTest {
 
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
-        TileHatchStatic bus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
+        var bus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_input_normal"));
         inv.setInventorySlotContents(0, new ItemStack(Items.IRON_INGOT, 10));
         HatchContainer hc = new HatchContainer(bus, inv);
         hc.transferStackInSlot(null, 33);
@@ -570,12 +570,11 @@ public class AuditRemediationAndRestoreTest {
                 com.shiver.mmceu.client.jei.FlowRecipeCategory.uidFor(new ResourceLocation("mmceu", "arc_furnace"), "");
         String subUid = com.shiver.mmceu.client.jei.FlowRecipeCategory.uidFor(
                 new ResourceLocation("mmceu", "arc_furnace"), "alloy");
-        assertEquals("mmceu.recipes.arc_furnace", mainUid);
-        assertEquals("mmceu.recipes.arc_furnace.alloy", subUid);
+        assertEquals("modularmachinery.recipes.arc_furnace", mainUid);
+        assertEquals("modularmachinery.recipes.arc_furnace.alloy", subUid);
         assertTrue(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory(mainUid));
         assertTrue(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory(subUid));
-        assertFalse(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory(
-                "modularmachinery.recipes.legacy"));
+        assertFalse(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory("mmceu.recipes.legacy"));
         assertFalse(com.shiver.mmceu.client.jei.FlowRecipeCategory.isMachineRecipeCategory("minecraft.smelting"));
 
         HatchRegistry hatches = allHatches();

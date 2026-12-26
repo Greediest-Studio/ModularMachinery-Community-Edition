@@ -229,8 +229,13 @@ public class CraftTweakerRuntimeFacadeTest {
         assertEquals(0, fixture.scheduler.stats().sleepingCount);
         assertEquals(MACHINE.toString(), controller.getFormedMachineName());
         assertEquals(2, controller.getDynamicPattern("extensions").getSize());
+        assertFalse(controller.setControllerMode("first", 1));
+        tile.setWorld(new ModeWorld(true));
+        assertFalse(controller.setControllerMode("first", 1));
+        tile.setWorld(new ModeWorld(false));
         assertTrue(controller.setControllerMode("first", 1));
         assertEquals(1, tile.mode());
+        tile.setWorld(null);
         bridge.clearForReload();
         tick(2);
         assertEquals(6, calls.get());
@@ -667,14 +672,13 @@ public class CraftTweakerRuntimeFacadeTest {
         bridge.onRecipe("iron", FactoryRecipeTickEvent.class, event -> {
             events.add(
                     "f" + event.phase + fixture.hatches[0].storage.getEnergy().getEnergyLong());
-            if (event.phase == Phase.START && pass.get() == 2) {
+            if (event.phase == Phase.START && pass.getAndIncrement() < 2) {
                 event.preventProgressing("hold");
             }
         });
         attach(2, 2, true);
         tick(5);
-        assertEquals(
-                Arrays.asList("rSTART20", "rSTART20", "fSTART20", "rSTART20", "fSTART20", "rEND17", "fEND17"), events);
+        assertEquals(Arrays.asList("fSTART20", "fSTART20", "fSTART20", "fEND17"), events);
         assertEquals(1, tile.slots().get(0).elapsedTicks());
     }
 
@@ -774,11 +778,15 @@ public class CraftTweakerRuntimeFacadeTest {
         while (fixture.index.pendingCount() > 0) {
             assertTrue(fixture.validator.tick(world) > 0);
         }
+        tile.setWorld(new ModeWorld(false));
         assertTrue(controller.setControllerMode("a", 1));
         assertEquals(0, controller.getControllerMode("b"));
+        tile.setWorld(null);
         tick(3);
         assertFalse(controller.isWorking());
+        tile.setWorld(new ModeWorld(false));
         assertTrue(controller.setControllerMode("b", 2));
+        tile.setWorld(null);
         assertEquals(1, controller.getControllerMode("a"));
         tick(3);
         assertFalse(controller.isWorking());
@@ -1032,5 +1040,34 @@ public class CraftTweakerRuntimeFacadeTest {
         UpgradeDescriptions.appendTooltip(emerald, lines);
         UpgradeDescriptions.appendTooltip(dirt, lines);
         assertEquals(Collections.singletonList("tooltip"), lines);
+    }
+
+    static final class ModeWorld extends net.minecraft.world.World {
+        ModeWorld(boolean remote) {
+            super(
+                    null,
+                    new net.minecraft.world.storage.WorldInfo(new NBTTagCompound()),
+                    new net.minecraft.world.WorldProviderSurface(),
+                    new net.minecraft.profiler.Profiler(),
+                    remote);
+        }
+
+        @Override
+        protected net.minecraft.world.chunk.IChunkProvider createChunkProvider() {
+            return null;
+        }
+
+        @Override
+        protected boolean isChunkLoaded(int x, int z, boolean allowEmpty) {
+            return false;
+        }
+
+        @Override
+        public net.minecraft.block.state.IBlockState getBlockState(net.minecraft.util.math.BlockPos pos) {
+            return net.minecraft.init.Blocks.STONE.getDefaultState();
+        }
+
+        @Override
+        public void markChunkDirty(net.minecraft.util.math.BlockPos pos, net.minecraft.tileentity.TileEntity tile) {}
     }
 }

@@ -424,4 +424,28 @@ public class ParallelJsonLoaderAndCompilerTest {
             tile.detach();
         }
     }
+
+    @Test
+    public void partialReloadSkipsDuplicateFilesAndMissingDependenciesButRejectsDuplicateScriptRecipes()
+            throws Exception {
+        write("machinery/a.json", PRESS);
+        write("machinery/b.json", PRESS);
+        write("machinery/c.json", SECOND);
+        RegistryHolder holder = new RegistryHolder();
+        DefinitionIRBundle.Builder scripts = new DefinitionIRBundle.Builder()
+                .add(convertRecipe("valid", "press"))
+                .add(convertRecipe("orphan", "missing"));
+        ReloadCoordinator reload = new ReloadCoordinator(holder, types, adapters, 2, this::load, scripts::build);
+        LoadReport partial = reload.reload();
+        assertTrue(partial.diagnostics.toString(), partial.valid());
+        assertTrue(partial.diagnostics.toString().contains("Duplicate machine"));
+        assertTrue(partial.diagnostics.toString().contains("missing"));
+        RegistrySnapshot live = holder.current();
+        assertEquals(2, live.machines.size());
+        assertNotNull(live.books.get(ID).get(NamespaceAliases.parse("valid")));
+        assertEquals(live.machines.keySet(), live.books.keySet());
+        scripts.add(convertRecipe("valid", "press"));
+        assertFalse(reload.reload().valid());
+        assertSame(live, holder.current());
+    }
 }

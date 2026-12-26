@@ -53,6 +53,7 @@ import org.apache.logging.log4j.Logger;
         acceptableRemoteVersions = "[2.1.0, 2.4.0)")
 public final class MMCEUMod {
     public static final Logger LOG = LogManager.getLogger(MMCEUConstants.MODID);
+    public static Path machineryDir = java.nio.file.Paths.get("config", MMCEUConstants.MODID, "machinery");
 
     static {
         FluidRegistry.enableUniversalBucket();
@@ -76,7 +77,7 @@ public final class MMCEUMod {
         Path configFile = Files.createDirectories(root).resolve("mmceu.cfg");
         MMCEUConfig.current = new MMCEUConfig(configFile.toFile());
         MMCEUConfig.current.save();
-        Path machines = Files.createDirectories(root.resolve("machinery"));
+        Path machines = machineryDir = Files.createDirectories(root.resolve("machinery"));
         ResourceTypeRegistry types = ResourceTypeRegistry.GLOBAL;
         HatchRegistry hatches = HatchRegistry.GLOBAL;
         BuiltinResources.registerAll(types);
@@ -91,12 +92,12 @@ public final class MMCEUMod {
         boolean ct = Loader.isModLoaded("crafttweaker");
         java.util.function.Supplier<DefinitionIRBundle> ctSupplier =
                 ct ? Scripts.supplier() : () -> new DefinitionIRBundle.Builder().build();
-        syntaxCommand = new com.shiver.mmceu.core.command.CommandSyntax(machines, ctSupplier);
         ModContent.discoverDedicatedControllers(machines);
         MinecraftForge.EVENT_BUS.register(new ModContent());
         MMCEUNetwork.register(Loader.isModLoaded("appliedenergistics2"), Loader.isModLoaded("astralsorcery"));
         AdapterRegistry adapters = new AdapterRegistry();
         new BuiltinAdapterPlugin().register(adapters, types);
+        syntaxCommand = new com.shiver.mmceu.core.command.CommandSyntax(machines, ctSupplier, adapters);
         reload = ReloadCoordinator.forMachinery(types, adapters, machines, ctSupplier);
         command = ct ? Scripts.install(reload) : new CommandReload(sender -> reload.reload());
         proxy.preInit();
@@ -142,7 +143,7 @@ public final class MMCEUMod {
     public void serverStarting(FMLServerStartingEvent event) {
         MMCEUCommands.register(
                 event,
-                command,
+                Loader.isModLoaded("zenutils") && Loader.isModLoaded("crafttweaker") ? command : null,
                 syntaxCommand != null ? syntaxCommand : new com.shiver.mmceu.core.command.CommandSyntax());
         ensureInitialLoad();
     }

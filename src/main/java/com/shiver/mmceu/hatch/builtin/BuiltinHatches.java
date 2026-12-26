@@ -96,6 +96,7 @@ public final class BuiltinHatches {
             }
             if (role == HatchRole.INPUT) {
                 GroupInputBehavior.addTo(itemBuilder);
+                itemBuilder.behavior(AutoIOBehavior.configuredItemPull());
             } else {
                 itemBuilder.behavior(AutoIOBehavior.configuredItemPush());
             }

@@ -71,9 +71,6 @@ public abstract class ControllerSync extends TileEntity {
     }
 
     public boolean hasRequiredBlueprint(ResourceLocation machineId) {
-        if (isDedicatedController()) {
-            return true;
-        }
         if (blueprint.isEmpty() || !blueprint.hasTagCompound()) {
             return false;
         }
@@ -188,7 +185,8 @@ public abstract class ControllerSync extends TileEntity {
     public void setOwner(UUID uuid, String name) {
         this.ownerUuid = uuid;
         this.ownerName = name;
-        markDirty();
+        syncVisual();
+        if (world == null) markDirty();
     }
 
     public ItemStack getBlueprintStack() {
@@ -210,6 +208,8 @@ public abstract class ControllerSync extends TileEntity {
 
     protected void applyBlueprintBinding(TileController tile) {
         if (isDedicatedController()) {
+            tile.blueprintChanged();
+            syncVisual();
             return;
         }
         ResourceLocation target = null;
@@ -244,10 +244,8 @@ public abstract class ControllerSync extends TileEntity {
 
     protected void readMetaNbt(NBTTagCompound tag) {
         blueprint = tag.hasKey("Blueprint") ? new ItemStack(tag.getCompoundTag("Blueprint")) : ItemStack.EMPTY;
-        if (tag.hasUniqueId("OwnerUUID")) {
-            ownerUuid = tag.getUniqueId("OwnerUUID");
-            ownerName = tag.getString("OwnerPlayer");
-        }
+        ownerUuid = tag.hasUniqueId("OwnerUUID") ? tag.getUniqueId("OwnerUUID") : null;
+        ownerName = tag.hasKey("OwnerPlayer") ? tag.getString("OwnerPlayer") : null;
     }
 
     protected void writeVisual(NBTTagCompound tag) {
@@ -302,10 +300,9 @@ public abstract class ControllerSync extends TileEntity {
     @Override
     public NBTTagCompound getUpdateTag() {
         TileController tile = (TileController) this;
-        NBTTagCompound tag = super.writeToNBT(new NBTTagCompound());
-        if (!blueprint.isEmpty()) {
-            tag.setTag("Blueprint", blueprint.writeToNBT(new NBTTagCompound()));
-        }
+        NBTTagCompound tag = new NBTTagCompound();
+        writeBaseNbt(tag);
+        tag.setBoolean("FactoryController", tile.isFactoryMachine());
         if (tile.structure() == null) {
             return tag;
         }
@@ -330,7 +327,12 @@ public abstract class ControllerSync extends TileEntity {
         super.readFromNBT(tag);
         TileController tile = (TileController) this;
         int prevColor = tile.color();
-        blueprint = tag.hasKey("Blueprint") ? new ItemStack(tag.getCompoundTag("Blueprint")) : ItemStack.EMPTY;
+        if (tag.hasKey("FactoryController")) {
+            boolean factory = tag.getBoolean("FactoryController");
+            if (tile.structure() != null && tile.isFactoryMachine() != factory) tile.unbindBlueprint();
+            tile.controllerKind(factory);
+        }
+        readMetaNbt(tag);
         if (!tag.hasKey("Machine")) {
             if (tile.structure() != null) {
                 tile.unbindBlueprint();

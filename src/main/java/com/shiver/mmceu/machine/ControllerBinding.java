@@ -161,6 +161,7 @@ public abstract class ControllerBinding extends ControllerSync implements AutoFo
         TileController tile = (TileController) this;
         IBlockState state = world.getBlockState(pos);
         if (state.getBlock() instanceof BlockController block) {
+            controllerKind(block.isFactory());
             if (block.boundMachineId() == null) {
                 configureGeneric(state.getValue(BlockController.FACING), block.isFactory());
             } else {
@@ -208,6 +209,14 @@ public abstract class ControllerBinding extends ControllerSync implements AutoFo
     public void invalidate() {
         detach();
         super.invalidate();
+    }
+
+    void controllerKind(boolean isFactory) {
+        factory = isFactory;
+    }
+
+    public boolean isFactoryMachine() {
+        return factory;
     }
 
     protected boolean factoryController() {

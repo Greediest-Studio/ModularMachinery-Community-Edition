@@ -23,7 +23,6 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
 public final class ConstructSelection {
-    public static final int MAX_VOLUME = 65536;
     private static final Gson GSON =
             new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final Map<UUID, Selection> SERVER_SELECTIONS = new ConcurrentHashMap<>();
@@ -76,9 +75,7 @@ public final class ConstructSelection {
     }
 
     public static Selection setPos1(UUID playerId, BlockPos pos, int dimension) {
-        Selection prev = getServer(playerId);
-        BlockPos p2 = prev.dimension == dimension ? prev.pos2 : null;
-        Selection next = new Selection(pos, p2, dimension);
+        Selection next = new Selection(pos, null, dimension);
         SERVER_SELECTIONS.put(playerId, next);
         return next;
     }
@@ -138,11 +135,6 @@ public final class ConstructSelection {
         int maxX = Math.max(pos1.getX(), pos2.getX());
         int maxY = Math.max(pos1.getY(), pos2.getY());
         int maxZ = Math.max(pos1.getZ(), pos2.getZ());
-        long vol = (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
-        if (vol > MAX_VOLUME) {
-            throw new IllegalArgumentException("Selection exceeds max volume " + MAX_VOLUME);
-        }
-
         BlockPos origin = null;
         EnumFacing facing = null;
         for (int y = minY; y <= maxY && origin == null; y++) {

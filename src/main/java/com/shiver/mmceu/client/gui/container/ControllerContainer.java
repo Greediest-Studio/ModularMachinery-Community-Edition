@@ -18,20 +18,7 @@ public final class ControllerContainer extends PanelContainer {
     public ControllerContainer(TileController controller, InventoryPlayer player) {
         super(controller);
         this.controller = controller;
-        boolean factoryBlock = false;
-        if (controller.getWorld() != null && controller.getPos() != null) {
-            net.minecraft.block.Block b =
-                    controller.getWorld().getBlockState(controller.getPos()).getBlock();
-            if (b instanceof com.shiver.mmceu.machine.BlockController bc && bc.isFactory()) {
-                factoryBlock = true;
-            }
-        } else if (controller.getBlockType() instanceof com.shiver.mmceu.machine.BlockController bc && bc.isFactory()) {
-            factoryBlock = true;
-        }
-        this.factory = factoryBlock
-                || (controller.structure() != null
-                        && controller.structure().definition != null
-                        && controller.structure().definition.meta.maxExecutionSlots > 1);
+        this.factory = controller.isFactoryMachine();
         this.blueprintInv = new InventoryBasic("blueprint", false, 1) {
             @Override
             public ItemStack getStackInSlot(int index) {
@@ -119,7 +106,7 @@ public final class ControllerContainer extends PanelContainer {
             ItemStack stack = slot.getStack();
             result = stack.copy();
             if (index == 36) {
-                if (!this.mergeItemStack(stack, 0, 36, true)) {
+                if (!this.mergeItemStack(stack, 0, 36, false)) {
                     return ItemStack.EMPTY;
                 }
             } else {

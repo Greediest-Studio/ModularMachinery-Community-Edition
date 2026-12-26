@@ -153,6 +153,8 @@ public final class MMCEUConfig {
     }
 
     public static final class ServerConfig {
+        public boolean needAllBlocks = true;
+        public boolean enableSecuritySystem = false;
         public boolean enableDurationMultiplier = false;
         public int perfTopN = 10;
         public int commandPermission = 2;
@@ -169,7 +171,33 @@ public final class MMCEUConfig {
         public ReloadPolicy reloadPolicy = ReloadPolicy.MIGRATE_IF_COMPATIBLE;
     }
 
+    public enum EnergyUnit {
+        FE,
+        RF,
+        IC2_EU,
+        GT_EU;
+
+        public java.math.BigInteger display(java.math.BigInteger energy) {
+            return this == FE || this == RF ? energy : energy.shiftRight(2);
+        }
+
+        public long display(long energy) {
+            return this == FE || this == RF ? energy : energy / 4;
+        }
+
+        public String label() {
+            return name().replace('_', ' ');
+        }
+    }
+
     public static final class ClientConfig {
+        public EnergyUnit energyUnit = EnergyUnit.FE;
+        public boolean feTooltip = true, ic2Tooltip = true, gtTooltip = true;
+
+        public boolean showEnergy(EnergyUnit unit) {
+            return unit == EnergyUnit.IC2_EU ? ic2Tooltip : unit == EnergyUnit.GT_EU ? gtTooltip : feTooltip;
+        }
+
         public int lod0Distance = 48, lod1Distance = 112, lod1Hz = 20;
         public boolean asyncControllerModelRender;
         public int generalCasingColor = 0xFFFFFF;
@@ -436,6 +464,8 @@ public final class MMCEUConfig {
         server.outputHatchAutoPush = flag(load, "server", "outputHatchAutoPush", server.outputHatchAutoPush);
         server.itemOutputPushInterval =
                 number(load, "server", "itemOutputPushInterval", server.itemOutputPushInterval, 1, 1200);
+        server.needAllBlocks = flag(load, "server", "needAllBlocks", server.needAllBlocks);
+        server.enableSecuritySystem = flag(load, "server", "enable-security-system", server.enableSecuritySystem);
         server.energyOutputPushInterval =
                 number(load, "server", "energyOutputPushInterval", server.energyOutputPushInterval, 1, 1200);
         server.controllerComparatorOutput =
@@ -459,6 +489,17 @@ public final class MMCEUConfig {
         if (!policy.getString().equals(runtime.reloadPolicy.name())) {
             policy.set(runtime.reloadPolicy.name());
         }
+        client.feTooltip = flag(load, "display.energy", "FE_RF_Tooltip", client.feTooltip);
+        client.ic2Tooltip = flag(load, "display.energy", "IC2_EU_Tooltip", client.ic2Tooltip);
+        client.gtTooltip = flag(load, "display.energy", "GT_EU_Tooltip", client.gtTooltip);
+        Property unit = file.get("display.energy", "Display_Energy_Type", "FE", "FE, RF, IC2_EU, GT_EU");
+        if (load) {
+            try {
+                client.energyUnit = EnergyUnit.valueOf(unit.getString().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException badUnit) {
+                client.energyUnit = EnergyUnit.FE;
+            }
+        } else unit.set(client.energyUnit.name());
         client.lod0Distance = number(load, "client", "lod0Distance", client.lod0Distance, 1, 511);
         client.lod1Distance = number(load, "client", "lod1Distance", client.lod1Distance, client.lod0Distance + 1, 512);
         client.lod1Hz = number(load, "client", "lod1Hz", client.lod1Hz, 1, 60);

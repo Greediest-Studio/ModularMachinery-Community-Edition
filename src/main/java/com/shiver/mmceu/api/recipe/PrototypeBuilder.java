@@ -15,5 +15,9 @@ public interface PrototypeBuilder {
 
     PrototypeBuilder add(RecipeRequirement<?, ?, ?> requirement);
 
+    default void secondary(RecipeRequirement<?, ?, ?> requirement, double chance) {
+        add(requirement);
+    }
+
     void skip();
 }

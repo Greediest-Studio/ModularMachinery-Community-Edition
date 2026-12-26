@@ -38,6 +38,12 @@ public class ConfigAndCommandsTest {
         MMCEUConfig original = MMCEUConfig.current;
         MMCEUConfig config = new MMCEUConfig(path);
         assertFalse(config.server.enableDurationMultiplier);
+        assertTrue(config.server.needAllBlocks);
+        assertFalse(config.server.enableSecuritySystem);
+        config.server.needAllBlocks = false;
+        config.server.enableSecuritySystem = true;
+        config.client.energyUnit = MMCEUConfig.EnergyUnit.GT_EU;
+        config.client.ic2Tooltip = false;
         config.server.enableDurationMultiplier = true;
         config.server.perfTopN = 500;
         config.runtime.workers = -1;
@@ -60,6 +66,13 @@ public class ConfigAndCommandsTest {
         assertEquals(0xFD123456, copy.top.recipeProgressBarFilledColor);
         assertFalse(copy.top.showParallelControllerInfo);
         assertTrue(copy.server.enableDurationMultiplier);
+        assertFalse(copy.server.needAllBlocks);
+        assertTrue(copy.server.enableSecuritySystem);
+        assertEquals(MMCEUConfig.EnergyUnit.GT_EU, copy.client.energyUnit);
+        assertEquals(100L, copy.client.energyUnit.display(400L));
+        assertEquals(400L, MMCEUConfig.EnergyUnit.RF.display(400L));
+        assertFalse(copy.client.showEnergy(MMCEUConfig.EnergyUnit.IC2_EU));
+        assertTrue(copy.client.showEnergy(MMCEUConfig.EnergyUnit.GT_EU));
         assertEquals(100, copy.server.perfTopN);
         assertEquals(1, copy.runtime.workers);
         assertEquals(2500000, copy.runtime.commitBudgetNanos);

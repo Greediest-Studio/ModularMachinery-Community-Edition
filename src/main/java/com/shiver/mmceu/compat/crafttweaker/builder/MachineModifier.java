@@ -62,7 +62,7 @@ public class MachineModifier {
 
     @ZenMethod
     public static void setInternalParallelism(String machineName, int parallelism) {
-        ScriptBuilders.current().edits(machineName).internal = parallelism;
+        ScriptBuilders.current().edits(machineName).internal(parallelism);
     }
 
     @ZenMethod

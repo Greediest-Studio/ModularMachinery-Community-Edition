@@ -519,10 +519,13 @@ public final class FlowRecipeWrapper implements IRecipeWrapper, ResourceTypeJeiB
         boolean input = layout.energyIn != null && layout.energyIn.contains(x, y);
         if (input || layout.energyOut != null && layout.energyOut.contains(x, y)) {
             FlowRecipeModel.Energy cost = input ? view.inputEnergy : view.outputEnergy;
+            var energy = com.shiver.mmceu.core.config.MMCEUConfig.current.client.energyUnit;
+            if (!com.shiver.mmceu.core.config.MMCEUConfig.current.client.showEnergy(energy))
+                return java.util.Collections.emptyList();
             return java.util.Arrays.asList(
-                    translate(input ? "craftcheck.item.input" : "craftcheck.item.output") + " " + cost.perTick()
-                            + " FE/t",
-                    translate("jei.mmceu.total", cost.total(recipe.durationTicks)));
+                    translate(input ? "craftcheck.item.input" : "craftcheck.item.output") + " "
+                            + energy.display(cost.perTick()) + " " + energy.label() + "/t",
+                    translate("jei.mmceu.total", energy.display(cost.total(recipe.durationTicks)), energy.label()));
         }
         if (layout.header.contains(x, y)
                 || layout.conditions.contains(x, y)

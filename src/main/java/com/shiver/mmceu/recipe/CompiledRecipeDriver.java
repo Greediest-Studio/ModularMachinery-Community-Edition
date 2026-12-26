@@ -169,6 +169,17 @@ public class CompiledRecipeDriver implements RecipeDriver {
     }
 
     @Override
+    public void structureChanged(boolean formed) {
+        if (!formed || running.isEmpty()) return;
+        for (var entry : running.entrySet()) {
+            RecipeExecution work = entry.getValue();
+            if (work.providerPos == null) continue;
+            RecipeInventory current = inventory(owner);
+            if (current.resumeLock(work)) boundInventories.put(entry.getKey(), current);
+        }
+    }
+
+    @Override
     public void invalidateInventory() {
         inventory = null;
         diagnostic = null;
@@ -244,6 +255,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
                 spec.ignoreOutputOverflow,
                 environment.apply(tile));
         query.machine = tile;
+        query.machineLimit = spec.defaultParallelLimit;
         query.selections = tile.modes().snapshot();
         query.smartFailures = spec.smartFailures;
         if (slot >= 0 && slot < tile.slots().size()) {
@@ -497,6 +509,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
                 inventory(tile), execution.outputsRolled() ? null : chance(slot.slotIndex(), execution, false))) {
             return false;
         }
+        inventory(tile).completedCraft();
         if (!execution.recipe.commands.finishCommands.isEmpty()) {
             com.shiver.mmceu.machine.ControllerCommandSender.execute(tile, execution.recipe.commands.finishCommands);
         }
@@ -510,7 +523,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
         if (removed != null) {
             RecipeInventory target = inv != null ? inv : inventory;
             if (target != null) {
-                target.notifyRecipeFinished(removed.group, running.isEmpty());
+                target.notifyRecipeFinished(removed, running.isEmpty());
             }
         }
     }
@@ -518,6 +531,11 @@ public class CompiledRecipeDriver implements RecipeDriver {
     @Override
     public void save(int slot, NBTTagCompound tag) {
         running.get(slot).save(tag);
+    }
+
+    @Override
+    public boolean hasRecipe(ResourceLocation id) {
+        return book != null && book.get(id) != null;
     }
 
     @Override

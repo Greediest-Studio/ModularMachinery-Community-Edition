@@ -107,12 +107,12 @@ public final class MEInputRecipeTransferHandler implements IRecipeTransferHandle
             }
             if (match >= 0) {
                 long sum = (long) amounts.get(match) + add;
-                amounts.set(match, (int) Math.min(65535L, sum));
+                amounts.set(match, (int) Math.min((long) Integer.MAX_VALUE, sum));
             } else {
                 ItemStack tpl = raw.copy();
                 tpl.setCount(1);
                 merged.add(tpl);
-                amounts.add(Math.min(65535, add));
+                amounts.add(add);
             }
         }
 

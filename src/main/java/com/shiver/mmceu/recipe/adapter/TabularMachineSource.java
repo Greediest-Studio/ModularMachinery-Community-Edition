@@ -121,10 +121,14 @@ public class TabularMachineSource<R> implements RecipeSource<R> {
             if (rate < 1 || total < 0) {
                 throw new IllegalArgumentException("Invalid energy");
             }
-            duration((int) Math.min(Integer.MAX_VALUE, total == 0 ? 1 : 1 + (total - 1) / rate));
-            return total % rate == 0 && total / rate <= Integer.MAX_VALUE
-                    ? energyPerTick(total == 0 ? 0 : rate)
-                    : energyTotal(total);
+            return duration((int) Math.max(1, Math.min(Integer.MAX_VALUE, Math.round((double) total / rate))))
+                    .energyPerTick(rate);
+        }
+
+        public Row centrifugeEnergy(long total, int rate) {
+            if (total < 0 || rate <= 0) throw new IllegalArgumentException("Invalid energy");
+            return duration((int) Math.max(1, Math.min(Integer.MAX_VALUE, total / rate)))
+                    .energyPerTick(rate);
         }
 
         public Row add(RecipeRequirement<?, ?, ?> line) {
@@ -174,6 +178,25 @@ public class TabularMachineSource<R> implements RecipeSource<R> {
 
         public Row output(ItemStack stack) {
             return output(stack, 1);
+        }
+
+        /** Keep the complete probability until adapter chance modifiers have been applied. */
+        public Row secondaryOutput(ItemStack stack, double chance) {
+            if (stack == null || stack.isEmpty() || chance <= 0) return this;
+            if (!Double.isFinite(chance)) throw new IllegalArgumentException("Invalid chance");
+            out.secondary(
+                    new RecipeRequirement<>(
+                            ITEM,
+                            OUTPUT,
+                            item(stack, stack.getCount()),
+                            false,
+                            (float) Math.min(1, chance),
+                            "",
+                            true,
+                            false),
+                    chance);
+            output = true;
+            return this;
         }
 
         public Row output(ItemStack stack, double chance) {

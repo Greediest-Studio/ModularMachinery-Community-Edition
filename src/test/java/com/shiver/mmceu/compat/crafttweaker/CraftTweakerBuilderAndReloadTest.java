@@ -7,7 +7,6 @@ import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.structure.FunctionalSlotKind;
 import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
 import com.shiver.mmceu.client.preview.data.PreviewUpgrade;
-import com.shiver.mmceu.compat.adapter.VanillaFurnaceAdapter;
 import com.shiver.mmceu.compat.crafttweaker.builder.*;
 import com.shiver.mmceu.compat.crafttweaker.controller.FactoryRecipeThread;
 import com.shiver.mmceu.compat.crafttweaker.controller.MachineController;
@@ -120,7 +119,14 @@ public class CraftTweakerBuilderAndReloadTest {
             fixture.types.register(com.shiver.mmceu.compat.magic.MagicResourceType.of(id));
         }
         AdapterRegistry adapters = new AdapterRegistry();
-        adapters.register(new VanillaFurnaceAdapter());
+        adapters.register(new com.shiver.mmceu.recipe.adapter.TabularMachineSource<>(
+                "test:ore_processing",
+                () -> java.util.Arrays.asList(net.minecraft.init.Blocks.IRON_ORE, net.minecraft.init.Blocks.GOLD_ORE),
+                (ore, row) -> row.input(new net.minecraft.item.ItemStack(ore))
+                        .output(new net.minecraft.item.ItemStack(
+                                ore == net.minecraft.init.Blocks.IRON_ORE ? Items.IRON_INGOT : Items.GOLD_INGOT))
+                        .duration(120)
+                        .energyPerTick(20)));
         Path root = temporary.getRoot().toPath();
         json = temporary.newFolder("machinery").toPath().resolve("json.json");
         Files.write(
@@ -192,7 +198,7 @@ public class CraftTweakerBuilderAndReloadTest {
                 .addFinishHandler(e -> finishes[version]++)
                 .build();
 
-        RecipeAdapterBuilder adapter = RecipeAdapterBuilder.create(LEGACY, "minecraft:furnace");
+        RecipeAdapterBuilder adapter = RecipeAdapterBuilder.create(LEGACY, "test:ore_processing");
         adapter.forOutput(item(Items.GOLD_INGOT)).remove().build();
         adapter.forInput(item(Item.getItemFromBlock(Blocks.IRON_ORE)))
                 .setJEICategory("iron")
@@ -274,7 +280,7 @@ public class CraftTweakerBuilderAndReloadTest {
         reload.beforeScripts();
         MachineModifier.addControllerMode(
                 "json_machine", ControllerMode.create("speed", 7).addMode(7, "Fast"));
-        RecipeAdapterBuilder adapter = RecipeAdapterBuilder.create("json_machine", "minecraft:furnace");
+        RecipeAdapterBuilder adapter = RecipeAdapterBuilder.create("json_machine", "test:ore_processing");
         adapter.addModeSelect("speed", 7);
         RecipeAdapterRule rule = adapter.forInput(item(Items.IRON_INGOT));
         rule.addModeSelect("speeed", 7);
@@ -453,9 +459,9 @@ public class CraftTweakerBuilderAndReloadTest {
         assertEquals("Heat %.1f", sensor.valueInfo);
         assertEquals("sensor.note", sensor.footerInfo);
         assertEquals(1F, sensor.defaultValue, 0F);
-        assertEquals("hot", machine.meta.jeiCategories.get(0).key);
-        assertEquals("normal", machine.meta.jeiCategories.get(1).key);
-        assertSame(Items.DIAMOND, machine.meta.jeiCategories.get(0).icon.getItem());
+        assertEquals("normal", machine.meta.jeiCategories.get(0).key);
+        assertEquals("hot", machine.meta.jeiCategories.get(1).key);
+        assertSame(Items.DIAMOND, machine.meta.jeiCategories.get(1).icon.getItem());
         assertEquals("test.json_machine", machine.meta.translationKey);
         assertEquals(Arrays.asList("existing", "aux"), machine.meta.coreThreads);
         assertEquals(3, machine.meta.maxExecutionSlots);
@@ -480,7 +486,9 @@ public class CraftTweakerBuilderAndReloadTest {
         tick(12);
         assertEquals(1, count(Items.IRON_INGOT));
         assertEquals(0, count(Items.DIAMOND));
+        tile.setWorld(new CraftTweakerRuntimeFacadeTest.ModeWorld(false));
         assertTrue(MachineController.of(tile).setControllerMode("heat", 3));
+        tile.setWorld(null);
         tick(16);
         assertEquals(0, count(Items.IRON_INGOT));
         assertEquals(1, count(Items.DIAMOND));
@@ -563,7 +571,7 @@ public class CraftTweakerBuilderAndReloadTest {
     }
 
     @Test
-    public void scriptsAndFurnaceRunOnOneController() throws Exception {
+    public void scriptsAndCustomSourceRunOnOneController() throws Exception {
         setup();
         publish(1);
         CompiledRecipeBook book = holder.current().books.get(MACHINE);
@@ -603,7 +611,7 @@ public class CraftTweakerBuilderAndReloadTest {
         assertEquals(2, count(Items.IRON_INGOT));
         assertEquals(2540, fixture.hatches[0].storage.getEnergy().getEnergyLong());
         assertEquals(1, furnaceFinishes);
-        System.out.println("CT and minecraft:furnace completed, energy=2540, iron=2");
+        System.out.println("CT and test:ore_processing completed, energy=2540, iron=2");
     }
 
     private void catalyticScript() {
@@ -738,7 +746,7 @@ public class CraftTweakerBuilderAndReloadTest {
     }
 
     @Test
-    public void rejectedScriptsAndMalformedJsonKeepLiveHandlersAndBook() throws Exception {
+    public void scriptErrorsPreserveLiveStateAndABadFileDoesNotBlockIndependentMachines() throws Exception {
         setup();
         publish(1);
         attach();
@@ -757,10 +765,13 @@ public class CraftTweakerBuilderAndReloadTest {
         Files.write(json, new byte[] {'{'});
         reload.beforeScripts();
         scripts(4);
-        assertFalse(reload.afterScripts(true).valid());
-        assertSame(previous, holder.current());
+        LoadReport partial = reload.afterScripts(true);
+        assertTrue(partial.diagnostics.toString(), partial.valid());
+        assertTrue(partial.warnings > 0);
+        assertTrue(partial.diagnostics.toString().contains("json.json"));
+        assertNotSame(previous, holder.current());
+        assertFalse(holder.current().machines.containsKey(new ResourceLocation("mmceu", "json_machine")));
         tick(40);
-        assertEquals(1, finishes[1]);
         assertEquals(1, Arrays.stream(finishes).sum());
         assertEquals(1, Arrays.stream(starts).sum());
     }

@@ -75,6 +75,7 @@ public final class GuiMEPatternProvider extends GuiContainerBase<HatchContainer>
         return switch (mode) {
             case DEFAULT -> 140;
             case BLOCKING_MODE -> 158;
+            case CRAFTING_LOCK -> 176;
             case SMART_BLOCKING -> 122;
             case ISOLATED -> 104;
         };
@@ -256,6 +257,10 @@ public final class GuiMEPatternProvider extends GuiContainerBase<HatchContainer>
                             ? I18n.format("gui.mepatternprovider.current")
                             : "")
                     + I18n.format("gui.mepatternprovider.blocking_mode.desc"));
+            tips.add((cur == PatternBlockingStateMachine.Mode.CRAFTING_LOCK
+                            ? I18n.format("gui.mepatternprovider.current")
+                            : "")
+                    + I18n.format("gui.mepatternprovider.crafting_lock_mode.desc"));
             tips.add((cur == PatternBlockingStateMachine.Mode.SMART_BLOCKING
                             ? I18n.format("gui.mepatternprovider.current")
                             : "")

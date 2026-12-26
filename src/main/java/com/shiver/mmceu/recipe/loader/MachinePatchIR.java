@@ -75,11 +75,10 @@ public final class MachinePatchIR {
             byKey.put(c.key, copy(c));
         }
         List<MachineMeta.JeiCategorySpec> ordered = new ArrayList<>(byKey.values());
-        ordered.sort(Comparator.comparingInt((MachineMeta.JeiCategorySpec c) -> c.priority)
-                .reversed());
+        ordered.sort(Comparator.comparingInt(c -> c.priority));
         List<String> core = new ArrayList<>(m.coreThreads);
         core.addAll(threads);
-        int count = Math.max(Math.max(minimumSlots, core.size()), slots == null ? m.maxExecutionSlots : slots);
+        int count = slots == null ? Math.max(minimumSlots, m.maxExecutionSlots) : slots;
         MachineMeta meta = new MachineMeta(
                 id,
                 prefix == null ? m.translationKey : prefix + id.getPath(),
@@ -105,7 +104,7 @@ public final class MachinePatchIR {
         MachineBehaviorSpec behavior = new MachineBehaviorSpec(
                 b.parallelizable,
                 internal == null ? b.internalParallelism : internal,
-                limit == null ? b.maxParallelism : limit,
+                limit == null ? Math.max(b.maxParallelism, internal == null ? 0 : internal) : limit,
                 b.failurePolicy,
                 smart,
                 b.ignoreOutputOverflow,

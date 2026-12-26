@@ -47,12 +47,12 @@ public class MagicPrimer {
 
     @ZenMethod
     public static RecipePrimer addStarlightInput(RecipePrimer primer, float amount) {
-        return primer.magic("starlight", "", amount, Integer.MIN_VALUE, Integer.MAX_VALUE, INPUT, false);
+        return primer.magic("starlight", "", amount, Integer.MIN_VALUE, Integer.MAX_VALUE, INPUT, true);
     }
 
     @ZenMethod
     public static RecipePrimer addStarlightOutput(RecipePrimer primer, float amount) {
-        return primer.magic("starlight", "", amount, Integer.MIN_VALUE, Integer.MAX_VALUE, OUTPUT, false);
+        return primer.magic("starlight", "", amount, Integer.MIN_VALUE, Integer.MAX_VALUE, OUTPUT, true);
     }
 
     @ZenMethod

@@ -1,7 +1,7 @@
 import mods.modularmachinery.RecipeBuilder;
 import mods.modularmachinery.RecipeAdapterBuilder;
 import mods.modularmachinery.MachineModifier;
-import mods.modularmachinery.MachineJEICategory;
+import mods.modularmachinery.RecipePrimer;
 
 // =======================================================================
 // MMCE 机械配方 JEI 多标签页（Recipe Categories / Tabs）示例
@@ -44,18 +44,19 @@ RecipeBuilder.newBuilder("gear_iron", "elysia_forger", 120)
 // 3. 配方适配器（RecipeAdapterBuilder）批量指定标签页
 // -----------------------------------------------------------------------
 // 该适配器引入的所有配方，统一归入 "thermal_plate" 标签页。
-RecipeAdapterBuilder.create("elysia_forger", "thermalexpansion:compactor_plate")
+(RecipeAdapterBuilder.create("elysia_forger", "thermalexpansion:compactor_plate") as RecipePrimer)
     .setJEICategory("thermal_plate", "TE板材加工", <minecraft:iron_trapdoor>)
     .build();
 
 // -----------------------------------------------------------------------
 // 4. 适配器规则（RecipeAdapterRule）单独重定向到不同标签页
 // -----------------------------------------------------------------------
-val adapter = RecipeAdapterBuilder.create("elysia_forger", "thermalexpansion:compactor_gear")
+val adapter = RecipeAdapterBuilder.create("elysia_forger", "thermalexpansion:compactor_gear");
+(adapter as RecipePrimer)
     .setJEICategory("thermal_gear", "常规齿轮铸造", <minecraft:clock>);
 
-// 单独将产出含特定物品的配方，划分到专属的“特种工艺”标签页：
-adapter.forOutput(<minecraft:gold_ingot>)
+// 单独将以金锭为原料的齿轮配方，划分到专属的“特种工艺”标签页：
+(adapter.forInput(<minecraft:gold_ingot>) as RecipePrimer)
     .setJEICategory("precious_metal", "§e黄金特种工艺", <minecraft:gold_block>)
     .build();
 
@@ -94,13 +95,13 @@ RecipeBuilder.newBuilder("secret_forging", "elysia_forger", 100)
     .build();
 
 // (2) 配方适配器（RecipeAdapterBuilder）批量取消引入配方的 JEI 显示：
-RecipeAdapterBuilder.create("elysia_forger", "minecraft:furnace")
+(RecipeAdapterBuilder.create("elysia_forger", "thermalexpansion:crucible") as RecipePrimer)
     .setLoadJEI(false)
     .build();
 
 // (3) 配方适配器规则（RecipeAdapterRule）单独取消符合条件的配方的 JEI 显示：
 val customAdapter = RecipeAdapterBuilder.create("elysia_forger", "thermalexpansion:pulverizer");
-customAdapter.forOutput(<minecraft:sand>)
+(customAdapter.forOutput(<minecraft:sand>) as RecipePrimer)
     .setLoadJEI(false) // 仅将产出为沙子的磨粉配方在 JEI 中取消显示，其余配方正常显示
     .build();
 customAdapter.build();

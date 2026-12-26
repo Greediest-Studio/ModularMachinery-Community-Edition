@@ -43,7 +43,8 @@ RecipeBuilder.newBuilder("unstable_fusion", "my_compressor", 200)
 // 2. 配方适配器（RecipeAdapterBuilder）全局并行设置
 // -----------------------------------------------------------------------
 // 当高级机器继承低级机器的配方时，往往希望所有继承来的配方天然具备更高并行能力。
-val adapter = RecipeAdapterBuilder.create("numerical_control_machinery", "minecraft:furnace");
+// 示例需要安装 Ender IO，并启用相应的合金炉配方。
+val adapter = RecipeAdapterBuilder.create("numerical_control_machinery", "enderio:alloy_smelter");
 
 // 全局追加材料与属性
 adapter.addFluidInput(<liquid:water> * 100);
@@ -58,13 +59,13 @@ adapter.setMultipleParallelism(4)
 // -----------------------------------------------------------------------
 // 规则内部也可以再次调用并行方法，覆盖全局适配器的配置。
 
-// 针对金锭产出配方：额外放大至 8 倍并行
-adapter.forOutput(<minecraft:gold_ingot>)
+// 针对使用金锭的合金配方：额外放大至 8 倍并行
+adapter.forInput(<minecraft:gold_ingot>)
        .setMultipleParallelism(8)
        .build();
 
-// 针对高负荷配方（如绿宝石）：限制最大并行绝对上限不超过 4
-adapter.forInput(<minecraft:emerald_ore>)
+// 针对使用末影珍珠的配方：限制最大并行绝对上限不超过 4
+adapter.forInput(<minecraft:ender_pearl>)
        .setMaxParallelism(4)
        .build();
 

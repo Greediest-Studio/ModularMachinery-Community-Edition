@@ -44,25 +44,26 @@ public final class NuclearCraftAdapters implements BuiltinAdapterPlugin.Factory 
 
     private static TabularMachineSource<Variant> machine(
             ResourceLocation id, Supplier<List<BasicRecipe>> recipes, int ticks, int rate) {
-        return new TabularMachineSource<>(id.toString(), () -> variants(recipes.get()), (variant, row) -> {
-            BasicRecipe r = variant.recipe;
-            if (ticks == 0) {
-                row.durationFromEnergy(Math.round(r.getBaseProcessPower(1)), rate);
-            } else {
-                boolean fixed = "electrolyzer".equals(id.getPath()) || "separator".equals(id.getPath());
-                row.duration(fixed ? ticks : Math.max(1, (int) r.getBaseProcessTime(ticks)))
-                        .energyPerTick(rate);
-            }
-            variant.inputs.forEach(row::input);
-            r.getFluidIngredients().forEach(f -> {
-                FluidStack stack = f.getStack();
-                if (stack != null && stack.amount > 0) {
-                    row.input(stack);
-                }
-            });
-            r.getItemProducts().forEach(i -> row.output(i.getStack()));
-            r.getFluidProducts().forEach(f -> row.output(f.getStack()));
-        });
+        return new TabularMachineSource<>(
+                id.toString(), () -> variants(recipes.get(), id.getPath()), (variant, row) -> {
+                    BasicRecipe r = variant.recipe;
+                    if (ticks == 0) {
+                        row.centrifugeEnergy(Math.round(r.getBaseProcessPower(1)), rate);
+                    } else {
+                        boolean fixed = "electrolyzer".equals(id.getPath()) || "separator".equals(id.getPath());
+                        row.duration(fixed ? ticks : Math.max(1, (int) r.getBaseProcessTime(ticks)))
+                                .energyPerTick(rate);
+                    }
+                    variant.inputs.forEach(row::input);
+                    r.getFluidIngredients().forEach(f -> {
+                        FluidStack stack = f.getStack();
+                        if (stack != null && stack.amount > 0) {
+                            row.input(stack);
+                        }
+                    });
+                    if (ticks != 0) r.getItemProducts().forEach(i -> row.output(i.getStack()));
+                    r.getFluidProducts().forEach(f -> row.output(f.getStack()));
+                });
     }
 
     private static final class Variant {
@@ -75,9 +76,13 @@ public final class NuclearCraftAdapters implements BuiltinAdapterPlugin.Factory 
         }
     }
 
-    private static List<Variant> variants(List<BasicRecipe> recipes) {
+    private static List<Variant> variants(List<BasicRecipe> recipes, String path) {
         List<Variant> result = new ArrayList<>();
         for (BasicRecipe recipe : recipes) {
+            if ("centrifuge".equals(path)) {
+                result.add(new Variant(recipe, Collections.emptyList()));
+                continue;
+            }
             List<List<ItemRequirementStack>> slots = new ArrayList<>();
             for (IItemIngredient item : recipe.getItemIngredients()) {
                 if (item instanceof ItemArrayIngredient) {
@@ -88,7 +93,17 @@ public final class NuclearCraftAdapters implements BuiltinAdapterPlugin.Factory 
                             choices.add(option);
                         }
                     }
-                    slots.add(choices);
+                    if ("alloy_furnace".equals(path) && choices.size() > 1) {
+                        long n = choices.get(0).amount();
+                        ItemRequirementStack alternatives = new ItemRequirementStack(choices, n);
+                        if (choices.stream().anyMatch(candidate -> candidate.amount() != n)) {
+                            alternatives = alternatives.withSpec(new com.shiver.mmceu.api.recipe.ItemSpec(
+                                    null, n, n, 0, 1, null, Collections.emptyList(), null, true, false, false));
+                        }
+                        slots.add(Collections.singletonList(alternatives));
+                    } else {
+                        slots.add(choices);
+                    }
                 } else {
                     ItemRequirementStack stack = choice(item);
                     if (stack != null) {

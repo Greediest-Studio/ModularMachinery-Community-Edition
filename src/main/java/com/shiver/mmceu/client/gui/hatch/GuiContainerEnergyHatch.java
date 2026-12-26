@@ -1,7 +1,7 @@
 package com.shiver.mmceu.client.gui.hatch;
 
 import com.shiver.mmceu.client.gui.container.HatchContainer;
-import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
@@ -52,10 +52,28 @@ public final class GuiContainerEnergyHatch extends GuiContainerBase<HatchContain
             if (unit.isEmpty()) {
                 unit = "FE";
             }
-            String line = "FE".equals(unit)
-                    ? I18n.format("tooltip.energyhatch.charge", formatNumber(current), formatNumber(max), "FE")
-                    : formatNumber(current) + " / " + formatNumber(max) + " " + localizeUnit(unit);
-            drawHoveringText(Collections.singletonList(line), mouseX, mouseY);
+            List<String> lines = new java.util.ArrayList<>();
+            if ("FE".equals(unit)) {
+                var cfg = com.shiver.mmceu.core.config.MMCEUConfig.current.client;
+                for (var u : com.shiver.mmceu.core.config.MMCEUConfig.EnergyUnit.values()) {
+                    if ((u == com.shiver.mmceu.core.config.MMCEUConfig.EnergyUnit.RF && cfg.energyUnit != u)
+                            || (u == com.shiver.mmceu.core.config.MMCEUConfig.EnergyUnit.FE
+                                    && cfg.energyUnit == com.shiver.mmceu.core.config.MMCEUConfig.EnergyUnit.RF)
+                            || !cfg.showEnergy(u)) continue;
+                    if (u != cfg.energyUnit
+                            && u.name().endsWith("_EU")
+                            && !net.minecraftforge.fml.common.Loader.isModLoaded(
+                                    u.name().startsWith("IC2") ? "ic2" : "gregtech")) continue;
+                    String line = I18n.format(
+                            "tooltip.energyhatch.charge",
+                            formatNumber(u.display(current)),
+                            formatNumber(u.display(max)),
+                            u.label());
+                    if (u == cfg.energyUnit) lines.add(0, line);
+                    else lines.add(line);
+                }
+            } else lines.add(formatNumber(current) + " / " + formatNumber(max) + " " + localizeUnit(unit));
+            if (!lines.isEmpty()) drawHoveringText(lines, mouseX, mouseY);
         }
     }
 

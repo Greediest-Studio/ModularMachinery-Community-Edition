@@ -8,17 +8,13 @@ import net.minecraft.block.properties.PropertyEnum;
 import net.minecraft.block.state.BlockStateContainer;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.creativetab.CreativeTabs;
-import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
 import net.minecraft.item.EnumDyeColor;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockRenderLayer;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumHand;
 import net.minecraft.util.IStringSerializable;
 import net.minecraft.util.NonNullList;
-import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraftforge.oredict.OreDictionary;
 
@@ -89,31 +85,6 @@ public final class BlockCasing extends Block implements com.shiver.mmceu.api.str
             }
         }
         return -1;
-    }
-
-    @Override
-    public boolean onBlockActivated(
-            World world,
-            BlockPos pos,
-            IBlockState state,
-            EntityPlayer player,
-            EnumHand hand,
-            EnumFacing facing,
-            float hitX,
-            float hitY,
-            float hitZ) {
-        ItemStack held = player.getHeldItem(hand);
-        int dyeRgb = dyeColorOf(held);
-        if (dyeRgb < 0) {
-            return false;
-        }
-        if (!world.isRemote && world.getTileEntity(pos) instanceof TileCasing casing) {
-            boolean changed = casing.setManualColor(dyeRgb);
-            if (changed && !player.capabilities.isCreativeMode) {
-                held.shrink(1);
-            }
-        }
-        return true;
     }
 
     @Override

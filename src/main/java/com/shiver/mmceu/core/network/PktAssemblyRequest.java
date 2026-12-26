@@ -4,7 +4,6 @@ import com.shiver.mmceu.api.structure.StructureState;
 import com.shiver.mmceu.assembly.*;
 import com.shiver.mmceu.assembly.source.*;
 import com.shiver.mmceu.compat.ae2.wireless.AE2WirelessMaterialSource;
-import com.shiver.mmceu.core.item.ItemConstructTool;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.machine.component.StructureHandle;
 import com.shiver.mmceu.structure.compiled.CompiledDynamicPattern;
@@ -77,10 +76,9 @@ public final class PktAssemblyRequest extends TileRequest<PktAssemblyRequest> {
     protected void apply(EntityPlayerMP player, TileEntity target) {
         if (!(target instanceof TileController tile)
                 || tile.structure() == null
-                || (action & ~3) != 0
-                || !(player.getHeldItem(action >= 2 ? EnumHand.OFF_HAND : EnumHand.MAIN_HAND)
-                                .getItem()
-                        instanceof ItemConstructTool)) {
+                || (action & ~1) != 0
+                || player.isSneaking() != ((action & 1) != 0)
+                || player.getHeldItemMainhand().getItem() != net.minecraft.init.Items.STICK) {
             return;
         }
         CompiledStructure structure = tile.structure().compiledStructure();

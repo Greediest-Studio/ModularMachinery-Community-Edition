@@ -7,7 +7,7 @@ import mezz.jei.api.recipe.IRecipeCategory;
 import net.minecraft.client.resources.I18n;
 
 final class StructurePreviewCategory implements IRecipeCategory<StructurePreviewWrapper> {
-    static final String UID = "mmceu.structure";
+    static final String UID = "modularmachinery.preview";
     private final IDrawable background;
 
     StructurePreviewCategory(IDrawable background) {

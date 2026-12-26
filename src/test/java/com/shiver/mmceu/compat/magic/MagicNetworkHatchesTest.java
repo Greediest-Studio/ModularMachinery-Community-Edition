@@ -7,7 +7,6 @@ import com.shiver.mmceu.compat.magic.tile.TileAspectHatch;
 import com.shiver.mmceu.compat.magic.tile.TileStarlightInput;
 import com.shiver.mmceu.compat.magic.tile.TileStarlightOutput;
 import com.shiver.mmceu.core.block.HatchTileFix;
-import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.*;
 import hellfirepvp.astralsorcery.common.auxiliary.link.ILinkableTile;
 import hellfirepvp.astralsorcery.common.data.world.WorldCacheManager;
@@ -101,8 +100,10 @@ public class MagicNetworkHatchesTest {
         assertFalse(input.doesContainerAccept(Aspect.WATER));
         assertEquals(0, input.addEssentia(Aspect.WATER, 2, side));
         assertEquals(2, input.addEssentia(Aspect.FIRE, 2, side));
+        input.attachBrace();
         TileAspectHatch copy = new TileAspectHatch(input.spec());
         copy.handleUpdateTag(input.getUpdateTag());
+        assertTrue(copy.isBlocked());
         assertTrue(copy.isLabelFace(side));
         assertSame(Aspect.FIRE, copy.getSuctionType(side));
         assertEquals(64, copy.getSuctionAmount(side));
@@ -223,7 +224,7 @@ public class MagicNetworkHatchesTest {
     }
 
     @Test
-    public void starlightNetworkTransfersOnlyBufferedEnergyAndKeepsLinksUntilBroken() throws Exception {
+    public void starlightNetworkHoldsTheRecipeSignalAndKeepsLinksUntilBroken() throws Exception {
         var field = WorldCacheManager.class.getDeclaredField("cachedData");
         field.setAccessible(true);
         @SuppressWarnings("unchecked")
@@ -254,10 +255,17 @@ public class MagicNetworkHatchesTest {
             MagicBuffer supply = output.findStorageHandler(MagicBuffer.class);
             MagicBuffer stored = input.findStorageHandler(MagicBuffer.class);
             assertEquals(0F, source.produceStarlightTick(world, output.getPos()), 0F);
-            supply.fill("", 250L * supply.type.scale, false);
+            var pulse = new com.shiver.mmceu.api.resource.TransactionLog();
+            assertTrue(supply.type.reserveOutput(
+                    supply.type.cost("", 5000, 0, Integer.MAX_VALUE), 1, Collections.singletonList(supply), pulse));
+            pulse.commit();
             float beam = source.produceStarlightTick(world, output.getPos());
             assertEquals(1.25F, beam, 0F);
-            assertEquals(0L, supply.amount());
+            for (int i = 0; i < 2; i++) {
+                output.update();
+                assertEquals(beam, source.produceStarlightTick(world, output.getPos()), 0F);
+            }
+            output.update();
             assertEquals(0F, source.produceStarlightTick(world, output.getPos()), 0F);
             receiver.onStarlightReceive(world, false, null, beam);
             input.receiveStarlight(null, 0.001D);
@@ -265,9 +273,9 @@ public class MagicNetworkHatchesTest {
             receiver.onStarlightReceive(world, true, null, beam);
             assertEquals(250L * stored.type.scale, stored.amount());
             input.update();
-            assertEquals(237.5D * stored.type.scale, stored.amount(), 5D);
+            assertEquals(238L * stored.type.scale, stored.amount());
             input.receiveStarlight(null, 1E10D);
-            assertEquals((long) MMCEUConfig.current.hatches.starlightCapacity * stored.type.scale, stored.amount());
+            assertEquals(10000L * stored.type.scale, stored.amount());
             output.onChunkUnload();
             assertSame(source, network.getSourceAt(output.getPos()));
             assertTrue(output.tryUnlink(null, POS));

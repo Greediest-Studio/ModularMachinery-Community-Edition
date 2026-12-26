@@ -27,7 +27,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.items.IItemHandler;
 
 public final class PatternProviderTile extends TileHatchStatic
-        implements PatternInterfaceHost, IGridProxyable, IAEAppEngInventory {
+        implements appeng.helpers.ICustomNameObject, PatternInterfaceHost, IGridProxyable, IAEAppEngInventory {
     private final AppEngInternalInventory patterns =
             new AppEngInternalInventory(this, PatternSlotTable.DEFAULT_SLOTS, 1) {
                 @Override
@@ -169,6 +169,11 @@ public final class PatternProviderTile extends TileHatchStatic
     }
 
     @Override
+    public boolean canOpenPanel(net.minecraft.entity.player.EntityPlayer player) {
+        return com.shiver.mmceu.compat.ae2.network.AE2MemoryCardHandler.canBuild(player, proxy.getNode());
+    }
+
+    @Override
     public IGridNode getActionableNode() {
         return proxy.getNode();
     }
@@ -272,9 +277,32 @@ public final class PatternProviderTile extends TileHatchStatic
         return duality().getInventoryByName(name);
     }
 
+    private String customName;
+
+    @Override
+    public boolean hasCustomInventoryName() {
+        return customName != null && !customName.isEmpty();
+    }
+
+    @Override
+    public String getCustomInventoryName() {
+        return terminalName();
+    }
+
+    @Override
+    public String terminalName() {
+        return hasCustomInventoryName() ? customName : PatternInterfaceHost.super.terminalName();
+    }
+
+    @Override
+    public void setCustomName(String name) {
+        customName = name;
+        markDirty();
+    }
+
     @Override
     public boolean isBusy() {
-        return provider().state().returning();
+        return provider().state().returning() || provider().state().busy();
     }
 
     @Override
@@ -403,6 +431,7 @@ public final class PatternProviderTile extends TileHatchStatic
     @Override
     public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         super.writeToNBT(tag);
+        if (hasCustomInventoryName()) tag.setString("customName", customName);
         proxy.writeToNBT(tag);
         patterns.writeToNBT(tag, "TerminalPatterns");
         return tag;
@@ -411,6 +440,7 @@ public final class PatternProviderTile extends TileHatchStatic
     @Override
     public void readFromNBT(NBTTagCompound tag) {
         super.readFromNBT(tag);
+        customName = tag.getString("customName");
         proxy.readFromNBT(tag);
         patterns.readFromNBT(tag, "TerminalPatterns");
         for (int i = 0; i < patterns.getSlots(); i++) {

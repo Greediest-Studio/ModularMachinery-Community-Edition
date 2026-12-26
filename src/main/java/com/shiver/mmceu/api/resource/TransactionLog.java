@@ -41,6 +41,19 @@ public final class TransactionLog {
         return null;
     }
 
+    /** Multiple handlers may expose the same external balance. */
+    public <A extends Action> A findShared(Object key, Class<A> type) {
+        requireOpen();
+        for (Action a : actions) if (type.isInstance(a) && key.equals(a.owner())) return type.cast(a);
+        return null;
+    }
+
+    public static final class TransferRejected extends IllegalStateException {
+        public TransferRejected(String message) {
+            super(message);
+        }
+    }
+
     public boolean isExclusiveAvailable(Object lock, Object claimant) {
         requireOpen();
         if (lock == null) {

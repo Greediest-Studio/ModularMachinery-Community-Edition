@@ -36,6 +36,7 @@ public class PanelContainer extends Container {
         }
         TileEntity tile = world.getTileEntity(pos);
         if (tile instanceof TileHatch) {
+            if (!((TileHatch) tile).canOpenPanel(player)) return null;
             return new HatchContainer((TileHatch) tile, player.inventory);
         }
         return tile instanceof TileController ? new ControllerContainer((TileController) tile, player.inventory) : null;
@@ -52,6 +53,25 @@ public class PanelContainer extends Container {
         World world = event.getWorld();
         BlockPos pos = event.getPos();
         TileEntity tile = world.getTileEntity(pos);
+        if (player.getHeldItemMainhand().getItem() instanceof com.shiver.mmceu.core.item.ItemConstructTool) {
+            event.setUseBlock(net.minecraftforge.fml.common.eventhandler.Event.Result.DENY);
+            return;
+        }
+        if (tile instanceof TileController controller
+                && player.getHeldItemMainhand().getItem() == net.minecraft.init.Items.STICK) {
+            if (world.isRemote) {
+                int size = controller.structure() == null
+                        ? 0
+                        : MMCEUMod.proxy.projectedSize(controller.machineId(), world.provider.getDimension());
+                com.shiver.mmceu.core.network.MMCEUNetwork.CHANNEL.sendToServer(
+                        new com.shiver.mmceu.core.network.PktAssemblyRequest(
+                                pos, EnumHand.MAIN_HAND, player.isSneaking(), size));
+            }
+            event.setCancellationResult(EnumActionResult.SUCCESS);
+            event.setCanceled(true);
+            return;
+        }
+        if (tile instanceof TileHatch hatch && !hatch.canOpenPanel(player)) return;
         if (player.isSneaking()) {
             if (tile instanceof TileHatch hatch
                     && hatch.behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior.class) != null
@@ -74,9 +94,6 @@ public class PanelContainer extends Container {
         }
         net.minecraft.item.ItemStack heldStack = player.getHeldItemMainhand();
         net.minecraft.item.Item held = heldStack.getItem();
-        if (held instanceof com.shiver.mmceu.core.item.ItemConstructTool) {
-            return;
-        }
         if (tile instanceof TileController controller
                 && controller.structure() == null
                 && held instanceof com.shiver.mmceu.core.item.ItemBlueprint
@@ -103,6 +120,7 @@ public class PanelContainer extends Container {
     public boolean canInteractWith(EntityPlayer player) {
         BlockPos p = tile.getPos();
         return !tile.isInvalid()
+                && (!(tile instanceof TileHatch hatch) || hatch.canOpenPanel(player))
                 && !player.isSpectator()
                 && player.world == tile.getWorld()
                 && player.getDistanceSq(p.getX() + .5, p.getY() + .5, p.getZ() + .5) <= 64

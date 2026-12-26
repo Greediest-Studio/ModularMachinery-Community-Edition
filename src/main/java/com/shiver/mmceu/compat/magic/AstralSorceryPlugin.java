@@ -4,7 +4,6 @@ import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.compat.magic.tile.PktStarlight;
 import com.shiver.mmceu.compat.magic.tile.TileStarlightInput;
 import com.shiver.mmceu.compat.magic.tile.TileStarlightOutput;
-import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.network.MMCEUNetwork;
 import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.HatchRegistry;
@@ -75,13 +74,19 @@ public final class AstralSorceryPlugin extends MagicPlugin {
 
     @Override
     public void registerHatches(HatchRegistry registry) {
-        pair(registry, "starlight", Math.max(1, MMCEUConfig.current.hatches.starlightCapacity), Sky::new);
+        pair(registry, "starlight", 10000, Sky::new);
         pair(registry, "constellation", 128, Sky::new);
     }
 
     public static final class Sky extends Exchange {
         private boolean registered;
         private long sent = -1;
+
+        @Override
+        public void onAttach(HatchContext ctx) {
+            super.onAttach(ctx);
+            if (ctx instanceof TileStarlightOutput) buffer.markSource();
+        }
 
         @Override
         public void onTick(HatchContext ctx) {
@@ -111,6 +116,8 @@ public final class AstralSorceryPlugin extends MagicPlugin {
             }
             if (tile instanceof TileStarlightInput input) {
                 input.collectPassive(buffer);
+            } else if (tile instanceof TileStarlightOutput) {
+                buffer.updateSource();
             }
             if (sent != buffer.amount() && ctx.world() instanceof WorldServer) {
                 sent = buffer.amount();

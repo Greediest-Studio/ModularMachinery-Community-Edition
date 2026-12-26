@@ -39,6 +39,16 @@ public final class MEPatternProviderBehavior implements HatchBehavior, IsolatedS
         return table;
     }
 
+    @Override
+    public net.minecraft.util.math.BlockPos providerPosition() {
+        return host == null ? null : host.pos();
+    }
+
+    @Override
+    public void onCraftCompleted() {
+        if (state.completeCraft()) host.notifyContentChanged(ResourceMask.CONTROL);
+    }
+
     public PatternBlockingStateMachine state() {
         return state;
     }
@@ -100,6 +110,7 @@ public final class MEPatternProviderBehavior implements HatchBehavior, IsolatedS
             accepted[0] = table.push(slot, isolated, items, fluids, gases);
             if (accepted[0]) {
                 state.onPatternPushed(slot, key);
+                if (state.busy()) host.notifyContentChanged(ResourceMask.CONTROL);
                 if (host instanceof com.shiver.mmceu.hatch.TileHatch hatch) {
                     hatch.resetCoalescingWindow();
                 }
@@ -113,7 +124,9 @@ public final class MEPatternProviderBehavior implements HatchBehavior, IsolatedS
             return false;
         }
         if (table.isEmpty()) {
+            boolean resetLock = state.busy() || state.returning();
             state.onResidualReturned();
+            if (resetLock) host.notifyContentChanged(ResourceMask.CONTROL);
             return true;
         }
         if (!node.online()) {
@@ -245,7 +258,7 @@ public final class MEPatternProviderBehavior implements HatchBehavior, IsolatedS
         table.readFromNbt(tag.getCompoundTag("Patterns"));
         state.readFromNbt(tag);
         if (table.isEmpty()) {
-            state.onResidualReturned();
+            state.onBuffersEmpty();
         }
     }
 }

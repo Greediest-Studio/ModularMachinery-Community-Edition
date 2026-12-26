@@ -225,4 +225,12 @@ public final class WorldAssemblyAccess implements AssemblyWorldAccess {
         }
         return false;
     }
+
+    @Override
+    public void skipped(UUID player, int x, int y, int z, boolean missing) {
+        EntityPlayer who = world.getPlayerEntityByUUID(player);
+        if (who != null)
+            who.sendMessage(new net.minecraft.util.text.TextComponentTranslation(
+                    missing ? "message.mmceu.assembly.skip_missing" : "message.mmceu.assembly.skip_blocked", x, y, z));
+    }
 }

@@ -13,8 +13,12 @@ import com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason;
 import com.shiver.mmceu.machine.component.ModifierLedger;
 import com.shiver.mmceu.machine.component.ModifierLedger.Factor;
 import com.shiver.mmceu.machine.component.ModifierLedger.Layer;
+import com.shiver.mmceu.structure.spec.MachineDefinition;
+import com.shiver.mmceu.structure.spec.MachineMeta;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.init.Blocks;
@@ -408,5 +412,94 @@ public class TileControllerIntegrationTest {
             pending.onRegistryReloaded(snap);
             assertNull(pending.structure());
         }
+    }
+
+    @Test
+    public void controllerBlockSetsOrdinaryAndCoreCapacityAndRemembersModesByMachine() {
+        try (ControllerFixture f = new ControllerFixture(1, 2, 6)) {
+            MachineMeta meta = new MachineMeta(
+                    new ResourceLocation("mmceu", "other_machine"),
+                    "",
+                    "Other",
+                    0,
+                    Arrays.asList("first", "second"),
+                    2,
+                    false,
+                    Collections.emptyList(),
+                    Arrays.asList("A", "B", "C"));
+            MachineDefinition second =
+                    new MachineDefinition(meta, f.definition.blueprint, f.definition.behavior, f.definition.visual);
+            for (boolean factory : new boolean[] {false, true}) {
+                TileController tile = new TileController();
+                tile.controllerKind(factory);
+                tile.bind(f.definition, EnumFacing.NORTH, f.types, new Driver());
+                assertEquals(factory ? 2 : 1, tile.slots().size());
+                assertTrue(tile.selectMode(1));
+                tile.clearBinding();
+                tile.bind(second, EnumFacing.NORTH, f.types, new Driver());
+                assertEquals(0, tile.mode());
+                assertEquals(factory ? 5 : 1, tile.slots().size());
+                assertEquals(factory ? "A" : "", tile.slots().get(0).threadName());
+                assertEquals("", tile.slots().get(factory ? 3 : 0).threadName());
+                NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
+                TileController loaded = new TileController();
+                loaded.controllerKind(factory);
+                loaded.bind(second, EnumFacing.NORTH, f.types, new Driver());
+                loaded.readFromNBT(saved);
+                assertEquals(0, loaded.mode());
+                loaded.clearBinding();
+                loaded.bind(f.definition, EnumFacing.NORTH, f.types, new Driver());
+                assertEquals(1, loaded.mode());
+            }
+        }
+    }
+
+    @Test
+    public void loadingTwoRunningSlotsClearsOnlyTheMissingRecipe() throws Exception {
+        try (ControllerFixture f = new ControllerFixture(1, 2, 6)) {
+            Driver driver = new Driver();
+            driver.automatic = true;
+            driver.duration = 50;
+            TileController tile = f.attach(0, driver);
+            f.form();
+            launch(f, 1);
+            launch(f, 3);
+            NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
+            assertTrue(tile.slots().get(0).active());
+            assertTrue(tile.slots().get(1).active());
+            saved.getTagList("Slots", 10).getCompoundTagAt(0).setString("Recipe", "mmceu:deleted");
+            tile.detach();
+            Driver filtered = new Driver() {
+                @Override
+                public boolean hasRecipe(ResourceLocation id) {
+                    return ControllerFixture.RECIPE.equals(id);
+                }
+            };
+            TileController loaded = new TileController(f.definition, EnumFacing.NORTH, f.types, filtered);
+            loaded.readFromNBT(saved);
+            assertFalse(loaded.slots().get(0).active());
+            assertTrue(loaded.slots().get(1).active());
+            assertEquals(ControllerFixture.RECIPE, loaded.slots().get(1).recipeId());
+            assertFalse(loaded.writeToNBT(new NBTTagCompound())
+                    .getTagList("Slots", 10)
+                    .getCompoundTagAt(0)
+                    .hasKey("Recipe"));
+        }
+    }
+
+    @Test
+    public void unboundControllerSyncsOwnerAndActualBlockKindBeforePicking() {
+        TileController server = new TileController();
+        server.controllerKind(true);
+        java.util.UUID id = java.util.UUID.randomUUID();
+        server.setOwner(id, "owner");
+        TileController client = new TileController();
+        client.handleUpdateTag(server.getUpdateTag());
+        assertTrue(client.isFactoryMachine());
+        assertEquals(id, client.ownerUuid());
+        assertEquals("owner", client.ownerName());
+        client.handleUpdateTag(new TileController().getUpdateTag());
+        assertFalse(client.isFactoryMachine());
+        assertNull(client.ownerUuid());
     }
 }

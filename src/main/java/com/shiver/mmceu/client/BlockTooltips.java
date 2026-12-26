@@ -32,10 +32,13 @@ public final class BlockTooltips {
                 String key = line.key;
                 Object[] values = line.values.toArray();
                 if (key.startsWith("tooltip.energyhatch.")) {
+                    var config = com.shiver.mmceu.core.config.MMCEUConfig.current.client;
+                    var unit = config.energyUnit;
+                    if (!config.showEnergy(unit)) continue;
                     NumberFormat numbers = NumberFormat.getIntegerInstance(Locale.ROOT);
-                    for (int i = 0; i < values.length; i++) {
-                        values[i] = numbers.format(values[i]);
-                    }
+                    values = new Object[] {
+                        numbers.format(unit.display(((Number) values[0]).longValue())) + " " + unit.label()
+                    };
                 }
                 event.getToolTip().add(TextFormatting.GRAY + I18n.format(key, values));
             }

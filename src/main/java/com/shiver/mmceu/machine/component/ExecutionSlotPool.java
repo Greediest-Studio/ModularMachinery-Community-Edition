@@ -140,7 +140,7 @@ public final class ExecutionSlotPool {
             String core = "";
             if (tile != null && tile.structure() != null && tile.structure().definition != null) {
                 List<String> cores = tile.structure().definition.meta.coreThreads;
-                if (index < cores.size() && cores.get(index) != null) {
+                if (tile.isFactoryMachine() && index < cores.size() && cores.get(index) != null) {
                     core = cores.get(index);
                 }
             }
@@ -279,7 +279,13 @@ public final class ExecutionSlotPool {
             return Math.max(1, total);
         }
         if (even) {
-            return Math.max(1, total / slots.size() + (target < total % slots.size() ? 1 : 0));
+            int count = 1, rank = 0;
+            for (int i = 0; i < slots.size(); i++)
+                if (i != target && slots.get(i).active()) {
+                    count++;
+                    if (i < target) rank++;
+                }
+            return Math.max(1, total / count + (rank < total % count ? 1 : 0));
         }
         for (int i = 0; i < slots.size(); i++) {
             Slot slot = slots.get(i);
@@ -455,13 +461,11 @@ public final class ExecutionSlotPool {
             if (slot.recipeEvent) {
                 driver.recipeTick(tile, slot, tick);
             }
-            if (!slot.skipProgress && slot.active() && slot.factoryEvent) {
-                driver.factoryTick(tile, slot, tick);
-            }
-            if (slot.skipProgress) {
-                continue;
-            }
-            if (slot.state == SlotState.ACTIVE_TICK && ++slot.elapsed >= slot.duration) {
+            if (slot.skipProgress || slot.state != SlotState.ACTIVE_TICK) continue;
+            slot.elapsed++;
+            if (slot.recipeEvent) driver.afterRecipeTick(slot);
+            if (slot.active() && slot.factoryEvent) driver.factoryTick(tile, slot, tick);
+            if (slot.state == SlotState.ACTIVE_TICK && slot.elapsed >= slot.duration) {
                 completeSlot(slot.index);
             }
         }
@@ -610,15 +614,6 @@ public final class ExecutionSlotPool {
     public void read(NBTTagCompound tag) {
         paused = true;
         NBTTagList list = tag.getTagList("Slots", 10);
-        if (list.tagCount() > slots.length) {
-            Slot[] expanded = new Slot[list.tagCount()];
-            System.arraycopy(slots, 0, expanded, 0, slots.length);
-            for (int i = slots.length; i < list.tagCount(); i++) {
-                expanded[i] = new Slot(i);
-            }
-            slots = expanded;
-            view = Collections.unmodifiableList(Arrays.asList(slots));
-        }
         for (Slot s : slots) {
             s.clear();
             if (s.index >= list.tagCount()) {
@@ -629,8 +624,16 @@ public final class ExecutionSlotPool {
             if (!data.hasKey("Recipe")) {
                 continue;
             }
+            ResourceLocation recipeId = new ResourceLocation(data.getString("Recipe"));
+            if (!driver.hasRecipe(recipeId)) {
+                java.util.logging.Logger.getLogger(ExecutionSlotPool.class.getName())
+                        .warning("Discarding missing recipe " + recipeId + " in slot " + s.index + " at "
+                                + tile.getPos());
+                s.last = null;
+                continue;
+            }
             s.state = SlotState.valueOf(data.getString("State"));
-            s.recipe = new ResourceLocation(data.getString("Recipe"));
+            s.recipe = recipeId;
             s.parallel = data.getInteger("Parallel");
             s.start = data.getLong("Start");
             s.duration = data.getLong("Duration");

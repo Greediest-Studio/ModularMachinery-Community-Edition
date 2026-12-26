@@ -12,8 +12,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 
 public final class FlowRecipeCategory implements IRecipeCategory<FlowRecipeWrapper> {
-    public static final String UID_PREFIX = "mmceu.recipes.";
-    public static final String FALLBACK_UID = "mmceu.recipes.dynamic";
+    public static final String UID_PREFIX = "modularmachinery.recipes.";
+    public static final String FALLBACK_UID = "modularmachinery.recipes.dynamic";
 
     private final String uid;
     private final String title;
@@ -52,7 +52,7 @@ public final class FlowRecipeCategory implements IRecipeCategory<FlowRecipeWrapp
 
     public static String uidFor(ResourceLocation machineId, @Nullable String subKey) {
         ResourceLocation norm = NamespaceAliases.normalize(machineId);
-        String base = "mmceu".equals(norm.getNamespace()) ? norm.getPath() : norm.getNamespace() + "." + norm.getPath();
+        String base = norm.getPath();
         return subKey == null || subKey.isEmpty() ? UID_PREFIX + base : UID_PREFIX + base + "." + subKey;
     }
 

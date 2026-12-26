@@ -32,16 +32,23 @@ public final class SharedRecipePrototype {
     final int features;
     final String idText;
     final CompiledRecipe sourceRecipe;
+    final java.util.Map<Integer, Double> secondary;
     private final RecipeRequirement<?, ?, ?>[] lines;
 
     private SharedRecipePrototype(Builder b) {
+        secondary = b.secondary == null
+                ? Collections.emptyMap()
+                : Collections.unmodifiableMap(new java.util.HashMap<>(b.secondary));
         sourceRecipe = b.sourceRecipe;
         recipeId = b.id;
         idText = recipeId.toString();
-        adaptedId = new ResourceLocation(
-                b.source.getNamespace(),
-                "adapted/" + b.source.getPath().length() + "/" + b.source.getPath() + "/" + recipeId.getNamespace()
-                        + "/" + recipeId.getPath());
+        String prefix =
+                switch (b.source.toString()) {
+                    case "ic2:te_compressor", "ic2:te_macerator" -> b.source.getPath() + "_recipe_";
+                    case "thaumcraft:infusion_matrix" -> "auto_infusion";
+                    default -> b.source.getPath() + "_";
+                };
+        adaptedId = new ResourceLocation(b.source.getNamespace(), prefix + b.row);
         sourceModId = b.mod;
         baseDuration = b.duration;
         if (b.energy > 0) {
@@ -70,7 +77,8 @@ public final class SharedRecipePrototype {
         for (RecipeRequirement<?, ?, ?> r : b.lines) {
             if (r.stack instanceof ItemRequirementStack) {
                 if (r.io == INPUT) {
-                    inputs++;
+                    ItemRequirementStack input = (ItemRequirementStack) r.stack;
+                    if (!input.optional() && !input.isFuel()) inputs++;
                 } else {
                     products++;
                 }
@@ -216,15 +224,26 @@ public final class SharedRecipePrototype {
     static final class Builder implements PrototypeBuilder {
         private ResourceLocation id;
         private final ResourceLocation source;
+        private final int row;
         private String mod;
         private int duration = 1;
         private long energy;
         private boolean rate, skip;
         private CompiledRecipe sourceRecipe;
+        private java.util.Map<Integer, Double> secondary;
+
+        @Override
+        public void secondary(RecipeRequirement<?, ?, ?> line, double chance) {
+            if (secondary == null) secondary = new java.util.HashMap<>();
+            secondary.put(lines.size(), chance);
+            add(line);
+        }
+
         private final List<RecipeRequirement<?, ?, ?>> lines = new ArrayList<>();
 
         Builder(ResourceLocation source, int row) {
             this.source = source;
+            this.row = row;
             id = new ResourceLocation(source.getNamespace(), source.getPath() + "/" + row);
             mod = source.getNamespace();
         }

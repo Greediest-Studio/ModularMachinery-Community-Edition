@@ -46,7 +46,9 @@ public abstract class TileRequest<T extends TileRequest<T>> implements IMessage,
                     || !player.canPlayerEdit(target, EnumFacing.UP, player.getHeldItemMainhand())) {
                 return;
             }
-            request.apply(player, world.getTileEntity(target));
+            TileEntity tile = world.getTileEntity(target);
+            if (tile instanceof com.shiver.mmceu.hatch.TileHatch hatch && !hatch.canOpenPanel(player)) return;
+            request.apply(player, tile);
         });
         return null;
     }

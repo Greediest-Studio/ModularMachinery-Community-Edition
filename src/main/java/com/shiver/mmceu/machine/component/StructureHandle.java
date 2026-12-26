@@ -193,6 +193,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
                 && next != null
                 && state == StructureState.FORMED
                 && definition.meta.maxExecutionSlots == next.meta.maxExecutionSlots
+                && definition.meta.coreThreads.equals(next.meta.coreThreads)
                 && definition.meta.requiresBlueprint == next.meta.requiresBlueprint
                 && definition.meta.modes.equals(next.meta.modes)
                 && definition.blueprint.sameLayout(next.blueprint);

@@ -94,6 +94,7 @@ public class ParallelSolverTransactionTest {
                 MMCEUConfig.current.server.enableDurationMultiplier = enabled;
                 modifiers.set(ModifierLedger.Layer.UPGRADE, 1, new ModifierLedger.Factor(2, 1, 1, 0.5));
                 CompiledRecipe r = RecipeBuilder.newBuilder("accelerated", MACHINE.toString(), 8)
+                        .setParallelized(false)
                         .addEnergyPerTickInput(10)
                         .addEnergyPerTickOutput(3)
                         .definition()
@@ -105,11 +106,15 @@ public class ParallelSolverTransactionTest {
                         .add(ENERGY, INPUT, "", 0, in)
                         .add(ENERGY, OUTPUT, "", 0, out)
                         .build();
-                in.setEnergyLong(input - 1);
+                in.setEnergyLong(9);
                 assertNull(book.find(query(inv), null));
+                in.setEnergyLong(10);
+                assertNotNull(book.find(query(inv), null));
                 in.setEnergyLong(input * 4);
-                out.setEnergyLong(101 - output);
+                out.setEnergyLong(98);
                 assertNull(book.find(query(inv), null));
+                out.setEnergyLong(97);
+                assertTrue(book.find(query(inv), null).execution().start());
                 out.setEnergyLong(100 - output);
                 Match match = book.find(query(inv), null);
                 assertEquals(4, match.duration);
@@ -152,13 +157,16 @@ public class ParallelSolverTransactionTest {
                             ENERGY, INPUT, new EnergyRequirementStack(10, true), true, 1, "", true, false))
                     .build(TYPES::ordinalOf);
             modifiers.set(ModifierLedger.Layer.UPGRADE, 1, new ModifierLedger.Factor(2, 1, 1, 0.5));
-            assertEquals(1, solver.solve(r, query(inv)).parallel);
-            buffer.setEnergyLong(50);
+            assertEquals(3, solver.solve(r, query(inv)).parallel);
+            buffer.setEnergyLong(30);
             Match match = solver.solve(r, query(inv));
             assertEquals(2, match.parallel);
             RecipeExecution exec = match.execution();
             assertTrue(exec.start());
-            assertEquals(40, buffer.getEnergyLong());
+            assertEquals(20, buffer.getEnergyLong());
+            assertEquals(BlockingReason.ENERGY_INSUFFICIENT, exec.bind(inv).debit());
+            assertEquals(20, buffer.getEnergyLong());
+            buffer.setEnergyLong(40);
             assertEquals(BlockingReason.NONE, exec.bind(inv).debit());
             assertEquals(0, buffer.getEnergyLong());
         } finally {
@@ -235,7 +243,11 @@ public class ParallelSolverTransactionTest {
             RecipeQuery q = query(inv);
             CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(r));
             CompiledRecipeBook.Cache cache = new CompiledRecipeBook.Cache();
-            assertNull(book.find(q, cache));
+            Match accelerated = book.find(q, cache);
+            assertNotNull(accelerated);
+            RecipeExecution startup = accelerated.execution();
+            assertTrue(startup.start());
+            assertEquals(BlockingReason.ENERGY_INSUFFICIENT, startup.bind(inv).debit());
             MMCEUConfig.current.server.enableDurationMultiplier = false;
             Match match = book.find(q, cache);
             assertEquals(1, match.parallel);
@@ -997,5 +1009,45 @@ public class ParallelSolverTransactionTest {
         } finally {
             MMCEUConfig.current.server.enableDurationMultiplier = previous;
         }
+    }
+
+    @Test
+    public void subTickSpeedUsesTheMachineCeilingAndTruncatesEnergyBeforeParallel() {
+        var buffer = new LongEnergyStorage(200);
+        buffer.setEnergyLong(100);
+        RecipeInventory inv = inventory().add(ENERGY, INPUT, "", 0, buffer).build();
+        CompiledRecipe r = recipe("subtick")
+                .duration(1)
+                .parallel(10)
+                .add(new RecipeRequirement<>(
+                        ENERGY, INPUT, new EnergyRequirementStack(3, true), true, 1, "", true, false))
+                .build(TYPES::ordinalOf);
+        modifiers.set(ModifierLedger.Layer.UPGRADE, 1, new ModifierLedger.Factor(TYPES.ordinalOf(ENERGY), .5, 1, .25));
+        RecipeQuery q = new RecipeQuery(inv, 0, 0, modifiers.resolved(), 2, false, ConditionContext.EMPTY);
+        q.machineLimit = 6;
+        Match match = solver.solve(r, q);
+        assertEquals(1, match.duration);
+        assertEquals(6, match.parallel);
+        RecipeExecution exec = match.execution();
+        assertTrue(exec.start());
+        assertEquals(BlockingReason.NONE, exec.bind(inv).debit());
+        assertEquals(94, buffer.getEnergyLong());
+    }
+
+    @Test
+    public void ignoredOutputCanInsertLessThanASingleProduct() {
+        FlatItemStorage target = new FlatItemStorage(1);
+        target.setStackInSlot(0, new ItemStack(Items.GOLD_INGOT, 63));
+        RecipeInventory inv = inventory().add(ITEM, OUTPUT, "", 0, target).build();
+        var line = new RecipeRequirement<>(ITEM, OUTPUT, new ItemRequirementStack(Items.GOLD_INGOT, 0, 4));
+        CompiledRecipe r = recipe("partial")
+                .duration(1)
+                .parallel(2)
+                .add(line.withExecutionOptions(false, 0, false, true))
+                .build(TYPES::ordinalOf);
+        var exec = solver.solve(r, query(inv)).execution();
+        assertTrue(exec.start());
+        assertTrue(exec.finish(inv));
+        assertEquals(64, target.getSlotDirect(0).getCount());
     }
 }

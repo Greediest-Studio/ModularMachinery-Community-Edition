@@ -2,8 +2,6 @@ package com.shiver.mmceu.client.gui.hatch;
 
 import com.shiver.mmceu.client.gui.container.HatchContainer;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.resources.I18n;
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 
 public final class GuiContainerLifeEssence extends GuiContainerBase<HatchContainer> {
@@ -14,17 +12,6 @@ public final class GuiContainerLifeEssence extends GuiContainerBase<HatchContain
         this.xSize = 176;
         this.ySize = 166;
         container.positionOriginal(new int[][] {{81, 30}}, 0, 8, 84);
-    }
-
-    @Override
-    protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
-        super.drawGuiContainerForegroundLayer(mouseX, mouseY);
-        NBTTagCompound data = container.syncedData();
-        long amount = data.getLong("Amount");
-        long cap = data.getLong("Capacity");
-        String label = I18n.format("info.modularmachinery.lifeessence") + ": " + formatNumber(amount) + " / "
-                + formatNumber(cap) + " LP";
-        fontRenderer.drawString(label, 8, 6, 0x404040);
     }
 
     @Override

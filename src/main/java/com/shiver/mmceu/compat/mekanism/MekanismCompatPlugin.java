@@ -134,22 +134,22 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
 
         @Override
         public boolean canReceiveGas(EnumFacing side, Gas gas) {
-            return host.ioRole() != HatchRole.OUTPUT && storage.canReceiveGas(side, gas);
+            return storage.canReceiveGas(side, gas);
         }
 
         @Override
         public boolean canDrawGas(EnumFacing side, Gas gas) {
-            return host.ioRole() != HatchRole.INPUT && storage.canDrawGas(side, gas);
+            return storage.canDrawGas(side, gas);
         }
 
         @Override
         public int receiveGas(EnumFacing side, GasStack stack, boolean execute) {
-            return host.ioRole() == HatchRole.OUTPUT ? 0 : storage.receiveGas(side, stack, execute);
+            return storage.receiveGas(side, stack, execute);
         }
 
         @Override
         public GasStack drawGas(EnumFacing side, int amount, boolean execute) {
-            return host.ioRole() == HatchRole.INPUT ? null : storage.drawGas(side, amount, execute);
+            return storage.drawGas(side, amount, execute);
         }
     }
 }

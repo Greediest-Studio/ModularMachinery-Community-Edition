@@ -89,6 +89,13 @@ public final class AutoIOBehavior implements HatchBehavior {
         return new AutoIOBehavior(n, HatchRole.OUTPUT, PushMode.FIXED);
     }
 
+    private long lastTransferRevision = Long.MIN_VALUE;
+    private int delay = 60;
+
+    public static AutoIOBehavior configuredItemPull() {
+        return new AutoIOBehavior(5, HatchRole.INPUT, PushMode.CONFIGURED_ITEM);
+    }
+
     public static AutoIOBehavior configuredItemPush() {
         return new AutoIOBehavior(10, HatchRole.OUTPUT, PushMode.CONFIGURED_ITEM);
     }
@@ -109,7 +116,7 @@ public final class AutoIOBehavior implements HatchBehavior {
 
     public int interval() {
         if (mode == PushMode.CONFIGURED_ITEM) {
-            return Math.max(1, MMCEUConfig.current.server.itemOutputPushInterval);
+            return delay;
         }
         if (mode == PushMode.CONFIGURED_ENERGY) {
             return Math.max(1, MMCEUConfig.current.server.energyOutputPushInterval);
@@ -214,11 +221,19 @@ public final class AutoIOBehavior implements HatchBehavior {
         if (ctx.world() != null && ctx.world().isRemote) {
             return;
         }
-        if (mode != PushMode.FIXED && !MMCEUConfig.current.server.outputHatchAutoPush) {
+        if (mode != PushMode.FIXED
+                && direction == HatchRole.OUTPUT
+                && !MMCEUConfig.current.server.outputHatchAutoPush) {
             return;
         }
         int step = interval();
-        if (ctx.currentTick() % step != 0) {
+        if (mode == PushMode.CONFIGURED_ITEM
+                ? ready
+                        && ctx.currentTick() % step != 0
+                        && !(items.size() == 1
+                                && items.get(0) instanceof FlatItemStorage flat
+                                && flat.getRevision() != lastTransferRevision)
+                : ctx.currentTick() % step != 0) {
             return;
         }
         HatchRole role = direction == null ? ctx.ioRole() : direction;
@@ -239,6 +254,31 @@ public final class AutoIOBehavior implements HatchBehavior {
             ready = true;
         }
         boolean pull = role == HatchRole.INPUT;
+        if (mode == PushMode.CONFIGURED_ITEM) {
+            if (pull || !allItemsEmpty()) {
+                for (EnumFacing side : EnumFacing.VALUES) {
+                    ICapabilityProvider neighbor = ctx.neighbor(side);
+                    if (neighbor == null || neighbor == ctx || CapabilityItemHandler.ITEM_HANDLER_CAPABILITY == null)
+                        continue;
+                    if (neighbor instanceof com.shiver.mmceu.hatch.TileHatch hatch) {
+                        String path = hatch.spec().id().getPath();
+                        if (path.startsWith("item_")
+                                || path.startsWith("me_item")
+                                || path.contains("pattern_provider")
+                                || path.contains("upgrade_bus")) continue;
+                    }
+                    IItemHandler other =
+                            neighbor.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, side.getOpposite());
+                    if (other == null) continue;
+                    boolean moved = false;
+                    for (IItemHandler local : items) moved |= moveSlots(local, other, ctx, pull);
+                    delay = Math.max(5, Math.min(60, delay + (moved ? -5 : 5)));
+                }
+            }
+            if (items.size() == 1 && items.get(0) instanceof FlatItemStorage flat)
+                lastTransferRevision = flat.getRevision();
+            return;
+        }
         boolean itemDone = items.isEmpty() || (!pull && allItemsEmpty());
         boolean fluidDone = fluids.isEmpty() || (!pull && allFluidsEmpty());
         boolean energyDone = energies.isEmpty() || (!pull && allEnergiesEmpty());
@@ -329,6 +369,42 @@ public final class AutoIOBehavior implements HatchBehavior {
             }
         }
         return false;
+    }
+
+    private static boolean moveSlots(IItemHandler local, IItemHandler external, HatchContext ctx, boolean pull) {
+        if (local == external) return false;
+        boolean moved = false;
+        for (int outer = 0; outer < external.getSlots(); outer++) {
+            for (int inner = 0; inner < local.getSlots(); inner++) {
+                IItemHandler from = pull ? external : local, to = pull ? local : external;
+                int source = pull ? outer : inner, target = pull ? inner : outer;
+                ItemStack stored = from.getStackInSlot(source);
+                if (stored.isEmpty()) {
+                    if (pull) break;
+                    continue;
+                }
+                int limit = ctx.filterLimit(inner, stored);
+                if (pull && limit != Integer.MAX_VALUE)
+                    limit -= local.getStackInSlot(inner).getCount();
+                if (limit <= 0) continue;
+                ItemStack offer = from.extractItem(source, Math.min(limit, stored.getMaxStackSize()), true);
+                if (offer.isEmpty()) continue;
+                int count =
+                        offer.getCount() - to.insertItem(target, offer, true).getCount();
+                if (count <= 0) {
+                    if (!pull && external.getStackInSlot(outer).isEmpty()) break;
+                    continue;
+                }
+                ItemStack taken = from.extractItem(source, count, false);
+                if (taken.isEmpty()) continue;
+                ItemStack rest = to.insertItem(target, taken, false);
+                moved |= rest.getCount() < taken.getCount();
+                if (!rest.isEmpty() && !from.insertItem(source, rest, false).isEmpty())
+                    throw new IllegalStateException("Item handler refused IO remainder");
+                if (!pull && from.getStackInSlot(source).isEmpty()) break;
+            }
+        }
+        return moved;
     }
 
     private static boolean moveItems(IItemHandler from, IItemHandler to, HatchContext ctx, boolean pull) {

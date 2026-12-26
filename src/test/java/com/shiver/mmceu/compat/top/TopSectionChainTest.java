@@ -469,7 +469,7 @@ public class TopSectionChainTest {
             String text = render(tile, mek);
             assertTrue(text, text.contains("§b{*top.energy.input*}§c50k FE/t"));
             assertTrue(text, text.contains("§b{*top.energy.output*}§c3.2k FE/t"));
-            assertTrue(text, text.contains("§a7§b {*top.factory.thread.running*}§r / §e7"));
+            assertTrue(text, text.contains("§a7§b {*top.factory.thread.running*}§r / §e8"));
             assertTrue(text, text.contains("{*top.parallelism*}§a16"));
             assertTrue(
                     text,
@@ -483,7 +483,7 @@ public class TopSectionChainTest {
             assertTrue(text, text.contains(" ×112 mB\n") && text.contains(" ×32 mB/t"));
             assertFalse(render(tile, normal).contains(" ×32 mB/t"));
             String full = render(tile, new TopContext(false, true, false));
-            assertTrue(full, full.contains("50,000 FE/t") && full.contains("6.2 s / 60.0 s"));
+            assertTrue(full, full.contains("49,984 FE/t") && full.contains("6.2 s / 60.0 s"));
             assertEquals("12.5k", EnergySection.format(12500, false));
             assertEquals("1.2M", EnergySection.format(1200000, false));
             assertThrows(

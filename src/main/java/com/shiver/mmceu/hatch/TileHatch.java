@@ -66,6 +66,10 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         return filters == null ? new NBTTagCompound() : filters.copy();
     }
 
+    public boolean canOpenPanel(net.minecraft.entity.player.EntityPlayer player) {
+        return true;
+    }
+
     public int maxFilterTarget() {
         String path = spec().id().getPath();
         if ("me_fluid_input".equals(path) || "me_fluid_output".equals(path)) {
@@ -74,7 +78,7 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         if ("me_gas_input".equals(path) || "me_gas_output".equals(path)) {
             return Math.max(1000, com.shiver.mmceu.core.config.MMCEUConfig.current.hatches.meGasBusCapacity);
         }
-        return 65535;
+        return Integer.MAX_VALUE;
     }
 
     public void updateFilterTarget(int slot, int target) {

@@ -60,8 +60,8 @@ public class MEHatchContainerTest {
         assertEquals(250, GhostFilterModel.adjustMarkedItems(501, -1, true, true));
         assertEquals(1, GhostFilterModel.adjustMarkedItems(1, -1, true, true));
         assertEquals(1, GhostFilterModel.adjustMarkedItems(20, -1, false, true));
-        assertEquals(65535, GhostFilterModel.adjustMarkedItems(Integer.MAX_VALUE, 1, true, true));
-        assertEquals(65535, GhostFilterModel.adjustMarkedItems(65530, 1, false, true));
+        assertEquals(Integer.MAX_VALUE, GhostFilterModel.adjustMarkedItems(Integer.MAX_VALUE, 1, true, true));
+        assertEquals(65630, GhostFilterModel.adjustMarkedItems(65530, 1, false, true));
     }
 
     @Test

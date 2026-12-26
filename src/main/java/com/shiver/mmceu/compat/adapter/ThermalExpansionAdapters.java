@@ -32,18 +32,23 @@ public final class ThermalExpansionAdapters implements BuiltinAdapterPlugin.Fact
                         name, () -> Arrays.asList(PulverizerManager.getRecipeList()), (r, row) -> row.input(
                                         r.getInput())
                                 .output(r.getPrimaryOutput())
-                                .output(r.getSecondaryOutput(), r.getSecondaryOutputChance() / 100d)
+                                .secondaryOutput(r.getSecondaryOutput(), r.getSecondaryOutputChance() / 100d)
                                 .durationFromEnergy(r.getEnergy(), 20));
             case "centrifuge":
                 return new TabularMachineSource<>(
-                        name, () -> Arrays.asList(CentrifugeManager.getRecipeList()), (r, row) -> {
-                            if (r.getEnergy() <= 0) {
-                                return;
-                            }
-                            row.input(r.getInput()).output(r.getFluid()).durationFromEnergy(r.getEnergy(), 10);
-                            for (int i = 0; i < r.getOutput().size(); i++) {
-                                row.output(r.getOutput().get(i), r.getChance().get(i) / 100d);
-                            }
+                        name,
+                        () -> {
+                            var seen = new java.util.HashSet<Key>();
+                            return Arrays.stream(CentrifugeManager.getRecipeList())
+                                    .filter(r -> r.getEnergy() > 0
+                                            && !r.getInput().isEmpty()
+                                            && r.getOutput().stream().anyMatch(s -> s != null && !s.isEmpty()))
+                                    .filter(r -> seen.add(Key.of(TabularMachineSource.item(r.getInput(), 1))))
+                                    .collect(java.util.stream.Collectors.toList());
+                        },
+                        (r, row) -> {
+                            row.input(r.getInput()).centrifugeEnergy(r.getEnergy(), 10);
+                            r.getOutput().forEach(row::output);
                         });
             case "compactor_plate":
             case "compactor_gear":
@@ -64,7 +69,7 @@ public final class ThermalExpansionAdapters implements BuiltinAdapterPlugin.Fact
                     row.input(seed(r))
                             .output(r.getPrimaryOutput())
                             .durationFromEnergy(r.getEnergy(), 20)
-                            .output(r.getSecondaryOutput(), r.getSecondaryOutputChance() / 100d);
+                            .secondaryOutput(r.getSecondaryOutput(), r.getSecondaryOutputChance() / 100d);
                     if (!r.hasFertilizer() && !r.getSecondaryInput().isEmpty()) {
                         row.input(r.getSecondaryInput());
                     }

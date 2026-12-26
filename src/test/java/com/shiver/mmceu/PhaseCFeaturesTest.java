@@ -17,7 +17,6 @@ import com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder;
 import com.shiver.mmceu.compat.crafttweaker.builder.RecipePrimer;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.HatchRegistry;
-import com.shiver.mmceu.hatch.TileHatchStatic;
 import com.shiver.mmceu.hatch.builtin.BuiltinHatches;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
@@ -102,7 +101,7 @@ public class PhaseCFeaturesTest {
     public void triggeredRequirementsFireAtExactAndRepeatableTicks() throws Exception {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
-        TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
+        var inBus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_input_normal"));
         com.shiver.mmceu.hatch.TileHatchTickable outBus =
                 new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_output_normal"));
         FlatItemStorage inStore = inBus.findStorageHandler(FlatItemStorage.class);
@@ -185,7 +184,7 @@ public class PhaseCFeaturesTest {
     public void threadNameConstraintRoutesRecipeOnlyToMatchingCoreThread() throws Exception {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
-        TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
+        var inBus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_input_normal"));
         com.shiver.mmceu.hatch.TileHatchTickable outBus =
                 new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_output_normal"));
         FlatItemStorage inStore = inBus.findStorageHandler(FlatItemStorage.class);
@@ -255,7 +254,7 @@ public class PhaseCFeaturesTest {
     public void ignoreOutputCheckAllowsFullOutputSlotWhileNormalOutputBlocks() throws Exception {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
-        TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_tiny"));
+        var inBus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_input_tiny"));
         com.shiver.mmceu.hatch.TileHatchTickable outBus =
                 new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_output_tiny"));
         FlatItemStorage inStore = inBus.findStorageHandler(FlatItemStorage.class);
@@ -429,7 +428,7 @@ public class PhaseCFeaturesTest {
 
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
-        TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
+        var inBus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_input_normal"));
         com.shiver.mmceu.hatch.TileHatchTickable outBus =
                 new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_output_normal"));
         inBus.findStorageHandler(FlatItemStorage.class).insertItem(0, new ItemStack(Items.IRON_INGOT, 1), false);
@@ -447,7 +446,7 @@ public class PhaseCFeaturesTest {
                     "Cmd Machine",
                     0xFFFFFF,
                     Collections.emptyList(),
-                    1,
+                    2,
                     false,
                     Collections.emptyList(),
                     Collections.singletonList("alpha"));
@@ -487,7 +486,7 @@ public class PhaseCFeaturesTest {
     public void dynamicBookThreadNameSweepDoesNotStarveOrPingPongSpin() throws Exception {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
-        TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
+        var inBus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_input_normal"));
         com.shiver.mmceu.hatch.TileHatchTickable outBus =
                 new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_output_normal"));
         FlatItemStorage inStore = inBus.findStorageHandler(FlatItemStorage.class);
@@ -579,7 +578,7 @@ public class PhaseCFeaturesTest {
     public void triggeredInputStallsReportsMissingInputSurvivesNbtAndResumes() throws Exception {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
-        TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
+        var inBus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_input_normal"));
         com.shiver.mmceu.hatch.TileHatchTickable outBus =
                 new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_output_normal"));
         FlatItemStorage inStore = inBus.findStorageHandler(FlatItemStorage.class);
@@ -684,7 +683,7 @@ public class PhaseCFeaturesTest {
     public void structuredItemTriggerEntersActiveTick() throws Exception {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
-        TileHatchStatic inBus = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
+        var inBus = new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_input_normal"));
         com.shiver.mmceu.hatch.TileHatchTickable outBus =
                 new com.shiver.mmceu.hatch.TileHatchTickable(hatches.getById("mmceu:item_output_normal"));
         FlatItemStorage inStore = inBus.findStorageHandler(FlatItemStorage.class);

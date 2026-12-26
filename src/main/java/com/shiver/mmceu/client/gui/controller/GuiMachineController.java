@@ -37,6 +37,20 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
 
     protected int scrollOffset;
     protected int maxScroll;
+    private boolean draggingStatus;
+    private int dragOffset;
+
+    private int thumbHeight() {
+        int visible = (int) ((PANEL_H - 6) / (10 * FONT_SCALE));
+        return Math.max(10, (PANEL_H - 4) * visible / (visible + maxScroll));
+    }
+
+    private void dragStatus(int y) {
+        int travel = Math.max(1, PANEL_H - 4 - thumbHeight());
+        int offset = Math.min(travel, Math.max(0, y - guiTop - PANEL_Y - 2 - dragOffset));
+        scrollOffset = Math.round((float) offset * maxScroll / travel);
+    }
+
     protected boolean controllerScrollHandled;
     protected final GuiControllerModeSelector selector;
     private boolean selectorPressed;
@@ -62,6 +76,23 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
     @Override
     protected void mouseClicked(int x, int y, int button) throws IOException {
         selectorPressed = selector.mouseClicked(x, y, button);
+        int x0 = guiLeft + statusPanelX() + PANEL_W - 4;
+        int dy = y - guiTop - PANEL_Y - 2;
+        if (button == 0
+                && !selectorPressed
+                && !selector.isOpen()
+                && maxScroll > 0
+                && x >= x0 - 2
+                && x <= x0 + 3
+                && dy >= 0
+                && dy < PANEL_H - 4) {
+            int h = thumbHeight();
+            int top = (PANEL_H - 4 - h) * scrollOffset / maxScroll;
+            dragOffset = dy >= top && dy < top + h ? dy - top : h / 2;
+            draggingStatus = true;
+            dragStatus(y);
+            return;
+        }
         if (!selectorPressed) {
             super.mouseClicked(x, y, button);
         }
@@ -69,6 +100,10 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
 
     @Override
     protected void mouseClickMove(int x, int y, int button, long elapsed) {
+        if (draggingStatus) {
+            dragStatus(y);
+            return;
+        }
         if (!selectorPressed && !selector.isOpen()) {
             super.mouseClickMove(x, y, button, elapsed);
         }
@@ -76,6 +111,10 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
 
     @Override
     protected void mouseReleased(int x, int y, int button) {
+        if (draggingStatus) {
+            draggingStatus = false;
+            return;
+        }
         if (!selectorPressed && !selector.isOpen()) {
             super.mouseReleased(x, y, button);
         }
@@ -311,7 +350,7 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
             int barTop = PANEL_Y + 2;
             int barH = PANEL_H - 4;
             Gui.drawRect(barX, barTop, barX + 2, barTop + barH, 0x55000000);
-            int thumbH = Math.max(10, barH * visibleLines / wrapped.size());
+            int thumbH = thumbHeight();
             int thumbY = barTop + (barH - thumbH) * scrollOffset / maxScroll;
             Gui.drawRect(barX, thumbY, barX + 2, thumbY + thumbH, 0xCCFFFFFF);
         }

@@ -331,12 +331,12 @@ public class HatchDefaultsAndConfigRegressionTest {
                             .findStorageHandler(MagicBuffer.class)
                             .capacity());
             assertEquals(
-                    44444L * 1_000_000L,
+                    10000L * 1_000_000L,
                     createTile(hatches.getById("starlight_input"))
                             .findStorageHandler(MagicBuffer.class)
                             .capacity());
             assertEquals(
-                    55555L,
+                    55555L * 1_000_000L,
                     createTile(hatches.getById("will_input"))
                             .findStorageHandler(MagicBuffer.class)
                             .capacity());
@@ -386,7 +386,7 @@ public class HatchDefaultsAndConfigRegressionTest {
             assertSame(fluidInternal, input.manualTank());
 
             assertEquals(500, fluidPipe.fill(new FluidStack(WATER, 500), true));
-            assertNull(fluidPipe.drain(500, true));
+            assertEquals(500, fluidPipe.drain(500, false).amount);
             assertFalse(gasPipe.canReceiveGas(EnumFacing.NORTH, testGas));
             assertEquals(0, gasPipe.receiveGas(EnumFacing.NORTH, new GasStack(testGas, 100), true));
             TransactionLog gasTx = new TransactionLog();
@@ -397,8 +397,8 @@ public class HatchDefaultsAndConfigRegressionTest {
             assertEquals(500, input.manualTank().drain(500, true).amount);
             assertTrue(gasPipe.canReceiveGas(EnumFacing.NORTH, testGas));
             assertEquals(300, gasPipe.receiveGas(EnumFacing.NORTH, new GasStack(testGas, 300), true));
-            assertFalse(gasPipe.canDrawGas(EnumFacing.NORTH, testGas));
-            assertNull(gasPipe.drawGas(EnumFacing.NORTH, 100, true));
+            assertTrue(gasPipe.canDrawGas(EnumFacing.NORTH, testGas));
+            assertEquals(100, gasPipe.drawGas(EnumFacing.NORTH, 100, false).amount);
 
             assertEquals(0, fluidPipe.fill(new FluidStack(WATER, 100), true));
             assertEquals(0, input.manualTank().fill(new FluidStack(WATER, 100), true));
@@ -419,8 +419,8 @@ public class HatchDefaultsAndConfigRegressionTest {
             TileHatchStatic output = new TileHatchStatic(hatches.getById("fluid_output_vacuum"));
             IFluidHandler outFluidPipe = output.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, null);
             IGasHandler outGasPipe = output.getCapability(Capabilities.GAS_HANDLER_CAPABILITY, null);
-            assertEquals(0, outFluidPipe.fill(new FluidStack(WATER, 100), true));
-            assertEquals(0, outGasPipe.receiveGas(EnumFacing.NORTH, new GasStack(testGas, 100), true));
+            assertEquals(100, outFluidPipe.fill(new FluidStack(WATER, 100), false));
+            assertEquals(100, outGasPipe.receiveGas(EnumFacing.NORTH, new GasStack(testGas, 100), false));
             assertEquals(25000, output.findStorageHandler(FlatGasStorage.class).fill(testGas, 25000, true));
             assertTrue(outGasPipe.canDrawGas(EnumFacing.NORTH, testGas));
             assertEquals(25000, outGasPipe.drawGas(EnumFacing.NORTH, 32000, true).amount);
@@ -478,7 +478,7 @@ public class HatchDefaultsAndConfigRegressionTest {
                         .findStorageHandler(MagicBuffer.class)
                         .capacity());
         assertEquals(
-                10000L,
+                10000L * 1_000_000L,
                 createTile(hatches.getById("will_input"))
                         .findStorageHandler(MagicBuffer.class)
                         .capacity());

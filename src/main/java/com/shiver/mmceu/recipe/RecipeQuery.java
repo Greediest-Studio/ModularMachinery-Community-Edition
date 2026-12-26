@@ -9,6 +9,7 @@ public final class RecipeQuery {
     public final ConditionContext context;
     public final ResolvedModifiers modifiers;
     public final int mode, cap;
+    int machineLimit = Integer.MAX_VALUE;
     public final long modeVersion;
     public final boolean ignoreOverflow;
 

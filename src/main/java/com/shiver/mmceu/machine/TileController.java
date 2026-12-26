@@ -36,17 +36,40 @@ public final class TileController extends ControllerBinding
 
     public TileController(
             MachineDefinition definition, EnumFacing facing, ResourceTypeRegistry types, RecipeDriver driver) {
+        controllerKind(definition.meta.factoryOnly || definition.meta.maxExecutionSlots > 1);
         bind(definition, facing, types, driver);
+    }
+
+    private NBTTagCompound modeMemory = new NBTTagCompound();
+
+    private void rememberModes() {
+        if (modes != null && structure != null) {
+            NBTTagCompound saved = new NBTTagCompound();
+            modes.write(saved);
+            modeMemory.setTag(machineId().toString(), saved);
+        }
+    }
+
+    private ModeState modesFor(MachineDefinition definition) {
+        ModeState state = new ModeState(definition.meta.modes, () -> changed(MODE));
+        state.read(modeMemory.getCompoundTag(definition.meta.id.toString()));
+        return state;
+    }
+
+    private int capacity(MachineDefinition definition) {
+        return isFactoryMachine()
+                ? Math.addExact(definition.meta.maxExecutionSlots, definition.meta.coreThreads.size())
+                : 1;
     }
 
     void bind(MachineDefinition definition, EnumFacing facing, ResourceTypeRegistry types, RecipeDriver driver) {
         this.driver = driver;
         color = definition.visual.displayColor;
-        modes = new ModeState(definition.meta.modes, () -> changed(MODE));
+        modes = modesFor(definition);
         hatches = new HatchBusIndex(types, this::hatchChanged, () -> driver.controlsChanged(this));
         modifiers = new ModifierLedger(types.size(), () -> changed(MODIFIERS));
         structure = new StructureHandle(definition, facing, hatches, modifiers, this);
-        pool = new ExecutionSlotPool(this, driver, definition.meta.maxExecutionSlots);
+        pool = new ExecutionSlotPool(this, driver, capacity(definition));
         driver.bound(this);
     }
 
@@ -97,6 +120,7 @@ public final class TileController extends ControllerBinding
     }
 
     void clearBinding() {
+        rememberModes();
         structure = null;
         driver = null;
         hatches = null;
@@ -157,7 +181,7 @@ public final class TileController extends ControllerBinding
     }
 
     public void setExtraThreadCount(int extra) {
-        if (pool != null) {
+        if (pool != null && isFactoryMachine()) {
             pool.setExtraCapacity(extra, scheduler);
         }
     }
@@ -253,13 +277,14 @@ public final class TileController extends ControllerBinding
             modifiers = new ModifierLedger(types.size(), () -> changed(MODIFIERS));
             structure.replaceResources(hatches, modifiers);
         }
+        rememberModes();
         structure.onRegistryReloaded(next, keep ? requested : ReloadPolicy.SAFE_CANCEL, index);
         if (replacement != null) {
-            if (slots().size() != replacement.meta.maxExecutionSlots) {
-                pool = new ExecutionSlotPool(this, driver, replacement.meta.maxExecutionSlots);
+            if (!keep || pool.baseCapacity() != capacity(replacement)) {
+                pool = new ExecutionSlotPool(this, driver, capacity(replacement));
             }
             if (!keep) {
-                modes = new ModeState(replacement.meta.modes, () -> changed(MODE));
+                modes = modesFor(replacement);
             }
             color = replacement.visual.displayColor;
         }
@@ -343,6 +368,18 @@ public final class TileController extends ControllerBinding
     private void hatchChanged() {
         if (!processing) {
             requestSearch();
+        }
+    }
+
+    void blueprintChanged() {
+        if (structure == null || structure.definition == null || !structure.definition.meta.requiresBlueprint) return;
+        if (!structure.canFormStructure() && structure.structureState() == StructureState.FORMED) {
+            structure.onStructureBroken(structure.diagnostic());
+        }
+        if (world != null && !world.isRemote && index != null) {
+            com.shiver.mmceu.structure.validation.StructureEventHook.forWorld(world)
+                    .validator()
+                    .requestRefresh(structure, true);
         }
     }
 
@@ -496,6 +533,9 @@ public final class TileController extends ControllerBinding
     @Override
     public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         writeBaseNbt(tag);
+        rememberModes();
+        tag.setTag("MachineModes", modeMemory.copy());
+        tag.setBoolean("FactoryController", isFactoryMachine());
         if (structure == null) {
             writePendingNbt(tag);
             return tag;
@@ -523,6 +563,8 @@ public final class TileController extends ControllerBinding
         }
         super.readFromNBT(tag);
         readMetaNbt(tag);
+        modeMemory = tag.getCompoundTag("MachineModes").copy();
+        if (structure == null && tag.hasKey("FactoryController")) controllerKind(tag.getBoolean("FactoryController"));
         clearPendingNbt();
         automatic = tag.getBoolean("AutoForm") && getBlueprintStack().isEmpty();
         if (!tag.hasKey("Machine")) {
@@ -535,7 +577,8 @@ public final class TileController extends ControllerBinding
         ResourceLocation id = NamespaceAliases.parse(tag.getString("Machine"));
         EnumFacing direction = EnumFacing.byHorizontalIndex(tag.getInteger("Facing"));
         if (structure == null) {
-            if (!BlockController.bind(this, id, direction)) {
+            // Saves predating the controller kind must wait for the actual block in onLoad.
+            if (!tag.hasKey("FactoryController") || !BlockController.bind(this, id, direction)) {
                 storePendingNbt(tag);
                 if (tag.hasKey("Color")) {
                     color = tag.getInteger("Color") & 0xffffff;

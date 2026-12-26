@@ -135,6 +135,7 @@ public class HatchSpecAndTileSplitTest {
             TileHatch tile = create(spec);
             assertEquals(spec.requiresTick(), tile instanceof ITickable);
             boolean expectedTick = spec.id().getPath().startsWith("item_output_")
+                    || spec.id().getPath().startsWith("item_input_")
                     || spec.id().getPath().startsWith("energy_output_");
             assertEquals("Unexpected tick policy for " + spec.id(), expectedTick, spec.requiresTick());
             if (tile instanceof ITickable) {
@@ -142,7 +143,7 @@ public class HatchSpecAndTileSplitTest {
             }
         }
         System.out.println("Built-in hatches static=" + (registry.size() - ticking) + " ticking=" + ticking);
-        assertEquals(15, ticking);
+        assertEquals(22, ticking);
         assertSame(registry.getById("item_input_big"), registry.getById("modularmachinery:item_input_big"));
         assertThrows(
                 IllegalStateException.class,
@@ -323,13 +324,9 @@ public class HatchSpecAndTileSplitTest {
                 var pipe = tile.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, EnumFacing.NORTH);
                 FluidStack bucket = new FluidStack(WATER, 1000);
                 assertEquals(1000, tank.fill(bucket, true));
-                if (tile.ioRole() == HatchRole.INPUT) {
-                    assertNull(pipe.drain(1000, true));
-                }
+                assertEquals(1000, pipe.drain(1000, true).amount);
+                assertEquals(1000, pipe.fill(bucket, true));
                 assertEquals(1000, tank.drain(1000, true).amount);
-                if (tile.ioRole() == HatchRole.OUTPUT) {
-                    assertEquals(0, pipe.fill(bucket, true));
-                }
                 assertSame(pipe, tile.getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, EnumFacing.NORTH));
             }
             var internal = new TileHatchStatic(HatchSpec.builder("private_tank")
@@ -411,7 +408,7 @@ public class HatchSpecAndTileSplitTest {
     }
 
     @Test
-    public void gasPipesAreDirectionalAndSpecialSlotsAndAllMeBuffersArePrivate() throws Exception {
+    public void ordinaryGasPipesAreBidirectionalAndSpecialSlotsAndAllMeBuffersArePrivate() throws Exception {
         Capability<IGasHandler> oldGas = Capabilities.GAS_HANDLER_CAPABILITY;
         Capability<IItemHandler> oldItem = CapabilityItemHandler.ITEM_HANDLER_CAPABILITY;
         Capability<IFluidHandler> oldFluid = CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY;
@@ -430,15 +427,15 @@ public class HatchSpecAndTileSplitTest {
             IGasHandler pipe = tile.getCapability(Capabilities.GAS_HANDLER_CAPABILITY, null);
             assertTrue(pipe.canReceiveGas(null, gas));
             assertEquals(80, pipe.receiveGas(null, new GasStack(gas, 80), true));
-            assertFalse(pipe.canDrawGas(null, gas));
-            assertNull(pipe.drawGas(null, 40, true));
+            assertTrue(pipe.canDrawGas(null, gas));
+            assertEquals(40, pipe.drawGas(null, 40, false).amount);
             List<FlatGasStorage> handlers = new ArrayList<>();
             tile.collectResourceHandlers(MekanismCompatPlugin.GAS, handlers);
             assertEquals(10, handlers.get(0).drain(gas, 10, true));
             tile.setIoRole(HatchRole.OUTPUT);
             assertSame(pipe, tile.getCapability(Capabilities.GAS_HANDLER_CAPABILITY, EnumFacing.UP));
-            assertFalse(pipe.canReceiveGas(null, gas));
-            assertEquals(0, pipe.receiveGas(null, new GasStack(gas, 10), true));
+            assertTrue(pipe.canReceiveGas(null, gas));
+            assertEquals(10, pipe.receiveGas(null, new GasStack(gas, 10), false));
             assertEquals(10, handlers.get(0).fill(gas, 10, true));
             assertTrue(pipe.canDrawGas(null, gas));
             assertEquals(80, pipe.drawGas(null, 100, true).amount);

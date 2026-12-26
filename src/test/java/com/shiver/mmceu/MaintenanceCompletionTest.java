@@ -317,7 +317,10 @@ public class MaintenanceCompletionTest {
             AutoIOBehavior.registerEnergyPushHook(FluxNetworksCompatPlugin.FLUX_PUSH_HOOK);
 
             AtomicInteger itemNeighborScans = new AtomicInteger();
-            TileHatchStatic neighborChest = new TileHatchStatic(hatches.getById("mmceu:item_input_normal"));
+            TileHatchStatic neighborChest = new TileHatchStatic(HatchSpec.builder("adjacent_chest")
+                    .role(HatchRole.INPUT)
+                    .behavior(com.shiver.mmceu.hatch.behavior.StorageBehaviors.items(9, 64))
+                    .build());
             long[] tick = {0};
             TileHatchTickable itemOut = new TileHatchTickable(hatches.getById("mmceu:item_output_normal")) {
                 @Override
@@ -675,14 +678,14 @@ public class MaintenanceCompletionTest {
         MachineController mc = ctDriver.controller();
         assertEquals(1, geoTile.slots().size());
         mc.setExtraThreadCount(2);
-        assertEquals(3, geoTile.slots().size());
-        assertEquals(2, mc.getExtraThreadCount());
+        assertEquals(1, geoTile.slots().size());
+        assertEquals(0, mc.getExtraThreadCount());
         NBTTagCompound savedCtrl = geoTile.writeToNBT(new NBTTagCompound());
         CraftTweakerDriver ctDriver2 = CraftTweakerIRBridge.GLOBAL.driver(emptyBook);
         TileController restoredCtrl = new TileController(geoDef, EnumFacing.NORTH, types, ctDriver2);
         restoredCtrl.readFromNBT(savedCtrl);
-        assertEquals(3, restoredCtrl.slots().size());
-        assertEquals(2, ctDriver2.controller().getExtraThreadCount());
+        assertEquals(1, restoredCtrl.slots().size());
+        assertEquals(0, ctDriver2.controller().getExtraThreadCount());
         ctDriver2.controller().setExtraThreadCount(0);
         assertEquals(1, restoredCtrl.slots().size());
 
@@ -890,6 +893,46 @@ public class MaintenanceCompletionTest {
             assertThrows(UnsupportedOperationException.class, ModContent.STATED_COMPONENTS::clear);
         } finally {
             lock.setBoolean(null, previous);
+        }
+    }
+
+    @Test
+    public void inputBusAdaptsToEachNeighborAndSkipsOtherBuses() throws Exception {
+        HatchRegistry hatches = new HatchRegistry();
+        BuiltinHatches.registerAll(hatches);
+        Capability<IItemHandler> previous = CapabilityItemHandler.ITEM_HANDLER_CAPABILITY;
+        try {
+            CapabilityItemHandler.ITEM_HANDLER_CAPABILITY = capToken(IItemHandler.class);
+            HatchSpec chest = HatchSpec.builder("adjacent_chest")
+                    .role(HatchRole.OUTPUT)
+                    .behavior(com.shiver.mmceu.hatch.behavior.StorageBehaviors.items(2, 64))
+                    .build();
+            TileHatchStatic first = new TileHatchStatic(chest), second = new TileHatchStatic(chest);
+            TileHatchTickable excluded = new TileHatchTickable(hatches.getById("mmceu:item_output_normal"));
+            first.findStorageHandler(FlatItemStorage.class).setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 7));
+            second.findStorageHandler(FlatItemStorage.class).setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 4));
+            excluded.findStorageHandler(FlatItemStorage.class).setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 2));
+            long[] tick = {60};
+            TileHatchTickable input = new TileHatchTickable(hatches.getById("mmceu:item_input_normal")) {
+                public long currentTick() {
+                    return tick[0];
+                }
+
+                public ICapabilityProvider neighbor(EnumFacing side) {
+                    if (side == EnumFacing.DOWN) return first;
+                    if (side == EnumFacing.UP) return second;
+                    return side == EnumFacing.WEST ? excluded : null;
+                }
+            };
+            input.update();
+            assertEquals(11, input.findStorageHandler(FlatItemStorage.class).countItemMeta(Items.IRON_INGOT, 0));
+            assertEquals(2, excluded.findStorageHandler(FlatItemStorage.class).countItemMeta(Items.IRON_INGOT, 0));
+            assertEquals(50, input.behavior(AutoIOBehavior.class).interval());
+            tick[0] = 100;
+            input.update();
+            assertEquals(60, input.behavior(AutoIOBehavior.class).interval());
+        } finally {
+            CapabilityItemHandler.ITEM_HANDLER_CAPABILITY = previous;
         }
     }
 }

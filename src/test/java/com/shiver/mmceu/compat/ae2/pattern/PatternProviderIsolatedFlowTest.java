@@ -193,6 +193,7 @@ public class PatternProviderIsolatedFlowTest {
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         HatchRegistry hatches = createHatches(types);
         TileHatchStatic providerTile = new TileHatchStatic(hatches.getById("mmceu:me_pattern_provider"));
+        providerTile.setPos(new net.minecraft.util.math.BlockPos(1, 0, 0));
         TileHatchTickable outBus = new TileHatchTickable(hatches.getById("mmceu:item_output_normal"));
         MockEndpoint endpoint = new MockEndpoint();
         connectOnline(providerTile, endpoint);
@@ -303,6 +304,20 @@ public class PatternProviderIsolatedFlowTest {
             assertTrue(
                     "Controller should have started recipe from slot 0",
                     ctrl.slots().get(0).active());
+            NBTTagCompound savedSlot = ctrl.writeToNBT(new NBTTagCompound())
+                    .getTagList("Slots", 10)
+                    .getCompoundTagAt(0);
+            assertEquals(providerTile.getPos().toLong(), savedSlot.getLong("ProviderPos"));
+            assertTrue(savedSlot.hasKey("ProviderSlot"));
+            assertEquals(0, savedSlot.getInteger("ProviderSlot"));
+            NBTTagCompound controllerSave = ctrl.writeToNBT(new NBTTagCompound());
+            NBTTagCompound providerSave = providerTile.writeToNBT(new NBTTagCompound());
+            ctrl.detach();
+            providerTile.readFromNBT(providerSave);
+            ctrl = new TileController(def, EnumFacing.NORTH, types, new CompiledRecipeDriver(book));
+            ctrl.readFromNBT(controllerSave);
+            ctrl.attach(f.scheduler, f.index, world);
+            while (f.index.pendingCount() > 0) assertTrue(f.validator.tick(world) > 0);
             assertTrue(
                     "Slot 0 must be marked running in PatternBlockingStateMachine",
                     provider.state().running(0));
@@ -342,5 +357,29 @@ public class PatternProviderIsolatedFlowTest {
                             Collections.emptyList()));
             ctrl.detach();
         }
+    }
+
+    @Test
+    public void drainedProviderKeepsCraftingLockAcrossLoadUntilExplicitReturn() {
+        HatchSpec spec = createHatches(new ResourceTypeRegistry()).getById("mmceu:me_pattern_provider");
+        TileHatchStatic tile = new TileHatchStatic(spec);
+        connectOnline(tile, new MockEndpoint());
+        MEPatternProviderBehavior provider = tile.behavior(MEPatternProviderBehavior.class);
+        assertTrue(provider.setMode(PatternBlockingStateMachine.Mode.CRAFTING_LOCK));
+        provider.table().setPattern(0, "iron");
+        assertTrue(provider.pushPattern(
+                0, "iron", Collections.singletonList(new ItemStack(Items.IRON_INGOT)), Collections.emptyList()));
+        assertEquals(
+                1, provider.table().existingItems().extractItem(0, 1, false).getCount());
+        assertTrue(provider.table().isEmpty());
+        provider.onControllerIdle();
+        TileHatchStatic restored = new TileHatchStatic(spec);
+        connectOnline(restored, new MockEndpoint());
+        restored.readFromNBT(tile.writeToNBT(new NBTTagCompound()));
+        MEPatternProviderBehavior loaded = restored.behavior(MEPatternProviderBehavior.class);
+        assertTrue(loaded.state().busy());
+        assertFalse(loaded.state().canAcceptPush(0, "iron", true, true));
+        assertTrue(loaded.flushResidualsToNetwork());
+        assertTrue(loaded.state().canAcceptPush(0, "iron", true, true));
     }
 }

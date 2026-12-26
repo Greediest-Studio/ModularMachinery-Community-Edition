@@ -4,6 +4,9 @@ import com.shiver.mmceu.assembly.AssemblyPlan.Target;
 import com.shiver.mmceu.assembly.StructureMaterialAggregator.Ingredient;
 import com.shiver.mmceu.assembly.source.CompositeMaterialSource;
 import com.shiver.mmceu.assembly.source.MaterialSource;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import javax.annotation.Nullable;
@@ -37,6 +40,20 @@ public final class AssemblySession {
     private final int ox, oy, oz;
     private final CompositeMaterialSource materials;
     private int processed, changed;
+
+    private static final class MaterialNeed {
+        final int firstCell;
+        int units;
+
+        MaterialNeed(int firstCell) {
+            this.firstCell = firstCell;
+        }
+    }
+
+    private final Map<Ingredient, MaterialNeed> required = new LinkedHashMap<>();
+    private int checked;
+    private boolean checking;
+    private Iterator<Map.Entry<Ingredient, MaterialNeed>> stock;
     private Status status = Status.RUNNING;
     private Shortage shortage;
 
@@ -59,6 +76,9 @@ public final class AssemblySession {
         this.materials = materials instanceof CompositeMaterialSource
                 ? (CompositeMaterialSource) materials
                 : new CompositeMaterialSource(Objects.requireNonNull(materials));
+        checking = !creativeMode
+                && mode == Mode.ASSEMBLE
+                && com.shiver.mmceu.core.config.MMCEUConfig.current.server.needAllBlocks;
         if (plan.size() == 0) {
             status = Status.COMPLETED;
         }
@@ -93,7 +113,27 @@ public final class AssemblySession {
 
     void step(AssemblyWorldAccess world) {
         boolean remove = mode == Mode.DISASSEMBLE;
-        int index = remove ? remaining() - 1 : processed;
+        if (checking && checked == plan.size()) {
+            if (stock == null) stock = required.entrySet().iterator();
+            if (stock.hasNext()) {
+                var entry = stock.next();
+                Ingredient material = entry.getKey();
+                int n = entry.getValue().units;
+                int available = material.isFluid()
+                        ? materials.extractFluid(material.fluidTemplate(), n, true)
+                        : materials.extractItem(material.itemTemplate(), n, true);
+                if (available < n) {
+                    status = Status.STOPPED_MISSING_MATERIAL;
+                    int i = entry.getValue().firstCell;
+                    shortage = new Shortage(ox + plan.x(i), oy + plan.y(i), oz + plan.z(i), material, n - available);
+                }
+                return;
+            }
+            checking = false;
+            required.clear();
+            stock = null;
+        }
+        int index = checking ? checked : remove ? remaining() - 1 : processed;
         int x = ox + plan.x(index), y = oy + plan.y(index), z = oz + plan.z(index);
         if (!world.isChunkLoaded(x >> 4, z >> 4)) {
             status = Status.STOPPED_CHUNK_UNLOADED;
@@ -106,13 +146,30 @@ public final class AssemblySession {
         NBTTagCompound tile = needTile ? world.getTileNbt(x, y, z) : null;
         boolean matches = target.matcher.match(actual, tile) == null;
         boolean needsEdit = remove ? matches && actual.getMaterial() != Material.AIR : !matches;
+        if (checking) {
+            if (needsEdit && world.isReplaceable(x, y, z)) {
+                if (target.material == null) {
+                    status = Status.STOPPED_UNSUPPORTED;
+                    return;
+                }
+                MaterialNeed need = required.get(target.material);
+                if (need == null) {
+                    need = new MaterialNeed(index);
+                    required.put(target.material, need);
+                }
+                need.units = Math.addExact(need.units, target.material.units());
+            }
+            checked++;
+            return;
+        }
         if (needsEdit) {
             if (!world.canPlayerEdit(playerId, x, y, z)) {
                 status = Status.STOPPED_PERMISSION;
                 return;
             }
             if (!remove && !world.isReplaceable(x, y, z)) {
-                status = Status.STOPPED_OBSTRUCTED;
+                world.skipped(playerId, x, y, z, false);
+                advance();
                 return;
             }
             if (!remove && target.matcher.match(target.state, target.nbt) != null) {
@@ -149,14 +206,19 @@ public final class AssemblySession {
                 return;
             }
             if (result > 0) {
-                status = remove ? Status.STOPPED_STORAGE_FULL : Status.STOPPED_MISSING_MATERIAL;
-                if (!remove) {
-                    shortage = new Shortage(x, y, z, material, result);
+                if (remove) status = Status.STOPPED_STORAGE_FULL;
+                else {
+                    world.skipped(playerId, x, y, z, true);
+                    advance();
                 }
                 return;
             }
             changed++;
         }
+        advance();
+    }
+
+    private void advance() {
         if (++processed == plan.size()) {
             status = Status.COMPLETED;
         }

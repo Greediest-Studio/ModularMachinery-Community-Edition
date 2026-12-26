@@ -9,12 +9,25 @@ public final class PatternBlockingStateMachine {
     public enum Mode {
         DEFAULT,
         BLOCKING_MODE,
+        CRAFTING_LOCK,
         SMART_BLOCKING,
         ISOLATED
     }
 
     private Mode mode;
     private String currentPattern;
+    private boolean busy;
+
+    public boolean busy() {
+        return busy;
+    }
+
+    public boolean completeCraft() {
+        boolean wasBusy = busy;
+        busy = false;
+        return wasBusy;
+    }
+
     private boolean returning;
     private final BitSet running = new BitSet();
 
@@ -65,6 +78,8 @@ public final class PatternBlockingStateMachine {
                 return true;
             case BLOCKING_MODE:
                 return anyBufferEmpty;
+            case CRAFTING_LOCK:
+                return !busy;
             case SMART_BLOCKING:
                 return anyBufferEmpty || patternKey.equals(currentPattern);
             case ISOLATED:
@@ -78,6 +93,7 @@ public final class PatternBlockingStateMachine {
         if (slot < 0 || patternKey == null || patternKey.trim().isEmpty()) {
             throw new IllegalArgumentException("Invalid pattern");
         }
+        if (mode == Mode.CRAFTING_LOCK) busy = true;
         if (mode == Mode.SMART_BLOCKING || mode == Mode.BLOCKING_MODE) {
             currentPattern = patternKey;
         }
@@ -100,6 +116,7 @@ public final class PatternBlockingStateMachine {
     }
 
     public void onResidualReturned() {
+        busy = false;
         onBuffersEmpty();
     }
 
@@ -111,6 +128,7 @@ public final class PatternBlockingStateMachine {
 
     public void writeToNbt(NBTTagCompound tag) {
         tag.setString("Mode", mode.name());
+        tag.setBoolean("CraftingBusy", busy);
         if (currentPattern != null) {
             tag.setString("CurrentPattern", currentPattern);
         }
@@ -119,6 +137,7 @@ public final class PatternBlockingStateMachine {
 
     public void readFromNbt(NBTTagCompound tag) {
         mode = tag.hasKey("Mode") ? Mode.valueOf(tag.getString("Mode")) : Mode.DEFAULT;
+        busy = mode == Mode.CRAFTING_LOCK && tag.getBoolean("CraftingBusy");
         currentPattern = tag.hasKey("CurrentPattern") ? tag.getString("CurrentPattern") : null;
         returning = tag.getBoolean("Returning");
         running.clear();

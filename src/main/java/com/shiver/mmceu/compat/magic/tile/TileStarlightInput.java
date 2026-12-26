@@ -77,14 +77,14 @@ public final class TileStarlightInput extends TileHatchTickable implements IStar
         if (amount > 0.001D && Double.isFinite(amount) && !isInvalid() && (world == null || !world.isRemote)) {
             MagicBuffer buffer = findStorageHandler(MagicBuffer.class);
             if (buffer != null) {
-                buffer.fill("", Math.round(amount * BEAM_FACTOR * buffer.type.scale), false);
+                buffer.fill("", (long) (int) (amount * BEAM_FACTOR) * buffer.type.scale, false);
             }
         }
     }
 
     public void collectPassive(MagicBuffer buffer) {
         long stored = buffer.amount();
-        long next = Math.round(stored * (double) 0.95F);
+        long next = Math.round((stored / buffer.type.scale) * 0.95F);
         int y = pos.getY();
         if (y > 40 && world.canSeeSky(pos.up())) {
             var sky = ConstellationSkyHandler.getInstance();
@@ -93,9 +93,10 @@ public final class TileStarlightInput extends TileHatchTickable implements IStar
                 float collect = 160F * dstr;
                 collect *= 0.6F + 0.4F * SkyCollectionHelper.getSkyNoiseDistribution(world, pos);
                 collect *= 0.2F + 0.8F * sky.getCurrentDaytimeDistribution(world);
-                next += Math.round((double) collect * buffer.type.scale);
+                next = Math.round(Math.min(10000F, next + collect));
             }
         }
+        next *= buffer.type.scale;
         if (next > stored) {
             buffer.fill("", next - stored, false);
         } else if (next < stored) {

@@ -31,12 +31,23 @@ public final class CompiledRulePipeline {
     }
 
     public CompiledRecipe apply(SharedRecipePrototype p) {
+        return apply(p, 0);
+    }
+
+    CompiledRecipe apply(SharedRecipePrototype p, int copyIndex) {
         for (AdapterRuleSpec r : removals) {
             if (r.matches(p)) {
                 return null;
             }
         }
-        CompiledRecipe.Builder out = new CompiledRecipe.Builder(binding.machine, p.adaptedId);
+        CompiledRecipe.Builder out = new CompiledRecipe.Builder(
+                binding.machine,
+                p.sourceRecipe == null
+                        ? p.adaptedId
+                        : new net.minecraft.util.ResourceLocation(
+                                "mmceu",
+                                p.recipeId.getPath() + ".copy." + binding.machine.getNamespace() + "."
+                                        + binding.machine.getPath() + "_" + copyIndex));
         Modifiers mods = new Modifiers(out);
         CompiledRecipe inherited = p.sourceRecipe;
         if (inherited != null) {
@@ -102,7 +113,7 @@ public final class CompiledRulePipeline {
                 .modes(mods.modes)
                 .jeiCategory(mods.category);
         for (int i = 0; i < p.size(); i++) {
-            RecipeRequirement<?, ?, ?> r = mods.rewrite(p.get(i));
+            RecipeRequirement<?, ?, ?> r = mods.rewrite(p.get(i), out, p.secondary.get(i));
             if (r != null) {
                 out.add(r);
             }
@@ -265,7 +276,7 @@ public final class CompiledRulePipeline {
             }
         }
 
-        RecipeRequirement<?, ?, ?> rewrite(RecipeRequirement<?, ?, ?> r) {
+        RecipeRequirement<?, ?, ?> rewrite(RecipeRequirement<?, ?, ?> r, CompiledRecipe.Builder out, Double secondary) {
             double factor = r.stack instanceof EnergyRequirementStack ? energy : r.io == INPUT ? input : output;
             if (replace != null
                     && (r.stack instanceof ItemRequirementStack || r.stack instanceof FluidRequirementStack)) {
@@ -275,7 +286,7 @@ public final class CompiledRulePipeline {
                     }
                 }
             }
-            if (factor == 1 && adjustments == null) {
+            if (factor == 1 && adjustments == null && secondary == null) {
                 return r;
             }
             if (!(r.stack instanceof RecipeStack)) {
@@ -307,11 +318,18 @@ public final class CompiledRulePipeline {
                         r, changed, item.spec.ingredientArray ? r.chance : chance(r.chance, chanceAdd, chanceScale));
             }
             double amount = (stack.amount() + add) * factor;
-            double chance = (r.chance + chanceAdd) * chanceScale;
+            double chance = ((secondary == null ? r.chance : secondary) + chanceAdd) * chanceScale;
             if (!Double.isFinite(amount) || amount >= 0x1p63) {
                 throw new ArithmeticException("Adapter amount overflow");
             }
             long count = Math.round(amount);
+            if (secondary != null && count > 0 && chance >= 1) {
+                if (!Double.isFinite(chance) || chance >= 0x1p63) throw new ArithmeticException("Invalid chance");
+                long copies = (long) chance;
+                out.add(resize(r, Math.multiplyExact(count, copies), 1));
+                chance -= copies;
+                if (chance == 0) return null;
+            }
             if (count == stack.amount() && chance == r.chance) {
                 return r;
             }

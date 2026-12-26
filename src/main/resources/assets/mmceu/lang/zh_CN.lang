@@ -262,7 +262,7 @@ tooltip.machinery.smartinterface.maxvalue=智能接口最大数值输入：%s
 tooltip.fluid_pertick.in=每 Tick 消耗：%smB
 tooltip.fluid_pertick.out=每 Tick 产出：%smB
 
-tooltip.constructtool.creative=创造模式用机械结构到 JSON 转换工具
+tooltip.constructtool.creative=将选区导出为机器结构 JSON
 
 tooltip.itembus.slot=1 格
 tooltip.itembus.slots=%s 格
@@ -280,9 +280,9 @@ tooltip.fluidhatch.tank.info=容积：%s mb
 tooltip.fluidhatch.tank.mek=接受 Mekanism 的气体
 
 tooltip.energyhatch.charge=当前储能：%s / %s %s
-tooltip.energyhatch.storage=储存 %s FE
-tooltip.energyhatch.out.transfer=最大传输 %s FE/t
-tooltip.energyhatch.in.accept=最大输入 %s FE/t
+tooltip.energyhatch.storage=储存 %s
+tooltip.energyhatch.out.transfer=最大传输 %s/t
+tooltip.energyhatch.in.accept=最大输入 %s/t
 
 
 item.mmceu.itemblueprint.name=机械蓝图
@@ -535,7 +535,7 @@ jei.mmceu.once=每批消耗一次
 jei.mmceu.pool=加权随机输出池
 jei.mmceu.alternatives=可选输入成员
 jei.mmceu.weight=权重 %s
-jei.mmceu.total=总计 %s FE
+jei.mmceu.total=总计 %s %s
 jei.mmceu.duration=耗时
 jei.mmceu.energy=能量
 jei.mmceu.item=物品
@@ -585,7 +585,7 @@ top.mmceu.me.online=在线
 top.mmceu.me.missing_channel=缺少频道
 top.mmceu.me.offline=离线
 
-command.mmceu.blueprint.usage=/mm-blueprint <机械ID> [give]
+command.mmceu.blueprint.usage=/mm-get_blueprint <机器名>
 command.mmceu.blueprint.not_found=未知机械：%s
 command.mmceu.blueprint.inventory_full=背包空间不足
 command.mmceu.blueprint.info=%s（%s） 固定格：%s  动态段：%s  并行上限：%s
@@ -618,7 +618,7 @@ tile.mmceu.upgrade_bus_elite.name=§b精英升级总线
 tile.mmceu.upgrade_bus_super.name=§5超级升级总线
 tile.mmceu.upgrade_bus_ultimate.name=§e终极升级总线
 top.mmceu.parallel_equalizer=均衡分配
-tooltip.constructtool.selection_hint=左键：选点1 | 右键：选点2 | 潜行+右键：导出 JSON | 右键空气：清空选区
+tooltip.constructtool.selection_hint=右键选两角，潜行右键控制器导出，潜行右键空气清空。木棍右键组装，潜行右键拆解。
 message.constructtool.pos1=已设置选区起点：(%s, %s, %s)
 message.constructtool.pos2=已设置选区终点：(%s, %s, %s)
 message.constructtool.cleared=已清空选区
@@ -629,3 +629,10 @@ command.mmceu.syntax.ok=MMCEU 语法校验通过：%s 台机械，%s 条 CT 配�
 command.mmceu.syntax.failed=MMCEU 语法校验失败：%s 台机械，%s 条 CT 配方（%s 个错误，%s 个警告）
 command.mmceu.syntax.diagnostic=%s
 gui.meitembus.stack_size.back=返回
+message.constructtool.busy=正在导出上一个选区。
+message.mmceu.assembly.skip_missing=跳过 (%s, %s, %s)，材料不足。
+message.mmceu.assembly.skip_blocked=跳过 (%s, %s, %s)，位置被占用。
+command.mmceu.syntax.machines=正在检查机器定义…
+command.mmceu.syntax.machine_result=已检查 %s 台机器，发现 %s 个错误。
+command.mmceu.syntax.recipes=正在检查 %s 条脚本配方及 %s 个适配器绑定…
+message.constructtool.dimension=请在选择两角的维度导出。

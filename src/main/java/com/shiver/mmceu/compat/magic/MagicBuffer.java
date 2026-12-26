@@ -14,7 +14,7 @@ import net.minecraft.nbt.NBTTagCompound;
 public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge, ChangeSource {
     static final StorageBehavior.NbtCodec<MagicBuffer> CODEC = new StorageBehavior.NbtCodec<MagicBuffer>() {
         public void write(MagicBuffer b, NBTTagCompound tag) {
-            if (b.type.detector || b.backend != null) {
+            if (b.type.detector || b.backend != null || b.will != null || b.source) {
                 return;
             }
             NBTTagCompound data = new NBTTagCompound();
@@ -25,7 +25,7 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
         public void read(MagicBuffer b, NBTTagCompound tag) {
             NBTTagCompound data = tag.getCompoundTag("Balances");
             b.values.clear();
-            if (b.backend != null) {
+            if (b.backend != null || b.will != null || b.source) {
                 b.liveKey = null;
                 return;
             }
@@ -55,6 +55,100 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
 
     private LiveBackend backend;
     private String liveKey;
+
+    // Starlight is an instantaneous signal, refreshed by successful recipe ticks.
+    private int hold;
+    private boolean source;
+
+    public void markSource() {
+        source = true;
+    }
+
+    public void updateSource() {
+        if (hold > 0) hold--;
+        else if (source && !values.isEmpty()) {
+            values.clear();
+            changed();
+        }
+    }
+
+    public interface WillBackend {
+        Object location();
+
+        Iterable<String> variants();
+
+        long balance(String key);
+
+        long move(String key, long delta, boolean execute);
+    }
+
+    WillBackend will;
+
+    void attachWill(WillBackend live) {
+        will = live;
+    }
+
+    void sampleWill() {
+        Map<String, Long> next = new HashMap<>();
+        for (String key : will.variants()) next.put(type.normalize(key), will.balance(key));
+        if (!values.equals(next)) {
+            values = next;
+            changed();
+        }
+    }
+
+    private long reserveWill(MagicResourceType.Cost c, long n, boolean output, TransactionLog tx) {
+        Object address = java.util.Arrays.asList(will.location(), c.variant);
+        WillChange change = tx.findShared(address, WillChange.class);
+        if (change == null) tx.record(change = new WillChange(address, c.variant));
+        long old = change.before + change.delta;
+        long moved = output
+                ? Math.min(n, Math.max(0L, c.ceiling() - old))
+                : Math.min(n, Math.max(0L, old - Math.max(0L, c.floor())));
+        if (moved == 0) return 0;
+        long next = change.delta + (output ? moved : -moved);
+        if (will.move(c.variant, next, false) != next) return 0;
+        change.delta = next;
+        return moved;
+    }
+
+    private final class WillChange implements TransactionLog.Action {
+        final Object address;
+        final String key;
+        final long before;
+        long delta, applied;
+
+        WillChange(Object address, String key) {
+            this.address = address;
+            this.key = key;
+            before = will.balance(key);
+        }
+
+        public Object owner() {
+            return address;
+        }
+
+        public void validate() {
+            if (delta != 0 && (will.balance(key) != before || will.move(key, delta, false) != delta))
+                throw new TransactionLog.TransferRejected("Will supply changed");
+        }
+
+        public void commit() {
+            if (delta == 0) return;
+            validate();
+            applied = will.move(key, delta, true);
+            if (applied != delta) throw new TransactionLog.TransferRejected("Incomplete will transfer");
+            sampleWill();
+        }
+
+        public void rollback() {
+            if (applied != 0) {
+                long restored = will.move(key, -applied, true);
+                sampleWill();
+                if (restored != -applied) throw new IllegalStateException("Incomplete will rollback");
+            }
+        }
+    }
 
     void attach(LiveBackend live) {
         backend = java.util.Objects.requireNonNull(live);
@@ -187,7 +281,7 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
     }
 
     private long move(String key, long n, boolean fill, boolean simulate) {
-        if (n <= 0 || type.detector || live()) {
+        if (n <= 0 || type.detector || live() || will != null) {
             return 0;
         }
         key = type.normalize(key);
@@ -200,6 +294,15 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
     }
 
     long reserve(MagicResourceType.Cost cost, long n, boolean output, TransactionLog tx) {
+        if (will != null) return reserveWill(cost, n, output, tx);
+        if (type.id().getPath().equals("starlight")) {
+            if (!output) return n; // The solver checks the threshold once at start.
+            Pending pulse = tx.find(this, Pending.class);
+            if (pulse == null) tx.record(pulse = new Pending());
+            pulse.next.put("", n);
+            pulse.refresh = true;
+            return n;
+        }
         if (live() && !cost.variant.equals(liveKey)) {
             return 0;
         }
@@ -215,14 +318,12 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
         long moved;
         long cap = capacity();
         if (output) {
-            long ceiling = live()
-                    ? Math.min(backend.maximumBalance(), cost.max)
-                    : cost.max == Integer.MAX_VALUE ? cap : Math.min(cap, cost.max);
+            long ceiling = live() ? Math.min(backend.maximumBalance(), cost.ceiling()) : Math.min(cap, cost.ceiling());
             if (old >= ceiling) {
                 return 0;
             }
             moved = Math.min(n, live() ? ceiling - old : Math.min(Math.max(0L, cap - sum(p.next)), ceiling - old));
-            if (old + moved < cost.min) {
+            if (old + moved < cost.floor() && cost.min != Integer.MIN_VALUE) {
                 return 0;
             }
         } else {
@@ -248,6 +349,8 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
         final Map<String, Long> before = values, next = new HashMap<>(values), inputs = new HashMap<>(values);
         final String key = liveKey;
         boolean installed;
+        boolean refresh;
+        final int previousHold = hold;
         long applied;
 
         public Object owner() {
@@ -272,7 +375,11 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
 
         public void commit() {
             validate();
-            if (before.equals(next)) {
+            if (refresh) {
+                hold = 2;
+                source = true;
+            }
+            if (!refresh && before.equals(next)) {
                 return;
             }
             if (backend != null) {
@@ -292,6 +399,7 @@ public final class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge
             if (applied != 0) {
                 backend.change(-applied);
             }
+            if (refresh) hold = previousHold;
             values = before;
             changed();
         }

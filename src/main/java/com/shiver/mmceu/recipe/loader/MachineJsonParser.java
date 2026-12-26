@@ -68,7 +68,7 @@ final class MachineJsonParser {
                 coreThreads.add(name);
             }
         }
-        int effectiveSlots = Math.max(factory ? slots : 1, coreThreads.size());
+        int effectiveSlots = factory ? slots : 1;
         MachineMeta meta = new MachineMeta(
                 id,
                 "machine." + id.getNamespace() + "." + id.getPath(),
@@ -120,9 +120,9 @@ final class MachineJsonParser {
         int defaultMaxParallel = Math.max(1, MMCEUConfig.current.parallel.maxMachineParallelism);
         int parallel = root.number("maxParallel", root.number("max-parallelism", defaultMaxParallel));
         int internal = root.number("internalParallelism", root.number("internal-parallelism", 1));
-        if (internal < 1) {
+        if (internal < 0) {
             throw root.field(root.has("internalParallelism") ? "internalParallelism" : "internal-parallelism")
-                    .error("Expected positive internal parallelism");
+                    .error("Expected nonnegative internal parallelism");
         }
         if (parallel < 1) {
             throw root.field(root.has("maxParallel") ? "maxParallel" : "max-parallelism")
@@ -131,7 +131,7 @@ final class MachineJsonParser {
         MachineBehaviorSpec behavior = new MachineBehaviorSpec(
                 root.flag("parallelizable", MMCEUConfig.current.parallel.machineParallelizeEnabledByDefault),
                 internal,
-                parallel,
+                Math.max(internal, parallel),
                 root.has("failure-action")
                         ? root.field("failure-action").choice(MachineBehaviorSpec.FailurePolicy.class)
                         : MachineBehaviorSpec.FailurePolicy.STILL,

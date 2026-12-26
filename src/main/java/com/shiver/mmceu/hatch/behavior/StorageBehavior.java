@@ -152,7 +152,10 @@ public class StorageBehavior<H> implements HatchBehavior {
             if (fluids == null) {
                 IFluidHandler storage = transport(BuiltinResources.FLUID);
                 if (storage != null) {
-                    fluids = DirectedStorage.fluids(ctx, storage);
+                    fluids = ctx.spec().id().getPath().startsWith("fluid_")
+                                    && ctx.spec().id().getNamespace().equals("mmceu")
+                            ? storage
+                            : DirectedStorage.fluids(ctx, storage);
                 }
             }
             return CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY.cast(fluids);

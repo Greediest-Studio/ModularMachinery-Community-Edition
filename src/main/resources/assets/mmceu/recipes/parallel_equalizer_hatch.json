@@ -13,8 +13,7 @@
       "item": "minecraft:redstone"
     },
     "C": {
-      "item": "mmceu:blockcasing",
-      "data": 0
+      "item": "mmceu:parallel_controller_normal"
     }
   },
   "result": {

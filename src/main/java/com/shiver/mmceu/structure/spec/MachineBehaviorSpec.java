@@ -124,7 +124,7 @@ public final class MachineBehaviorSpec {
             Map<String, SmartInfo> smartInfo) {
         this.smartInfo = Collections.unmodifiableMap(new LinkedHashMap<>(smartInfo));
         this.smartFailures = Collections.unmodifiableMap(new LinkedHashMap<>(smartFailures));
-        if (internalParallelism < 1 || maxParallelism < 1) {
+        if (internalParallelism < 0 || maxParallelism < 1) {
             throw new IllegalArgumentException("Invalid parallel limit");
         }
         this.parallelizable = parallelizable;

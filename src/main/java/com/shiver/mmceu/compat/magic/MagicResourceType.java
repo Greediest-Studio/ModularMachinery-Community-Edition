@@ -34,7 +34,7 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
     private MagicResourceType(String id) {
         super(id, MagicBuffer.class);
         detector = id.equals("constellation");
-        scale = id.equals("starlight") ? 1000000 : 1;
+        scale = id.equals("starlight") || id.equals("will") ? 1000000 : 1;
     }
 
     String normalize(String name) {
@@ -90,10 +90,18 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
             this.units = units;
         }
 
+        long floor() {
+            return min == Integer.MIN_VALUE ? 0L : (long) min * scale;
+        }
+
+        long ceiling() {
+            return max == Integer.MAX_VALUE ? Long.MAX_VALUE : (long) max * scale;
+        }
+
         long debit(long have, long requested, long minimumBalance) {
-            long floor = Math.max(minimumBalance, min == Integer.MIN_VALUE ? 0 : min);
+            long floor = Math.max(minimumBalance, floor());
             long moved = Math.min(requested, Math.max(0, have - floor));
-            return max != Integer.MAX_VALUE && have - moved > max ? 0 : moved;
+            return !id().getPath().equals("will") && max != Integer.MAX_VALUE && have - moved > ceiling() ? 0 : moved;
         }
 
         public String key() {
@@ -134,14 +142,16 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
     private static final class Ledger extends BaseLedger<String, Cost> {
         private final Map<String, LongArrayList> balances = new HashMap<>();
         private final Map<String, LongArrayList> floors = new HashMap<>();
-        private final boolean detector;
+        private final boolean detector, threshold;
+        private final java.util.Set<Object> sampled = new java.util.HashSet<>();
 
-        Ledger(boolean detector) {
+        Ledger(boolean detector, boolean threshold) {
+            this.threshold = threshold;
             this.detector = detector;
         }
 
         void add(MagicBuffer handler) {
-            if (include(handler)) {
+            if (include(handler) && (handler.will == null || sampled.add(handler.will.location()))) {
                 handler.balances().forEach((key, n) -> {
                     LongArrayList slots = balances.computeIfAbsent(key, ignored -> new LongArrayList(1));
                     if (handler.live()) {
@@ -159,6 +169,7 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
             super.clear();
             balances.clear();
             floors.clear();
+            sampled.clear();
         }
 
         @Override
@@ -190,6 +201,14 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
             LongArrayList slots = balances.get(cost.variant);
             if (slots == null) {
                 return 0;
+            }
+            if (threshold) {
+                long largest = 0;
+                for (int i = 0; i < slots.size(); i++) {
+                    largest = Math.max(largest, slots.getLong(i));
+                    if (largest >= requested) return requested;
+                }
+                return largest;
             }
             if (detector) {
                 return requested;
@@ -226,7 +245,7 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
 
     @Override
     public ResourceLedgerView<String, Cost> createLedgerView() {
-        return new Ledger(detector);
+        return new Ledger(detector, id().getPath().equals("starlight"));
     }
 
     @Override

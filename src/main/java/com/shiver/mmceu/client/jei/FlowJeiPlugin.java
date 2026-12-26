@@ -73,6 +73,7 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
     }
 
     private final Map<String, FlowRecipeCategory> categoriesByUid = new LinkedHashMap<>();
+    private final List<FlowRecipeCategory> machineCategories = new ArrayList<>();
     private final Map<String, List<FlowRecipeWrapper>> wrappersByCategory = new LinkedHashMap<>();
     private final List<StructurePreviewWrapper> previews = new ArrayList<>();
     private static FlowJeiPlugin active;
@@ -100,6 +101,7 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         IDrawable tankOverlay = gui.createDrawable(JEI_ICONS, 1, 1, 16, 16);
 
         categoriesByUid.clear();
+        machineCategories.clear();
         RegistrySnapshot current = RegistryHolder.GLOBAL.current();
         if (current != null) {
             for (MachineDefinition machine : current.machines.values()) {
@@ -108,12 +110,24 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         }
         FlowRecipeCategory fallback = new FlowRecipeCategory(
                 FlowRecipeCategory.FALLBACK_UID, "", blank, null, tankOverlay, null, "", ItemStack.EMPTY);
-        categoriesByUid.put(fallback.getUid(), fallback);
+        categoriesByUid.putIfAbsent(fallback.getUid(), fallback);
 
         for (FlowRecipeCategory category : categoriesByUid.values()) {
             registry.addRecipeCategories(category);
         }
         registry.addRecipeCategories(new StructurePreviewCategory(gui.createBlankDrawable(184, 220)));
+    }
+
+    private void addMachineCategory(FlowRecipeCategory category) {
+        machineCategories.add(category);
+        FlowRecipeCategory first = categoriesByUid.putIfAbsent(category.getUid(), category);
+        if (first != null) {
+            MMCEUMod.LOG.warn(
+                    "Machines {} and {} share JEI category {}. Using the first title and icon.",
+                    first.machineId(),
+                    category.machineId(),
+                    category.getUid());
+        }
     }
 
     private void registerMachineCategories(
@@ -124,10 +138,8 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
             @Nullable CompiledRecipeBook book) {
         String machineTitle = localizeMachineTitle(machine);
         String defaultUid = FlowRecipeCategory.uidFor(machine.meta.id, "");
-        categoriesByUid.put(
-                defaultUid,
-                new FlowRecipeCategory(
-                        defaultUid, machineTitle, blank, null, tankOverlay, machine.meta.id, "", ItemStack.EMPTY));
+        addMachineCategory(new FlowRecipeCategory(
+                defaultUid, machineTitle, blank, null, tankOverlay, machine.meta.id, "", ItemStack.EMPTY));
 
         Map<String, MachineMeta.JeiCategorySpec> subSpecs = new LinkedHashMap<>();
         for (MachineMeta.JeiCategorySpec spec : machine.meta.jeiCategories) {
@@ -148,16 +160,16 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
                 }
             }
         }
-        for (String subKey : allSubKeys) {
+        List<String> ordered = new ArrayList<>(allSubKeys);
+        ordered.sort(java.util.Comparator.comparingInt(k -> subSpecs.containsKey(k) ? subSpecs.get(k).priority : 0));
+        for (String subKey : ordered) {
             MachineMeta.JeiCategorySpec spec = subSpecs.get(subKey);
             String subUid = FlowRecipeCategory.uidFor(machine.meta.id, subKey);
             String title = localizeSubCategoryTitle(machine, machineTitle, subKey, spec);
             ItemStack iconStack = spec != null ? spec.icon : ItemStack.EMPTY;
             IDrawable icon = !iconStack.isEmpty() ? gui.createDrawableIngredient(iconStack) : null;
-            categoriesByUid.put(
-                    subUid,
-                    new FlowRecipeCategory(
-                            subUid, title, blank, icon, tankOverlay, machine.meta.id, subKey, iconStack));
+            addMachineCategory(new FlowRecipeCategory(
+                    subUid, title, blank, icon, tankOverlay, machine.meta.id, subKey, iconStack));
         }
     }
 
@@ -322,16 +334,17 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
 
         ItemStack controllerStack = new ItemStack(ModContent.CONTROLLER);
         registry.addRecipeCatalyst(controllerStack, StructurePreviewCategory.UID);
+        registry.addRecipeCatalyst(new ItemStack(ModContent.FACTORY_CONTROLLER), StructurePreviewCategory.UID);
 
         for (var block : ModContent.DEDICATED_CONTROLLERS) {
             registry.addRecipeCatalyst(
-                    new ItemStack(block), catalystCategories(block.boundMachineId(), categoriesByUid.values()));
+                    new ItemStack(block), catalystCategories(block.boundMachineId(), machineCategories));
         }
         NativeJeiResources.register(registry.getIngredientRegistry());
         boolean ae2Loaded = Loader.isModLoaded("appliedenergistics2");
         MEInputRecipeTransferHandler transferHandler = ae2Loaded ? new MEInputRecipeTransferHandler() : null;
 
-        for (FlowRecipeCategory category : categoriesByUid.values()) {
+        for (FlowRecipeCategory category : machineCategories) {
             String uid = category.getUid();
             if (!category.iconStack().isEmpty()) {
                 registry.addRecipeCatalyst(category.iconStack(), uid);
@@ -341,8 +354,9 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
                 ItemBlueprint.setAssociatedMachine(blueprint, category.machineId());
                 registry.addRecipeCatalyst(blueprint, uid);
             }
-            registry.addRecipeCatalyst(controllerStack, uid);
-            if (transferHandler != null) {
+        }
+        if (transferHandler != null) {
+            for (String uid : categoriesByUid.keySet()) {
                 registry.getRecipeTransferRegistry().addRecipeTransferHandler(transferHandler, uid);
             }
         }
