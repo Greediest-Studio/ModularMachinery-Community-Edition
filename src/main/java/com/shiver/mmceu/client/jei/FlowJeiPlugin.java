@@ -74,8 +74,9 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
 
     private final Map<String, FlowRecipeCategory> categoriesByUid = new LinkedHashMap<>();
     private final List<FlowRecipeCategory> machineCategories = new ArrayList<>();
+    private final Map<String, StructurePreviewCategory> previewCategoriesByUid = new LinkedHashMap<>();
     private final Map<String, List<FlowRecipeWrapper>> wrappersByCategory = new LinkedHashMap<>();
-    private final List<StructurePreviewWrapper> previews = new ArrayList<>();
+    private final Map<String, List<StructurePreviewWrapper>> previewsByCategory = new LinkedHashMap<>();
     private static FlowJeiPlugin active;
     private IJeiRuntime runtime;
     private long generation;
@@ -98,24 +99,68 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         }
         IGuiHelper gui = registry.getJeiHelpers().getGuiHelper();
         IDrawable blank = gui.createBlankDrawable(FlowRecipeLayout.WIDTH, FlowRecipeLayout.HEIGHT);
+        IDrawable previewBackground = gui.createBlankDrawable(184, 220);
         IDrawable tankOverlay = gui.createDrawable(JEI_ICONS, 1, 1, 16, 16);
 
         categoriesByUid.clear();
         machineCategories.clear();
+        previewCategoriesByUid.clear();
         RegistrySnapshot current = RegistryHolder.GLOBAL.current();
         if (current != null) {
             for (MachineDefinition machine : current.machines.values()) {
                 registerMachineCategories(gui, blank, tankOverlay, machine, current.books.get(machine.meta.id));
+                registerMachinePreviewCategory(gui, previewBackground, machine);
             }
         }
         FlowRecipeCategory fallback = new FlowRecipeCategory(
                 FlowRecipeCategory.FALLBACK_UID, "", blank, null, tankOverlay, null, "", ItemStack.EMPTY);
         categoriesByUid.putIfAbsent(fallback.getUid(), fallback);
 
+        StructurePreviewCategory previewFallback = new StructurePreviewCategory(previewBackground);
+        previewCategoriesByUid.putIfAbsent(previewFallback.getUid(), previewFallback);
+
         for (FlowRecipeCategory category : categoriesByUid.values()) {
             registry.addRecipeCategories(category);
         }
-        registry.addRecipeCategories(new StructurePreviewCategory(gui.createBlankDrawable(184, 220)));
+        for (StructurePreviewCategory category : previewCategoriesByUid.values()) {
+            registry.addRecipeCategories(category);
+        }
+    }
+
+    private void registerMachinePreviewCategory(
+            IGuiHelper gui, IDrawable previewBackground, MachineDefinition machine) {
+        String uid = StructurePreviewCategory.uidFor(machine.meta.id);
+        ItemStack iconStack = previewIconStack(machine.meta.id);
+        IDrawable icon = !iconStack.isEmpty() ? gui.createDrawableIngredient(iconStack) : null;
+        previewCategoriesByUid.putIfAbsent(
+                uid, new StructurePreviewCategory(uid, "", previewBackground, icon, machine.meta.id));
+    }
+
+    private static ItemStack previewIconStack(ResourceLocation machineId) {
+        ItemStack fallbackDedicated = ItemStack.EMPTY;
+        for (var block : ModContent.DEDICATED_CONTROLLERS) {
+            if (block != null && machineId.equals(block.boundMachineId())) {
+                ItemStack stack = new ItemStack(block);
+                if (!stack.isEmpty()) {
+                    if (!block.isFactory()) {
+                        return stack;
+                    }
+                    if (fallbackDedicated.isEmpty()) {
+                        fallbackDedicated = stack;
+                    }
+                }
+            }
+        }
+        if (!fallbackDedicated.isEmpty()) {
+            return fallbackDedicated;
+        }
+        net.minecraft.item.Item blueprint = ModContent.blueprint();
+        if (blueprint != null) {
+            ItemStack stack = new ItemStack(blueprint);
+            ItemBlueprint.setAssociatedMachine(stack, machineId);
+            return stack;
+        }
+        return ItemStack.EMPTY;
     }
 
     private void addMachineCategory(FlowRecipeCategory category) {
@@ -215,9 +260,22 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         return FlowRecipeCategory.FALLBACK_UID;
     }
 
+    static String resolvePreviewCategoryUid(@Nullable ResourceLocation machineId, Set<String> registeredPreviewUids) {
+        if (machineId == null) {
+            return StructurePreviewCategory.UID;
+        }
+        String specific = StructurePreviewCategory.uidFor(machineId);
+        return registeredPreviewUids.contains(specific) ? specific : StructurePreviewCategory.UID;
+    }
+
     static String[] catalystCategories(ResourceLocation machine, Iterable<FlowRecipeCategory> categories) {
+        return catalystCategories(machine, categories, Collections.singleton(StructurePreviewCategory.uidFor(machine)));
+    }
+
+    static String[] catalystCategories(
+            ResourceLocation machine, Iterable<FlowRecipeCategory> categories, Set<String> registeredPreviewUids) {
         Set<String> result = new LinkedHashSet<>();
-        result.add(StructurePreviewCategory.UID);
+        result.add(resolvePreviewCategoryUid(machine, registeredPreviewUids));
         for (FlowRecipeCategory category : categories) {
             if (machine.equals(category.machineId())) {
                 result.add(category.getUid());
@@ -333,12 +391,33 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         }
 
         ItemStack controllerStack = new ItemStack(ModContent.CONTROLLER);
+        ItemStack factoryControllerStack = new ItemStack(ModContent.FACTORY_CONTROLLER);
         registry.addRecipeCatalyst(controllerStack, StructurePreviewCategory.UID);
-        registry.addRecipeCatalyst(new ItemStack(ModContent.FACTORY_CONTROLLER), StructurePreviewCategory.UID);
+        registry.addRecipeCatalyst(factoryControllerStack, StructurePreviewCategory.UID);
 
+        Set<ResourceLocation> machinesWithDedicatedController = new LinkedHashSet<>();
         for (var block : ModContent.DEDICATED_CONTROLLERS) {
+            ResourceLocation machineId = block.boundMachineId();
+            if (machineId != null) {
+                machinesWithDedicatedController.add(machineId);
+            }
             registry.addRecipeCatalyst(
-                    new ItemStack(block), catalystCategories(block.boundMachineId(), machineCategories));
+                    new ItemStack(block),
+                    catalystCategories(machineId, machineCategories, previewCategoriesByUid.keySet()));
+        }
+        RegistrySnapshot current = RegistryHolder.GLOBAL.current();
+        for (StructurePreviewCategory previewCategory : previewCategoriesByUid.values()) {
+            ResourceLocation machineId = previewCategory.machineId();
+            if (machineId == null || machinesWithDedicatedController.contains(machineId)) {
+                continue;
+            }
+            MachineDefinition def = current == null ? null : current.machines.get(machineId);
+            if (def == null || !def.meta.factoryOnly) {
+                registry.addRecipeCatalyst(controllerStack, previewCategory.getUid());
+            }
+            if (def != null && (def.meta.hasFactory || def.meta.factoryOnly)) {
+                registry.addRecipeCatalyst(factoryControllerStack, previewCategory.getUid());
+            }
         }
         NativeJeiResources.register(registry.getIngredientRegistry());
         boolean ae2Loaded = Loader.isModLoaded("appliedenergistics2");
@@ -362,8 +441,7 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         }
 
         wrappersByCategory.clear();
-        previews.clear();
-        RegistrySnapshot current = RegistryHolder.GLOBAL.current();
+        previewsByCategory.clear();
         if (current != null) {
             populate(current);
         }
@@ -371,7 +449,9 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         for (Map.Entry<String, List<FlowRecipeWrapper>> entry : wrappersByCategory.entrySet()) {
             registry.addRecipes(entry.getValue(), entry.getKey());
         }
-        registry.addRecipes(previews, StructurePreviewCategory.UID);
+        for (Map.Entry<String, List<StructurePreviewWrapper>> entry : previewsByCategory.entrySet()) {
+            registry.addRecipes(entry.getValue(), entry.getKey());
+        }
     }
 
     private static final class MekGasGhostSupport {
@@ -426,7 +506,10 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
 
     private void populate(RegistrySnapshot current) {
         generation = current.snapshotVersion;
-        current.machines.values().forEach(machine -> previews.add(new StructurePreviewWrapper(machine)));
+        Set<String> registeredPreviews = previewCategoriesByUid.keySet();
+        current.machines.values().forEach(machine -> previewsByCategory
+                .computeIfAbsent(resolvePreviewCategoryUid(machine.meta.id, registeredPreviews), k -> new ArrayList<>())
+                .add(new StructurePreviewWrapper(machine)));
         Set<String> registered = categoriesByUid.keySet();
         for (CompiledRecipeBook book : current.books.values()) {
             for (int i = 0; i < book.size(); i++) {
@@ -470,14 +553,18 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
                     runtime.getRecipeRegistry().removeRecipe(wrapper, entry.getKey());
                 }
             }
-            for (StructurePreviewWrapper preview : previews) {
-                runtime.getRecipeRegistry().removeRecipe(preview, StructurePreviewCategory.UID);
+            for (Map.Entry<String, List<StructurePreviewWrapper>> entry : previewsByCategory.entrySet()) {
+                for (StructurePreviewWrapper preview : entry.getValue()) {
+                    runtime.getRecipeRegistry().removeRecipe(preview, entry.getKey());
+                }
             }
             wrappersByCategory.clear();
-            previews.clear();
+            previewsByCategory.clear();
             populate(next);
-            for (StructurePreviewWrapper preview : previews) {
-                runtime.getRecipeRegistry().addRecipe(preview, StructurePreviewCategory.UID);
+            for (Map.Entry<String, List<StructurePreviewWrapper>> entry : previewsByCategory.entrySet()) {
+                for (StructurePreviewWrapper preview : entry.getValue()) {
+                    runtime.getRecipeRegistry().addRecipe(preview, entry.getKey());
+                }
             }
             for (Map.Entry<String, List<FlowRecipeWrapper>> entry : wrappersByCategory.entrySet()) {
                 for (FlowRecipeWrapper wrapper : entry.getValue()) {

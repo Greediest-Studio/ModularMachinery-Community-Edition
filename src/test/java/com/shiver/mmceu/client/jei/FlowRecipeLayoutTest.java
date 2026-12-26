@@ -425,12 +425,29 @@ public class FlowRecipeLayoutTest {
         for (var block : controllers) {
             assertArrayEquals(
                     new String[] {
-                        StructurePreviewCategory.UID,
+                        StructurePreviewCategory.uidFor(id),
                         FlowRecipeCategory.uidFor(id, ""),
                         FlowRecipeCategory.uidFor(id, "smelting")
                     },
                     FlowJeiPlugin.catalystCategories(block.boundMachineId(), categories));
         }
+        assertEquals(StructurePreviewCategory.UID, FlowJeiPlugin.resolvePreviewCategoryUid(id, Collections.emptySet()));
+        assertEquals(
+                StructurePreviewCategory.uidFor(id),
+                FlowJeiPlugin.resolvePreviewCategoryUid(
+                        id, Collections.singleton(StructurePreviewCategory.uidFor(id))));
+        var otherControllers = com.shiver.mmceu.core.block.ModContent.buildDedicatedControllers(
+                new ResourceLocation("mmceu:other"), "Other", 0, false, false);
+        var allControllers = new ArrayList<com.shiver.mmceu.machine.BlockController>();
+        allControllers.addAll(controllers);
+        allControllers.addAll(otherControllers);
+        var blueprint = new com.shiver.mmceu.core.item.ItemBlueprint();
+        var previewOutputs = StructurePreviewWrapper.outputStacks(id, blueprint, allControllers);
+        assertEquals(1, previewOutputs.size());
+        assertEquals(id, com.shiver.mmceu.core.item.ItemBlueprint.getAssociatedMachineKey(previewOutputs.get(0)));
+        var previewOutputsWithItems = StructurePreviewWrapper.outputStacks(
+                id, blueprint, allControllers, block -> new ItemStack(net.minecraft.init.Items.IRON_INGOT));
+        assertEquals(3, previewOutputsWithItems.size());
     }
 
     private FlowRecipeCategory category(ResourceLocation id, String sub) {

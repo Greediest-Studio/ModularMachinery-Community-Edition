@@ -3,12 +3,15 @@ package com.shiver.mmceu.client.jei;
 import com.shiver.mmceu.client.preview.ui.*;
 import com.shiver.mmceu.core.block.ModContent;
 import com.shiver.mmceu.core.item.ItemBlueprint;
+import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
+import java.util.ArrayList;
 import java.util.List;
 import mezz.jei.api.ingredients.IIngredients;
 import mezz.jei.api.ingredients.VanillaTypes;
 import mezz.jei.api.recipe.IRecipeWrapper;
 import net.minecraft.client.Minecraft;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 public final class StructurePreviewWrapper implements IRecipeWrapper {
@@ -25,11 +28,44 @@ public final class StructurePreviewWrapper implements IRecipeWrapper {
         top = y;
     }
 
+    List<ItemStack> outputStacks() {
+        return outputStacks(machine.meta.id, ModContent.blueprint(), ModContent.DEDICATED_CONTROLLERS);
+    }
+
+    static List<ItemStack> outputStacks(
+            net.minecraft.util.ResourceLocation machineId,
+            Item blueprint,
+            Iterable<BlockController> dedicatedControllers) {
+        return outputStacks(machineId, blueprint, dedicatedControllers, ItemStack::new);
+    }
+
+    static List<ItemStack> outputStacks(
+            net.minecraft.util.ResourceLocation machineId,
+            Item blueprint,
+            Iterable<BlockController> dedicatedControllers,
+            java.util.function.Function<BlockController, ItemStack> controllerStackFactory) {
+        List<ItemStack> outputs = new ArrayList<>();
+        if (blueprint != null) {
+            ItemStack stack = new ItemStack(blueprint);
+            ItemBlueprint.setAssociatedMachine(stack, machineId);
+            outputs.add(stack);
+        }
+        if (dedicatedControllers != null) {
+            for (BlockController block : dedicatedControllers) {
+                if (block != null && machineId.equals(block.boundMachineId())) {
+                    ItemStack controllerStack = controllerStackFactory.apply(block);
+                    if (controllerStack != null && !controllerStack.isEmpty()) {
+                        outputs.add(controllerStack);
+                    }
+                }
+            }
+        }
+        return outputs;
+    }
+
     @Override
     public void getIngredients(IIngredients ingredients) {
-        ItemStack stack = new ItemStack(ModContent.blueprint());
-        ItemBlueprint.setAssociatedMachine(stack, machine.meta.id);
-        ingredients.setOutput(VanillaTypes.ITEM, stack);
+        ingredients.setOutputs(VanillaTypes.ITEM, outputStacks());
     }
 
     @Override

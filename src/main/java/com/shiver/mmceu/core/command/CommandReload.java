@@ -1,8 +1,8 @@
 package com.shiver.mmceu.core.command;
 
+import com.shiver.mmceu.MMCEUMod;
 import com.shiver.mmceu.recipe.loader.LoadReport;
 import java.util.function.Function;
-import java.util.logging.Logger;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.server.MinecraftServer;
@@ -36,18 +36,17 @@ public final class CommandReload extends CommandBase {
     }
 
     public static void report(ICommandSender sender, LoadReport report) {
-        Logger log = Logger.getLogger("mmceu");
         TextComponentTranslation summary = new TextComponentTranslation(
                 report.valid() ? "command.mmceu.reload.success" : "command.mmceu.reload.rejected",
                 report.errors,
                 report.warnings);
-        log.info(summary.getUnformattedText());
+        MMCEUMod.LOG.info(summary.getUnformattedText());
         if (sender != null) {
             sender.sendMessage(summary);
         }
         for (int i = 0; i < report.diagnostics.size(); i++) {
             String line = report.diagnostics.get(i).toString();
-            log.warning(line);
+            MMCEUMod.LOG.warn(line);
             if (sender != null && i < 5) {
                 sender.sendMessage(new TextComponentTranslation("command.mmceu.reload.diagnostic", line));
             }
