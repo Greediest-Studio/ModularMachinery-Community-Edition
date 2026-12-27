@@ -14,7 +14,6 @@ import com.shiver.mmceu.compat.ae2.pattern.MEPatternProviderBehavior;
 import com.shiver.mmceu.compat.ae2.pattern.PatternProviderTile;
 import com.shiver.mmceu.compat.ae2.pattern.PatternSlotTable;
 import com.shiver.mmceu.compat.crafttweaker.value.GeoMachineModel;
-import com.shiver.mmceu.compat.magic.MagicResourceType;
 import com.shiver.mmceu.compat.magic.tile.PktStarlight;
 import com.shiver.mmceu.core.command.CommandDiagnose;
 import com.shiver.mmceu.core.network.PktAssemblyReport;
@@ -39,8 +38,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
-import mezz.jei.api.gui.IGuiFluidStackGroup;
-import mezz.jei.api.gui.IGuiItemStackGroup;
 import mezz.jei.api.gui.IRecipeLayout;
 import mezz.jei.api.gui.ITooltipCallback;
 import net.minecraft.entity.Entity;
@@ -410,28 +407,8 @@ public class PreReleaseHardeningTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    public void jeiShowsNegativeMagicLowerBoundAndHidesRawNbtWithoutAdvancedTooltips() throws Exception {
-        Method optionsMethod = FlowRecipeWrapper.class.getDeclaredMethod(
-                "options", RecipeRequirement.class, java.util.function.BiFunction.class);
-        optionsMethod.setAccessible(true);
-        java.util.function.BiFunction<String, Object[], String> tr = (k, a) -> k + Arrays.toString(a);
-
-        MagicResourceType aura = MagicResourceType.of("aura");
-        RecipeRequirement<?, ?, ?> negBound =
-                new RecipeRequirement<>(aura, HatchRole.INPUT, aura.cost("overworld", 100, -500, Integer.MAX_VALUE));
-        List<String> negTips = (List<String>) optionsMethod.invoke(null, negBound, tr);
-        assertTrue(
-                "Negative lower bound must be shown: " + negTips,
-                negTips.stream().anyMatch(s -> s.contains("jei.mmceu.bounds[-500, 2147483647]")));
-
-        RecipeRequirement<?, ?, ?> unbounded = new RecipeRequirement<>(
-                aura, HatchRole.INPUT, aura.cost("overworld", 100, Integer.MIN_VALUE, Integer.MAX_VALUE));
-        List<String> unboundedTips = (List<String>) optionsMethod.invoke(null, unbounded, tr);
-        assertFalse(
-                "Unbounded magic cost should not show bounds: " + unboundedTips,
-                unboundedTips.stream().anyMatch(s -> s.contains("jei.mmceu.bounds")));
-
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public void jeiTooltipsFollowClassicFormatAndHideRawNbt() throws Exception {
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         BuiltinResources.registerAll(types);
         NBTTagCompound tag = new NBTTagCompound();
@@ -450,19 +427,33 @@ public class PreReleaseHardeningTest {
                         HatchRole.INPUT,
                         new FluidRequirementStack(FluidRegistry.WATER, tag.copy(), 1000)))
                 .build(types::ordinalOf);
+        com.shiver.mmceu.client.jei.FlowRecipeCategory category = new com.shiver.mmceu.client.jei.FlowRecipeCategory(
+                com.shiver.mmceu.client.jei.FlowRecipeCategory.uidFor(id, ""),
+                "Test",
+                null,
+                null,
+                id,
+                "",
+                ItemStack.EMPTY,
+                null,
+                java.util.Collections.singletonList(recipe));
         FlowRecipeWrapper wrapper = new FlowRecipeWrapper(recipe);
 
         AtomicReference<ITooltipCallback<ItemStack>> itemCb = new AtomicReference<>();
         AtomicReference<ITooltipCallback<FluidStack>> fluidCb = new AtomicReference<>();
-        IGuiItemStackGroup itemGroup = (IGuiItemStackGroup) Proxy.newProxyInstance(
-                getClass().getClassLoader(), new Class<?>[] {IGuiItemStackGroup.class}, (p, m, args) -> {
+        mezz.jei.api.gui.IGuiIngredientGroup itemGroup = (mezz.jei.api.gui.IGuiIngredientGroup) Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {mezz.jei.api.gui.IGuiIngredientGroup.class},
+                (p, m, args) -> {
                     if ("addTooltipCallback".equals(m.getName())) {
                         itemCb.set((ITooltipCallback<ItemStack>) args[0]);
                     }
                     return null;
                 });
-        IGuiFluidStackGroup fluidGroup = (IGuiFluidStackGroup) Proxy.newProxyInstance(
-                getClass().getClassLoader(), new Class<?>[] {IGuiFluidStackGroup.class}, (p, m, args) -> {
+        mezz.jei.api.gui.IGuiIngredientGroup fluidGroup = (mezz.jei.api.gui.IGuiIngredientGroup) Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {mezz.jei.api.gui.IGuiIngredientGroup.class},
+                (p, m, args) -> {
                     if ("addTooltipCallback".equals(m.getName())) {
                         fluidCb.set((ITooltipCallback<FluidStack>) args[0]);
                     }
@@ -470,32 +461,36 @@ public class PreReleaseHardeningTest {
                 });
         IRecipeLayout layout = (IRecipeLayout) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {IRecipeLayout.class}, (p, m, args) -> {
-                    if ("getItemStacks".equals(m.getName())) {
-                        return itemGroup;
-                    }
-                    if ("getFluidStacks".equals(m.getName())) {
-                        return fluidGroup;
+                    if ("getIngredientsGroup".equals(m.getName())) {
+                        if (args[0] == ItemStack.class) {
+                            return itemGroup;
+                        }
+                        if (args[0] == FluidStack.class) {
+                            return fluidGroup;
+                        }
                     }
                     return null;
                 });
+        mezz.jei.api.ingredients.IIngredients emptyIngredients =
+                (mezz.jei.api.ingredients.IIngredients) Proxy.newProxyInstance(
+                        getClass().getClassLoader(),
+                        new Class<?>[] {mezz.jei.api.ingredients.IIngredients.class},
+                        (p, m, args) -> null);
 
-        Method bind = FlowRecipeWrapper.class.getDeclaredMethod(
-                "bindJeiSlots", IRecipeLayout.class, mezz.jei.api.gui.IDrawable.class);
-        bind.setAccessible(true);
-        bind.invoke(wrapper, layout, null);
+        category.setRecipe(layout, wrapper, emptyIngredients);
         assertNotNull(itemCb.get());
         assertNotNull(fluidCb.get());
 
         List<String> itemTips = new ArrayList<>();
         itemCb.get().onTooltip(0, true, nbtItem, itemTips);
         assertFalse(
-                "Item callback should not append raw NBT when F3+H is off: " + itemTips,
+                "Item callback should not append raw NBT: " + itemTips,
                 itemTips.stream().anyMatch(s -> s.contains("secret_nbt")));
 
         List<String> fluidTips = new ArrayList<>();
         fluidCb.get().onTooltip(0, true, nbtFluid, fluidTips);
         assertFalse(
-                "Fluid callback should not append raw NBT when F3+H is off: " + fluidTips,
+                "Fluid callback should not append raw NBT: " + fluidTips,
                 fluidTips.stream().anyMatch(s -> s.contains("secret_nbt")));
     }
 

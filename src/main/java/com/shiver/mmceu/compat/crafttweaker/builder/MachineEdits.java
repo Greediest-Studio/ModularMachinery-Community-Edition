@@ -79,7 +79,9 @@ final class MachineEdits {
                             type.getValueInfo(),
                             type.getFooterInfo(),
                             type.getDefaultValue(),
-                            type.getPriority()));
+                            type.getPriority(),
+                            type.getJeiTooltip(),
+                            type.getJeiTooltipArgsCount()));
             if (!type.getNotEqualMessage().isEmpty()) {
                 messages.put(key, type.getNotEqualMessage());
             }

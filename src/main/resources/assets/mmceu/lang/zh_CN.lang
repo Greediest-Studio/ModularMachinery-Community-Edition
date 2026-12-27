@@ -248,6 +248,10 @@ tooltip.machinery.energy.in=能量消耗：
 tooltip.machinery.energy.out=能量产出：
 tooltip.machinery.energy.tick=%s %s/t
 tooltip.machinery.energy.total=总计：%s %s
+tooltip.energy.type.fe=FE
+tooltip.energy.type.rf=RF
+tooltip.energy.type.ic2_eu=EU
+tooltip.energy.type.gt_eu=EU
 
 tooltip.machinery.smartinterface.value=智能接口数值输入：%s
 tooltip.machinery.smartinterface.minvalue=智能接口最小数值输入：%s
@@ -303,6 +307,10 @@ tile.mmceu.parallel_equalizer_hatch.tip=将机器的并行数平均分配给工�
 tile.mmceu.blockupgradebus.tip=最多可以放置 §a%s§7 种不同的升级。
 
 info.modularmachinery.lifeessence=生命源质
+info.modularmachinery.lp=LP
+info.modularmachinery.lppertick=LP/t
+info.modularmachinery.impetus=元动：%s
+error.modularmachinery.requirement.constellation.unknown=星座未知
 
 
 key.categories.mmce.world_preview=模块化机械：世界结构投影

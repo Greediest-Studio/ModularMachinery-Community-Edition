@@ -28,20 +28,33 @@ public final class MachineBehaviorSpec {
     public final Map<String, SmartInfo> smartInfo;
 
     public static final class SmartInfo {
-        public final String headerInfo, valueInfo, footerInfo;
+        public final String headerInfo, valueInfo, footerInfo, jeiTooltip;
         public final float defaultValue;
-        public final int priority;
+        public final int priority, jeiTooltipArgsCount;
 
         public SmartInfo(String header, String value, String footer, float defaultValue) {
-            this(header, value, footer, defaultValue, 0);
+            this(header, value, footer, defaultValue, 0, "", 2);
         }
 
         public SmartInfo(String header, String value, String footer, float defaultValue, int priority) {
+            this(header, value, footer, defaultValue, priority, "", 2);
+        }
+
+        public SmartInfo(
+                String header,
+                String value,
+                String footer,
+                float defaultValue,
+                int priority,
+                String jeiTooltip,
+                int jeiTooltipArgsCount) {
             this.priority = priority;
             this.headerInfo = header == null ? "" : header;
             this.valueInfo = value == null ? "" : value;
             this.footerInfo = footer == null ? "" : footer;
             this.defaultValue = defaultValue;
+            this.jeiTooltip = jeiTooltip == null ? "" : jeiTooltip;
+            this.jeiTooltipArgsCount = jeiTooltipArgsCount;
         }
     }
 

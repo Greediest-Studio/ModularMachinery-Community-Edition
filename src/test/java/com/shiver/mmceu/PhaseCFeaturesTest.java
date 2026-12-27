@@ -12,7 +12,7 @@ import com.shiver.mmceu.api.structure.FunctionalSlotKind;
 import com.shiver.mmceu.api.structure.StructureAccess;
 import com.shiver.mmceu.client.jei.FlowJeiPlugin;
 import com.shiver.mmceu.client.jei.FlowRecipeCategory;
-import com.shiver.mmceu.client.jei.FlowRecipeModel;
+import com.shiver.mmceu.client.jei.RecipeRequirementTips;
 import com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder;
 import com.shiver.mmceu.compat.crafttweaker.builder.RecipePrimer;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
@@ -350,8 +350,9 @@ public class PhaseCFeaturesTest {
         assertEquals("core_a", fromPrimer.threadName);
         assertEquals(Arrays.asList("tip.line.1", "tip.line.2"), fromPrimer.tooltips);
         assertTrue(fromPrimer.output(0).get(0).ignoreOutputCheck);
-        FlowRecipeModel model = new FlowRecipeModel(fromPrimer);
-        assertEquals(Arrays.asList("[tip.line.1]", "[tip.line.2]"), model.formatCustomTooltips(s -> "[" + s + "]"));
+        assertEquals(
+                Arrays.asList("[tip.line.1]", "[tip.line.2]"),
+                RecipeRequirementTips.formatRecipeTooltips(fromPrimer, s -> "[" + s + "]"));
 
         Path tmp = Files.createTempDirectory("mmceu-c-json");
         Path machines = Files.createDirectories(tmp.resolve("machinery"));

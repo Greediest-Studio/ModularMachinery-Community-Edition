@@ -248,6 +248,10 @@ tooltip.machinery.energy.in=Required Energy:
 tooltip.machinery.energy.out=Produced Energy:
 tooltip.machinery.energy.tick=%s %s/t
 tooltip.machinery.energy.total=Total：%s %s
+tooltip.energy.type.fe=FE
+tooltip.energy.type.rf=RF
+tooltip.energy.type.ic2_eu=EU
+tooltip.energy.type.gt_eu=EU
 
 tooltip.machinery.smartinterface.value=Smart Interface Number Input：%s
 tooltip.machinery.smartinterface.minvalue=Smart Interface Min Number Input：%s
@@ -301,6 +305,10 @@ tile.mmceu.parallel_equalizer_hatch.tip=Divides the machine's parallelism evenly
 tile.mmceu.blockupgradebus.tip=Up to §a%s§7 different upgrades can be placed.
 
 info.modularmachinery.lifeessence=Life Essence
+info.modularmachinery.lp=LP
+info.modularmachinery.lppertick=LP per Tick
+info.modularmachinery.impetus=Impetus: %s
+error.modularmachinery.requirement.constellation.unknown=Unknown Constellation
 
 key.categories.mmce.world_preview=Modular Machinery: World Preview
 key.mmce.world_preview.rotate=Rotate World Preview 90°
