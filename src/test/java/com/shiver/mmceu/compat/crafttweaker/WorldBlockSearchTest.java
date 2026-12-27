@@ -4,27 +4,23 @@ import static com.shiver.mmceu.compat.crafttweaker.WorldBlockSearch.findAllLoade
 import static com.shiver.mmceu.compat.crafttweaker.WorldBlockSearch.findLoadedBlock;
 import static org.junit.Assert.*;
 
+import com.shiver.mmceu.LoadedChunkWorld;
 import crafttweaker.api.world.IBlockPos;
 import crafttweaker.api.world.IWorld;
 import crafttweaker.mc1120.world.MCBlockPos;
 import crafttweaker.mc1120.world.MCWorld;
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.profiler.Profiler;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
-import net.minecraft.world.World;
-import net.minecraft.world.WorldProviderSurface;
+import net.minecraft.world.WorldType;
 import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.IChunkProvider;
-import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
-import net.minecraft.world.storage.WorldInfo;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -32,62 +28,6 @@ public class WorldBlockSearchTest {
     @BeforeClass
     public static void init() {
         Bootstrap.register();
-    }
-
-    private static final class LoadedWorld extends World {
-        final Map<Long, Chunk> chunks = new HashMap<>();
-        int lookups;
-
-        LoadedWorld() {
-            super(null, new WorldInfo(new NBTTagCompound()), new WorldProviderSurface(), new Profiler(), false);
-            chunkProvider = createChunkProvider();
-        }
-
-        void put(int x, int y, int z, IBlockState state) {
-            Chunk chunk =
-                    chunks.computeIfAbsent(ChunkPos.asLong(x >> 4, z >> 4), key -> new Chunk(this, x >> 4, z >> 4));
-            ExtendedBlockStorage[] sections = chunk.getBlockStorageArray();
-            if (sections[y >> 4] == null) {
-                sections[y >> 4] = new ExtendedBlockStorage(y & ~15, false);
-            }
-            sections[y >> 4].set(x & 15, y & 15, z & 15, state);
-        }
-
-        @Override
-        protected IChunkProvider createChunkProvider() {
-            return new IChunkProvider() {
-                @Override
-                public Chunk getLoadedChunk(int x, int z) {
-                    lookups++;
-                    return chunks.get(ChunkPos.asLong(x, z));
-                }
-
-                @Override
-                public Chunk provideChunk(int x, int z) {
-                    throw new AssertionError("Must not load chunks");
-                }
-
-                @Override
-                public boolean tick() {
-                    throw new AssertionError();
-                }
-
-                @Override
-                public String makeString() {
-                    return "test";
-                }
-
-                @Override
-                public boolean isChunkGeneratedAt(int x, int z) {
-                    throw new AssertionError();
-                }
-            };
-        }
-
-        @Override
-        protected boolean isChunkLoaded(int x, int z, boolean empty) {
-            return chunks.containsKey(ChunkPos.asLong(x, z));
-        }
     }
 
     private static IBlockPos pos(int x, int y, int z) {
@@ -100,7 +40,7 @@ public class WorldBlockSearchTest {
 
     @Test
     public void skipsMissingColumnsAndStopsAfterFirstMatchIncludingNegativeCoordinates() {
-        LoadedWorld world = new LoadedWorld();
+        LoadedChunkWorld world = new LoadedChunkWorld();
         IWorld source = new MCWorld(world);
         world.put(-1, 79, 0, Blocks.GOLD_BLOCK.getDefaultState());
         world.put(1, 65, 1, Blocks.GOLD_BLOCK.getDefaultState());
@@ -115,7 +55,7 @@ public class WorldBlockSearchTest {
 
     @Test
     public void distinguishesEmptySectionsFromMissingChunksAndClipsHeight() {
-        LoadedWorld world = new LoadedWorld();
+        LoadedChunkWorld world = new LoadedChunkWorld();
         IWorld source = new MCWorld(world);
         world.put(0, 255, 0, Blocks.IRON_BLOCK.getDefaultState());
         IBlockPos a = pos(0, Integer.MIN_VALUE, 0), b = pos(0, Integer.MAX_VALUE, 0);
@@ -127,7 +67,7 @@ public class WorldBlockSearchTest {
 
     @Test
     public void recognizesDifferentStatesOfOneBlockAndRefreshesAfterSameTickChanges() {
-        LoadedWorld world = new LoadedWorld();
+        LoadedChunkWorld world = new LoadedChunkWorld();
         IWorld source = new MCWorld(world);
         IBlockPos a = pos(0, 60, 0), b = pos(15, 79, 15);
         world.put(1, 63, 0, Blocks.WOOL.getStateFromMeta(2));
@@ -150,7 +90,7 @@ public class WorldBlockSearchTest {
 
     @Test
     public void collectsEveryMatchInFirstHitOrderAcrossLoadedChunks() {
-        LoadedWorld world = new LoadedWorld();
+        LoadedChunkWorld world = new LoadedChunkWorld();
         IWorld source = new MCWorld(world);
         IBlockPos a = pos(-2, 64, -1), b = pos(1, 65, 0);
         world.put(-2, 65, 0, Blocks.WOOL.getStateFromMeta(5));
@@ -188,7 +128,7 @@ public class WorldBlockSearchTest {
 
     @Test
     public void collectsAirFromClippedEmptySectionsButNeverFromMissingChunks() {
-        LoadedWorld world = new LoadedWorld();
+        LoadedChunkWorld world = new LoadedChunkWorld();
         IWorld source = new MCWorld(world);
         world.put(15, 32, 1, Blocks.WOOL.getStateFromMeta(5));
         IBlockPos a = pos(14, -1, 0), b = pos(16, 32, 1);
@@ -217,8 +157,104 @@ public class WorldBlockSearchTest {
     }
 
     @Test
+    public void scriptOnlySeesCurrentInRangeStatesUpToFirstHit() {
+        LoadedChunkWorld world = new LoadedChunkWorld();
+        IWorld source = new MCWorld(world);
+        world.put(-15, 64, 0, Blocks.WOOL.getStateFromMeta(12));
+        world.put(-14, 64, 0, Blocks.WOOL.getStateFromMeta(10));
+        world.put(-14, 64, 0, Blocks.WOOL.getStateFromMeta(7));
+        world.put(-13, 64, 0, Blocks.WOOL.getStateFromMeta(2));
+        world.put(-12, 64, 0, Blocks.WOOL.getStateFromMeta(7));
+        world.put(-11, 64, 0, Blocks.WOOL.getStateFromMeta(8));
+        List<Integer> calls = new ArrayList<>();
+        IBlockPos a = pos(-14, 64, 0), b = pos(-11, 64, 0);
+        assertEquals(
+                -13,
+                findLoadedBlock(source, a, b, state -> {
+                            calls.add(state.getMeta());
+                            return state.getMeta() == 2;
+                        })
+                        .getX());
+        assertEquals(Arrays.asList(7, 2), calls);
+        calls.clear();
+        assertEquals(
+                4,
+                findAllLoadedBlocks(source, a, b, state -> {
+                            calls.add(state.getMeta());
+                            return true;
+                        })
+                        .length);
+        assertEquals(Arrays.asList(7, 2, 8), calls);
+    }
+
+    @Test
+    public void growingPaletteAndWordBoundariesAgreeWithChunkReads() {
+        LoadedChunkWorld world = new LoadedChunkWorld();
+        IWorld source = new MCWorld(world);
+        List<IBlockState> states = new ArrayList<>();
+        for (Block block : Block.REGISTRY) {
+            if (block != Blocks.AIR && block != Blocks.WOOL) states.add(block.getDefaultState());
+            if (states.size() == 128) break;
+        }
+        Chunk chunk = new Chunk(world, -1, -1);
+        world.chunks.put(ChunkPos.asLong(-1, -1), chunk);
+        IBlockPos a = pos(-15, 32, -16), b = pos(-1, 47, -1);
+        for (int distinct : new int[] {14, 15, 31, 63, 127}) {
+            for (int i = 0; i < distinct; i++) {
+                world.put(-16 + (i & 15), 32, -16 + (i >>> 4), states.get(i));
+            }
+            for (int i = 256; i < 4096; i++) {
+                world.put(
+                        -16 + (i & 15),
+                        32 + (i >>> 8),
+                        -16 + ((i >>> 4) & 15),
+                        i % 3 == 0 ? Blocks.WOOL.getStateFromMeta(3) : states.get(i % distinct));
+            }
+            List<BlockPos> expected = new ArrayList<>();
+            List<BlockPos> metaThree = new ArrayList<>();
+            for (int y = 32; y <= 47; y++) {
+                for (int z = -16; z < 0; z++) {
+                    for (int x = -15; x < 0; x++) {
+                        IBlockState stored = chunk.getBlockState(x, y, z);
+                        if (stored.getBlock().getMetaFromState(stored) == 3) {
+                            metaThree.add(new BlockPos(x, y, z));
+                        }
+                        if (stored.getBlock() == Blocks.WOOL) {
+                            expected.add(new BlockPos(x, y, z));
+                        }
+                    }
+                }
+            }
+            assertArrayEquals(expected.toArray(), nativePositions(findAllLoadedBlocks(source, a, b, "minecraft:wool")));
+            assertArrayEquals(
+                    metaThree.toArray(),
+                    nativePositions(findAllLoadedBlocks(source, a, b, state -> state.getMeta() == 3)));
+            assertEquals(expected.get(0), nativePos(findLoadedBlock(source, b, a, "minecraft:wool")));
+        }
+    }
+
+    @Test
+    public void syntheticChunkAndDebugWorldUseTheirPublicStates() {
+        LoadedChunkWorld world = new LoadedChunkWorld();
+        IWorld source = new MCWorld(world);
+        world.chunks.put(0L, new Chunk(world, 0, 0) {
+            @Override
+            public IBlockState getBlockState(int x, int y, int z) {
+                return Blocks.GOLD_BLOCK.getDefaultState();
+            }
+        });
+        IBlockPos p = pos(1, 60, 2);
+        assertEquals(1, findAllLoadedBlocks(source, p, p, "minecraft:gold_block").length);
+        world.chunks.put(0L, new Chunk(world, 0, 0));
+        world.getWorldInfo().setTerrainType(WorldType.DEBUG_ALL_BLOCK_STATES);
+        world.put(1, 60, 2, Blocks.GOLD_BLOCK.getDefaultState());
+        assertNotNull(findLoadedBlock(source, p, p, "minecraft:barrier"));
+        assertNull(findLoadedBlock(source, p, p, "minecraft:gold_block"));
+    }
+
+    @Test
     public void rejectsOversizedBoxesBeforeConsultingTheChunkProvider() {
-        LoadedWorld world = new LoadedWorld();
+        LoadedChunkWorld world = new LoadedChunkWorld();
         IWorld source = new MCWorld(world);
         IBlockPos a = pos(Integer.MIN_VALUE, 0, Integer.MIN_VALUE);
         IBlockPos b = pos(Integer.MAX_VALUE, 255, Integer.MAX_VALUE);

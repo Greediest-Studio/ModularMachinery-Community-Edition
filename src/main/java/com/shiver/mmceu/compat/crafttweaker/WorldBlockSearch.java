@@ -1,6 +1,7 @@
 package com.shiver.mmceu.compat.crafttweaker;
 
 import com.shiver.mmceu.compat.crafttweaker.callback.IBlockStatePredicate;
+import com.shiver.mmceu.core.PackedBlockSection;
 import crafttweaker.annotations.ZenRegister;
 import crafttweaker.api.world.IBlockPos;
 import crafttweaker.api.world.IWorld;
@@ -68,8 +69,20 @@ public final class WorldBlockSearch {
         if (!Block.REGISTRY.containsKey(id)) {
             return null;
         }
-        Block target = Block.REGISTRY.getObject(id);
-        return state -> state.getBlock() == target;
+        return new BlockMatch(Block.REGISTRY.getObject(id));
+    }
+
+    private static final class BlockMatch implements Predicate<IBlockState> {
+        private final Block target;
+
+        BlockMatch(Block target) {
+            this.target = target;
+        }
+
+        @Override
+        public boolean test(IBlockState state) {
+            return state.getBlock() == target;
+        }
     }
 
     @Nullable
@@ -156,6 +169,15 @@ public final class WorldBlockSearch {
                         if (!matches) {
                             continue;
                         }
+                    } else if (stored) {
+                        PackedBlockSection packed = PackedBlockSection.open(chunk, section);
+                        if (packed != null) {
+                            IBlockPos hit = packed.hasPackedRows()
+                                    ? scanRows(packed, match, results, x0, x1, y0, y1, z0, z1)
+                                    : scanWide(packed, match, results, x0, x1, y0, y1, z0, z1);
+                            if (hit != null) return hit;
+                            continue;
+                        }
                     }
                     for (int y = y0; y <= y1; y++) {
                         for (int z = z0; z <= z1; z++) {
@@ -176,6 +198,113 @@ public final class WorldBlockSearch {
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Local palettes keep obsolete entries. Only an ID lookup can test those eagerly. */
+    @Nullable
+    private static IBlockPos scanRows(
+            PackedBlockSection section,
+            Predicate<IBlockState> match,
+            @Nullable List<IBlockPos> results,
+            int x0,
+            int x1,
+            int y0,
+            int y1,
+            int z0,
+            int z1) {
+        int unseen = 0, accepted = 0;
+        for (int id = 0; id < 16; id++) {
+            IBlockState state = section.entry(id);
+            if (state == null) break;
+            if (match instanceof BlockMatch) {
+                if (match.test(state)) accepted |= 1 << id;
+            } else {
+                unseen |= 1 << id;
+            }
+        }
+        long span = PackedBlockSection.lanes(x0, x1 - x0 + 1);
+        int base = x0 & ~15;
+        for (int y = y0; y <= y1; y++) {
+            for (int z = z0; z <= z1; z++) {
+                if ((unseen | accepted) == 0) return null;
+                long row = section.row(y, z);
+                long hits = 0;
+                if (unseen == 0) {
+                    for (int ids = accepted; ids != 0; ids &= ids - 1) {
+                        hits |= PackedBlockSection.positions(row, Integer.numberOfTrailingZeros(ids));
+                    }
+                    hits &= span;
+                } else {
+                    // Visit distinct states in order of their first actual X, never
+                    // running a script on a stale entry or beyond an early hit.
+                    long remaining = span;
+                    while (remaining != 0) {
+                        int shift = Long.numberOfTrailingZeros(remaining);
+                        int id = (int) (row >>> shift) & 15;
+                        int bit = 1 << id;
+                        if ((unseen & bit) != 0) {
+                            unseen &= ~bit;
+                            if (match.test(section.state(id))) accepted |= bit;
+                        }
+                        long group = PackedBlockSection.positions(row, id) & remaining;
+                        if ((accepted & bit) != 0) {
+                            hits |= group;
+                            if (results == null) break;
+                        }
+                        remaining &= ~group;
+                    }
+                }
+                while (hits != 0) {
+                    int x = base + (Long.numberOfTrailingZeros(hits) >>> 2);
+                    IBlockPos pos = new MCBlockPos(x, y, z);
+                    if (results == null) return pos;
+                    results.add(pos);
+                    hits &= hits - 1;
+                }
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static IBlockPos scanWide(
+            PackedBlockSection section,
+            Predicate<IBlockState> match,
+            @Nullable List<IBlockPos> results,
+            int x0,
+            int x1,
+            int y0,
+            int y1,
+            int z0,
+            int z1) {
+        byte[] decisions = new byte[section.capacity()];
+        if (match instanceof BlockMatch) {
+            boolean any = false;
+            for (int id = 0; id < decisions.length; id++) {
+                IBlockState state = section.entry(id);
+                if (state == null) break;
+                decisions[id] = (byte) (match.test(state) ? 1 : -1);
+                any |= decisions[id] > 0;
+            }
+            if (!any) return null;
+        }
+        for (int y = y0; y <= y1; y++) {
+            for (int z = z0; z <= z1; z++) {
+                int index = ((y & 15) << 8) | ((z & 15) << 4) | (x0 & 15);
+                for (int x = x0; x <= x1; x++) {
+                    int id = section.idAt(index++);
+                    if (decisions[id] == 0) {
+                        decisions[id] = (byte) (match.test(section.state(id)) ? 1 : -1);
+                    }
+                    if (decisions[id] > 0) {
+                        IBlockPos pos = new MCBlockPos(x, y, z);
+                        if (results == null) return pos;
+                        results.add(pos);
                     }
                 }
             }

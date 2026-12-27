@@ -5,6 +5,7 @@ import com.shiver.mmceu.api.structure.MatchFailure;
 import com.shiver.mmceu.api.structure.StructureAccess;
 import com.shiver.mmceu.api.structure.StructureControllerHost;
 import com.shiver.mmceu.api.structure.StructureDiagnostic;
+import com.shiver.mmceu.core.PackedBlockSection;
 import com.shiver.mmceu.structure.compiled.CompiledDynamicPattern;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import com.shiver.mmceu.structure.compiled.StructureSection;
@@ -69,6 +70,10 @@ public final class SlicedScanSession {
             StructureSection s = structure.section(section);
             if (s.boxMin >= 0 && s.stateOnly && world instanceof WorldStructureAccess access) {
                 if (!scanBox(access, budget, s)) {
+                    return;
+                }
+            } else if (s.stateOnly && world instanceof WorldStructureAccess access && s.nonEmptyCount >= 16) {
+                if (!scanSparse(access, budget, s)) {
                     return;
                 }
             } else {
@@ -158,6 +163,56 @@ public final class SlicedScanSession {
         complete = true;
     }
 
+    // Sparse masks must not touch a missing column until the first required cell
+    // in it. Reuse a column and its section only within this uninterrupted slice.
+    private boolean scanSparse(WorldStructureAccess world, ScanBudget budget, StructureSection s) {
+        // A 16x16 blueprint section intersects at most two columns along each axis.
+        int baseX = (ox + s.offsetX) >> 4, baseZ = (oz + s.offsetZ) >> 4;
+        Chunk[] columns = new Chunk[4];
+        PackedBlockSection[] views = new PackedBlockSection[4];
+        int sy = 0, opened = 0;
+        BlockMatcher previous = null;
+        IBlockState accepted = null;
+        for (int local = s.nextIndex(cursor); local >= 0; local = s.nextIndex(cursor)) {
+            if (budget.exhausted()) return false;
+            int x = ox + s.offsetX + (local & 15);
+            int y = oy + s.offsetY + (local >>> 8);
+            int z = oz + s.offsetZ + ((local >>> 4) & 15);
+            budget.consume(1);
+            int column = ((x >> 4) - baseX) + 2 * ((z >> 4) - baseZ);
+            Chunk chunk = columns[column];
+            if (chunk == null) {
+                chunk = world.loadedChunk(x >> 4, z >> 4);
+                if (chunk == null) return unavailable(x, z);
+                columns[column] = chunk;
+            }
+            if ((y >> 4) != sy) {
+                sy = y >> 4;
+                opened = 0;
+            }
+            if ((opened & (1 << column)) == 0) {
+                views[column] = PackedBlockSection.open(chunk, sy);
+                opened |= 1 << column;
+            }
+            PackedBlockSection packed = views[column];
+            IBlockState state = packed == null
+                    ? WorldStructureAccess.read(chunk, x, y, z)
+                    : packed.state(packed.idAt(StructureSection.localIndex(x, y, z)));
+            BlockMatcher matcher = structure.matcher(s.paletteAtRank(rank++));
+            if (matcher != previous || state != accepted || state == null) {
+                MatchFailure failure = matcher.match(world, x, y, z, state, null);
+                if (failure == null) {
+                    previous = matcher;
+                    accepted = state;
+                } else if (!reject(x, y, z, matcher, failure)) {
+                    return false;
+                }
+            }
+            cursor = local + 1;
+        }
+        return true;
+    }
+
     // The clipped edge of a solid structure is still a box. Fetch at most four
     // columns for this slice and keep the same X, Z, Y order as the mask iterator.
     private boolean scanBox(WorldStructureAccess world, ScanBudget budget, StructureSection s) {
@@ -179,21 +234,46 @@ public final class SlicedScanSession {
         Chunk se = splitX == width || splitZ == depth ? nw : world.loadedChunk(cx + 1, cz + 1);
         if (se == null) return unavailable(left + splitX, front + splitZ);
 
-        // A state-only matcher has no NBT or script dependencies. Reuse its last
-        // success, but still read every position from the live world.
+        // Only state-only sections reach here. Never retain a view across a budget yield.
         BlockMatcher uniform = s.uniformPalette < 0 ? null : structure.matcher(s.uniformPalette);
         IBlockState accepted = null;
         int stop = rank + Math.min(s.nonEmptyCount - rank, budget.remaining());
         int row = rank / width;
         int x = rank % width, z = row % depth, y = bottom + row / depth;
         int visited = rank;
+        PackedBlockSection pNW = null, pNE = null, pSW = null, pSE = null;
         while (visited < stop) {
+            if (visited == rank || (y & 15) == 0) {
+                int sy = y >> 4;
+                pNW = PackedBlockSection.open(nw, sy);
+                pNE = ne == nw ? null : PackedBlockSection.open(ne, sy);
+                pSW = sw == nw ? null : PackedBlockSection.open(sw, sy);
+                pSE = se == nw ? null : PackedBlockSection.open(se, sy);
+            }
             for (; z < depth && visited < stop; z++) {
                 while (x < width && visited < stop) {
                     Chunk chunk = z < splitZ ? (x < splitX ? nw : ne) : (x < splitX ? sw : se);
                     int end = Math.min(x < splitX ? splitX : width, x + (stop - visited));
+                    PackedBlockSection packed = z < splitZ ? (x < splitX ? pNW : pNE) : (x < splitX ? pSW : pSE);
+                    if (uniform != null && packed != null && packed.hasPackedRows()) {
+                        long values = packed.row(y, front + z);
+                        long span = PackedBlockSection.lanes(left + x, end - x);
+                        int first = (int) (values >>> (((left + x) & 15) * 4)) & 15;
+                        if ((PackedBlockSection.positions(values, first) & span) == span) {
+                            IBlockState state = packed.state(first);
+                            if (state == accepted || uniform.match(state, null) == null) {
+                                accepted = state;
+                                visited += end - x;
+                                x = end;
+                                continue;
+                            }
+                        }
+                    }
+                    // A mixed or failing span needs exact per-cell diagnostics and accounting.
                     for (; x < end; x++, visited++) {
-                        IBlockState state = WorldStructureAccess.read(chunk, left + x, y, front + z);
+                        IBlockState state = packed == null
+                                ? WorldStructureAccess.read(chunk, left + x, y, front + z)
+                                : packed.state(packed.idAt(StructureSection.localIndex(left + x, y, front + z)));
                         if (uniform != null && state == accepted && state != null) {
                             continue;
                         }
