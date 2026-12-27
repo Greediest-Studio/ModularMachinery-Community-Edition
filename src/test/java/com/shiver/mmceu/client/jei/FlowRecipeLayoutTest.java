@@ -471,4 +471,144 @@ public class FlowRecipeLayoutTest {
         return new FlowRecipeCategory(
                 FlowRecipeCategory.uidFor(id, sub), "", blank, null, null, id, sub, ItemStack.EMPTY);
     }
+
+    @Test
+    public void structurePreviewCategoryUsesDedicatedTabIcon() throws Exception {
+        assertEquals(
+                new ResourceLocation("mmceu", "textures/gui/jei_structure_preview_icon.png"),
+                StructurePreviewCategory.TAB_ICON);
+        try (java.io.InputStream in = StructurePreviewCategory.class.getResourceAsStream(
+                "/assets/mmceu/textures/gui/jei_structure_preview_icon.png")) {
+            assertNotNull(in);
+            java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(in);
+            assertNotNull(image);
+            assertEquals(16, image.getWidth());
+            assertEquals(16, image.getHeight());
+            assertEquals(0, (image.getRGB(0, 0) >>> 24));
+            assertEquals(0xFF38B6FF, image.getRGB(7, 4));
+            assertEquals(0xFFEBEFF4, image.getRGB(7, 8));
+            assertEquals(0xFF616873, image.getRGB(7, 12));
+        }
+        mezz.jei.api.gui.IDrawableStatic built = new mezz.jei.api.gui.IDrawableStatic() {
+            @Override
+            public int getWidth() {
+                return 16;
+            }
+
+            @Override
+            public int getHeight() {
+                return 16;
+            }
+
+            @Override
+            public void draw(net.minecraft.client.Minecraft mc, int xOffset, int yOffset) {}
+
+            @Override
+            public void draw(
+                    net.minecraft.client.Minecraft mc,
+                    int xOffset,
+                    int yOffset,
+                    int maskTop,
+                    int maskBottom,
+                    int maskLeft,
+                    int maskRight) {}
+        };
+        List<String> calls = new ArrayList<>();
+        mezz.jei.api.gui.IDrawableBuilder builder = new mezz.jei.api.gui.IDrawableBuilder() {
+            @Override
+            public mezz.jei.api.gui.IDrawableBuilder setTextureSize(int width, int height) {
+                calls.add("size:" + width + "x" + height);
+                return this;
+            }
+
+            @Override
+            public mezz.jei.api.gui.IDrawableBuilder addPadding(
+                    int paddingTop, int paddingBottom, int paddingLeft, int paddingRight) {
+                return this;
+            }
+
+            @Override
+            public mezz.jei.api.gui.IDrawableBuilder trim(int trimTop, int trimBottom, int trimLeft, int trimRight) {
+                return this;
+            }
+
+            @Override
+            public mezz.jei.api.gui.IDrawableStatic build() {
+                calls.add("build");
+                return built;
+            }
+
+            @Override
+            public mezz.jei.api.gui.IDrawableAnimated buildAnimated(
+                    int ticksPerCycle,
+                    mezz.jei.api.gui.IDrawableAnimated.StartDirection startDirection,
+                    boolean inverted) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public mezz.jei.api.gui.IDrawableAnimated buildAnimated(
+                    mezz.jei.api.gui.ITickTimer tickTimer,
+                    mezz.jei.api.gui.IDrawableAnimated.StartDirection startDirection) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        mezz.jei.api.IGuiHelper gui = new mezz.jei.api.IGuiHelper() {
+            @Override
+            public mezz.jei.api.gui.IDrawableBuilder drawableBuilder(
+                    ResourceLocation resourceLocation, int u, int v, int width, int height) {
+                assertEquals(StructurePreviewCategory.TAB_ICON, resourceLocation);
+                assertEquals(0, u);
+                assertEquals(0, v);
+                assertEquals(16, width);
+                assertEquals(16, height);
+                calls.add("drawableBuilder");
+                return builder;
+            }
+
+            @Override
+            public mezz.jei.api.gui.IDrawableAnimated createAnimatedDrawable(
+                    mezz.jei.api.gui.IDrawableStatic drawable,
+                    int ticksPerCycle,
+                    mezz.jei.api.gui.IDrawableAnimated.StartDirection startDirection,
+                    boolean inverted) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public mezz.jei.api.gui.IDrawableStatic getSlotDrawable() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public mezz.jei.api.gui.IDrawableStatic createBlankDrawable(int width, int height) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public <V> mezz.jei.api.gui.IDrawable createDrawableIngredient(V ingredient) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public mezz.jei.api.gui.ICraftingGridHelper createCraftingGridHelper(
+                    int craftInputSlot1, int craftOutputSlot) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public mezz.jei.api.gui.ITickTimer createTickTimer(int ticksPerCycle, int maxValue, boolean countDown) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        mezz.jei.api.gui.IDrawable icon = FlowJeiPlugin.createPreviewTabIcon(gui);
+        assertSame(built, icon);
+        assertEquals(Arrays.asList("drawableBuilder", "size:16x16", "build"), calls);
+        StructurePreviewCategory fallback = new StructurePreviewCategory(built, icon);
+        assertSame(icon, fallback.getIcon());
+        ResourceLocation machineId = new ResourceLocation("mmceu:forge");
+        StructurePreviewCategory perMachine =
+                new StructurePreviewCategory(StructurePreviewCategory.uidFor(machineId), "", built, icon, machineId);
+        assertSame(icon, perMachine.getIcon());
+    }
 }

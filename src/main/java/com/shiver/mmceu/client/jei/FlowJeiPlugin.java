@@ -103,6 +103,7 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         IGuiHelper gui = registry.getJeiHelpers().getGuiHelper();
         IDrawable blank = gui.createBlankDrawable(FlowRecipeLayout.WIDTH, FlowRecipeLayout.HEIGHT);
         IDrawable previewBackground = gui.createBlankDrawable(184, 220);
+        IDrawable previewTabIcon = createPreviewTabIcon(gui);
         IDrawable tankOverlay = gui.createDrawable(JEI_ICONS, 1, 1, 16, 16);
 
         categoriesByUid.clear();
@@ -112,14 +113,14 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         if (current != null) {
             for (MachineDefinition machine : current.machines.values()) {
                 registerMachineCategories(gui, blank, tankOverlay, machine, current.books.get(machine.meta.id));
-                registerMachinePreviewCategory(gui, previewBackground, machine);
+                registerMachinePreviewCategory(previewBackground, previewTabIcon, machine);
             }
         }
         FlowRecipeCategory fallback = new FlowRecipeCategory(
                 FlowRecipeCategory.FALLBACK_UID, "", blank, null, tankOverlay, null, "", ItemStack.EMPTY);
         categoriesByUid.putIfAbsent(fallback.getUid(), fallback);
 
-        StructurePreviewCategory previewFallback = new StructurePreviewCategory(previewBackground);
+        StructurePreviewCategory previewFallback = new StructurePreviewCategory(previewBackground, previewTabIcon);
         previewCategoriesByUid.putIfAbsent(previewFallback.getUid(), previewFallback);
 
         for (FlowRecipeCategory category : categoriesByUid.values()) {
@@ -130,13 +131,17 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         }
     }
 
+    static IDrawable createPreviewTabIcon(IGuiHelper gui) {
+        return gui.drawableBuilder(StructurePreviewCategory.TAB_ICON, 0, 0, 16, 16)
+                .setTextureSize(16, 16)
+                .build();
+    }
+
     private void registerMachinePreviewCategory(
-            IGuiHelper gui, IDrawable previewBackground, MachineDefinition machine) {
+            IDrawable previewBackground, IDrawable previewTabIcon, MachineDefinition machine) {
         String uid = StructurePreviewCategory.uidFor(machine.meta.id);
-        ItemStack iconStack = ModContent.controllerIcon(machine);
-        IDrawable icon = !iconStack.isEmpty() ? gui.createDrawableIngredient(iconStack) : null;
         previewCategoriesByUid.putIfAbsent(
-                uid, new StructurePreviewCategory(uid, "", previewBackground, icon, machine.meta.id));
+                uid, new StructurePreviewCategory(uid, "", previewBackground, previewTabIcon, machine.meta.id));
     }
 
     private void addMachineCategory(FlowRecipeCategory category) {

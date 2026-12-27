@@ -13,6 +13,8 @@ import net.minecraft.util.ResourceLocation;
 final class StructurePreviewCategory implements IRecipeCategory<StructurePreviewWrapper> {
     static final String UID = "modularmachinery.preview";
     static final String UID_PREFIX = "modularmachinery.preview.";
+    static final ResourceLocation TAB_ICON =
+            new ResourceLocation("mmceu", "textures/gui/jei_structure_preview_icon.png");
 
     private final String uid;
     private final String title;
@@ -25,7 +27,11 @@ final class StructurePreviewCategory implements IRecipeCategory<StructurePreview
     private final ResourceLocation machineId;
 
     StructurePreviewCategory(IDrawable background) {
-        this(UID, "", background, null, null);
+        this(background, null);
+    }
+
+    StructurePreviewCategory(IDrawable background, @Nullable IDrawable icon) {
+        this(UID, "", background, icon, null);
     }
 
     StructurePreviewCategory(
