@@ -93,10 +93,14 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
         }
     }
 
-    private void checkOwner() {
+    private void checkOwnerThread() {
         if (Thread.currentThread() != owner) {
             throw new IllegalStateException("Controller thread required");
         }
+    }
+
+    private void checkOwner() {
+        checkOwnerThread();
         if (closed) {
             throw new IllegalStateException("Scheduler closed");
         }
@@ -134,17 +138,27 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
     }
 
     public void notifyWakeup(ScheduledMachine machine) {
-        checkOwner();
+        notifyChange(machine, false);
+    }
+
+    public void notifyTopologyChanged(ScheduledMachine machine) {
+        notifyChange(machine, true);
+    }
+
+    private void notifyChange(ScheduledMachine machine, boolean topologyChanged) {
+        checkOwnerThread();
+        // World unload can disconnect AE2 grids after server stopping closed the scheduler,
+        // while hatches are still subscribed. No further tick can consume these notifications.
+        if (closed) {
+            return;
+        }
+        if (topologyChanged) {
+            groups.topologyChanged();
+        }
         Entry entry = registered.get(machine.schedulerId());
         if (entry != null && entry.machine == machine) {
             wake(entry);
         }
-    }
-
-    public void notifyTopologyChanged(ScheduledMachine machine) {
-        checkOwner();
-        groups.topologyChanged();
-        notifyWakeup(machine);
     }
 
     public long currentTick() {

@@ -3,6 +3,7 @@ package com.shiver.mmceu.machine;
 import static org.junit.Assert.*;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
+import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.api.machine.MachineState;
 import com.shiver.mmceu.api.structure.StructureState;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
@@ -109,6 +110,27 @@ public class TileControllerIntegrationTest {
             assertEquals(0, f.scheduler.stats().casConflicts);
             assertEquals(2, d.finishes);
             assertEquals(5, d.starts);
+        }
+    }
+
+    @Test
+    public void hatchNotificationAfterSchedulerShutdownDoesNotInterruptWorldUnload() {
+        try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
+            TileController tile = f.attach(0, new Driver());
+            f.form();
+            f.scheduler.tick(1);
+            assertEquals(MachineState.SLEEP, tile.state());
+            assertTrue(tile.sharedHatchIds().length > 0);
+
+            // Server stopping closes the scheduler before AE2 disconnects grids on world unload.
+            f.scheduler.close();
+            f.hatches[0].tick = 2;
+            f.hatches[0].notifyContentChanged(ResourceMask.CONTROL);
+            f.scheduler.notifyTopologyChanged(tile);
+            tile.onChunkUnload();
+            assertEquals(0, f.index.size());
+            assertEquals(0, tile.sharedHatchIds().length);
+            assertThrows(IllegalStateException.class, () -> f.scheduler.tick(2));
         }
     }
 
