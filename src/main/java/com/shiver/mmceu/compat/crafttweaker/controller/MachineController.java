@@ -495,7 +495,10 @@ public final class MachineController implements IMachineController {
 
     @Override
     public boolean hasMachineUpgrade(String name) {
-        return getMachineUpgrade(name).length > 0;
+        for (int i = 0; i < upgrades.size(); i++) {
+            if (upgrades.get(i).getType().getName().equals(name)) return true;
+        }
+        return false;
     }
 
     @Override

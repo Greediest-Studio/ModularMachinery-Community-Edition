@@ -13,6 +13,7 @@ import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
+import com.shiver.mmceu.hatch.resource.EnergyResourceType;
 import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
 import com.shiver.mmceu.hatch.resource.ResourceAmounts;
@@ -801,12 +802,9 @@ public final class RecipeExecution {
             if (line.stack instanceof EnergyRequirementStack tickEnergy && tickEnergy.amount() == 0) {
                 continue;
             }
-            if (!line.input) {
-                return transactionalTick(scope);
-            }
-            List<Object> handlers = scope.handlers(line.ordinal, true, line.requirement.selectorTag);
-            if (handlers.size() != 1) {
-                return transactionalTick(scope);
+            List<Object> handlers = scope.handlers(line.ordinal, line.input, line.requirement.selectorTag);
+            if (!line.input || handlers.size() != 1) {
+                return bindEnergyOrTransaction(scope, line, handlers);
             }
             Object handler = handlers.get(0);
             if (handler instanceof LongEnergyStorage
@@ -839,6 +837,32 @@ public final class RecipeExecution {
             }
         }
         return new TickCost(energy, fe, fluid, tank, cost);
+    }
+
+    private TickCost bindEnergyOrTransaction(RecipeInventory.Scope scope, Line line, List<Object> handlers) {
+        if (line.requirement.type != BuiltinResources.ENERGY
+                || !(line.stack instanceof EnergyRequirementStack energy)
+                || energy.amount() <= 0
+                || (!line.input && (ignoreOverflow || line.requirement.ignoreOutputCheck))) {
+            return transactionalTick(scope);
+        }
+        for (Line other : lines) {
+            if (other != line && other.requirement.perTick && !other.requirement.isTriggered()) {
+                return transactionalTick(scope);
+            }
+        }
+        var transfer = EnergyResourceType.bindNativeTick(handlers, !line.input, energy.amount());
+        if (transfer == null) return transactionalTick(scope);
+        return new TickCost(null, 0, null, 0, null) {
+            @Override
+            public BlockingReason debit() {
+                try {
+                    return transfer.getAsBoolean() ? BlockingReason.NONE : failure(line);
+                } catch (TransactionLog.TransferRejected rejected) {
+                    return BlockingReason.MISSING_INPUT;
+                }
+            }
+        };
     }
 
     private TickCost transactionalTick(RecipeInventory.Scope scope) {

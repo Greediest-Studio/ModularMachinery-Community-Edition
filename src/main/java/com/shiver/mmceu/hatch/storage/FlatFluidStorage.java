@@ -148,6 +148,10 @@ public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, C
         return revision;
     }
 
+    public boolean hasFillGuard() {
+        return fillGuard != null;
+    }
+
     public int getTankCount() {
         return tanks.length;
     }

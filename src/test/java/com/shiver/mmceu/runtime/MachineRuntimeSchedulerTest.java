@@ -29,6 +29,75 @@ public class MachineRuntimeSchedulerTest {
         }
     }
 
+    private static final class CachedHost extends Host {
+        CachedHost(long id, long... shared) {
+            super(id, shared);
+            demand = true;
+        }
+
+        @Override
+        public SearchProposal prepareSearch(long tick) {
+            return new SearchProposal(captureVersions()) {
+                @Override
+                public CommitProposal readyResult() {
+                    return new CommitProposal(versions, 0, 20, false, false, false);
+                }
+            };
+        }
+    }
+
+    @Test
+    public void readyResultsStillWaitForBudgetAndRejectStaleVersions() {
+        AtomicLong clock = new AtomicLong();
+        try (MachineRuntimeScheduler scheduler = new MachineRuntimeScheduler(1, 2, 1, clock::getAndIncrement)) {
+            CachedHost a = new CachedHost(1), b = new CachedHost(2);
+            scheduler.register(a);
+            scheduler.register(b);
+            scheduler.tick(1);
+            assertEquals(0, scheduler.stats().asyncSubmitted);
+            assertEquals(0, a.commits + b.commits);
+            scheduler.tick(2);
+            assertEquals(1, a.commits);
+            assertEquals(0, b.commits);
+            b.revisions.set(0, 12);
+            scheduler.tick(3);
+            assertEquals(0, b.commits);
+            assertEquals(1, scheduler.stats().casConflicts);
+            scheduler.tick(4);
+            scheduler.tick(5);
+            assertEquals(1, b.commits);
+        }
+    }
+
+    @Test
+    public void readyResultCannotOvertakeEarlierSharedHatchSearch() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1);
+        try (MachineRuntimeScheduler scheduler = scheduler()) {
+            Host a = new Host(1, 73);
+            CachedHost b = new CachedHost(2, 73);
+            a.demand = true;
+            a.gate = () -> {
+                entered.countDown();
+                await(release);
+            };
+            scheduler.register(a);
+            scheduler.register(b);
+            scheduler.tick(1);
+            try {
+                await(entered);
+                scheduler.tick(2);
+                assertEquals(0, b.commits);
+            } finally {
+                release.countDown();
+            }
+            scheduler.awaitIdle();
+            scheduler.tick(3);
+            assertEquals(1, a.commits);
+            assertEquals(1, b.commits);
+            assertEquals(2, scheduler.stats().asyncSubmitted);
+        }
+    }
+
     @Test
     public void sleepingMachinesReceiveNoTicksAndPushesCoalesce() throws Exception {
         try (MachineRuntimeScheduler scheduler = scheduler()) {

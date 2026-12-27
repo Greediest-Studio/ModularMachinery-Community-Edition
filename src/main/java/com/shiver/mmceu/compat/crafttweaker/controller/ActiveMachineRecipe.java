@@ -18,7 +18,7 @@ public final class ActiveMachineRecipe {
     private int tick, totalTick, parallelism, maxParallelism;
     private long groupId;
     private boolean crafting;
-    private IData data = ScriptData.empty();
+    private IData data;
 
     public ActiveMachineRecipe(ResourceLocation id, int duration, int parallel, long groupId) {
         this.id = id;
@@ -116,6 +116,7 @@ public final class ActiveMachineRecipe {
 
     @ZenGetter("data")
     public IData getData() {
+        if (data == null) data = ScriptData.empty();
         return data;
     }
 
@@ -125,7 +126,11 @@ public final class ActiveMachineRecipe {
     }
 
     public NBTTagCompound getDataCompound() {
-        return ScriptData.write(data);
+        return data == null ? new NBTTagCompound() : ScriptData.write(data);
+    }
+
+    public NBTTagCompound checkData() {
+        return data == null ? null : ScriptData.write(data);
     }
 
     @ZenGetter("groupId")

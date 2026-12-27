@@ -7,9 +7,12 @@ import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
+import com.shiver.mmceu.hatch.resource.EnergyResourceType;
 import com.shiver.mmceu.hatch.resource.FluidLedger;
+import com.shiver.mmceu.hatch.resource.FluidResourceType;
 import com.shiver.mmceu.hatch.resource.ItemLedger;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
+import com.shiver.mmceu.hatch.resource.ItemResourceType;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers;
 import com.shiver.mmceu.recipe.ParallelRecipeSolver.Match;
@@ -35,6 +38,32 @@ public final class CompiledRecipeBook {
     private final Index[] indices;
     private final int words;
     private int dynamicModes;
+    private int inputTypes;
+    private final boolean[] reusableInputs;
+
+    int inputTypes() {
+        return inputTypes;
+    }
+
+    // Third-party ledgers may be stateful. Fuel checks can invoke mod hooks.
+    private static boolean canReuseInputs(CompiledRecipe recipe) {
+        if (recipe.hasAdvancedInputs || recipe.hasPreCheckMutator) return false;
+        for (int i = 0; i < recipe.inputCount(); i++) {
+            var bucket = recipe.input(i);
+            if (bucket.type instanceof ItemResourceType) {
+                for (int j = 0; j < bucket.size(); j++) {
+                    ItemRequirementStack item = (ItemRequirementStack) bucket.get(j).stack;
+                    if (item.isFuel()
+                            || item.oreName() != null
+                            || !item.alternatives().isEmpty()) return false;
+                }
+            } else if (!(bucket.type instanceof EnergyResourceType || bucket.type instanceof FluidResourceType)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private final Map<String, Map<Integer, Integer>> groupValues = new java.util.LinkedHashMap<>();
     private final long[][][] compatibleModes;
 
@@ -123,6 +152,7 @@ public final class CompiledRecipeBook {
                 Comparator.comparingInt((CompiledRecipe r) -> r.priority).thenComparing(r -> r.id.toString()));
         words = (recipes.length + 63) >>> 6;
         alwaysEvaluateMask = new long[words];
+        reusableInputs = new boolean[recipes.length];
         modes = new long[32][words];
         compatibleModes = compileModes();
         resourceRequiredMask = new long[registry.size()][words];
@@ -132,6 +162,7 @@ public final class CompiledRecipeBook {
         }
         for (int rank = 0; rank < recipes.length; rank++) {
             CompiledRecipe r = recipes[rank];
+            reusableInputs[rank] = canReuseInputs(r);
             if (!machine.equals(r.machineId) || byId.put(r.id, r) != null) {
                 throw new IllegalArgumentException("Invalid recipe " + r.id);
             }
@@ -148,6 +179,7 @@ public final class CompiledRecipeBook {
             for (int i = 0; i < r.inputCount(); i++) {
                 CompiledRecipe.Bucket b = r.input(i);
                 checkType(b);
+                inputTypes |= 1 << b.ordinal;
                 if ((r.requiredInputResourceMask & (1 << b.ordinal)) != 0) {
                     set(resourceRequiredMask[b.ordinal], rank);
                 }
@@ -435,6 +467,18 @@ public final class CompiledRecipeBook {
             String threadName,
             Map<String, Integer> selections,
             long[] extra) {
+        return shortlist(groups, mode, modifiers, cap, threadName, selections, extra, null);
+    }
+
+    long[][] shortlist(
+            ResourceLedgerView[][] groups,
+            int mode,
+            ResolvedModifiers modifiers,
+            int cap,
+            String threadName,
+            Map<String, Integer> selections,
+            long[] extra,
+            InputLimits limits) {
         String thread = threadName == null ? "" : threadName;
         long[][] result = new long[groups.length][words];
         for (int g = 0; g < groups.length; g++) {
@@ -449,14 +493,22 @@ public final class CompiledRecipeBook {
             for (int w = 0; w < words; w++) {
                 for (long mask = bits[w]; mask != 0; mask &= mask - 1) {
                     int bit = Long.numberOfTrailingZeros(mask);
-                    CompiledRecipe r = recipes[(w << 6) + bit];
-                    if ((!r.threadName.isEmpty() && !r.threadName.equals(thread))
-                            || (!r.hasAdvancedInputs
-                                    && !r.hasPreCheckMutator
-                                    && modifiers.adjustments.isEmpty()
-                                    && (extra == null || (extra[w] & (1L << bit)) == 0)
-                                    && solver.inputs(r, modifiers, null, groups[g], cap) == 0)) {
-                        bits[w] &= ~(1L << bit);
+                    int rank = (w << 6) + bit;
+                    CompiledRecipe r = recipes[rank];
+                    long flag = 1L << bit;
+                    if (!r.threadName.isEmpty() && !r.threadName.equals(thread)) {
+                        bits[w] &= ~flag;
+                        continue;
+                    }
+                    if (r.hasAdvancedInputs || r.hasPreCheckMutator || !modifiers.adjustments.isEmpty()) continue;
+                    boolean scripted = extra != null && (extra[w] & flag) != 0;
+                    if (limits != null && reusableInputs[rank]) {
+                        int available = solver.inputs(r, modifiers, null, groups[g], cap, 1, limits.ceiling);
+                        // Even a zero estimate must run the original PreCheck, which can change the cost.
+                        if (available != 0 || scripted) limits.put(g, w, bit, available);
+                        else bits[w] &= ~flag;
+                    } else if (!scripted && solver.inputs(r, modifiers, null, groups[g], cap) == 0) {
+                        bits[w] &= ~flag;
                     }
                 }
             }

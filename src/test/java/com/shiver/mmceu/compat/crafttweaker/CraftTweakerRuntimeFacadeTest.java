@@ -85,7 +85,7 @@ public class CraftTweakerRuntimeFacadeTest {
                 assertTrue(node.name, batch.add(node.name.substring(node.name.lastIndexOf('/') + 1)));
             }
         }
-        assertEquals(68, moved.size());
+        assertEquals(69, moved.size());
         assertTrue(remaining.toString(), remaining.isEmpty());
         assertEquals(
                 new TreeSet<>(Arrays.asList(
@@ -155,6 +155,7 @@ public class CraftTweakerRuntimeFacadeTest {
                         "RecipeBuilder",
                         "RecipePrimer",
                         "MagicPrimer",
+                        "WorldBlockSearch",
                         "RecipeAdapterBuilder",
                         "RecipeAdapterRule")),
                 moved);
@@ -335,6 +336,24 @@ public class CraftTweakerRuntimeFacadeTest {
         assertEquals("coolant locked", cause.detail);
         assertSame(cause, com.shiver.mmceu.recipe.RecipeDiagnosticProbe.request(tile));
         assertEquals(before, checks.get());
+    }
+
+    @Test
+    public void checkCanRescueMissingInputsWithoutDoubleSpending() throws Exception {
+        List<String> calls = new ArrayList<>();
+        bridge.onRecipe("iron", RecipeCheckEvent.class, event -> {
+            calls.add(event.phase + "/" + event.getActiveRecipe().getGroupId());
+            if (event.phase == Phase.START) {
+                event.addModifier("half", factor("modularmachinery:item", 0.5f));
+            }
+        });
+        attach(1, 1);
+        tick(2);
+        // Group 7 can run one parallel. The solver still has to try group 9 for a larger batch.
+        assertEquals(Arrays.asList("START/7", "END/7", "START/9"), calls);
+        assertTrue(controller.isWorking());
+        assertEquals(1, controller.getActiveRecipe().getParallelism());
+        assertTrue(fixture.hatches[0].storage.getItems().getSlotDirect(0).isEmpty());
     }
 
     @Test
@@ -628,6 +647,75 @@ public class CraftTweakerRuntimeFacadeTest {
             assertNull(matcher.match(matcher.representativeState(), match));
             assertNotNull(matcher.match(matcher.representativeState(), preview));
         }
+    }
+
+    @Test
+    public void postOnlyRecipeRechecksVetoAndSharesOnlyEmptyInputsBetweenFactorySlots() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        var callbacks = com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder.newBuilder("iron", LEGACY, 10)
+                .addPostCheckHandler(event -> {
+                    assertEquals(Phase.END, event.phase);
+                    if (calls.incrementAndGet() == 1) event.setFailed("locked");
+                })
+                .definition()
+                .callbacks;
+        var merged = new com.shiver.mmceu.api.recipe.RecipeCallbacks.Builder();
+        merged.addAll(callbacks);
+        attach(8, 0, false, merged.build());
+        tick(3);
+        long before = fixture.scheduler.stats().asyncSubmitted;
+        tile.requestSearch();
+        tick(3);
+        assertEquals(before, fixture.scheduler.stats().asyncSubmitted);
+        assertEquals(0, calls.get());
+        var input = fixture.hatches[0].storage.getItems();
+        input.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 2));
+        tick(2);
+        assertEquals(1, calls.get());
+        assertEquals(2, input.getStackInSlot(0).getCount());
+        assertFalse(controller.isWorking());
+        tile.requestSearch();
+        tick(2);
+        assertEquals(2, calls.get());
+        assertTrue(controller.isWorking());
+        assertTrue(input.getStackInSlot(0).isEmpty());
+    }
+
+    @Test
+    public void sameNameSlotCanStillRescueAnEmptyShortlistWithItsOwnModifier() throws Exception {
+        attach(8, 1);
+        tick(3);
+        assertFalse(controller.isWorking());
+        controller.thread(7).addPermanentModifier("half", factor("modularmachinery:item", 0.5f));
+        tile.requestSearch();
+        tick(5);
+        assertTrue(tile.slots().get(7).active());
+        assertEquals(1, tile.slots().get(7).parallelism());
+        assertTrue(fixture.hatches[0].storage.getItems().getSlotDirect(0).isEmpty());
+    }
+
+    @Test
+    public void localStartChecksCanRejectAndObserveLateMachineHandlers() throws Exception {
+        var seen = new ArrayList<String>();
+        var callbacks = com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder.newBuilder("iron", LEGACY, 10)
+                .addPreCheckHandler(e -> {
+                    seen.add("pre");
+                    if (seen.size() == 1) e.setFailed("locked");
+                })
+                .addPostCheckHandler(e -> seen.add("post"))
+                .definition()
+                .callbacks;
+        attach(1, 2, false, callbacks);
+        tick(2);
+        assertFalse(controller.isWorking());
+        assertEquals("pre", seen.get(0));
+        seen.clear();
+        bridge.onMachine(MACHINE.toString(), RecipeCheckEvent.class, e -> seen.add(e.phase.name()));
+        tile.requestSearch();
+        tick(2);
+        assertTrue(controller.isWorking());
+        // The solver tries the other input group after a sub-cap match.
+        assertEquals(java.util.Arrays.asList("START", "pre", "END", "post", "START", "pre"), seen);
     }
 
     @Test

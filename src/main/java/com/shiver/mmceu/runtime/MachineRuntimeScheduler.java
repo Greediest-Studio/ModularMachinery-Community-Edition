@@ -292,10 +292,18 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
         if (input == null) {
             return;
         }
-        SearchJob job = new SearchJob(entry, input.versions, machine.buildAsyncSearch(input));
+        AsyncWorkerPool.SerialQueue queue = groups.serialQueue(machine.schedulerId());
+        // A cached search has no worker computation. Shared groups retain FIFO ordering.
+        CommitProposal ready = queue == null ? input.readyResult() : null;
+        SearchJob job = new SearchJob(entry, input.versions, ready == null ? machine.buildAsyncSearch(input) : null);
         outstanding++;
         groups.submitted(machine);
-        workers.submit(entry.token, job.generation, groups.serialQueue(machine.schedulerId()), job, job::publish);
+        if (ready != null) {
+            job.result = ready;
+            job.publish();
+            return;
+        }
+        workers.submit(entry.token, job.generation, queue, job, job::publish);
         submitted++;
     }
 

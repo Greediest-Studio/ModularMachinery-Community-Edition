@@ -108,9 +108,9 @@ public class CraftTweakerBuilderAndReloadTest {
                 }
             }
         }
-        assertEquals(68, registered.size());
+        assertEquals(69, registered.size());
         assertEquals(67, classes);
-        assertEquals(1, expansions);
+        assertEquals(2, expansions);
     }
 
     private void setup() throws Exception {

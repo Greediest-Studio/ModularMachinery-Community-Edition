@@ -75,7 +75,7 @@ public class CraftTweakerSignatureSnapshotTest {
             compare(expected, actual);
         }
         assertEquals("@ZenClass count", 67, names.size());
-        assertEquals("@ZenExpansion count", 1, registrations.size() - names.size());
+        assertEquals("@ZenExpansion count", 2, registrations.size() - names.size());
         assertTrue(
                 "Missing RecipePrimer expansion",
                 actual.containsKey(PRIMER) && actual.get(PRIMER).containsKey("ZenExpansion"));

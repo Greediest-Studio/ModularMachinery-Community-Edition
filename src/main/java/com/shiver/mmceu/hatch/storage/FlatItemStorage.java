@@ -49,6 +49,10 @@ public final class FlatItemStorage implements IItemHandlerModifiable, ResourceHa
         Arrays.fill(slots, ItemStack.EMPTY);
     }
 
+    public boolean hasValidator() {
+        return validator != null;
+    }
+
     public int maxSlotStackSize() {
         return maxSlotStackSize;
     }

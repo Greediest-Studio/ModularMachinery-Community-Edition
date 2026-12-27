@@ -29,6 +29,39 @@ public final class RecipeCallbacks {
         return handlers.containsKey(event);
     }
 
+    public boolean handlesStart(Class<?> event) {
+        return handlesPhase(event, true);
+    }
+
+    public boolean handlesEnd(Class<?> event) {
+        return handlesPhase(event, false);
+    }
+
+    private boolean handlesPhase(Class<?> event, boolean start) {
+        List<Consumer<Object>> entries = handlers.get(event);
+        if (entries == null) return false;
+        for (int i = 0; i < entries.size(); i++) {
+            if (!(entries.get(i) instanceof PhaseHandler h) || h.start == start) return true;
+        }
+        return false;
+    }
+
+    // Keep the phase on the consumer so adapter composition preserves it in addAll.
+    private static final class PhaseHandler implements Consumer<Object> {
+        final boolean start;
+        final Consumer<Object> delegate;
+
+        PhaseHandler(boolean start, Consumer<Object> delegate) {
+            this.start = start;
+            this.delegate = delegate;
+        }
+
+        @Override
+        public void accept(Object event) {
+            delegate.accept(event);
+        }
+    }
+
     public void post(Object event, BooleanSupplier cancelled) {
         for (Consumer<Object> handler : handlers.getOrDefault(event.getClass(), Collections.emptyList())) {
             if (cancelled.getAsBoolean()) {
@@ -49,6 +82,12 @@ public final class RecipeCallbacks {
 
         public <T> void add(Class<T> type, Consumer<T> handler) {
             handlers.computeIfAbsent(type, key -> new ArrayList<>()).add(event -> handler.accept(type.cast(event)));
+        }
+
+        /** Phase-specific wrappers still filter the event when mixed with generic listeners. */
+        public <T> void addPhase(Class<T> type, boolean start, Consumer<T> handler) {
+            handlers.computeIfAbsent(type, key -> new ArrayList<>())
+                    .add(new PhaseHandler(start, event -> handler.accept(type.cast(event))));
         }
 
         public void addAll(RecipeCallbacks callbacks) {

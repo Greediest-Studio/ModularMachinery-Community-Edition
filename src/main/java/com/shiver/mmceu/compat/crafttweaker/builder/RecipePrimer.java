@@ -378,7 +378,7 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer addPreCheckHandler(IEventHandler<RecipeCheckEvent> handler) {
-        on(RecipeCheckEvent.class, event -> {
+        callbacks.addPhase(RecipeCheckEvent.class, true, event -> {
             if (event.phase == Phase.START) {
                 handler.handle(event);
             }
@@ -388,7 +388,7 @@ public class RecipePrimer {
 
     @ZenMethod
     public RecipePrimer addPostCheckHandler(IEventHandler<RecipeCheckEvent> handler) {
-        on(RecipeCheckEvent.class, event -> {
+        callbacks.addPhase(RecipeCheckEvent.class, false, event -> {
             if (event.phase == Phase.END) {
                 handler.handle(event);
             }

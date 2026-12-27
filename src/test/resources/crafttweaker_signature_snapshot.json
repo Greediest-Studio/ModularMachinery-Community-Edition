@@ -1,4 +1,12 @@
 {
+  "crafttweaker.world.IWorld": {
+    "ZenExpansion": [
+      "@ZenMethod static findAllLoadedBlocks(crafttweaker.api.world.IWorld, crafttweaker.api.world.IBlockPos, crafttweaker.api.world.IBlockPos, java.lang.String) -> crafttweaker.api.world.IBlockPos[]",
+      "@ZenMethod static findAllLoadedBlocks(crafttweaker.api.world.IWorld, crafttweaker.api.world.IBlockPos, crafttweaker.api.world.IBlockPos, mods.modularmachinery.IBlockStatePredicate) -> crafttweaker.api.world.IBlockPos[]",
+      "@ZenMethod static findLoadedBlock(crafttweaker.api.world.IWorld, crafttweaker.api.world.IBlockPos, crafttweaker.api.world.IBlockPos, java.lang.String) -> crafttweaker.api.world.IBlockPos",
+      "@ZenMethod static findLoadedBlock(crafttweaker.api.world.IWorld, crafttweaker.api.world.IBlockPos, crafttweaker.api.world.IBlockPos, mods.modularmachinery.IBlockStatePredicate) -> crafttweaker.api.world.IBlockPos"
+    ]
+  },
   "mods.modularmachinery.Action": {
     "ZenClass": []
   },

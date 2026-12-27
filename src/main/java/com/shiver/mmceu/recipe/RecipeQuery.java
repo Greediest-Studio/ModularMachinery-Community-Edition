@@ -18,6 +18,7 @@ public final class RecipeQuery {
                 com.shiver.mmceu.api.recipe.CompiledRecipe recipe, com.shiver.mmceu.api.recipe.PreCheckContext context);
     }
 
+    InputLimits limits;
     Hooks hooks;
     java.util.function.Predicate<ParallelRecipeSolver.Match> postCheck;
     com.shiver.mmceu.api.machine.MachineHandle machine;

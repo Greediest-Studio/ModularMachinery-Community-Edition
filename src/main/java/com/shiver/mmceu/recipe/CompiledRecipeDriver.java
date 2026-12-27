@@ -36,6 +36,9 @@ public class CompiledRecipeDriver implements RecipeDriver {
     private final Map<Integer, RecipeInventory> boundInventories = new HashMap<>();
     private final Map<Integer, CompiledRecipeBook.Cache> caches = new HashMap<>();
     private RecipeInventory inventory;
+    private CompiledRecipeBook.Cache emptyInputs;
+    private SearchVersionSnapshot emptyPass;
+    private String emptyThread;
     private RecipeDiagnosticProbe diagnostic;
     private SearchVersionSnapshot rejectedAt;
     private ResourceLocation rejectedRecipe;
@@ -162,6 +165,8 @@ public class CompiledRecipeDriver implements RecipeDriver {
             if (inventory != null) {
                 caches.clear();
             }
+            emptyInputs = null;
+            emptyPass = null;
             inventory = RecipeInventory.from(book.registry, tile.hatches());
             routingVersion = tile.hatches().routingVersion();
         }
@@ -182,6 +187,8 @@ public class CompiledRecipeDriver implements RecipeDriver {
     @Override
     public void invalidateInventory() {
         inventory = null;
+        emptyInputs = null;
+        emptyPass = null;
         diagnostic = null;
         rejectedAt = null;
         caches.clear();
@@ -200,6 +207,10 @@ public class CompiledRecipeDriver implements RecipeDriver {
 
     protected com.shiver.mmceu.api.recipe.PreCheckHook preCheck(int slot, CompiledRecipe recipe) {
         return null;
+    }
+
+    protected boolean hasPostChecks() {
+        return false;
     }
 
     protected boolean postCheck(int slot, Match match) {
@@ -267,13 +278,15 @@ public class CompiledRecipeDriver implements RecipeDriver {
     private static final class Input extends SearchProposal {
         final ResourceLedgerView<?, ?>[][] groups;
         final ResolvedModifiers modifiers;
-        final int mode, cap, slot;
+        final int mode, cap, slot, ceiling;
+        final long revision;
+        final Object inventoryKey;
         final Map<String, Integer> selections;
         final String threadName;
         final CompiledRecipe cached;
         final long[] extra;
 
-        Input(SearchVersionSnapshot versions, RecipeQuery q, int slot, CompiledRecipe cached, long[] extra) {
+        Input(SearchVersionSnapshot versions, RecipeQuery q, int slot, CompiledRecipe cached, long[] extra, int types) {
             super(versions);
             this.slot = slot;
             mode = q.mode;
@@ -283,16 +296,27 @@ public class CompiledRecipeDriver implements RecipeDriver {
             modifiers = q.modifiers;
             this.cached = cached;
             this.extra = extra;
-            groups = cached == null ? q.inventory.snapshot() : null;
+            ceiling = q.machineLimit;
+            revision = q.inventory.revision();
+            inventoryKey = q.inventory.identity;
+            groups = cached == null ? q.inventory.snapshot(types) : null;
+        }
+
+        @Override
+        public CommitProposal readyResult() {
+            return cached == null ? null : new Pending(this, null, null);
         }
     }
 
     private static final class Pending extends CommitProposal {
         final long[][] candidates;
 
-        Pending(Input input, long[][] candidates) {
+        final InputLimits limits;
+
+        Pending(Input input, long[][] candidates, InputLimits limits) {
             super(input.versions, input.slot, 1, false, false, false);
             this.candidates = candidates;
+            this.limits = limits;
         }
     }
 
@@ -320,21 +344,38 @@ public class CompiledRecipeDriver implements RecipeDriver {
         if (book == null || !tile.machineId().equals(book.machineId)) {
             return null;
         }
+        // A single prepareSearch call shares one snapshot across its idle slots. Without
+        // equalization they all have the same cap. Only skip slots without local overrides.
+        if (emptyPass != null
+                && emptyPass == versions
+                && emptyThread.equals(tile.slots().get(slot).threadName())
+                && extraCandidates(slot) == null) {
+            return null;
+        }
         RecipeQuery q = query(tile, slot);
         if (!book.hasRecipeForThread(q.threadName)) {
             return null;
         }
         q.inventory.refresh();
-        CompiledRecipeBook.Cache cache = caches.computeIfAbsent(slot, i -> new CompiledRecipeBook.Cache());
         long[] extra = extraCandidates(slot);
-        if (extra != null) {
-            return new Input(versions, q, slot, null, extra);
+        if (extra == null && emptyInputs != null && emptyInputs.valid(book, q)) {
+            if (tile.slots().size() > 1
+                    && !tile.structure().definition.behavior.evenParallelismDistribution
+                    && !tile.hatches().hasParallelEqualizer()) {
+                emptyPass = versions;
+                emptyThread = q.threadName;
+            }
+            return null;
+        }
+        CompiledRecipeBook.Cache cache = caches.computeIfAbsent(slot, i -> new CompiledRecipeBook.Cache());
+        if (extra != null || hasPostChecks()) {
+            return new Input(versions, q, slot, null, extra, book.inputTypes());
         }
         CompiledRecipe cached = book.cached(q, cache);
         if (cached == null && !book.dynamic(q.mode) && cache.valid(book, q)) {
             return null;
         }
-        return new Input(versions, q, slot, cached, null);
+        return new Input(versions, q, slot, cached, null, book.inputTypes());
     }
 
     @Override
@@ -342,17 +383,25 @@ public class CompiledRecipeDriver implements RecipeDriver {
         Input input = (Input) proposal;
         CompiledRecipeBook index = book;
         return () -> {
-            long[][] candidates = input.cached != null
-                    ? null
-                    : index.shortlist(
-                            input.groups,
-                            input.mode,
-                            input.modifiers,
-                            input.cap,
-                            input.threadName,
-                            input.selections,
-                            input.extra);
-            return new Pending(input, candidates);
+            if (input.cached != null) return new Pending(input, null, null);
+            InputLimits limits = new InputLimits(
+                    input.groups.length,
+                    index.size(),
+                    input.cap,
+                    input.ceiling,
+                    input.revision,
+                    input.modifiers,
+                    input.inventoryKey);
+            long[][] candidates = index.shortlist(
+                    input.groups,
+                    input.mode,
+                    input.modifiers,
+                    input.cap,
+                    input.threadName,
+                    input.selections,
+                    input.extra,
+                    limits);
+            return new Pending(input, candidates, limits);
         };
     }
 
@@ -361,8 +410,11 @@ public class CompiledRecipeDriver implements RecipeDriver {
         Pending pending = (Pending) result;
         RecipeQuery q = query(tile, result.slotIndex);
         CompiledRecipeBook.Cache cache = caches.get(result.slotIndex);
-        if (extraCandidates(result.slotIndex) != null) {
+        boolean before = extraCandidates(result.slotIndex) != null;
+        if (before || hasPostChecks()) {
             q.postCheck = match -> postCheck(result.slotIndex, match);
+        }
+        if (before) {
             q.hooks = (recipe, context) -> {
                 com.shiver.mmceu.api.recipe.PreCheckHook hook = preCheck(result.slotIndex, recipe);
                 if (hook != null) {
@@ -370,8 +422,16 @@ public class CompiledRecipeDriver implements RecipeDriver {
                 }
             };
         }
+        if (pending.limits != null && pending.limits.valid(q)) q.limits = pending.limits;
         Match match = pending.candidates == null ? book.find(q, cache) : book.choose(q, pending.candidates);
-        if (q.hooks == null && !book.dynamic(q.mode)) {
+        // Share only a proven empty input shortlist across equivalent factory slots. A rejected
+        // script, unavailable thread, environment or full output must always be reconsidered.
+        boolean noInputs = match == null && !before && q.limits != null && empty(pending.candidates);
+        if (noInputs && (tile.slots().size() > 1 || q.postCheck != null || book.dynamic(q.mode))) {
+            if (emptyInputs == null) emptyInputs = new CompiledRecipeBook.Cache();
+            emptyInputs.record(book, q, null);
+        }
+        if (q.postCheck == null && !book.dynamic(q.mode)) {
             cache.record(book, q, match);
         }
         tile.metrics().recipeFailure(match == null ? q.failure() : null);
@@ -388,6 +448,10 @@ public class CompiledRecipeDriver implements RecipeDriver {
                     continue;
                 }
                 String candidateThread = other.threadName();
+                if (noInputs && candidateThread.equals(q.threadName) && extraCandidates(i) != null) {
+                    tile.continueThreadSearch(i);
+                    break;
+                }
                 if (candidateThread.equals(q.threadName) || !book.hasRecipeForThread(candidateThread)) {
                     continue;
                 }
@@ -407,6 +471,13 @@ public class CompiledRecipeDriver implements RecipeDriver {
             return null;
         }
         return new Launch(pending, match, this);
+    }
+
+    private static boolean empty(long[][] candidates) {
+        for (long[] group : candidates) {
+            for (long word : group) if (word != 0) return false;
+        }
+        return true;
     }
 
     @Override

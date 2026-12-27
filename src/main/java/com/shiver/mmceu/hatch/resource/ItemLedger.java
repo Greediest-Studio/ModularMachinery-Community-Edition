@@ -16,6 +16,7 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     private long[] amounts = new long[16];
     private NBTTagCompound[] tags = new NBTTagCompound[16];
     private int[] burnTimes = new int[16];
+    private boolean readOnly;
     private int size;
 
     private void ensure(int length) {
@@ -50,6 +51,11 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         totals.addTo(key, stack.getCount());
     }
 
+    // Detached search snapshots can be shared by overlapping jobs. Keep their lazy fuel cache immutable.
+    public void freezeFuelCache() {
+        readOnly = true;
+    }
+
     private int burnTimeAt(int index) {
         int cached = burnTimes[index];
         if (cached >= 0) {
@@ -57,7 +63,7 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         }
         net.minecraft.item.Item item = net.minecraft.item.Item.getItemById(keys[index] >>> 16);
         if (item == null) {
-            burnTimes[index] = 0;
+            if (!readOnly) burnTimes[index] = 0;
             return 0;
         }
         ItemStack probe = new ItemStack(item, 1, keys[index] & 0xffff);
@@ -65,7 +71,7 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
             probe.setTagCompound(tags[index]);
         }
         int computed = ItemRequirementStack.burnTime(probe);
-        burnTimes[index] = computed;
+        if (!readOnly) burnTimes[index] = computed;
         return computed;
     }
 

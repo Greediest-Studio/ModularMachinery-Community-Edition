@@ -6,6 +6,13 @@ import com.shiver.mmceu.api.resource.ResourceHandler;
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
+import com.shiver.mmceu.hatch.resource.BaseLedger;
+import com.shiver.mmceu.hatch.resource.EnergyLedger;
+import com.shiver.mmceu.hatch.resource.FluidLedger;
+import com.shiver.mmceu.hatch.resource.ItemLedger;
+import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
+import com.shiver.mmceu.hatch.storage.FlatItemStorage;
+import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
 import com.shiver.mmceu.machine.component.HatchBusIndex;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -147,6 +154,8 @@ public final class RecipeInventory {
         final ResourceLedgerView[] balances;
         final List<Source> sources;
         private final List<Object>[] inputs, outputs;
+        private final long[][] inputRevisions;
+        private final ResourceLedgerView[] frozen;
 
         Scope(ResourceTypeRegistry registry, int group, List<Source> sources) {
             this.registry = registry;
@@ -155,10 +164,15 @@ public final class RecipeInventory {
             inputs = new List[registry.size()];
             outputs = new List[inputs.length];
             balances = new ResourceLedgerView[inputs.length];
+            frozen = new ResourceLedgerView[balances.length];
+            inputRevisions = new long[balances.length][];
             for (int i = 0; i < inputs.length; i++) {
                 inputs[i] = select(i, true, "");
                 outputs[i] = select(i, false, "");
                 balances[i] = registry.getByOrdinal(i).createLedgerView();
+                if (!inputs[i].isEmpty() && nativeInputs(inputs[i])) {
+                    inputRevisions[i] = new long[inputs[i].size()];
+                }
             }
         }
 
@@ -186,19 +200,67 @@ public final class RecipeInventory {
             return tag.isEmpty() ? (input ? inputs : outputs)[ordinal] : select(ordinal, input, tag);
         }
 
+        private static boolean nativeInputs(List<Object> handlers) {
+            for (Object handler : handlers) {
+                if (!(handler instanceof FlatItemStorage
+                        || handler instanceof FlatFluidStorage
+                        || handler instanceof LongEnergyStorage)) return false;
+            }
+            return true;
+        }
+
         void refresh() {
+            refresh(true);
+        }
+
+        // A shared output change or an energy debit must not rebuild every isolated item ledger.
+        void refresh(boolean force) {
             for (int i = 0; i < balances.length; i++) {
+                List<Object> list = inputs[i];
+                if (list.isEmpty()) continue;
+                long[] versions = inputRevisions[i];
+                if (versions != null) {
+                    boolean dirty = force;
+                    for (int j = 0; j < versions.length; j++) {
+                        long revision = ((ResourceHandler) list.get(j)).getRevision();
+                        dirty |= versions[j] != revision;
+                        versions[j] = revision;
+                    }
+                    if (!dirty) continue;
+                }
+                frozen[i] = null;
                 ResourceLedgerView ledger = balances[i];
                 ledger.clear();
                 ResourceType type = registry.getByOrdinal(i);
-                List<Object> list = inputs[i];
                 for (int j = 0; j < list.size(); j++) {
                     type.accumulateIntoLedger(list.get(j), ledger);
                 }
             }
         }
+
+        ResourceLedgerView[] snapshot(int used) {
+            // Publish a new reference array. Previously published copies may still be in flight.
+            ResourceLedgerView[] result = new ResourceLedgerView[balances.length];
+            for (int i = 0; i < balances.length; i++) {
+                if ((used & (1 << i)) == 0) continue;
+                ResourceLedgerView copy = frozen[i];
+                if (copy == null) {
+                    copy = registry.getByOrdinal(i).createLedgerView();
+                    balances[i].copyResidualsTo(copy);
+                    if (copy instanceof BaseLedger) ((BaseLedger) copy).detachSources();
+                    if (copy instanceof ItemLedger items) items.freezeFuelCache();
+                    if (copy instanceof ItemLedger || copy instanceof FluidLedger || copy instanceof EnergyLedger) {
+                        frozen[i] = copy;
+                    }
+                }
+                result[i] = copy;
+            }
+            return result;
+        }
     }
 
+    // Opaque identity for detached results. A rebuilt inventory can start at the same revision.
+    final Object identity = new Object();
     final Scope[] scopes;
     private final Scope sharedScope;
     private final int localOnlyScopes;
@@ -317,7 +379,7 @@ public final class RecipeInventory {
         }
         if (dirty) {
             for (Scope scope : scopes) {
-                scope.refresh();
+                scope.refresh(version == 0);
             }
             version++;
         }
@@ -333,18 +395,13 @@ public final class RecipeInventory {
     }
 
     ResourceLedgerView[][] snapshot() {
+        return snapshot(~0);
+    }
+
+    ResourceLedgerView[][] snapshot(int used) {
         ResourceLedgerView[][] result = new ResourceLedgerView[scopes.length][];
         for (int g = 0; g < scopes.length; g++) {
-            Scope scope = scopes[g];
-            result[g] = new ResourceLedgerView[scope.balances.length];
-            for (int i = 0; i < scope.balances.length; i++) {
-                ResourceLedgerView copy = scope.registry.getByOrdinal(i).createLedgerView();
-                scope.balances[i].copyResidualsTo(copy);
-                if (copy instanceof com.shiver.mmceu.hatch.resource.BaseLedger) {
-                    ((com.shiver.mmceu.hatch.resource.BaseLedger) copy).detachSources();
-                }
-                result[g][i] = copy;
-            }
+            result[g] = scopes[g].snapshot(used);
         }
         return result;
     }

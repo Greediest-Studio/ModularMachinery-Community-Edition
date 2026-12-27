@@ -115,15 +115,74 @@ public final class EnergyResourceType
         return added;
     }
 
+    /** One deterministic per-tick line, bound to a single execution slot on the server thread. */
+    public static java.util.function.BooleanSupplier bindNativeTick(List<?> handlers, boolean output, long amount) {
+        if (output && handlers.size() == 1 && handlers.get(0) instanceof LongEnergyStorage target) {
+            return () -> produceExact(target, amount);
+        }
+        EnergyAction[] actions = new EnergyAction[handlers.size()];
+        for (int i = 0; i < actions.length; i++) {
+            if (!(handlers.get(i) instanceof LongEnergyStorage storage)) return null;
+            for (int j = 0; j < i; j++) if (actions[j].handler == storage) return null;
+            actions[i] = new EnergyAction(storage);
+        }
+        TransactionLog log = new TransactionLog();
+        return () -> {
+            long remaining = amount;
+            log.requireOpen();
+            try {
+                for (EnergyAction action : actions) {
+                    action.reset();
+                    long moved = transfer(action.handler, output, remaining, true);
+                    if (output) action.incoming = moved;
+                    else action.outgoing = moved;
+                    log.record(action);
+                    remaining -= moved;
+                    if (remaining == 0) {
+                        log.commit();
+                        return true;
+                    }
+                }
+                return false;
+            } finally {
+                log.clear();
+            }
+        };
+    }
+
+    private static boolean produceExact(LongEnergyStorage target, long amount) {
+        // Simulation and transfer run back-to-back on the server thread. A change listener can
+        // throw after the write, so preserve the same rollback semantics as the multi-hatch log.
+        if (target.receiveEnergyLong(amount, true) != amount) return false;
+        long before = target.getEnergyLong();
+        try {
+            target.receiveEnergyLong(amount, false);
+            return true;
+        } catch (RuntimeException | Error failure) {
+            try {
+                target.setEnergyLong(before);
+            } catch (RuntimeException | Error rollback) {
+                if (failure != rollback) failure.addSuppressed(rollback);
+            }
+            throw failure;
+        }
+    }
+
     private static final class EnergyAction implements TransactionLog.Action {
         private final IEnergyStorage handler;
-        private final long before;
+        private long before;
         private long incoming, outgoing;
         private boolean started;
 
         EnergyAction(IEnergyStorage handler) {
             this.handler = handler;
+            reset();
+        }
+
+        void reset() {
             before = stored(handler);
+            incoming = outgoing = 0;
+            started = false;
         }
 
         @Override

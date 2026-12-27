@@ -407,6 +407,94 @@ public class ParallelSolverTransactionTest {
     }
 
     @Test
+    public void nativeOutputLimitMatchesReservationAcrossSlotLayoutsAndNbt() {
+        java.util.Random random = new java.util.Random(0x7f046221L);
+        for (int n = 0; n < 400; n++) {
+            int cap = 1 + random.nextInt(32);
+            int cost = 1 + random.nextInt(9);
+            NBTTagCompound tag = new NBTTagCompound();
+            tag.setInteger("variant", 2);
+            ItemRequirementStack item = new ItemRequirementStack(Items.GOLD_INGOT, 0, n % 2 == 0 ? tag : null, cost);
+            FlatItemStorage a = new FlatItemStorage(3, 16);
+            FlatItemStorage b = new FlatItemStorage(2, 32);
+            for (FlatItemStorage h : Arrays.asList(a, b)) {
+                for (int i = 0; i < h.getSlots(); i++) {
+                    int kind = random.nextInt(4);
+                    if (kind == 0) continue;
+                    ItemStack stack = new ItemStack(
+                            kind == 1 ? Items.IRON_INGOT : Items.GOLD_INGOT, 1 + random.nextInt(h.getSlotLimit(i)));
+                    if (kind == 2) stack.setTagCompound(tag.copy());
+                    h.setStackInSlot(i, stack);
+                }
+            }
+            int expected = ITEM.computeMaxOutputParallel(Collections.singletonList(item), cap, Arrays.asList(a, b));
+            var storage = inventory()
+                    .add(ITEM, OUTPUT, "", 0, a)
+                    .add(ITEM, OUTPUT, "", 0, b)
+                    .build();
+            var product = recipe("product")
+                    .parallel(cap)
+                    .add(new RecipeRequirement<>(ITEM, OUTPUT, item))
+                    .build(TYPES::ordinalOf);
+            var match = solver.solve(product, query(storage));
+            assertEquals("item layout " + n, expected, match == null ? 0 : match.parallel);
+
+            FlatFluidStorage tank = tank(random.nextInt(2001));
+            FluidRequirementStack fluid = new FluidRequirementStack(FluidRegistry.WATER, cost * 10);
+            int waterCap = FLUID.computeMaxOutputParallel(
+                    Collections.singletonList(fluid), cap, Collections.singletonList(tank));
+            var liquid = recipe("liquid")
+                    .parallel(cap)
+                    .add(new RecipeRequirement<>(FLUID, OUTPUT, fluid))
+                    .build(TYPES::ordinalOf);
+            match = solver.solve(
+                    liquid, query(inventory().add(FLUID, OUTPUT, "", 0, tank).build()));
+            assertEquals("fluid layout " + n, waterCap, match == null ? 0 : match.parallel);
+
+            LongEnergyStorage battery = new LongEnergyStorage(500, random.nextInt(128) + 1, 500, random.nextInt(501));
+            EnergyRequirementStack power = new EnergyRequirementStack(cost, true);
+            int powerCap = ENERGY.computeMaxOutputParallel(
+                    Collections.singletonList(power), cap, Collections.singletonList(battery));
+            var electricity = recipe("power")
+                    .parallel(cap)
+                    .add(new RecipeRequirement<>(ENERGY, OUTPUT, power, true, 1, "", true, false))
+                    .build(TYPES::ordinalOf);
+            match = solver.solve(
+                    electricity,
+                    query(inventory().add(ENERGY, OUTPUT, "", 0, battery).build()));
+            assertEquals("energy layout " + n, powerCap, match == null ? 0 : match.parallel);
+        }
+    }
+
+    @Test
+    public void frozenInputsAreIndependentOfLaterRefreshAndScratchDeductions() {
+        FlatItemStorage a = iron(4), b = iron(3);
+        LongEnergyStorage energy = new LongEnergyStorage(100);
+        energy.setEnergyLong(12);
+        RecipeInventory stock = inventory()
+                .add(ITEM, INPUT, "", 1, a)
+                .add(ITEM, INPUT, "", 2, b)
+                .add(ENERGY, INPUT, "", 0, energy)
+                .build();
+        int item = TYPES.ordinalOf(ITEM), fe = TYPES.ordinalOf(ENERGY);
+        var before = stock.snapshot();
+        a.shrinkSlot(0, 2);
+        energy.setEnergyLong(3);
+        stock.refresh();
+        var after = stock.snapshot();
+        ItemRequirementStack one = new ItemRequirementStack(Items.IRON_INGOT, 0, 1);
+        assertEquals(4, ITEM.computeMaxInputParallel(one, 10, before[2][item]));
+        assertEquals(2, ITEM.computeMaxInputParallel(one, 10, after[2][item]));
+        assertEquals(12, before[3][fe].available(ENERGY.id()));
+        assertEquals(3, after[3][fe].available(ENERGY.id()));
+        assertSame(before[3][item], after[3][item]);
+        var scratch = ITEM.createLedgerView();
+        before[3][item].copyResidualsTo(scratch);
+        assertTrue(scratch.tryDeduct(one, 3));
+        assertEquals(3, ITEM.computeMaxInputParallel(one, 10, after[3][item]));
+    }
+
+    @Test
     public void isolatedZeroCannotCombineWithOneAndGroupTwoWinsWithoutTouchingSharedIron() {
         FlatItemStorage first = iron(1), third = iron(1);
         FlatFluidStorage second = tank(100), thirdTank = tank(100);
@@ -933,6 +1021,68 @@ public class ParallelSolverTransactionTest {
             assertEquals(ignore == 0 ? 10 : 0, src.getEnergyLong());
             src.setEnergyLong(0);
             assertEquals(BlockingReason.ENERGY_INSUFFICIENT, tick.debit());
+        }
+    }
+
+    @Test
+    public void singleGeneratorTickIsAtomicEvenWhenTheListenerFails() {
+        LongEnergyStorage out = new LongEnergyStorage(100, 10, 0, 80);
+        var inv = inventory().add(ENERGY, OUTPUT, "", 0, out).build();
+        var r = recipe("single_generator")
+                .parallel(1)
+                .add(new RecipeRequirement<>(
+                        ENERGY, OUTPUT, new EnergyRequirementStack(10, true), true, 1, "", true, false))
+                .build(TYPES::ordinalOf);
+        var work = solver.solve(r, query(inv)).execution();
+        assertTrue(work.start());
+        var cost = work.bind(inv);
+        AtomicBoolean once = new AtomicBoolean(true);
+        out.setChangeListener(() -> {
+            if (once.getAndSet(false)) throw new IllegalStateException("listener failed");
+        });
+        assertThrows(IllegalStateException.class, cost::debit);
+        assertEquals(80, out.getEnergyLong());
+        assertEquals(BlockingReason.NONE, cost.debit());
+        assertEquals(90, out.getEnergyLong());
+        out.setEnergyLong(91);
+        assertEquals(BlockingReason.OUTPUT_FULL, cost.debit());
+        assertEquals(91, out.getEnergyLong());
+    }
+
+    @Test
+    public void repeatedNativeEnergyTicksRespectLimitsAndRollbackBeforeRetry() {
+        for (boolean producing : new boolean[] {false, true}) {
+            LongEnergyStorage first = new LongEnergyStorage(100, 4, 4, 50);
+            LongEnergyStorage second = new LongEnergyStorage(100, 6, 6, 50);
+            var role = producing ? OUTPUT : INPUT;
+            var inv = inventory()
+                    .add(ENERGY, role, "", 0, first)
+                    .add(ENERGY, role, "", 0, second)
+                    .build();
+            var r = recipe("native_energy")
+                    .parallel(1)
+                    .add(new RecipeRequirement<>(
+                            ENERGY, role, new EnergyRequirementStack(10, true), true, 1, "", true, false))
+                    .build(TYPES::ordinalOf);
+            var work = solver.solve(r, query(inv)).execution();
+            assertTrue(work.start());
+            var bound = work.bind(inv);
+            second.setEnergyLong(producing ? 95 : 5);
+            assertEquals(producing ? BlockingReason.OUTPUT_FULL : BlockingReason.ENERGY_INSUFFICIENT, bound.debit());
+            assertEquals(50, first.getEnergyLong());
+            assertEquals(producing ? 95 : 5, second.getEnergyLong());
+            second.setEnergyLong(50);
+            AtomicBoolean once = new AtomicBoolean(true);
+            second.setChangeListener(() -> {
+                if (once.getAndSet(false)) throw new IllegalStateException("listener failed");
+            });
+            assertThrows(IllegalStateException.class, bound::debit);
+            assertEquals(50, first.getEnergyLong());
+            assertEquals(50, second.getEnergyLong());
+            assertEquals(BlockingReason.NONE, bound.debit());
+            assertEquals(BlockingReason.NONE, bound.debit());
+            assertEquals(producing ? 58 : 42, first.getEnergyLong());
+            assertEquals(producing ? 62 : 38, second.getEnergyLong());
         }
     }
 

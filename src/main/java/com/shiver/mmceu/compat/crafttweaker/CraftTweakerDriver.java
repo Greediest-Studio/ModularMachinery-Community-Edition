@@ -2,13 +2,13 @@ package com.shiver.mmceu.compat.crafttweaker;
 
 import static com.shiver.mmceu.api.event.MachineEventType.*;
 
-import com.shiver.mmceu.api.event.InternalMachineEvent;
 import com.shiver.mmceu.api.machine.ExecutionSlotView;
 import com.shiver.mmceu.api.recipe.*;
 import com.shiver.mmceu.compat.crafttweaker.controller.*;
 import com.shiver.mmceu.compat.crafttweaker.event.*;
 import com.shiver.mmceu.compat.crafttweaker.upgrade.BusUpgrades;
 import com.shiver.mmceu.compat.crafttweaker.upgrade.MachineUpgrade;
+import com.shiver.mmceu.compat.crafttweaker.upgrade.SimpleDynamicMachineUpgrade;
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import com.shiver.mmceu.compat.crafttweaker.value.SmartInterfaceData;
 import com.shiver.mmceu.core.registry.RegistrySnapshot;
@@ -29,6 +29,25 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
     private CompiledRecipeBook indexed;
     private ResourceTypeRegistry resources;
     private long[] checks;
+    private boolean postChecks;
+    private boolean localChecks;
+    private long[] allCandidates;
+    private final Map<String, RecipeModifier> checkModifiers = new LinkedHashMap<>();
+    private boolean checking;
+
+    private Map<String, RecipeModifier> acquireModifiers() {
+        if (checking) return new LinkedHashMap<>();
+        checking = true;
+        return checkModifiers;
+    }
+
+    private void releaseModifiers(Map<String, RecipeModifier> modifiers) {
+        if (modifiers == checkModifiers) {
+            modifiers.clear();
+            checking = false;
+        }
+    }
+
     private boolean formed, hadUpgradeBus;
     private long lastControlFingerprint = Long.MIN_VALUE;
 
@@ -126,10 +145,23 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
             indexed = book();
             resources = indexed.resources();
             checks = null;
-            for (int i = 0; i < indexed.size(); i++) {
-                if (!handles(indexed.at(i).id, RecipeCheckEvent.class)) {
-                    continue;
+            allCandidates = null;
+            postChecks = false;
+            localChecks = true;
+            for (MachineUpgrade upgrade : controller.installed()) {
+                if (upgrade instanceof SimpleDynamicMachineUpgrade) {
+                    localChecks = false;
+                    break;
                 }
+            }
+            for (int i = 0; i < indexed.size(); i++) {
+                CompiledRecipe recipe = indexed.at(i);
+                // A solved-only veto cannot waive a missing ingredient. Global and upgrade
+                // listeners are still allowed to change inputs before the solver runs.
+                boolean external = bridge.handles(machine, recipe.id, RecipeCheckEvent.class, controller.installed());
+                if (external) localChecks = false;
+                postChecks |= external || recipe.callbacks.handlesEnd(RecipeCheckEvent.class);
+                if (!external && !recipe.callbacks.handlesStart(RecipeCheckEvent.class)) continue;
                 if (checks == null) {
                     checks = new long[(indexed.size() + 63) >>> 6];
                 }
@@ -139,11 +171,18 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         if (!controller.thread(slot).hasFactors()) {
             return checks;
         }
-        long[] all = new long[(indexed.size() + 63) >>> 6];
-        for (int i = 0; i < indexed.size(); i++) {
-            all[i >>> 6] |= 1L << i;
+        if (allCandidates == null) {
+            allCandidates = new long[(indexed.size() + 63) >>> 6];
+            for (int i = 0; i < indexed.size(); i++) {
+                allCandidates[i >>> 6] |= 1L << i;
+            }
         }
-        return all;
+        return allCandidates;
+    }
+
+    @Override
+    protected boolean hasPostChecks() {
+        return postChecks;
     }
 
     @Override
@@ -151,44 +190,66 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         return context -> applyCheck(index, recipe, context);
     }
 
+    private boolean onlyLocalChecks() {
+        return localChecks && indexed == book();
+    }
+
+    private boolean fireCheck(CompiledRecipe recipe, RecipeCheckEvent event) {
+        if (!onlyLocalChecks()) return bridge.post(RECIPE_CHECK, event).cancelled();
+        recipe.callbacks.post(event, event::isCanceled);
+        return event.isCanceled() || event.isFailure();
+    }
+
     private void applyCheck(int index, CompiledRecipe recipe, PreCheckContext context) {
         RecipeThread thread = controller.thread(index);
-        Map<String, RecipeModifier> scoped = new LinkedHashMap<>();
-        thread.collect(scoped);
-        if (handles(recipe.id, RecipeCheckEvent.class)) {
-            int cap = recipe.calculateEffectiveMaxParallelism(availableParallelism(controller.getController(), index));
-            ActiveMachineRecipe preview =
-                    new ActiveMachineRecipe(recipe.id, recipe.durationTicks, cap, context.groupId());
-            controller.beginCheck(scoped);
-            try {
-                RecipeCheckEvent event = new RecipeCheckEvent(controller, thread, preview, Phase.START);
-                InternalMachineEvent result = bridge.post(RECIPE_CHECK, event);
-                if (result.cancelled()) {
-                    context.cancel(result.failureReason() == null ? "script.cancelled" : result.failureReason());
-                    return;
+        boolean handlesCheck = onlyLocalChecks()
+                ? recipe.callbacks.handlesStart(RecipeCheckEvent.class)
+                : handles(recipe.id, RecipeCheckEvent.class);
+        if (!handlesCheck && !thread.hasFactors()) return;
+        Map<String, RecipeModifier> scoped = acquireModifiers();
+        try {
+            if (thread.hasFactors()) thread.collect(scoped);
+            if (handlesCheck) {
+                int cap = recipe.calculateEffectiveMaxParallelism(
+                        availableParallelism(controller.getController(), index));
+                ActiveMachineRecipe preview =
+                        new ActiveMachineRecipe(recipe.id, recipe.durationTicks, cap, context.groupId());
+                controller.beginCheck(scoped);
+                try {
+                    RecipeCheckEvent event = new RecipeCheckEvent(controller, thread, preview, Phase.START);
+                    if (fireCheck(recipe, event)) {
+                        context.cancel(
+                                event.getFailureReason() == null ? "script.cancelled" : event.getFailureReason());
+                        return;
+                    }
+                    NBTTagCompound data = preview.checkData();
+                    if (data != null) context.recipeData(data);
+                    else if (recipe.hasPreCheckMutator) context.recipeData(new NBTTagCompound());
+                    context.limitParallelism(Math.min(preview.getParallelism(), preview.getMaxParallelism()));
+                } finally {
+                    controller.endCheck();
                 }
-                context.recipeData(preview.getDataCompound());
-                context.limitParallelism(Math.min(preview.getParallelism(), preview.getMaxParallelism()));
-            } finally {
-                controller.endCheck();
             }
-        }
-        for (RecipeModifier modifier : scoped.values()) {
-            if (modifier.multiplier()) {
-                ModifierLedger.Factor f = modifier.factor(resources);
-                context.multiply(resources.getByOrdinal(f.ordinal), f.input, f.output, f.duration);
-            } else if (modifier.target.equals(new ResourceLocation("mmceu", "duration"))) {
-                if (!modifier.chance) {
-                    context.addDuration(modifier.value);
+            if (scoped.isEmpty()) return;
+            for (RecipeModifier modifier : scoped.values()) {
+                if (modifier.multiplier()) {
+                    ModifierLedger.Factor f = modifier.factor(resources);
+                    context.multiply(resources.getByOrdinal(f.ordinal), f.input, f.output, f.duration);
+                } else if (modifier.target.equals(new ResourceLocation("mmceu", "duration"))) {
+                    if (!modifier.chance) {
+                        context.addDuration(modifier.value);
+                    }
+                } else {
+                    context.adjust(
+                            resources.getById(modifier.target),
+                            "input".equalsIgnoreCase(modifier.io),
+                            modifier.chance ? 0 : modifier.value,
+                            modifier.chance && modifier.operation == 0 ? modifier.value : 0,
+                            modifier.chance && modifier.operation == 1 ? modifier.value : 1);
                 }
-            } else {
-                context.adjust(
-                        resources.getById(modifier.target),
-                        "input".equalsIgnoreCase(modifier.io),
-                        modifier.chance ? 0 : modifier.value,
-                        modifier.chance && modifier.operation == 0 ? modifier.value : 0,
-                        modifier.chance && modifier.operation == 1 ? modifier.value : 1);
             }
+        } finally {
+            releaseModifiers(scoped);
         }
     }
 
@@ -201,26 +262,30 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
 
     @Override
     protected boolean postCheck(int slot, ParallelRecipeSolver.Match match) {
-        if (!handles(match.recipe.id, RecipeCheckEvent.class)) {
+        if (onlyLocalChecks()
+                ? !match.recipe.callbacks.handlesEnd(RecipeCheckEvent.class)
+                : !handles(match.recipe.id, RecipeCheckEvent.class)) {
             return true;
         }
         ActiveMachineRecipe active =
                 preview(match.recipe.id, match.duration, match.parallel, match.parallelLimit, match.group);
-        controller.beginCheck(new LinkedHashMap<>());
+        Map<String, RecipeModifier> scoped = acquireModifiers();
+        controller.beginCheck(scoped);
         try {
             if (match.recipeData() != null) {
                 active.restoreData(match.recipeData());
             }
             RecipeCheckEvent event = new RecipeCheckEvent(controller, controller.thread(slot), active, Phase.END);
-            InternalMachineEvent result = bridge.post(RECIPE_CHECK, event);
-            if (result.cancelled() || event.isFailure()) {
-                match.fail(event.getFailureReason() != null ? event.getFailureReason() : result.failureReason());
+            if (fireCheck(match.recipe, event)) {
+                match.fail(event.getFailureReason());
                 return false;
             }
-            match.recipeData(active.getDataCompound());
+            NBTTagCompound data = active.checkData();
+            if (data != null) match.recipeData(data);
             return true;
         } finally {
             controller.endCheck();
+            releaseModifiers(scoped);
         }
     }
 
