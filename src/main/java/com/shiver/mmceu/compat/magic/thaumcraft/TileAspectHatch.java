@@ -1,10 +1,9 @@
-package com.shiver.mmceu.compat.magic.tile;
+package com.shiver.mmceu.compat.magic.thaumcraft;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.api.resource.ResourceHandler;
-import com.shiver.mmceu.compat.magic.ThaumcraftPlugin;
 import com.shiver.mmceu.hatch.TileHatchTickable;
 import javax.annotation.Nullable;
 import net.minecraft.block.state.IBlockState;

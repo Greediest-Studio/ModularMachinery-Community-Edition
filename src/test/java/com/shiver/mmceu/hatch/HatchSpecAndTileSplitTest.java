@@ -13,7 +13,7 @@ import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.HatchTier;
 import com.shiver.mmceu.compat.ae2.AE2CompatPlugin;
-import com.shiver.mmceu.compat.magic.BloodMagicPlugin;
+import com.shiver.mmceu.compat.magic.bloodmagic.BloodMagicPlugin;
 import com.shiver.mmceu.compat.mekanism.FlatGasStorage;
 import com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;

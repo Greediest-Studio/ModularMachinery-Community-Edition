@@ -1,6 +1,6 @@
-package com.shiver.mmceu.client.renderer;
+package com.shiver.mmceu.client.renderer.magic;
 
-import com.shiver.mmceu.compat.magic.tile.TileLifeEssenceHatch;
+import com.shiver.mmceu.compat.magic.bloodmagic.TileLifeEssenceHatch;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;

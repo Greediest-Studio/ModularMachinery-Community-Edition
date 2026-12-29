@@ -1,6 +1,8 @@
-package com.shiver.mmceu.compat.magic;
+package com.shiver.mmceu.compat.magic.thaumicaugmentation;
 
 import com.shiver.mmceu.api.hatch.*;
+import com.shiver.mmceu.compat.magic.MagicBuffer;
+import com.shiver.mmceu.compat.magic.MagicPlugin;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.TileHatch;

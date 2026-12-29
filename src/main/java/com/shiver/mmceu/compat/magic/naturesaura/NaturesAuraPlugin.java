@@ -1,6 +1,8 @@
-package com.shiver.mmceu.compat.magic;
+package com.shiver.mmceu.compat.magic.naturesaura;
 
 import com.shiver.mmceu.api.hatch.HatchContext;
+import com.shiver.mmceu.compat.magic.LiveMagicBuffer;
+import com.shiver.mmceu.compat.magic.MagicPlugin;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import de.ellpeck.naturesaura.api.aura.chunk.IAuraChunk;
 import net.minecraft.world.World;
@@ -15,13 +17,13 @@ public final class NaturesAuraPlugin extends MagicPlugin {
         pair(registry, "aura", 1000, Ambient::new);
     }
 
-    static final class Ambient extends Exchange {
+    public static final class Ambient extends Exchange {
         private LiveMagicBuffer.LiveBackend source;
         private LiveMagicBuffer liveBuffer;
 
-        Ambient() {}
+        public Ambient() {}
 
-        Ambient(LiveMagicBuffer.LiveBackend source) {
+        public Ambient(LiveMagicBuffer.LiveBackend source) {
             this.source = source;
         }
 
@@ -36,23 +38,23 @@ public final class NaturesAuraPlugin extends MagicPlugin {
         }
 
         @Override
-        void exchange(HatchContext ctx, boolean input) {
+        protected void exchange(HatchContext ctx, boolean input) {
             if (liveBuffer != null) {
                 liveBuffer.sample();
             }
         }
     }
 
-    abstract static class AuraSource implements LiveMagicBuffer.LiveBackend {
+    public abstract static class AuraSource implements LiveMagicBuffer.LiveBackend {
         static final int UNIT = 100_000;
         private static final int MAX_UNITS = Integer.MAX_VALUE / UNIT;
         private int raw;
 
-        abstract int rawBalance();
+        protected abstract int rawBalance();
 
-        abstract int drainAura(int amount);
+        protected abstract int drainAura(int amount);
 
-        abstract int storeAura(int amount);
+        protected abstract int storeAura(int amount);
 
         @Override
         public final long balance() {
@@ -111,7 +113,7 @@ public final class NaturesAuraPlugin extends MagicPlugin {
         }
 
         @Override
-        int rawBalance() {
+        protected int rawBalance() {
             return IAuraChunk.getAuraInArea(host.world(), host.pos(), 1);
         }
 
@@ -124,12 +126,12 @@ public final class NaturesAuraPlugin extends MagicPlugin {
         }
 
         @Override
-        int drainAura(int amount) {
+        protected int drainAura(int amount) {
             return requireChunk().drainAura(host.pos(), amount);
         }
 
         @Override
-        int storeAura(int amount) {
+        protected int storeAura(int amount) {
             return requireChunk().storeAura(host.pos(), amount, false, false);
         }
     }

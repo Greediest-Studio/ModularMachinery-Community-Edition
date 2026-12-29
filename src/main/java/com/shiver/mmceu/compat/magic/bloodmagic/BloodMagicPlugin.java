@@ -1,4 +1,4 @@
-package com.shiver.mmceu.compat.magic;
+package com.shiver.mmceu.compat.magic.bloodmagic;
 
 import WayofTime.bloodmagic.core.data.Binding;
 import WayofTime.bloodmagic.core.data.SoulNetwork;
@@ -10,7 +10,8 @@ import WayofTime.bloodmagic.orb.IBloodOrb;
 import WayofTime.bloodmagic.soul.EnumDemonWillType;
 import WayofTime.bloodmagic.util.helper.NetworkHelper;
 import com.shiver.mmceu.api.hatch.HatchContext;
-import com.shiver.mmceu.compat.magic.tile.TileLifeEssenceHatch;
+import com.shiver.mmceu.compat.magic.MagicPlugin;
+import com.shiver.mmceu.compat.magic.SharedWorldMagicBuffer;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.HatchRegistry;
@@ -41,7 +42,8 @@ public final class BloodMagicPlugin extends MagicPlugin {
     private static final class ClientHooks {
         static void register() {
             net.minecraftforge.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(
-                    TileLifeEssenceHatch.class, new com.shiver.mmceu.client.renderer.TileLifeEssentiaHatchRenderer());
+                    TileLifeEssenceHatch.class,
+                    new com.shiver.mmceu.client.renderer.magic.TileLifeEssentiaHatchRenderer());
             com.shiver.mmceu.client.gui.HatchGuiRegistry.register(
                     "life_essence", com.shiver.mmceu.client.gui.hatch.GuiContainerLifeEssence::new);
         }
@@ -104,7 +106,7 @@ public final class BloodMagicPlugin extends MagicPlugin {
         }
 
         @Override
-        void exchange(HatchContext ctx, boolean input) {
+        protected void exchange(HatchContext ctx, boolean input) {
             ItemStack stack = ctx.behavior(UpgradeBehavior.class).handler().getStackInSlot(0);
             if (!(stack.getItem() instanceof IBloodOrb item) || !(stack.getItem() instanceof ItemBindableBase bound)) {
                 return;
@@ -152,7 +154,7 @@ public final class BloodMagicPlugin extends MagicPlugin {
         }
 
         @Override
-        void exchange(HatchContext ctx, boolean input) {}
+        protected void exchange(HatchContext ctx, boolean input) {}
 
         @Override
         public Object location() {

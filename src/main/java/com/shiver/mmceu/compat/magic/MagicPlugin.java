@@ -24,7 +24,7 @@ public abstract class MagicPlugin implements ICompatPlugin {
         this.specs = new MagicResourceType.Spec[0];
     }
 
-    MagicPlugin(String id, String... resources) {
+    protected MagicPlugin(String id, String... resources) {
         this.id = id;
         this.resources = resources;
         this.specs = new MagicResourceType.Spec[0];
@@ -126,6 +126,6 @@ public abstract class MagicPlugin implements ICompatPlugin {
             ctx.batchChanges(() -> exchange(ctx, ctx.ioRole() == HatchRole.INPUT));
         }
 
-        abstract void exchange(HatchContext ctx, boolean input);
+        protected abstract void exchange(HatchContext ctx, boolean input);
     }
 }

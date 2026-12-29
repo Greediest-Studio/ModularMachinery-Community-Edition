@@ -8,7 +8,7 @@ import com.shiver.mmceu.client.jei.JeiResourceAdapter;
 import com.shiver.mmceu.client.jei.JeiResourceRegistry;
 import com.shiver.mmceu.client.jei.RecipeJeiEntry;
 import com.shiver.mmceu.client.jei.SlotLayout;
-import com.shiver.mmceu.compat.adapter.AspectResourceType;
+import com.shiver.mmceu.compat.magic.thaumcraft.AspectResourceType;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;

@@ -14,7 +14,7 @@ import com.shiver.mmceu.compat.ae2.pattern.MEPatternProviderBehavior;
 import com.shiver.mmceu.compat.ae2.pattern.PatternProviderTile;
 import com.shiver.mmceu.compat.ae2.pattern.PatternSlotTable;
 import com.shiver.mmceu.compat.crafttweaker.value.GeoMachineModel;
-import com.shiver.mmceu.compat.magic.tile.PktStarlight;
+import com.shiver.mmceu.compat.magic.astralsorcery.PktStarlight;
 import com.shiver.mmceu.core.command.CommandDiagnose;
 import com.shiver.mmceu.core.network.PktAssemblyReport;
 import com.shiver.mmceu.core.network.PktPerformanceReport;

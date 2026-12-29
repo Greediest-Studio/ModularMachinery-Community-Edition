@@ -1,9 +1,9 @@
-package com.shiver.mmceu.compat.magic;
+package com.shiver.mmceu.compat.magic.astralsorcery;
 
 import com.shiver.mmceu.api.hatch.HatchContext;
-import com.shiver.mmceu.compat.magic.tile.PktStarlight;
-import com.shiver.mmceu.compat.magic.tile.TileStarlightInput;
-import com.shiver.mmceu.compat.magic.tile.TileStarlightOutput;
+import com.shiver.mmceu.compat.magic.DetectorMagicBuffer;
+import com.shiver.mmceu.compat.magic.MagicPlugin;
+import com.shiver.mmceu.compat.magic.PulseMagicBuffer;
 import com.shiver.mmceu.core.network.MMCEUNetwork;
 import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.HatchRegistry;
@@ -155,7 +155,7 @@ public final class AstralSorceryPlugin extends MagicPlugin {
         }
 
         @Override
-        void exchange(HatchContext ctx, boolean input) {
+        protected void exchange(HatchContext ctx, boolean input) {
             var sky = ConstellationSkyHandler.getInstance().getWorldHandler(ctx.world());
             List<String> names = new ArrayList<>();
             if (sky != null) {

@@ -41,12 +41,14 @@ public final class CompatPluginManager {
     public CompatPluginManager registerDefaults() {
         return register("mekanism", "com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin")
                 .register("appliedenergistics2", "com.shiver.mmceu.compat.ae2.AE2CompatPlugin")
-                .register("astralsorcery", "com.shiver.mmceu.compat.magic.AstralSorceryPlugin")
-                .register("bloodmagic", "com.shiver.mmceu.compat.magic.BloodMagicPlugin")
-                .register("botania", "com.shiver.mmceu.compat.magic.BotaniaPlugin")
-                .register("thaumcraft", "com.shiver.mmceu.compat.magic.ThaumcraftPlugin")
-                .register("naturesaura", "com.shiver.mmceu.compat.magic.NaturesAuraPlugin")
-                .register("thaumicaugmentation", "com.shiver.mmceu.compat.magic.ThaumicAugmentationPlugin")
+                .register("astralsorcery", "com.shiver.mmceu.compat.magic.astralsorcery.AstralSorceryPlugin")
+                .register("bloodmagic", "com.shiver.mmceu.compat.magic.bloodmagic.BloodMagicPlugin")
+                .register("botania", "com.shiver.mmceu.compat.magic.botania.BotaniaPlugin")
+                .register("thaumcraft", "com.shiver.mmceu.compat.magic.thaumcraft.ThaumcraftPlugin")
+                .register("naturesaura", "com.shiver.mmceu.compat.magic.naturesaura.NaturesAuraPlugin")
+                .register(
+                        "thaumicaugmentation",
+                        "com.shiver.mmceu.compat.magic.thaumicaugmentation.ThaumicAugmentationPlugin")
                 .register("theoneprobe", "com.shiver.mmceu.compat.top.TopCompatPlugin")
                 .register("fluxnetworks", "com.shiver.mmceu.compat.fluxnetworks.FluxNetworksCompatPlugin")
                 .register("redstoneflux", "com.shiver.mmceu.compat.rf.RFCompatPlugin");

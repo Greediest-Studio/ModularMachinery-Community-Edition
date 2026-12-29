@@ -34,7 +34,7 @@ public final class PacketRegistry {
         plan.add(CLIENT, com.shiver.mmceu.client.gui.container.PanelSnapshot.class);
         plan.add(SERVER, com.shiver.mmceu.client.gui.container.HatchAction.class);
         plan.optional(ae2, SERVER, () -> com.shiver.mmceu.compat.ae2.network.PktPatternAction.class);
-        plan.optional(astralSorcery, CLIENT, () -> com.shiver.mmceu.compat.magic.tile.PktStarlight.class);
+        plan.optional(astralSorcery, CLIENT, () -> com.shiver.mmceu.compat.magic.astralsorcery.PktStarlight.class);
         plan.add(CLIENT, PktSyncSelection.class);
         plan.optional(ae2, SERVER, () -> com.shiver.mmceu.compat.ae2.network.PktMEStackSize.class);
         return new PacketRegistry(plan.entries);

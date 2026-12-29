@@ -3,6 +3,7 @@ package com.shiver.mmceu.compat.adapter;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.recipe.RecipeSource;
+import com.shiver.mmceu.compat.magic.thaumcraft.AspectResourceType;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.recipe.adapter.TabularMachineSource;
 import java.util.ArrayList;

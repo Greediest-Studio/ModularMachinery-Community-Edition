@@ -1,8 +1,7 @@
-package com.shiver.mmceu.compat.magic;
+package com.shiver.mmceu.compat.magic.thaumcraft;
 
 import com.shiver.mmceu.api.hatch.*;
-import com.shiver.mmceu.compat.adapter.AspectResourceType;
-import com.shiver.mmceu.compat.magic.tile.TileAspectHatch;
+import com.shiver.mmceu.compat.magic.MagicPlugin;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.BlockHatch;
@@ -54,7 +53,7 @@ public final class ThaumcraftPlugin extends MagicPlugin {
     private static final class ClientHooks {
         static void register() {
             net.minecraftforge.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(
-                    TileAspectHatch.class, new com.shiver.mmceu.client.renderer.TileAspectProviderRenderer());
+                    TileAspectHatch.class, new com.shiver.mmceu.client.renderer.magic.TileAspectProviderRenderer());
         }
     }
 
@@ -182,7 +181,7 @@ public final class ThaumcraftPlugin extends MagicPlugin {
         event.setCanceled(true);
     }
 
-    static ItemStack exchangePhial(TileAspectHatch hatch, AspectList contents, boolean simulate) {
+    public static ItemStack exchangePhial(TileAspectHatch hatch, AspectList contents, boolean simulate) {
         if (contents == null || contents.size() == 0) {
             Aspect aspect = hatch.getEssentiaType(null);
             if (!hatch.doesContainerContainAmount(aspect, 10)) {

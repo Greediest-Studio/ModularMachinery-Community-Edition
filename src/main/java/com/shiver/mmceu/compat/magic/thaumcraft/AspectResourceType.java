@@ -1,4 +1,4 @@
-package com.shiver.mmceu.compat.adapter;
+package com.shiver.mmceu.compat.magic.thaumcraft;
 
 import com.shiver.mmceu.api.recipe.RecipeStack;
 import com.shiver.mmceu.api.resource.ResourceLedgerView;

@@ -1,6 +1,6 @@
-package com.shiver.mmceu.client.renderer;
+package com.shiver.mmceu.client.renderer.magic;
 
-import com.shiver.mmceu.compat.magic.tile.TileAspectHatch;
+import com.shiver.mmceu.compat.magic.thaumcraft.TileAspectHatch;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;

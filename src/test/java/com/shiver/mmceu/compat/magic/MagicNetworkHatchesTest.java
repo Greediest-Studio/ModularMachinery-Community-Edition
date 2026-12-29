@@ -3,9 +3,12 @@ package com.shiver.mmceu.compat.magic;
 import static org.junit.Assert.*;
 
 import com.shiver.mmceu.api.hatch.HatchSpec;
-import com.shiver.mmceu.compat.magic.tile.TileAspectHatch;
-import com.shiver.mmceu.compat.magic.tile.TileStarlightInput;
-import com.shiver.mmceu.compat.magic.tile.TileStarlightOutput;
+import com.shiver.mmceu.compat.magic.astralsorcery.AstralSorceryPlugin;
+import com.shiver.mmceu.compat.magic.astralsorcery.TileStarlightInput;
+import com.shiver.mmceu.compat.magic.astralsorcery.TileStarlightOutput;
+import com.shiver.mmceu.compat.magic.thaumcraft.ThaumcraftPlugin;
+import com.shiver.mmceu.compat.magic.thaumcraft.TileAspectHatch;
+import com.shiver.mmceu.compat.magic.thaumicaugmentation.ThaumicAugmentationPlugin;
 import com.shiver.mmceu.core.block.HatchTileFix;
 import com.shiver.mmceu.hatch.*;
 import hellfirepvp.astralsorcery.common.auxiliary.link.ILinkableTile;

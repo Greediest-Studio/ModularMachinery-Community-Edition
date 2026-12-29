@@ -1,4 +1,4 @@
-package com.shiver.mmceu.compat.magic.tile;
+package com.shiver.mmceu.compat.magic.astralsorcery;
 
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.compat.magic.MagicBuffer;

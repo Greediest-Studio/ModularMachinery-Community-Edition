@@ -1,6 +1,5 @@
-package com.shiver.mmceu.compat.magic.tile;
+package com.shiver.mmceu.compat.magic.astralsorcery;
 
-import com.shiver.mmceu.compat.magic.AstralSorceryPlugin;
 import com.shiver.mmceu.core.network.PacketBufUtil;
 import com.shiver.mmceu.hatch.TileHatch;
 import io.netty.buffer.ByteBuf;

@@ -16,10 +16,10 @@ import org.junit.Test;
 public class PacketRegistryTest {
     @Test
     public void optionalPacketsDoNotShiftOtherIds() {
-        WireTable full = checkPlan(true, true, 12, "5384a170b42735b8");
+        WireTable full = checkPlan(true, true, 12, "0d7c8d394e8aeae3");
         WireTable core = checkPlan(false, false, 9, "13db5e6cf5028b95");
         WireTable ae2 = checkPlan(true, false, 11, "d164eb52a8444880");
-        WireTable astral = checkPlan(false, true, 10, "7a864b9645506799");
+        WireTable astral = checkPlan(false, true, 10, "b09cde151a4260f8");
         for (WireTable subset : new WireTable[] {core, ae2, astral}) {
             assertTrue(full.rows.containsAll(subset.rows));
             assertTrue(subset.rows.containsAll(core.rows));
@@ -29,7 +29,9 @@ public class PacketRegistryTest {
         assertEquals(Integer.valueOf(7), core.encoders.get(com.shiver.mmceu.client.gui.container.HatchAction.class));
         assertEquals(Integer.valueOf(5), core.encoders.get(PktStructureDiagnostic.class));
         assertEquals(Integer.valueOf(8), ae2.encoders.get(com.shiver.mmceu.compat.ae2.network.PktPatternAction.class));
-        assertEquals(Integer.valueOf(9), astral.encoders.get(com.shiver.mmceu.compat.magic.tile.PktStarlight.class));
+        assertEquals(
+                Integer.valueOf(9),
+                astral.encoders.get(com.shiver.mmceu.compat.magic.astralsorcery.PktStarlight.class));
         assertEquals(Integer.valueOf(10), core.encoders.get(PktSyncSelection.class));
         assertEquals(Integer.valueOf(11), ae2.encoders.get(com.shiver.mmceu.compat.ae2.network.PktMEStackSize.class));
     }

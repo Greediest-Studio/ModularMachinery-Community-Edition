@@ -30,7 +30,7 @@ import com.shiver.mmceu.compat.crafttweaker.controller.MachineController;
 import com.shiver.mmceu.compat.crafttweaker.event.ControllerModelAnimationEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.ControllerModelGetEvent;
 import com.shiver.mmceu.compat.fluxnetworks.FluxNetworksCompatPlugin;
-import com.shiver.mmceu.compat.magic.ThaumcraftPlugin;
+import com.shiver.mmceu.compat.magic.thaumcraft.ThaumcraftPlugin;
 import com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin;
 import com.shiver.mmceu.compat.rf.RFCompatPlugin;
 import com.shiver.mmceu.core.block.BlockStatedComponent;

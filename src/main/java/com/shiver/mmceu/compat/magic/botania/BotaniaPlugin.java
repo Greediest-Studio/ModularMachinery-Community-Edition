@@ -1,7 +1,7 @@
-package com.shiver.mmceu.compat.magic;
+package com.shiver.mmceu.compat.magic.botania;
 
 import com.shiver.mmceu.api.hatch.HatchContext;
-import com.shiver.mmceu.compat.magic.tile.TileManaHatch;
+import com.shiver.mmceu.compat.magic.MagicPlugin;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.HatchRegistry;
@@ -32,6 +32,6 @@ public final class BotaniaPlugin extends MagicPlugin {
 
     private static final class Pool extends Exchange {
         @Override
-        void exchange(HatchContext ctx, boolean input) {}
+        protected void exchange(HatchContext ctx, boolean input) {}
     }
 }

@@ -9,9 +9,10 @@ import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.compat.CompatPluginManager;
-import com.shiver.mmceu.compat.adapter.AspectResourceType;
 import com.shiver.mmceu.compat.crafttweaker.builder.*;
-import com.shiver.mmceu.compat.magic.tile.TileAspectHatch;
+import com.shiver.mmceu.compat.magic.naturesaura.NaturesAuraPlugin;
+import com.shiver.mmceu.compat.magic.thaumcraft.AspectResourceType;
+import com.shiver.mmceu.compat.magic.thaumcraft.TileAspectHatch;
 import com.shiver.mmceu.compat.top.TopContext;
 import com.shiver.mmceu.compat.top.TopSectionChain;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
@@ -142,7 +143,7 @@ public class MagicCompatPluginsTest {
     public void sixIndependentPluginsEightResourcesAndFifteenHatches() throws Exception {
         try (Stream<Path> files = Files.walk(Paths.get("src/main/java/com/shiver/mmceu/compat/magic"))) {
             long n = files.filter(p -> p.toString().endsWith(".java")).count();
-            assertTrue("magic source files " + n, n > 0 && n <= 20);
+            assertTrue("magic source files " + n, n > 0 && n <= 24);
         }
         String[] groups = {"starlight constellation", "life_essence will", "mana", "aspect", "aura", "impetus"};
         load();
@@ -451,19 +452,22 @@ public class MagicCompatPluginsTest {
             return type;
         }
 
-        int rawBalance() {
+        @Override
+        protected int rawBalance() {
             samples++;
             return raw;
         }
 
-        int drainAura(int amount) {
+        @Override
+        protected int drainAura(int amount) {
             drains++;
             lastDrain = Math.min(amount, drainLimit);
             raw -= lastDrain;
             return lastDrain;
         }
 
-        int storeAura(int amount) {
+        @Override
+        protected int storeAura(int amount) {
             stores++;
             raw += amount;
             return lastStore = amount;
@@ -727,7 +731,7 @@ public class MagicCompatPluginsTest {
         public void registerHatches(HatchRegistry hatches) {
             pair(hatches, "test_rollback_magic", 100, () -> new Exchange() {
                 @Override
-                void exchange(com.shiver.mmceu.api.hatch.HatchContext ctx, boolean input) {}
+                protected void exchange(com.shiver.mmceu.api.hatch.HatchContext ctx, boolean input) {}
             });
         }
 
@@ -760,7 +764,7 @@ public class MagicCompatPluginsTest {
                     1000,
                     role -> new Exchange() {
                         @Override
-                        void exchange(com.shiver.mmceu.api.hatch.HatchContext ctx, boolean input) {}
+                        protected void exchange(com.shiver.mmceu.api.hatch.HatchContext ctx, boolean input) {}
                     },
                     spec -> spec.model("blockvirtualember" + (spec.build().role() == HatchRole.INPUT ? "in" : "out"))
                             .guiFactoryKey("virtual_ember_gui")
@@ -1019,7 +1023,7 @@ public class MagicCompatPluginsTest {
                     .invoke(manager, "virtual_ember", VirtualEmberPlugin.class.getName());
             managerCls
                     .getMethod("register", String.class, String.class)
-                    .invoke(manager, "botania", "com.shiver.mmceu.compat.magic.BotaniaPlugin");
+                    .invoke(manager, "botania", "com.shiver.mmceu.compat.magic.botania.BotaniaPlugin");
             managerCls.getMethod("load", typesCls, hatchesCls).invoke(manager, globalTypes, regHatches);
 
             Map<?, ?> failures = (Map<?, ?>) managerCls.getMethod("failures").invoke(manager);

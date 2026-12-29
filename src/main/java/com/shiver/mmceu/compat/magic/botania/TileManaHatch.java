@@ -1,4 +1,4 @@
-package com.shiver.mmceu.compat.magic.tile;
+package com.shiver.mmceu.compat.magic.botania;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;

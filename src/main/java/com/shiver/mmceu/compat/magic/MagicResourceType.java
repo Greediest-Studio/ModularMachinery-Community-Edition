@@ -248,7 +248,7 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
         };
     }
 
-    String normalize(String name) {
+    public String normalize(String name) {
         String key = name.trim().toLowerCase(Locale.ROOT);
         return spec.normalizer.apply(key);
     }
