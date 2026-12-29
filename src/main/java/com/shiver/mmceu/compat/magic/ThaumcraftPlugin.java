@@ -41,6 +41,23 @@ public final class ThaumcraftPlugin extends MagicPlugin {
         return Math.max(1, MMCEUConfig.current.hatches.aspectCapacity);
     }
 
+    @Override
+    public void registerTiles(HatchRegistry hatches) {
+        registerTiles();
+    }
+
+    @Override
+    public void registerClient() {
+        ClientHooks.register();
+    }
+
+    private static final class ClientHooks {
+        static void register() {
+            net.minecraftforge.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(
+                    TileAspectHatch.class, new com.shiver.mmceu.client.renderer.TileAspectProviderRenderer());
+        }
+    }
+
     public static void registerTiles() {
         BlockHatch.registerFactory(new ResourceLocation("mmceu", "aspect_input"), TileAspectHatch::new);
         BlockHatch.registerFactory(new ResourceLocation("mmceu", "aspect_output"), TileAspectHatch::new);
@@ -73,6 +90,7 @@ public final class ThaumcraftPlugin extends MagicPlugin {
         for (HatchRole role : new HatchRole[] {HatchRole.INPUT, HatchRole.OUTPUT}) {
             HatchSpec.Builder builder = HatchSpec.builder(role == HatchRole.INPUT ? "aspect_input" : "aspect_output")
                     .role(role)
+                    .model(role == HatchRole.INPUT ? "blockaspectproviderinput" : "blockaspectprovideroutput")
                     .translucent(true)
                     .resource(type)
                     .behavior(StorageBehaviors.custom(type, () -> new Tank(capacity), codec))

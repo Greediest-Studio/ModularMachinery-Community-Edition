@@ -11,4 +11,13 @@ public interface ICompatPlugin {
     void registerHatches(HatchRegistry hatches);
 
     default void init() {}
+
+    default void registerTiles(HatchRegistry hatches) {}
+
+    /**
+     * Client-only hook invoked exclusively from {@code MMCEUClientProxy}. Implementations must keep
+     * client-only class references inside a separate or nested helper class to avoid loading client
+     * classes on dedicated servers.
+     */
+    default void registerClient() {}
 }

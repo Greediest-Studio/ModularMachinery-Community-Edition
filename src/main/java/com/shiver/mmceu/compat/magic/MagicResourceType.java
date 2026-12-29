@@ -5,6 +5,7 @@ import static com.shiver.mmceu.compat.top.TopLang.loc;
 import com.shiver.mmceu.api.recipe.RecipeStack;
 import com.shiver.mmceu.api.resource.*;
 import com.shiver.mmceu.core.network.PacketBufUtil;
+import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.BaseLedger;
 import com.shiver.mmceu.hatch.resource.BaseResourceType;
 import com.shiver.mmceu.hatch.resource.ResourceAmounts;
@@ -12,50 +13,260 @@ import io.netty.buffer.ByteBuf;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
+import javax.annotation.Nullable;
+import net.minecraft.util.ResourceLocation;
 
 public final class MagicResourceType extends BaseResourceType<String, MagicResourceType.Cost, MagicBuffer> {
-    private static final Map<String, MagicResourceType> TYPES = new ConcurrentHashMap<>();
-
-    public static MagicResourceType of(String id) {
-        if (!id.matches("starlight|constellation|life_essence|will|mana|aura|impetus")) {
-            throw new IllegalArgumentException("Unknown magic resource " + id);
-        }
-        return TYPES.computeIfAbsent(id, MagicResourceType::new);
+    public enum Mode {
+        STORED,
+        DETECTOR,
+        PULSE,
+        LIVE,
+        SHARED_WORLD
     }
 
+    public static final class Spec {
+        private static final UnaryOperator<String> IDENTITY = s -> s;
+
+        public final String id;
+        public final int scale;
+        public final Mode mode;
+        public final UnaryOperator<String> normalizer;
+        public final UnaryOperator<String> variantLabeler;
+        public final boolean defaultUnaffected;
+        public final boolean enforceCeilingOnDebit;
+
+        private Spec(Builder b) {
+            this.id = b.id;
+            this.scale = b.scale;
+            this.mode = b.mode;
+            this.normalizer = b.normalizer;
+            this.variantLabeler = b.variantLabeler;
+            this.defaultUnaffected = b.defaultUnaffected;
+            this.enforceCeilingOnDebit = b.enforceCeilingOnDebit;
+        }
+
+        public static Builder builder(String id) {
+            return new Builder(id);
+        }
+
+        public static Spec stored(String id) {
+            return builder(id).build();
+        }
+
+        public static final class Builder {
+            private final String id;
+            private int scale = 1;
+            private Mode mode = Mode.STORED;
+            private UnaryOperator<String> normalizer = IDENTITY;
+            private UnaryOperator<String> variantLabeler = IDENTITY;
+            private boolean defaultUnaffected;
+            private boolean enforceCeilingOnDebit = true;
+
+            private Builder(String id) {
+                Objects.requireNonNull(id, "id");
+                String trimmed = id.trim().toLowerCase(Locale.ROOT);
+                if (!trimmed.matches("[a-z0-9_./-]+")) {
+                    throw new IllegalArgumentException("Invalid magic resource id: " + id);
+                }
+                this.id = trimmed;
+            }
+
+            public Builder scale(int value) {
+                if (value < 1) {
+                    throw new IllegalArgumentException("Scale must be >= 1");
+                }
+                this.scale = value;
+                return this;
+            }
+
+            public Builder mode(Mode value) {
+                this.mode = Objects.requireNonNull(value);
+                return this;
+            }
+
+            /** Sets the variant normalizer applied after trimming and lowercasing; should be idempotent. */
+            public Builder normalizer(UnaryOperator<String> value) {
+                this.normalizer = Objects.requireNonNull(value);
+                return this;
+            }
+
+            public Builder variantLabeler(UnaryOperator<String> value) {
+                this.variantLabeler = Objects.requireNonNull(value);
+                return this;
+            }
+
+            public Builder defaultUnaffected(boolean value) {
+                this.defaultUnaffected = value;
+                return this;
+            }
+
+            public Builder enforceCeilingOnDebit(boolean value) {
+                this.enforceCeilingOnDebit = value;
+                return this;
+            }
+
+            public Spec build() {
+                return new Spec(this);
+            }
+        }
+    }
+
+    private static final Map<String, MagicResourceType> BUILTINS;
+
+    static {
+        Map<String, MagicResourceType> defaults = new HashMap<>();
+        addBuiltin(
+                defaults,
+                Spec.builder("starlight")
+                        .scale(1_000_000)
+                        .mode(Mode.PULSE)
+                        .defaultUnaffected(true)
+                        .build());
+        addBuiltin(
+                defaults,
+                Spec.builder("constellation")
+                        .mode(Mode.DETECTOR)
+                        .normalizer(key -> key.substring(key.lastIndexOf('.') + 1))
+                        .variantLabeler(key -> loc("astralsorcery.constellation." + key))
+                        .build());
+        addBuiltin(defaults, Spec.stored("life_essence"));
+        addBuiltin(
+                defaults,
+                Spec.builder("will")
+                        .scale(1_000_000)
+                        .mode(Mode.SHARED_WORLD)
+                        .normalizer(key -> key.equals("raw") ? "default" : key)
+                        .variantLabeler(key -> key.matches("default|corrosive|destructive|vengeful|steadfast")
+                                ? loc("top.mmceu.will." + key)
+                                : key)
+                        .enforceCeilingOnDebit(false)
+                        .build());
+        addBuiltin(defaults, Spec.stored("mana"));
+        addBuiltin(
+                defaults,
+                Spec.builder("aura")
+                        .mode(Mode.LIVE)
+                        .normalizer(
+                                key -> key.startsWith("naturesaura:") ? key.substring("naturesaura:".length()) : key)
+                        .variantLabeler(key -> key.matches("overworld|nether|end") ? loc("top.mmceu.aura." + key) : key)
+                        .build());
+        addBuiltin(defaults, Spec.stored("impetus"));
+        BUILTINS = Collections.unmodifiableMap(defaults);
+    }
+
+    private static void addBuiltin(Map<String, MagicResourceType> target, Spec spec) {
+        target.put(spec.id, new MagicResourceType(spec));
+    }
+
+    /**
+     * Creates a {@link MagicResourceType} for registration into a {@link ResourceTypeRegistry}.
+     * Does not mutate global state; committed types in {@link ResourceTypeRegistry#GLOBAL} are
+     * resolved automatically by {@link #of(String)}.
+     */
+    public static MagicResourceType create(Spec spec) {
+        Objects.requireNonNull(spec, "spec");
+        if (BUILTINS.containsKey(spec.id)) {
+            throw new IllegalStateException("Built-in magic resource cannot be redefined: " + spec.id);
+        }
+        return new MagicResourceType(spec);
+    }
+
+    @Nullable
+    private static String normalizeId(@Nullable String id) {
+        if (id == null) {
+            return null;
+        }
+        String key = id.trim().toLowerCase(Locale.ROOT);
+        return key.isEmpty() ? null : key;
+    }
+
+    @Nullable
+    private static MagicResourceType resolve(ResourceTypeRegistry registry, @Nullable String id) {
+        String key = normalizeId(id);
+        if (key == null) {
+            return null;
+        }
+        ResourceType<?, ?, ?> registered = registry.getById(new ResourceLocation("mmceu", key));
+        if (registered instanceof MagicResourceType magic) {
+            return magic;
+        }
+        return BUILTINS.get(key);
+    }
+
+    public static boolean isRegistered(String id) {
+        return resolve(ResourceTypeRegistry.GLOBAL, id) != null;
+    }
+
+    public static MagicResourceType of(String id) {
+        return of(ResourceTypeRegistry.GLOBAL, id);
+    }
+
+    public static MagicResourceType of(ResourceTypeRegistry registry, String id) {
+        MagicResourceType type = resolve(Objects.requireNonNull(registry, "registry"), id);
+        if (type == null) {
+            throw new IllegalArgumentException("Unknown magic resource " + id);
+        }
+        return type;
+    }
+
+    public final Spec spec;
     public final boolean detector;
     public final int scale;
 
-    private MagicResourceType(String id) {
-        super(id, MagicBuffer.class);
-        detector = id.equals("constellation");
-        scale = id.equals("starlight") || id.equals("will") ? 1000000 : 1;
+    private MagicResourceType(Spec spec) {
+        super(spec.id, MagicBuffer.class);
+        this.spec = spec;
+        this.detector = spec.mode == Mode.DETECTOR;
+        this.scale = spec.scale;
+    }
+
+    public Mode mode() {
+        return spec.mode;
+    }
+
+    public boolean defaultUnaffected() {
+        return spec.defaultUnaffected;
+    }
+
+    public MagicBuffer createBuffer(long capacity) {
+        return switch (spec.mode) {
+            case STORED -> new StoredMagicBuffer(this, capacity);
+            case DETECTOR -> new DetectorMagicBuffer(this, capacity);
+            case PULSE -> new PulseMagicBuffer(this, capacity);
+            case LIVE -> new LiveMagicBuffer(this, capacity);
+            case SHARED_WORLD -> new SharedWorldMagicBuffer(this, capacity);
+        };
     }
 
     String normalize(String name) {
         String key = name.trim().toLowerCase(Locale.ROOT);
-        if (id().getPath().equals("aura") && key.startsWith("naturesaura:")) {
-            return key.substring("naturesaura:".length());
-        }
-        if (id().getPath().equals("constellation")) {
-            return key.substring(key.lastIndexOf('.') + 1);
-        }
-        if (id().getPath().equals("will") && key.equals("raw")) {
-            return "default";
-        }
-        return key;
+        return spec.normalizer.apply(key);
     }
 
     public String format(long units) {
-        return BigDecimal.valueOf(units)
-                .divide(BigDecimal.valueOf(scale))
-                .stripTrailingZeros()
-                .toPlainString();
+        if (scale == 1) {
+            return Long.toString(units);
+        }
+        BigDecimal num = BigDecimal.valueOf(units);
+        BigDecimal den = BigDecimal.valueOf(scale);
+        try {
+            return num.divide(den).stripTrailingZeros().toPlainString();
+        } catch (ArithmeticException nonTerminating) {
+            int precision = Math.max(6, Integer.toString(scale).length());
+            return num.divide(den, precision, RoundingMode.HALF_UP)
+                    .stripTrailingZeros()
+                    .toPlainString();
+        }
     }
 
     public Cost cost(String variant, double value, int min, int max) {
@@ -101,7 +312,7 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
         long debit(long have, long requested, long minimumBalance) {
             long floor = Math.max(minimumBalance, floor());
             long moved = Math.min(requested, Math.max(0, have - floor));
-            return !id().getPath().equals("will") && max != Integer.MAX_VALUE && have - moved > ceiling() ? 0 : moved;
+            return spec.enforceCeilingOnDebit && max != Integer.MAX_VALUE && have - moved > ceiling() ? 0 : moved;
         }
 
         public String key() {
@@ -143,7 +354,7 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
         private final Map<String, LongArrayList> balances = new HashMap<>();
         private final Map<String, LongArrayList> floors = new HashMap<>();
         private final boolean detector, threshold;
-        private final java.util.Set<Object> sampled = new java.util.HashSet<>();
+        private final Set<Object> sampled = new HashSet<>();
 
         Ledger(boolean detector, boolean threshold) {
             this.threshold = threshold;
@@ -151,10 +362,11 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
         }
 
         void add(MagicBuffer handler) {
-            if (include(handler) && (handler.will == null || sampled.add(handler.will.location()))) {
+            Object shared = handler.sharedLocation();
+            if (include(handler) && (shared == null || sampled.add(shared))) {
                 handler.balances().forEach((key, n) -> {
                     LongArrayList slots = balances.computeIfAbsent(key, ignored -> new LongArrayList(1));
-                    if (handler.live()) {
+                    if (handler.isLive()) {
                         LongArrayList bounds = floors.computeIfAbsent(key, ignored -> new LongArrayList(1));
                         bounds.size(slots.size());
                         bounds.add(handler.minimumBalance());
@@ -245,7 +457,7 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
 
     @Override
     public ResourceLedgerView<String, Cost> createLedgerView() {
-        return new Ledger(detector, id().getPath().equals("starlight"));
+        return new Ledger(detector, spec.mode == Mode.PULSE);
     }
 
     @Override
@@ -287,8 +499,7 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
 
     @Override
     public Cost readStack(ByteBuf buf) {
-        return new Cost(
-                normalize(PacketBufUtil.readUtf8(buf)), PacketBufUtil.readVarLong(buf), buf.readInt(), buf.readInt());
+        return new Cost(PacketBufUtil.readUtf8(buf), PacketBufUtil.readVarLong(buf), buf.readInt(), buf.readInt());
     }
 
     @Override
@@ -307,15 +518,6 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
     }
 
     private String variantLabel(String key) {
-        if ("constellation".equals(id().getPath())) {
-            return loc("astralsorcery.constellation." + key);
-        }
-        if ("will".equals(id().getPath()) && key.matches("default|corrosive|destructive|vengeful|steadfast")) {
-            return loc("top.mmceu.will." + key);
-        }
-        if ("aura".equals(id().getPath()) && key.matches("overworld|nether|end")) {
-            return loc("top.mmceu.aura." + key);
-        }
-        return key;
+        return spec.variantLabeler.apply(key);
     }
 }

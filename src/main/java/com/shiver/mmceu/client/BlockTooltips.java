@@ -21,11 +21,9 @@ public final class BlockTooltips {
         }
         if (item.getBlock() instanceof BlockHatch hatch) {
             if (stack.hasTagCompound() && stack.getTagCompound().hasKey(BlockHatch.DROP_NBT_KEY, 10)) {
-                String path = hatch.spec().id().getPath();
-                if ("me_item_input".equals(path) || "me_item_output".equals(path)) {
-                    event.getToolTip().add(TextFormatting.GRAY + I18n.format("gui.meitembus.nbt_stored"));
-                } else if ("me_pattern_provider".equals(path)) {
-                    event.getToolTip().add(TextFormatting.GRAY + I18n.format("gui.mepatternprovider.nbt_stored"));
+                String dropKey = hatch.spec().dropNbtTooltipKey();
+                if (dropKey != null) {
+                    event.getToolTip().add(TextFormatting.GRAY + I18n.format(dropKey));
                 }
             }
             for (HatchSpec.Tooltip line : hatch.spec().tooltips()) {

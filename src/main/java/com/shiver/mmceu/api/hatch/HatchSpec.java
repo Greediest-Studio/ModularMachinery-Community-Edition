@@ -5,20 +5,46 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import net.minecraft.util.ResourceLocation;
 
 public final class HatchSpec {
+    private static final IntSupplier DEFAULT_MAX_FILTER_TARGET = () -> Integer.MAX_VALUE;
+
     private final ResourceLocation id;
     private final HatchRole role;
     private final HatchTier tier;
     private final int color, defaultGroupId;
-    private final boolean colorable, requiresTick, translucent;
+    private final boolean colorable, requiresTick, translucent, preservesNbtOnDrop;
     private final int lightLevel;
     private final String selectorTag;
     private final HatchGuiSchema guiSchema;
+
+    @Nullable
+    private final ModelSpec modelSpec;
+
+    @Nullable
+    private final String guiFactoryKey;
+
+    @Nullable
+    private final String dropNbtTooltipKey;
+
+    private final IntSupplier maxFilterTarget;
     private final List<Tooltip> tooltips;
+
+    public static final class ModelSpec {
+        public final String blockStatePath;
+        public final String variant;
+        public final String itemModelPath;
+
+        public ModelSpec(String blockStatePath, String variant, String itemModelPath) {
+            this.blockStatePath = Objects.requireNonNull(blockStatePath);
+            this.variant = Objects.requireNonNull(variant);
+            this.itemModelPath = Objects.requireNonNull(itemModelPath);
+        }
+    }
 
     public static final class Tooltip {
         public final String key;
@@ -44,10 +70,15 @@ public final class HatchSpec {
         color = b.color == null ? tier.defaultColor() : b.color;
         colorable = b.colorable;
         translucent = b.translucent;
+        preservesNbtOnDrop = b.preservesNbtOnDrop;
         lightLevel = b.lightLevel;
         defaultGroupId = b.group;
         selectorTag = b.selectorTag;
         guiSchema = b.gui;
+        modelSpec = b.modelSpec;
+        guiFactoryKey = b.guiFactoryKey;
+        dropNbtTooltipKey = b.dropNbtTooltipKey;
+        maxFilterTarget = b.maxFilterTarget;
         tooltips = Collections.unmodifiableList(new ArrayList<>(b.tooltips));
         resources = Collections.unmodifiableList(new ArrayList<>(b.resources));
         factories = Collections.unmodifiableList(new ArrayList<>(b.factories));
@@ -90,6 +121,10 @@ public final class HatchSpec {
         return translucent;
     }
 
+    public boolean preservesNbtOnDrop() {
+        return preservesNbtOnDrop;
+    }
+
     public int lightLevel() {
         return lightLevel;
     }
@@ -108,6 +143,25 @@ public final class HatchSpec {
 
     public HatchGuiSchema guiSchema() {
         return guiSchema;
+    }
+
+    @Nullable
+    public ModelSpec modelSpec() {
+        return modelSpec;
+    }
+
+    @Nullable
+    public String guiFactoryKey() {
+        return guiFactoryKey;
+    }
+
+    @Nullable
+    public String dropNbtTooltipKey() {
+        return dropNbtTooltipKey;
+    }
+
+    public int maxFilterTarget() {
+        return Math.max(0, maxFilterTarget.getAsInt());
     }
 
     public List<ResourceType<?, ?, ?>> resources() {
@@ -139,10 +193,22 @@ public final class HatchSpec {
         private Integer color;
         private boolean colorable = true;
         private boolean translucent;
+        private boolean preservesNbtOnDrop;
         private int lightLevel;
         private int group;
         private String selectorTag = "";
         private HatchGuiSchema gui = HatchGuiSchema.none();
+
+        @Nullable
+        private ModelSpec modelSpec;
+
+        @Nullable
+        private String guiFactoryKey;
+
+        @Nullable
+        private String dropNbtTooltipKey;
+
+        private IntSupplier maxFilterTarget = DEFAULT_MAX_FILTER_TARGET;
         private final List<Tooltip> tooltips = new ArrayList<>();
         private final List<ResourceType<?, ?, ?>> resources = new ArrayList<>();
         private final List<Supplier<? extends HatchBehavior>> factories = new ArrayList<>();
@@ -174,6 +240,11 @@ public final class HatchSpec {
             return this;
         }
 
+        public Builder preservesNbtOnDrop(boolean value) {
+            preservesNbtOnDrop = value;
+            return this;
+        }
+
         public Builder lightLevel(int value) {
             if (value < 0 || value > 15) {
                 throw new IllegalArgumentException("Light level must be between 0 and 15");
@@ -189,6 +260,38 @@ public final class HatchSpec {
 
         public Builder guiSchema(HatchGuiSchema value) {
             gui = Objects.requireNonNull(value);
+            return this;
+        }
+
+        public Builder model(String blockStatePath, String variant, String itemModelPath) {
+            modelSpec = new ModelSpec(blockStatePath, variant, itemModelPath);
+            return this;
+        }
+
+        public Builder model(String blockAndItemPath) {
+            return model(blockAndItemPath, "normal", blockAndItemPath);
+        }
+
+        public Builder guiFactoryKey(String key) {
+            guiFactoryKey = Objects.requireNonNull(key);
+            return this;
+        }
+
+        public Builder dropNbtTooltip(String key) {
+            dropNbtTooltipKey = Objects.requireNonNull(key);
+            return this;
+        }
+
+        public Builder maxFilterTarget(IntSupplier supplier) {
+            maxFilterTarget = Objects.requireNonNull(supplier);
+            return this;
+        }
+
+        public Builder maxFilterTarget(int value) {
+            if (value < 0) {
+                throw new IllegalArgumentException("Max filter target must be >= 0");
+            }
+            maxFilterTarget = () -> value;
             return this;
         }
 

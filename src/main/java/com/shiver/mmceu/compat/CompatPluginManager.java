@@ -60,6 +60,26 @@ public final class CompatPluginManager {
         return Collections.unmodifiableMap(active);
     }
 
+    public void registerTiles(HatchRegistry hatches) {
+        for (Map.Entry<String, ICompatPlugin> entry : active.entrySet()) {
+            try {
+                entry.getValue().registerTiles(hatches);
+            } catch (RuntimeException | LinkageError ex) {
+                failures.putIfAbsent(entry.getKey(), ex);
+            }
+        }
+    }
+
+    public void registerClient() {
+        for (Map.Entry<String, ICompatPlugin> entry : active.entrySet()) {
+            try {
+                entry.getValue().registerClient();
+            } catch (RuntimeException | LinkageError ex) {
+                failures.putIfAbsent(entry.getKey(), ex);
+            }
+        }
+    }
+
     public void load(ResourceTypeRegistry resources, HatchRegistry hatches) {
         for (Map.Entry<String, String> entry : definitions.entrySet()) {
             String id = entry.getKey();

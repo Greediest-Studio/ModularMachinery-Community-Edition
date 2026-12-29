@@ -4,9 +4,7 @@ import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.HatchTier;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
-import java.util.HashMap;
 import java.util.Locale;
-import java.util.Map;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 
 public final class HatchModelMapper {
@@ -20,92 +18,15 @@ public final class HatchModelMapper {
         }
     }
 
-    private static final Map<String, ModelBinding> EXACT = new HashMap<>();
-
-    static {
-        EXACT.put(
-                "parallel_controller_normal",
-                new ModelBinding("blockparallelcontroller", "type=normal", "blockparallelcontroller_normal"));
-        EXACT.put(
-                "parallel_controller_reinforced",
-                new ModelBinding("blockparallelcontroller", "type=reinforced", "blockparallelcontroller_reinforced"));
-        EXACT.put(
-                "parallel_controller_elite",
-                new ModelBinding("blockparallelcontroller", "type=elite", "blockparallelcontroller_elite"));
-        EXACT.put(
-                "parallel_controller_super",
-                new ModelBinding("blockparallelcontroller", "type=super", "blockparallelcontroller_super"));
-        EXACT.put(
-                "parallel_controller_ultimate",
-                new ModelBinding("blockparallelcontroller", "type=ultimate", "blockparallelcontroller_ultimate"));
-        EXACT.put(
-                "parallel_equalizer_hatch",
-                new ModelBinding("parallel_equalizer_hatch", "normal", "parallel_equalizer_hatch"));
-        EXACT.put("upgrade_bus_normal", new ModelBinding("blockupgradebus", "type=normal", "blockupgradebus_normal"));
-        EXACT.put(
-                "upgrade_bus_reinforced",
-                new ModelBinding("blockupgradebus", "type=reinforced", "blockupgradebus_reinforced"));
-        EXACT.put("upgrade_bus_elite", new ModelBinding("blockupgradebus", "type=elite", "blockupgradebus_elite"));
-        EXACT.put("upgrade_bus_super", new ModelBinding("blockupgradebus", "type=super", "blockupgradebus_super"));
-        EXACT.put(
-                "upgrade_bus_ultimate",
-                new ModelBinding("blockupgradebus", "type=ultimate", "blockupgradebus_ultimate"));
-        EXACT.put(
-                "smart_interface",
-                new ModelBinding("blocksmartinterface", "type=number", "blocksmartinterface_number"));
-
-        EXACT.put("me_item_input", new ModelBinding("blockmeiteminputbus", "normal", "blockmeiteminputbus"));
-        EXACT.put("me_item_output", new ModelBinding("blockmeitemoutputbus", "normal", "blockmeitemoutputbus"));
-        EXACT.put("me_fluid_input", new ModelBinding("blockmefluidinputbus", "normal", "blockmefluidinputbus"));
-        EXACT.put("me_fluid_output", new ModelBinding("blockmefluidoutputbus", "normal", "blockmefluidoutputbus"));
-        EXACT.put("me_gas_input", new ModelBinding("blockmegasinputbus", "normal", "blockmegasinputbus"));
-        EXACT.put("me_gas_output", new ModelBinding("blockmegasoutputbus", "normal", "blockmegasoutputbus"));
-        EXACT.put(
-                "me_pattern_provider", new ModelBinding("blockmepatternprovider", "normal", "blockmepatternprovider"));
-        EXACT.put(
-                "me_pattern_mirror_image",
-                new ModelBinding("blockmepatternmirrorimage", "normal", "blockmepatternmirrorimage"));
-
-        EXACT.put("aspect_input", new ModelBinding("blockaspectproviderinput", "normal", "blockaspectproviderinput"));
-        EXACT.put(
-                "aspect_output", new ModelBinding("blockaspectprovideroutput", "normal", "blockaspectprovideroutput"));
-        EXACT.put("aura_input", new ModelBinding("blockauraproviderinput", "normal", "blockauraproviderinput"));
-        EXACT.put("aura_output", new ModelBinding("blockauraprovideroutput", "normal", "blockauraprovideroutput"));
-        EXACT.put(
-                "constellation_input",
-                new ModelBinding("blockconstellationprovider", "normal", "blockconstellationprovider"));
-        EXACT.put(
-                "impetus_input", new ModelBinding("blockimpetusproviderinput", "normal", "blockimpetusproviderinput"));
-        EXACT.put(
-                "impetus_output",
-                new ModelBinding("blockimpetusprovideroutput", "normal", "blockimpetusprovideroutput"));
-        EXACT.put(
-                "life_essence_input",
-                new ModelBinding("blocklifeessenceproviderinput", "normal", "blocklifeessenceproviderinput"));
-        EXACT.put(
-                "life_essence_output",
-                new ModelBinding("blocklifeessenceprovideroutput", "normal", "blocklifeessenceprovideroutput"));
-        EXACT.put("mana_input", new ModelBinding("blockmanaproviderinput", "normal", "blockmanaproviderinput"));
-        EXACT.put("mana_output", new ModelBinding("blockmanaprovideroutput", "normal", "blockmanaprovideroutput"));
-        EXACT.put(
-                "starlight_input",
-                new ModelBinding("blockstarlightproviderinput", "normal", "blockstarlightproviderinput"));
-        EXACT.put(
-                "starlight_output",
-                new ModelBinding("blockstarlightprovideroutput", "normal", "blockstarlightprovideroutput"));
-        EXACT.put("will_input", new ModelBinding("blockwillproviderinput", "normal", "blockwillproviderinput"));
-        EXACT.put("will_output", new ModelBinding("blockwillprovideroutput", "normal", "blockwillprovideroutput"));
-    }
-
     private HatchModelMapper() {}
 
     public static ModelBinding resolve(HatchSpec spec) {
-        String path = NamespaceAliases.normalize(spec.id()).getPath().toLowerCase(Locale.ROOT);
-        ModelBinding exact = EXACT.get(path);
-        if (exact != null) {
-            return exact;
+        HatchSpec.ModelSpec custom = spec.modelSpec();
+        if (custom != null) {
+            return new ModelBinding(custom.blockStatePath, custom.variant, custom.itemModelPath);
         }
 
+        String path = NamespaceAliases.normalize(spec.id()).getPath().toLowerCase(Locale.ROOT);
         if (path.startsWith("item_input_")) {
             return itemBus(true, spec.tier());
         }

@@ -28,6 +28,25 @@ public final class BloodMagicPlugin extends MagicPlugin {
         return stack != null && !stack.isEmpty() && stack.getItem() instanceof IBloodOrb;
     }
 
+    @Override
+    public void registerTiles(HatchRegistry hatches) {
+        registerTiles();
+    }
+
+    @Override
+    public void registerClient() {
+        ClientHooks.register();
+    }
+
+    private static final class ClientHooks {
+        static void register() {
+            net.minecraftforge.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(
+                    TileLifeEssenceHatch.class, new com.shiver.mmceu.client.renderer.TileLifeEssentiaHatchRenderer());
+            com.shiver.mmceu.client.gui.HatchGuiRegistry.register(
+                    "life_essence", com.shiver.mmceu.client.gui.hatch.GuiContainerLifeEssence::new);
+        }
+    }
+
     public static void registerTiles() {
         BlockHatch.registerFactory(new ResourceLocation("mmceu", "life_essence_input"), TileLifeEssenceHatch::new);
         BlockHatch.registerFactory(new ResourceLocation("mmceu", "life_essence_output"), TileLifeEssenceHatch::new);
@@ -45,7 +64,9 @@ public final class BloodMagicPlugin extends MagicPlugin {
                 "life_essence",
                 override > 0 ? override : 1,
                 role -> new Orb(override, divisor),
-                spec -> spec.behavior(new UpgradeBehavior(1, BloodMagicPlugin::isBloodOrb)));
+                spec -> spec.guiSchema(com.shiver.mmceu.api.hatch.HatchGuiSchema.itemSlots(1))
+                        .guiFactoryKey("life_essence")
+                        .behavior(new UpgradeBehavior(1, BloodMagicPlugin::isBloodOrb)));
         pair(registry, "will", Math.max(1, cfg.willCapacity), Will::new);
     }
 
@@ -111,8 +132,9 @@ public final class BloodMagicPlugin extends MagicPlugin {
         }
     }
 
-    private static final class Will extends Exchange implements MagicBuffer.WillBackend {
+    private static final class Will extends Exchange implements SharedWorldMagicBuffer.SharedWorldBackend {
         private HatchContext context;
+        private SharedWorldMagicBuffer sharedBuffer;
         private final java.util.Map<String, EnumDemonWillType> types = new java.util.HashMap<>();
 
         @Override
@@ -120,12 +142,13 @@ public final class BloodMagicPlugin extends MagicPlugin {
             super.onAttach(ctx);
             context = ctx;
             for (EnumDemonWillType t : EnumDemonWillType.values()) types.put(buffer.type.normalize(t.name()), t);
-            buffer.attachWill(this);
+            sharedBuffer = (SharedWorldMagicBuffer) buffer;
+            sharedBuffer.attach(this);
         }
 
         @Override
         public void onTick(HatchContext ctx) {
-            if (ctx.world() != null && !ctx.world().isRemote) buffer.sampleWill();
+            if (ctx.world() != null && !ctx.world().isRemote && sharedBuffer != null) sharedBuffer.sample();
         }
 
         @Override

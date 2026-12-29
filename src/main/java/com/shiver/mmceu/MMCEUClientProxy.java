@@ -9,6 +9,7 @@ import com.shiver.mmceu.client.renderer.HatchModelMapper;
 import com.shiver.mmceu.client.renderer.StructureVisibility;
 import com.shiver.mmceu.client.renderer.geo.GeckoClientBridge;
 import com.shiver.mmceu.client.renderer.geo.GeckoSupport;
+import com.shiver.mmceu.compat.CompatPluginManager;
 import com.shiver.mmceu.core.block.BlockCasing;
 import com.shiver.mmceu.core.block.BlockStatedComponent;
 import com.shiver.mmceu.core.block.ModContent;
@@ -40,7 +41,6 @@ import net.minecraftforge.client.model.ModelLoader;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 import net.minecraftforge.event.world.WorldEvent;
-import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.common.network.FMLNetworkEvent;
@@ -56,6 +56,14 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
     static int resolveColor(int overrideColor) {
         int rgb = overrideColor & PURE_WHITE;
         return rgb != PURE_WHITE ? rgb : casingColor();
+    }
+
+    @Override
+    public void preInit(@javax.annotation.Nullable CompatPluginManager plugins) {
+        preInit();
+        if (plugins != null) {
+            plugins.registerClient();
+        }
     }
 
     @Override
@@ -81,28 +89,6 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
         RegistryHolder.GLOBAL.register(next -> mc.addScheduledTask(this::reload));
         if (GeckoSupport.available()) {
             GeckoClientBridge.init();
-        }
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("thaumcraft")) {
-            AspectRenderer.bind();
-        }
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("bloodmagic")) {
-            BloodRenderer.bind();
-        }
-    }
-
-    private static final class AspectRenderer {
-        static void bind() {
-            ClientRegistry.bindTileEntitySpecialRenderer(
-                    com.shiver.mmceu.compat.magic.tile.TileAspectHatch.class,
-                    new com.shiver.mmceu.client.renderer.TileAspectProviderRenderer());
-        }
-    }
-
-    private static final class BloodRenderer {
-        static void bind() {
-            ClientRegistry.bindTileEntitySpecialRenderer(
-                    com.shiver.mmceu.compat.magic.tile.TileLifeEssenceHatch.class,
-                    new com.shiver.mmceu.client.renderer.TileLifeEssentiaHatchRenderer());
         }
     }
 

@@ -121,9 +121,13 @@ public class RecipePrimer {
     }
 
     RecipePrimer magic(String kind, String variant, double value, int min, int max, HatchRole io, boolean tick) {
-        MagicResourceType type = MagicResourceType.of(kind);
+        return magic(MagicResourceType.of(kind), variant, value, min, max, io, tick);
+    }
+
+    RecipePrimer magic(
+            MagicResourceType type, String variant, double value, int min, int max, HatchRole io, boolean tick) {
         line(type, io, type.cost(variant, value, min, max), tick);
-        if ("starlight".equals(kind)) last().unaffected = true;
+        if (type.defaultUnaffected()) last().unaffected = true;
         return this;
     }
 

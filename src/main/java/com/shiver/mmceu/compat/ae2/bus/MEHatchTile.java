@@ -142,12 +142,6 @@ public final class MEHatchTile extends TileHatchTickable implements IGridProxyab
     }
 
     @Override
-    public boolean preservesNbtOnDrop() {
-        String path = spec().id().getPath();
-        return "me_item_input".equals(path) || "me_item_output".equals(path);
-    }
-
-    @Override
     public boolean hasDropNbtData() {
         if (!preservesNbtOnDrop()) {
             return false;

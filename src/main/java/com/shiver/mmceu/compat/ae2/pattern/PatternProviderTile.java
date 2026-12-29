@@ -202,11 +202,6 @@ public final class PatternProviderTile extends TileHatchStatic
     }
 
     @Override
-    public boolean preservesNbtOnDrop() {
-        return true;
-    }
-
-    @Override
     public boolean hasDropNbtData() {
         for (int i = 0; i < patterns.getSlots(); i++) {
             if (!patterns.getStackInSlot(i).isEmpty()) {

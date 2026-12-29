@@ -196,8 +196,8 @@ public class MagicCompatPluginsTest {
                                         : "0/" + type.format(buffer.capacity()))),
                         lines);
                 lines.clear();
-                if (buffer.live()) {
-                    buffer.attach(new MagicBuffer.LiveBackend() {
+                if (buffer instanceof LiveMagicBuffer liveBuffer) {
+                    liveBuffer.attach(new LiveMagicBuffer.LiveBackend() {
                         public String variant() {
                             return "naturesaura:overworld";
                         }
@@ -210,12 +210,12 @@ public class MagicCompatPluginsTest {
                             fail("Probe changed world aura");
                         }
                     });
-                    buffer.sample();
+                    liveBuffer.sample();
                     label += "({*top.mmceu.aura.overworld*}) ";
-                } else if (type.detector) {
-                    buffer.detect(Collections.singleton(""));
-                } else if ("life_essence".equals(type.id().getPath()) || buffer.will != null) {
-                    if (buffer.will == null) assertEquals(0L, buffer.capacity());
+                } else if (buffer instanceof DetectorMagicBuffer detectorBuffer) {
+                    detectorBuffer.detect(Collections.singleton(""));
+                } else if ("life_essence".equals(type.id().getPath()) || buffer instanceof SharedWorldMagicBuffer) {
+                    if (!(buffer instanceof SharedWorldMagicBuffer)) assertEquals(0L, buffer.capacity());
                     assertEquals(0L, buffer.fill("", type.scale, false));
                 } else {
                     assertEquals(type.scale, buffer.fill("", type.scale, false));
@@ -225,7 +225,8 @@ public class MagicCompatPluginsTest {
                         Collections.singletonList(label
                                 + (type.detector
                                         ? "{*top.mmceu.magic.active*}"
-                                        : ("life_essence".equals(type.id().getPath()) || buffer.will != null
+                                        : ("life_essence".equals(type.id().getPath())
+                                                                || buffer instanceof SharedWorldMagicBuffer
                                                         ? "0"
                                                         : "1")
                                                 + "/" + type.format(buffer.capacity()))),
@@ -272,11 +273,19 @@ public class MagicCompatPluginsTest {
         Map<String, MagicBuffer> in = new HashMap<>(), out = new HashMap<>();
         for (String id : new HashSet<>(Arrays.asList(expected))) {
             MagicResourceType type = MagicResourceType.of(id);
-            in.put(id, new MagicBuffer(type, 100000000));
-            inventory.add(type, HatchRole.INPUT, "", 0, in.get(id));
+            MagicBuffer inBuf =
+                    type.mode() == MagicResourceType.Mode.LIVE || type.mode() == MagicResourceType.Mode.SHARED_WORLD
+                            ? new StoredMagicBuffer(type, 100000000)
+                            : type.createBuffer(100000000);
+            in.put(id, inBuf);
+            inventory.add(type, HatchRole.INPUT, "", 0, inBuf);
             if (!type.detector) {
-                out.put(id, new MagicBuffer(type, 100000000));
-                inventory.add(type, HatchRole.OUTPUT, "", 0, out.get(id));
+                MagicBuffer outBuf =
+                        type.mode() == MagicResourceType.Mode.LIVE || type.mode() == MagicResourceType.Mode.SHARED_WORLD
+                                ? new StoredMagicBuffer(type, 100000000)
+                                : type.createBuffer(100000000);
+                out.put(id, outBuf);
+                inventory.add(type, HatchRole.OUTPUT, "", 0, outBuf);
             }
         }
         for (String key : Arrays.asList("life_essence", "mana", "impetus")) {
@@ -290,7 +299,7 @@ public class MagicCompatPluginsTest {
         RecipeQuery query = new RecipeQuery(
                 inv, 0, 0, new ModifierLedger(types.size(), () -> {}).resolved(), 4, false, ConditionContext.EMPTY);
         assertNull(book.find(query, null));
-        in.get("constellation").detect(Collections.singleton("constellation.armara"));
+        ((DetectorMagicBuffer) in.get("constellation")).detect(Collections.singleton("constellation.armara"));
         ParallelRecipeSolver.Match match = book.find(query, null);
         assertNotNull(match);
         assertEquals(1, match.parallel);
@@ -313,7 +322,7 @@ public class MagicCompatPluginsTest {
     @Test
     public void boundedParallelReservationsRollbackAndPersist() {
         MagicResourceType aura = MagicResourceType.of("aura");
-        MagicBuffer b = new MagicBuffer(aura, 100);
+        StoredMagicBuffer b = new StoredMagicBuffer(aura, 100);
         b.fill("overworld", 19, false);
         MagicResourceType.Cost c = aura.cost("naturesaura:overworld", 3, 5, 26);
         com.shiver.mmceu.api.resource.ResourceLedgerView<String, MagicResourceType.Cost> ledger =
@@ -325,7 +334,7 @@ public class MagicCompatPluginsTest {
         assertTrue(aura.reserveInput(c, 4, Collections.singletonList(b), tx));
         assertFalse(aura.reserveInput(c, 1, Collections.singletonList(b), tx));
         assertEquals(19, b.amount());
-        MagicBuffer second = new MagicBuffer(aura, 100);
+        StoredMagicBuffer second = new StoredMagicBuffer(aura, 100);
         second.fill("overworld", 7, false);
         aura.accumulateIntoLedger(second, ledger);
         assertEquals(5, aura.computeMaxInputParallel(c, 16, ledger));
@@ -339,7 +348,7 @@ public class MagicCompatPluginsTest {
         assertEquals(6, second.amount());
         NBTTagCompound data = new NBTTagCompound();
         MagicBuffer.CODEC.write(b, data);
-        MagicBuffer restored = new MagicBuffer(aura, 100);
+        StoredMagicBuffer restored = new StoredMagicBuffer(aura, 100);
         MagicBuffer.CODEC.read(restored, data);
         assertEquals(b.balances(), restored.balances());
     }
@@ -466,7 +475,7 @@ public class MagicCompatPluginsTest {
         HatchSpec spec = HatchSpec.builder("live_aura")
                 .role(role)
                 .resource(aura)
-                .behavior(StorageBehaviors.custom(aura, () -> new MagicBuffer(aura, 1000), MagicBuffer.CODEC))
+                .behavior(StorageBehaviors.custom(aura, () -> aura.createBuffer(1000), MagicBuffer.CODEC))
                 .behavior(() -> new NaturesAuraPlugin.Ambient(source))
                 .build();
         TileHatchTickable hatch = new TileHatchTickable(spec);
@@ -500,7 +509,7 @@ public class MagicCompatPluginsTest {
         MagicResourceType aura = MagicResourceType.of("aura");
         AuraSource source = new AuraSource();
         TileHatchTickable hatch = auraHatch(HatchRole.INPUT, source);
-        MagicBuffer buffer = hatch.findStorageHandler(MagicBuffer.class);
+        LiveMagicBuffer buffer = (LiveMagicBuffer) hatch.findStorageHandler(MagicBuffer.class);
         for (int t = 0; t < 1000; t++) {
             hatch.getWorld().setTotalWorldTime(t);
             hatch.update();
@@ -609,7 +618,7 @@ public class MagicCompatPluginsTest {
     @Test
     public void willBalancesAreLiveTypedAndRecheckedWithCompensation() {
         MagicResourceType type = MagicResourceType.of("will");
-        class WorldWill implements MagicBuffer.WillBackend {
+        class WorldWill implements SharedWorldMagicBuffer.SharedWorldBackend {
             long raw = 3_000_000, vengeful = 2_500_000;
             boolean partial;
 
@@ -638,19 +647,20 @@ public class MagicCompatPluginsTest {
             }
         }
         WorldWill world = new WorldWill();
-        MagicBuffer a = new MagicBuffer(type, 20_000_000), b = new MagicBuffer(type, 20_000_000);
-        a.attachWill(world);
-        b.attachWill(world);
+        SharedWorldMagicBuffer a = new SharedWorldMagicBuffer(type, 20_000_000);
+        SharedWorldMagicBuffer b = new SharedWorldMagicBuffer(type, 20_000_000);
+        a.attach(world);
+        b.attach(world);
         for (int i = 0; i < 20; i++) {
-            a.sampleWill();
-            b.sampleWill();
+            a.sample();
+            b.sample();
         }
         var ledger = type.createLedgerView();
         type.accumulateIntoLedger(a, ledger);
         type.accumulateIntoLedger(b, ledger);
         assertEquals(3_000_000, ledger.available("default"));
         assertEquals(2_500_000, ledger.available("vengeful"));
-        var handlers = Arrays.asList(a, b);
+        List<MagicBuffer> handlers = Arrays.asList(a, b);
         var cost = type.cost("raw", 2, 1, 10);
         assertFalse(type.reserveInput(type.cost("vengeful", 2, 1, 10), 1, handlers, new TransactionLog()));
         TransactionLog tx = new TransactionLog();
@@ -689,7 +699,8 @@ public class MagicCompatPluginsTest {
     @Test
     public void starlightThresholdAdmitsOnlyParallelismSupportedByOneHatchWithoutSpending() {
         MagicResourceType type = MagicResourceType.of("starlight");
-        MagicBuffer a = new MagicBuffer(type, 100_000_000), b = new MagicBuffer(type, 100_000_000);
+        PulseMagicBuffer a = new PulseMagicBuffer(type, 100_000_000);
+        PulseMagicBuffer b = new PulseMagicBuffer(type, 100_000_000);
         a.fill("", 23_000_000, false);
         b.fill("", 10_000_000, false);
         var ledger = type.createLedgerView();
@@ -702,5 +713,331 @@ public class MagicCompatPluginsTest {
         assertTrue(ledger.tryDeduct(cost, 2));
         assertEquals(23_000_000, a.amount());
         assertEquals(10_000_000, b.amount());
+    }
+
+    public static final class FailingMagicPlugin extends MagicPlugin {
+        static final MagicResourceType.Spec SPEC =
+                MagicResourceType.Spec.builder("test_rollback_magic").scale(10).build();
+
+        public FailingMagicPlugin() {
+            super("failing_magic", SPEC);
+        }
+
+        @Override
+        public void registerHatches(HatchRegistry hatches) {
+            pair(hatches, "test_rollback_magic", 100, () -> new Exchange() {
+                @Override
+                void exchange(com.shiver.mmceu.api.hatch.HatchContext ctx, boolean input) {}
+            });
+        }
+
+        @Override
+        public void init() {
+            throw new IllegalStateException("boom");
+        }
+    }
+
+    public static final class VirtualEmberPlugin extends MagicPlugin {
+        static final MagicResourceType.Spec SPEC = MagicResourceType.Spec.builder("test_virtual_ember")
+                .scale(100)
+                .mode(MagicResourceType.Mode.STORED)
+                .normalizer(k -> k.startsWith("embers:") ? k.substring("embers:".length()) : k)
+                .variantLabeler(k -> "ember:" + k)
+                .defaultUnaffected(true)
+                .build();
+        static int tilesRegistered;
+        static int clientRegistered;
+
+        public VirtualEmberPlugin() {
+            super("virtual_ember", SPEC);
+        }
+
+        @Override
+        public void registerHatches(HatchRegistry hatches) {
+            pair(
+                    hatches,
+                    "test_virtual_ember",
+                    1000,
+                    role -> new Exchange() {
+                        @Override
+                        void exchange(com.shiver.mmceu.api.hatch.HatchContext ctx, boolean input) {}
+                    },
+                    spec -> spec.model("blockvirtualember" + (spec.build().role() == HatchRole.INPUT ? "in" : "out"))
+                            .guiFactoryKey("virtual_ember_gui")
+                            .maxFilterTarget(4096)
+                            .preservesNbtOnDrop(true)
+                            .dropNbtTooltip("tooltip.test.ember"));
+        }
+
+        @Override
+        public void registerTiles(HatchRegistry hatches) {
+            tilesRegistered++;
+        }
+
+        @Override
+        public void registerClient() {
+            clientRegistered++;
+        }
+    }
+
+    @Test
+    public void virtualMagicPluginRunsEndToEndWithoutCoreEdits() throws Exception {
+        VirtualEmberPlugin.tilesRegistered = 0;
+        VirtualEmberPlugin.clientRegistered = 0;
+        ResourceTypeRegistry regTypes = new ResourceTypeRegistry();
+        HatchRegistry regHatches = new HatchRegistry();
+        CompatPluginManager manager = new CompatPluginManager("virtual_ember"::equals)
+                .register("virtual_ember", VirtualEmberPlugin.class.getName());
+        manager.load(regTypes, regHatches);
+        manager.registerTiles(regHatches);
+        manager.registerClient();
+
+        assertTrue(manager.failures().toString(), manager.failures().isEmpty());
+        assertEquals(1, VirtualEmberPlugin.tilesRegistered);
+        assertEquals(1, VirtualEmberPlugin.clientRegistered);
+
+        MagicResourceType ember = MagicResourceType.of(regTypes, "  Test_Virtual_Ember  ");
+        assertSame(ember, regTypes.getById(new ResourceLocation("mmceu", "test_virtual_ember")));
+        assertTrue(ember.defaultUnaffected());
+        // Built-in lookup also normalizes case and whitespace consistently with Spec.Builder
+        assertSame(MagicResourceType.of("mana"), MagicResourceType.of("  MANA  "));
+        assertTrue(MagicResourceType.isRegistered("  MANA  "));
+
+        HatchSpec inSpec = regHatches.getById("test_virtual_ember_input");
+        HatchSpec outSpec = regHatches.getById("test_virtual_ember_output");
+        assertNotNull(inSpec);
+        assertNotNull(outSpec);
+        assertEquals(4096, inSpec.maxFilterTarget());
+        assertTrue(inSpec.preservesNbtOnDrop());
+        assertEquals("tooltip.test.ember", inSpec.dropNbtTooltipKey());
+        assertEquals("virtual_ember_gui", inSpec.guiFactoryKey());
+        var binding = com.shiver.mmceu.client.renderer.HatchModelMapper.resolve(inSpec);
+        assertEquals("blockvirtualemberin", binding.blockState.getPath());
+        assertEquals("normal", binding.blockState.getVariant());
+
+        TileHatch inTile = createHatch(inSpec);
+        TileHatch outTile = createHatch(outSpec);
+        assertTrue(inTile.preservesNbtOnDrop());
+        assertTrue(outTile.preservesNbtOnDrop());
+        MagicBuffer inBuf = inTile.findStorageHandler(MagicBuffer.class);
+        MagicBuffer outBuf = outTile.findStorageHandler(MagicBuffer.class);
+        assertTrue(inBuf instanceof StoredMagicBuffer);
+        assertEquals(500, inBuf.fill("embers:core", 500, false));
+
+        // Verify TOP probe output through real hatch
+        List<String> probe = new ArrayList<>();
+        TopSectionChain.defaults()
+                .appendHatch(inTile, new TopContext(false, false, false, null, false, id -> false), probe::add);
+        assertEquals(Collections.singletonList("{*jei.mmceu.test_virtual_ember*} (ember:core) 5/1000"), probe);
+
+        // Execute a real recipe bound to real hatches via RecipePrimer + CompiledRecipeBook
+        RecipePrimer primer = RecipeBuilder.newBuilder("ember_test", "mmceu:ember_machine", 2);
+        var magicMethod = RecipePrimer.class.getDeclaredMethod(
+                "magic",
+                MagicResourceType.class,
+                String.class,
+                double.class,
+                int.class,
+                int.class,
+                HatchRole.class,
+                boolean.class);
+        magicMethod.setAccessible(true);
+        magicMethod.invoke(
+                primer, ember, "embers:core", 2.5d, Integer.MIN_VALUE, Integer.MAX_VALUE, HatchRole.INPUT, false);
+        magicMethod.invoke(
+                primer, ember, "embers:core", 1.25d, Integer.MIN_VALUE, Integer.MAX_VALUE, HatchRole.OUTPUT, false);
+        RecipeDefinitionIR ir = primer.definition();
+        assertTrue(ir.requirements.get(0).fixedAmount);
+
+        CompiledRecipeBook book =
+                new CompiledRecipeBook(regTypes, ir.machineId, Collections.singletonList(ir.compile(regTypes)));
+        RecipeInventory inv = new RecipeInventory.Builder(regTypes)
+                .add(ember, HatchRole.INPUT, "", 0, inBuf)
+                .add(ember, HatchRole.OUTPUT, "", 0, outBuf)
+                .build();
+        RecipeQuery query = new RecipeQuery(
+                inv, 0, 0, new ModifierLedger(regTypes.size(), () -> {}).resolved(), 1, false, ConditionContext.EMPTY);
+        ParallelRecipeSolver.Match match = book.find(query, null);
+        assertNotNull(match);
+        RecipeExecution execution = match.execution();
+        assertTrue(execution.start());
+        assertTrue(execution.finish(inv));
+        assertEquals(250, inBuf.stored("core"));
+        assertEquals(125, outBuf.stored("core"));
+    }
+
+    @Test
+    public void sharedWorldTransactionsIsolateDistinctResourcesAndRespectDebitCeiling() {
+        MagicResourceType resA = MagicResourceType.create(MagicResourceType.Spec.builder("test_shared_a")
+                .mode(MagicResourceType.Mode.SHARED_WORLD)
+                .build());
+        MagicResourceType resB = MagicResourceType.create(MagicResourceType.Spec.builder("test_shared_b")
+                .mode(MagicResourceType.Mode.SHARED_WORLD)
+                .build());
+
+        final Object sameLocation = new Object();
+        long[] balA = {100};
+        long[] balB = {100};
+        SharedWorldMagicBuffer.SharedWorldBackend backendA = new SharedWorldMagicBuffer.SharedWorldBackend() {
+            public Object location() {
+                return sameLocation;
+            }
+
+            public Iterable<String> variants() {
+                return Collections.singleton("v");
+            }
+
+            public long balance(String key) {
+                return balA[0];
+            }
+
+            public long move(String key, long delta, boolean execute) {
+                if (execute) balA[0] += delta;
+                return delta;
+            }
+        };
+        SharedWorldMagicBuffer.SharedWorldBackend backendB = new SharedWorldMagicBuffer.SharedWorldBackend() {
+            public Object location() {
+                return sameLocation;
+            }
+
+            public Iterable<String> variants() {
+                return Collections.singleton("v");
+            }
+
+            public long balance(String key) {
+                return balB[0];
+            }
+
+            public long move(String key, long delta, boolean execute) {
+                if (execute) balB[0] += delta;
+                return delta;
+            }
+        };
+
+        SharedWorldMagicBuffer bufA = (SharedWorldMagicBuffer) resA.createBuffer(1000);
+        SharedWorldMagicBuffer bufB = (SharedWorldMagicBuffer) resB.createBuffer(1000);
+        bufA.attach(backendA);
+        bufB.attach(backendB);
+        bufA.sample();
+        bufB.sample();
+
+        TransactionLog tx = new TransactionLog();
+        assertTrue(resA.reserveInput(
+                resA.cost("v", 10, Integer.MIN_VALUE, Integer.MAX_VALUE), 1, Collections.singletonList(bufA), tx));
+        assertTrue(resB.reserveInput(
+                resB.cost("v", 20, Integer.MIN_VALUE, Integer.MAX_VALUE), 1, Collections.singletonList(bufB), tx));
+        tx.commit();
+        assertEquals(90, balA[0]);
+        assertEquals(80, balB[0]);
+
+        // enforceCeilingOnDebit=true by default: balance 90, debit 5, ceiling 10 -> must reject in both ledger and
+        // reserveInput
+        MagicResourceType.Cost capped = resA.cost("v", 5, Integer.MIN_VALUE, 10);
+        var ledger = resA.createLedgerView();
+        resA.accumulateIntoLedger(bufA, ledger);
+        assertEquals(0, resA.computeMaxInputParallel(capped, 1, ledger));
+        assertFalse(resA.reserveInput(capped, 1, Collections.singletonList(bufA), new TransactionLog()));
+    }
+
+    @Test
+    public void customMagicNormalizerNonTerminatingScaleAndPulseVariantBehaveCorrectly() {
+        // Non-idempotent normalizer must not double-normalize on fill or NBT reload
+        MagicResourceType tagged = MagicResourceType.create(MagicResourceType.Spec.builder("test_tagged_norm")
+                .normalizer(s -> "tag:" + s)
+                .build());
+        StoredMagicBuffer buf = (StoredMagicBuffer) tagged.createBuffer(1000);
+        assertEquals(50, buf.fill("alpha", 50, false));
+        assertEquals(50, buf.fill("alpha", 50, false));
+        assertEquals(100, buf.stored("alpha"));
+        NBTTagCompound nbt = new NBTTagCompound();
+        MagicBuffer.CODEC.write(buf, nbt);
+        StoredMagicBuffer restored = (StoredMagicBuffer) tagged.createBuffer(1000);
+        MagicBuffer.CODEC.read(restored, nbt);
+        assertEquals(100, restored.stored("alpha"));
+
+        // Non-terminating scale (e.g. 3) must format cleanly without ArithmeticException
+        MagicResourceType thirds = MagicResourceType.create(
+                MagicResourceType.Spec.builder("test_scale_three").scale(3).build());
+        assertEquals("0.333333", thirds.format(1));
+        assertEquals("1", thirds.format(3));
+
+        // Pulse mode must preserve output variant instead of forcing ""
+        MagicResourceType pulseType = MagicResourceType.create(MagicResourceType.Spec.builder("test_color_pulse")
+                .mode(MagicResourceType.Mode.PULSE)
+                .build());
+        PulseMagicBuffer pulse = (PulseMagicBuffer) pulseType.createBuffer(1000);
+        TransactionLog tx = new TransactionLog();
+        assertTrue(pulseType.reserveOutput(
+                pulseType.cost("blue", 42, Integer.MIN_VALUE, Integer.MAX_VALUE),
+                1,
+                Collections.singletonList(pulse),
+                tx));
+        tx.commit();
+        assertEquals(42, pulse.stored("blue"));
+        assertEquals(0, pulse.stored(""));
+    }
+
+    @Test
+    public void freshClassLoaderGlobalRegistryCommitsCustomMagicAndIsolatesFailedPlugins() throws Exception {
+        java.net.URL mainClasses = Paths.get("build/classes/java/main").toUri().toURL();
+        java.net.URL testClasses = Paths.get("build/classes/java/test").toUri().toURL();
+        try (java.net.URLClassLoader fresh =
+                new java.net.URLClassLoader(
+                        new java.net.URL[] {mainClasses, testClasses},
+                        getClass().getClassLoader()) {
+                    @Override
+                    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                        if (name.startsWith("com.shiver.mmceu.")) {
+                            Class<?> found = findLoadedClass(name);
+                            if (found == null) {
+                                found = findClass(name);
+                            }
+                            if (resolve) {
+                                resolveClass(found);
+                            }
+                            return found;
+                        }
+                        return super.loadClass(name, resolve);
+                    }
+                }) {
+            Class<?> managerCls = Class.forName("com.shiver.mmceu.compat.CompatPluginManager", true, fresh);
+            Class<?> typesCls = Class.forName("com.shiver.mmceu.core.registry.ResourceTypeRegistry", true, fresh);
+            Class<?> hatchesCls = Class.forName("com.shiver.mmceu.hatch.HatchRegistry", true, fresh);
+            Object globalTypes = typesCls.getField("GLOBAL").get(null);
+            Object regHatches = hatchesCls.getDeclaredConstructor().newInstance();
+            java.util.function.Predicate<String> pred =
+                    id -> id.equals("failing_magic") || id.equals("virtual_ember") || id.equals("botania");
+            Object manager = managerCls
+                    .getDeclaredConstructor(java.util.function.Predicate.class, ClassLoader.class)
+                    .newInstance(pred, fresh);
+            managerCls
+                    .getMethod("register", String.class, String.class)
+                    .invoke(manager, "failing_magic", FailingMagicPlugin.class.getName());
+            managerCls
+                    .getMethod("register", String.class, String.class)
+                    .invoke(manager, "virtual_ember", VirtualEmberPlugin.class.getName());
+            managerCls
+                    .getMethod("register", String.class, String.class)
+                    .invoke(manager, "botania", "com.shiver.mmceu.compat.magic.BotaniaPlugin");
+            managerCls.getMethod("load", typesCls, hatchesCls).invoke(manager, globalTypes, regHatches);
+
+            Map<?, ?> failures = (Map<?, ?>) managerCls.getMethod("failures").invoke(manager);
+            Map<?, ?> active = (Map<?, ?>) managerCls.getMethod("active").invoke(manager);
+            assertEquals(1, failures.size());
+            assertTrue(failures.containsKey("failing_magic"));
+            assertTrue(active.containsKey("virtual_ember"));
+            assertTrue(active.containsKey("botania"));
+
+            Class<?> magicTypeCls = Class.forName("com.shiver.mmceu.compat.magic.MagicResourceType", true, fresh);
+            var isReg = magicTypeCls.getMethod("isRegistered", String.class);
+            var ofMethod = magicTypeCls.getMethod("of", String.class);
+            assertTrue((Boolean) isReg.invoke(null, "mana"));
+            assertTrue((Boolean) isReg.invoke(null, "will"));
+            assertTrue((Boolean) isReg.invoke(null, "starlight"));
+            assertFalse((Boolean) isReg.invoke(null, "test_rollback_magic"));
+            assertTrue((Boolean) isReg.invoke(null, "  TEST_VIRTUAL_EMBER "));
+            assertNotNull(ofMethod.invoke(null, "test_virtual_ember"));
+        }
     }
 }

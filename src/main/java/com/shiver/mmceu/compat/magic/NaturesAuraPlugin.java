@@ -16,11 +16,12 @@ public final class NaturesAuraPlugin extends MagicPlugin {
     }
 
     static final class Ambient extends Exchange {
-        private MagicBuffer.LiveBackend source;
+        private LiveMagicBuffer.LiveBackend source;
+        private LiveMagicBuffer liveBuffer;
 
         Ambient() {}
 
-        Ambient(MagicBuffer.LiveBackend source) {
+        Ambient(LiveMagicBuffer.LiveBackend source) {
             this.source = source;
         }
 
@@ -30,16 +31,19 @@ public final class NaturesAuraPlugin extends MagicPlugin {
             if (source == null) {
                 source = new ChunkSource(ctx);
             }
-            buffer.attach(source);
+            liveBuffer = (LiveMagicBuffer) buffer;
+            liveBuffer.attach(source);
         }
 
         @Override
         void exchange(HatchContext ctx, boolean input) {
-            buffer.sample();
+            if (liveBuffer != null) {
+                liveBuffer.sample();
+            }
         }
     }
 
-    abstract static class AuraSource implements MagicBuffer.LiveBackend {
+    abstract static class AuraSource implements LiveMagicBuffer.LiveBackend {
         static final int UNIT = 100_000;
         private static final int MAX_UNITS = Integer.MAX_VALUE / UNIT;
         private int raw;

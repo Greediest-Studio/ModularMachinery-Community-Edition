@@ -3,6 +3,7 @@ package com.shiver.mmceu.core.block;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.shiver.mmceu.compat.CompatPluginManager;
 import com.shiver.mmceu.core.MMCEUCreativeTab;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.item.*;
@@ -23,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.annotation.Nullable;
 import net.minecraft.block.Block;
 import net.minecraft.item.*;
 import net.minecraft.util.ResourceLocation;
@@ -52,6 +54,17 @@ public final class ModContent {
     public static final List<BlockHatch> HATCHES = new ArrayList<>();
     public static final ItemModularium MODULARIUM = new ItemModularium();
     public static final Item[] TOOLS = {MODULARIUM, new ItemConstructTool(), FACTORY_CONTROLLER};
+
+    @Nullable
+    private final CompatPluginManager plugins;
+
+    public ModContent() {
+        this(null);
+    }
+
+    public ModContent(@Nullable CompatPluginManager plugins) {
+        this.plugins = plugins;
+    }
 
     public static BlockStatedComponent registerStatedComponent(ResourceLocation id, boolean colourable) {
         ResourceLocation normalized = NamespaceAliases.normalize(id);
@@ -229,23 +242,8 @@ public final class ModContent {
         for (BlockStatedComponent component : STATED_COMPONENTS) {
             event.getRegistry().register(component.setCreativeTab(TAB));
         }
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("appliedenergistics2")) {
-            com.shiver.mmceu.compat.ae2.AE2CompatPlugin.registerTile();
-        }
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("botania")) {
-            com.shiver.mmceu.compat.magic.BotaniaPlugin.registerTiles();
-        }
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("bloodmagic")) {
-            com.shiver.mmceu.compat.magic.BloodMagicPlugin.registerTiles();
-        }
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("thaumcraft")) {
-            com.shiver.mmceu.compat.magic.ThaumcraftPlugin.registerTiles();
-        }
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("astralsorcery")) {
-            com.shiver.mmceu.compat.magic.AstralSorceryPlugin.registerTiles();
-        }
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("redstoneflux")) {
-            com.shiver.mmceu.compat.rf.RFCompatPlugin.registerTiles(HatchRegistry.GLOBAL);
+        if (plugins != null) {
+            plugins.registerTiles(HatchRegistry.GLOBAL);
         }
         HatchRegistry.GLOBAL.all().forEach(spec -> {
             BlockHatch block = new BlockHatch(spec);

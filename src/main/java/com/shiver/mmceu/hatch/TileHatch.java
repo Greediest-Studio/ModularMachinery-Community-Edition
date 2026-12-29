@@ -71,14 +71,7 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     }
 
     public int maxFilterTarget() {
-        String path = spec().id().getPath();
-        if ("me_fluid_input".equals(path) || "me_fluid_output".equals(path)) {
-            return Math.max(1000, com.shiver.mmceu.core.config.MMCEUConfig.current.hatches.meFluidBusCapacity);
-        }
-        if ("me_gas_input".equals(path) || "me_gas_output".equals(path)) {
-            return Math.max(1000, com.shiver.mmceu.core.config.MMCEUConfig.current.hatches.meGasBusCapacity);
-        }
-        return Integer.MAX_VALUE;
+        return spec().maxFilterTarget();
     }
 
     public void updateFilterTarget(int slot, int target) {
@@ -367,7 +360,7 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     }
 
     public boolean preservesNbtOnDrop() {
-        return false;
+        return spec != null && spec.preservesNbtOnDrop();
     }
 
     public boolean hasDropNbtData() {

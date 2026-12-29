@@ -13,6 +13,11 @@ public final class BotaniaPlugin extends MagicPlugin {
         super("botania", "mana");
     }
 
+    @Override
+    public void registerTiles(HatchRegistry hatches) {
+        registerTiles();
+    }
+
     public static void registerTiles() {
         BlockHatch.registerFactory(new ResourceLocation("mmceu", "mana_input"), TileManaHatch::new);
         BlockHatch.registerFactory(new ResourceLocation("mmceu", "mana_output"), TileManaHatch.Output::new);

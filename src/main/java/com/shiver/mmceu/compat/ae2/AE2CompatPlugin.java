@@ -33,6 +33,37 @@ public final class AE2CompatPlugin implements ICompatPlugin {
         return "appliedenergistics2";
     }
 
+    @Override
+    public void registerTiles(HatchRegistry hatches) {
+        registerTile();
+    }
+
+    @Override
+    public void registerClient() {
+        ClientHooks.register();
+    }
+
+    private static final class ClientHooks {
+        static void register() {
+            com.shiver.mmceu.client.gui.HatchGuiRegistry.register(
+                    "me_pattern_provider", com.shiver.mmceu.client.gui.me.GuiMEPatternProvider::new);
+            com.shiver.mmceu.client.gui.HatchGuiRegistry.register(
+                    "me_item", com.shiver.mmceu.client.gui.me.GuiMEItemBus::new);
+            com.shiver.mmceu.client.gui.HatchGuiRegistry.register(
+                    "me_fluid", com.shiver.mmceu.client.gui.me.GuiMEFluidBus::new);
+            if (net.minecraftforge.fml.common.Loader.isModLoaded("mekanism")) {
+                GasClientHooks.register();
+            }
+        }
+    }
+
+    private static final class GasClientHooks {
+        static void register() {
+            com.shiver.mmceu.client.gui.HatchGuiRegistry.register(
+                    "me_gas", com.shiver.mmceu.client.gui.me.GuiMEGasBus::new);
+        }
+    }
+
     public static void registerTile() {
         net.minecraft.util.ResourceLocation providerId =
                 new net.minecraft.util.ResourceLocation("mmceu", "me_pattern_provider");
@@ -67,6 +98,10 @@ public final class AE2CompatPlugin implements ICompatPlugin {
                 .role(HatchRole.INPUT)
                 .resource(BuiltinResources.ITEM)
                 .resource(BuiltinResources.FLUID)
+                .model("blockmepatternprovider")
+                .guiFactoryKey("me_pattern_provider")
+                .preservesNbtOnDrop(true)
+                .dropNbtTooltip("gui.mepatternprovider.nbt_stored")
                 .behavior(MEGridNodeBehavior::new)
                 .behavior(() -> new MEHatchTransferBehavior(true))
                 .behavior(MEPatternProviderBehavior::new)
@@ -75,6 +110,7 @@ public final class AE2CompatPlugin implements ICompatPlugin {
                 .role(HatchRole.INPUT)
                 .resource(BuiltinResources.ITEM)
                 .resource(BuiltinResources.FLUID)
+                .model("blockmepatternmirrorimage")
                 .behavior(MEPatternMirrorBehavior::new)
                 .tooltip("tooltip.mepatternmirrorimage")
                 .guiSchema(HatchGuiSchema.none());
@@ -87,6 +123,10 @@ public final class AE2CompatPlugin implements ICompatPlugin {
         hatches.register(GroupInputBehavior.addTo(HatchSpec.builder("me_item_input")
                         .role(HatchRole.INPUT)
                         .resource(BuiltinResources.ITEM)
+                        .model("blockmeiteminputbus")
+                        .guiFactoryKey("me_item")
+                        .preservesNbtOnDrop(true)
+                        .dropNbtTooltip("gui.meitembus.nbt_stored")
                         .behavior(MEGridNodeBehavior::new)
                         .behavior(StorageBehaviors.items(16, Integer.MAX_VALUE).internalOnly())
                         .behavior(MEHatchTransferBehavior::new))
@@ -95,6 +135,10 @@ public final class AE2CompatPlugin implements ICompatPlugin {
         hatches.register(HatchSpec.builder("me_item_output")
                 .role(HatchRole.OUTPUT)
                 .resource(BuiltinResources.ITEM)
+                .model("blockmeitemoutputbus")
+                .guiFactoryKey("me_item")
+                .preservesNbtOnDrop(true)
+                .dropNbtTooltip("gui.meitembus.nbt_stored")
                 .behavior(MEGridNodeBehavior::new)
                 .behavior(StorageBehaviors.items(36, Integer.MAX_VALUE).internalOnly())
                 .behavior(MEHatchTransferBehavior::new)
@@ -106,6 +150,9 @@ public final class AE2CompatPlugin implements ICompatPlugin {
             HatchSpec.Builder builder = HatchSpec.builder("me_fluid" + suffix)
                     .role(role)
                     .resource(BuiltinResources.FLUID)
+                    .model(role == HatchRole.INPUT ? "blockmefluidinputbus" : "blockmefluidoutputbus")
+                    .guiFactoryKey("me_fluid")
+                    .maxFilterTarget(() -> Math.max(1000, MMCEUConfig.current.hatches.meFluidBusCapacity))
                     .behavior(MEGridNodeBehavior::new)
                     .behavior(StorageBehaviors.fluids(9, fluidCap, false).internalOnly())
                     .behavior(MEHatchTransferBehavior::new)

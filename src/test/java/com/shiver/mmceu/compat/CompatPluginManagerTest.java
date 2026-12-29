@@ -110,4 +110,70 @@ public class CompatPluginManagerTest {
             assertEquals(mod.equals("mekanism") ? 4 : 3, types.size());
         }
     }
+
+    public static final class LifecycleProbe implements ICompatPlugin {
+        static int tilesCalls;
+        static int clientCalls;
+
+        @Override
+        public String modId() {
+            return "probe";
+        }
+
+        @Override
+        public void registerResources(ResourceTypeRegistry resources) {}
+
+        @Override
+        public void registerHatches(HatchRegistry hatches) {}
+
+        @Override
+        public void registerTiles(HatchRegistry hatches) {
+            tilesCalls++;
+        }
+
+        @Override
+        public void registerClient() {
+            clientCalls++;
+        }
+    }
+
+    public static final class CrashingLifecyclePlugin implements ICompatPlugin {
+        @Override
+        public String modId() {
+            return "crashing_hook";
+        }
+
+        @Override
+        public void registerResources(ResourceTypeRegistry resources) {}
+
+        @Override
+        public void registerHatches(HatchRegistry hatches) {}
+
+        @Override
+        public void registerTiles(HatchRegistry hatches) {
+            throw new NoClassDefFoundError("simulated tile linkage failure");
+        }
+
+        @Override
+        public void registerClient() {
+            throw new IllegalStateException("simulated client failure");
+        }
+    }
+
+    @Test
+    public void managerDispatchesRegisterTilesAndRegisterClientToActivePluginsOnly() {
+        LifecycleProbe.tilesCalls = 0;
+        LifecycleProbe.clientCalls = 0;
+        CompatPluginManager manager = new CompatPluginManager(id -> id.equals("crashing_hook") || id.equals("probe"))
+                .register("crashing_hook", CrashingLifecyclePlugin.class.getName())
+                .register("probe", LifecycleProbe.class.getName())
+                .register("inactive", "missing.NeverLoadedPlugin");
+        HatchRegistry hatches = new HatchRegistry();
+        manager.load(new ResourceTypeRegistry(), hatches);
+        manager.registerTiles(hatches);
+        manager.registerClient();
+        assertEquals(1, LifecycleProbe.tilesCalls);
+        assertEquals(1, LifecycleProbe.clientCalls);
+        assertTrue(manager.failures().get("crashing_hook") instanceof LinkageError);
+    }
 }

@@ -6,6 +6,8 @@ import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -13,10 +15,25 @@ import java.util.function.Supplier;
 public abstract class MagicPlugin implements ICompatPlugin {
     private final String id;
     private final String[] resources;
+    private final MagicResourceType.Spec[] specs;
+    private final Map<String, MagicResourceType> stagedTypes = new LinkedHashMap<>();
+
+    protected MagicPlugin(String id) {
+        this.id = id;
+        this.resources = new String[0];
+        this.specs = new MagicResourceType.Spec[0];
+    }
 
     MagicPlugin(String id, String... resources) {
         this.id = id;
         this.resources = resources;
+        this.specs = new MagicResourceType.Spec[0];
+    }
+
+    protected MagicPlugin(String id, MagicResourceType.Spec... specs) {
+        this.id = id;
+        this.resources = new String[0];
+        this.specs = specs;
     }
 
     @Override
@@ -26,9 +43,22 @@ public abstract class MagicPlugin implements ICompatPlugin {
 
     @Override
     public void registerResources(ResourceTypeRegistry registry) {
+        stagedTypes.clear();
         for (String key : resources) {
-            registry.register(MagicResourceType.of(key));
+            MagicResourceType type = MagicResourceType.of(key);
+            stagedTypes.put(key, type);
+            registry.register(type);
         }
+        for (MagicResourceType.Spec spec : specs) {
+            MagicResourceType type = MagicResourceType.create(spec);
+            stagedTypes.put(spec.id, type);
+            registry.register(type);
+        }
+    }
+
+    protected final MagicResourceType magicType(String name) {
+        MagicResourceType staged = stagedTypes.get(name);
+        return staged != null ? staged : MagicResourceType.of(name);
     }
 
     protected final void pair(HatchRegistry registry, String name, long capacity, Supplier<HatchBehavior> behavior) {
@@ -41,25 +71,27 @@ public abstract class MagicPlugin implements ICompatPlugin {
             long capacity,
             Function<HatchRole, HatchBehavior> behavior,
             Consumer<HatchSpec.Builder> configure) {
-        MagicResourceType type = MagicResourceType.of(name);
+        MagicResourceType type = magicType(name);
         for (HatchRole role : new HatchRole[] {HatchRole.INPUT, HatchRole.OUTPUT}) {
             if (role == HatchRole.OUTPUT && type.detector) {
                 continue;
             }
             String suffix = role == HatchRole.INPUT ? "_input" : "_output";
-            HatchSpec.Builder spec = HatchSpec.builder(name + suffix).role(role).resource(type);
+            String modelName = "block" + name.replace("_", "") + "provider"
+                    + (type.detector ? "" : (role == HatchRole.INPUT ? "input" : "output"));
+            HatchSpec.Builder spec = HatchSpec.builder(name + suffix)
+                    .role(role)
+                    .resource(type)
+                    .model(modelName)
+                    .guiSchema(HatchGuiSchema.singleBarWithHeader());
             configure.accept(spec);
             spec.behavior(StorageBehaviors.custom(
-                    type, () -> new MagicBuffer(type, Math.multiplyExact(capacity, type.scale)), MagicBuffer.CODEC));
+                    type, () -> type.createBuffer(Math.multiplyExact(capacity, type.scale)), MagicBuffer.CODEC));
             spec.behavior(() -> behavior.apply(role));
             if (role == HatchRole.INPUT) {
                 GroupInputBehavior.addTo(spec);
             }
-            registry.register(spec.guiSchema(
-                            name.equals("life_essence")
-                                    ? HatchGuiSchema.itemSlots(1)
-                                    : HatchGuiSchema.singleBarWithHeader())
-                    .build());
+            registry.register(spec.build());
         }
     }
 

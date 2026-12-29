@@ -65,6 +65,7 @@ public final class MMCEUMod {
     @SidedProxy(clientSide = "com.shiver.mmceu.MMCEUClientProxy", serverSide = "com.shiver.mmceu.MMCEUCommonProxy")
     public static MMCEUCommonProxy proxy;
 
+    private CompatPluginManager plugins;
     private ReloadCoordinator reload;
     private CommandReload command;
     private com.shiver.mmceu.core.command.CommandSyntax syntaxCommand;
@@ -82,7 +83,7 @@ public final class MMCEUMod {
         HatchRegistry hatches = HatchRegistry.GLOBAL;
         BuiltinResources.registerAll(types);
         BuiltinHatches.registerAll(hatches);
-        CompatPluginManager plugins = new CompatPluginManager().registerDefaults();
+        plugins = new CompatPluginManager().registerDefaults();
         plugins.load(types, hatches);
         FMLCommonHandler.instance()
                 .getDataFixer()
@@ -93,14 +94,14 @@ public final class MMCEUMod {
         java.util.function.Supplier<DefinitionIRBundle> ctSupplier =
                 ct ? Scripts.supplier() : () -> new DefinitionIRBundle.Builder().build();
         ModContent.discoverDedicatedControllers(machines);
-        MinecraftForge.EVENT_BUS.register(new ModContent());
+        MinecraftForge.EVENT_BUS.register(new ModContent(plugins));
         MMCEUNetwork.register(Loader.isModLoaded("appliedenergistics2"), Loader.isModLoaded("astralsorcery"));
         AdapterRegistry adapters = new AdapterRegistry();
         new BuiltinAdapterPlugin().register(adapters, types);
         syntaxCommand = new com.shiver.mmceu.core.command.CommandSyntax(machines, ctSupplier, adapters);
         reload = ReloadCoordinator.forMachinery(types, adapters, machines, ctSupplier);
         command = ct ? Scripts.install(reload) : new CommandReload(sender -> reload.reload());
-        proxy.preInit();
+        proxy.preInit(plugins);
     }
 
     private static final class Scripts {

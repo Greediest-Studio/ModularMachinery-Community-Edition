@@ -33,6 +33,11 @@ public final class AstralSorceryPlugin extends MagicPlugin {
         super("astralsorcery", "starlight", "constellation");
     }
 
+    @Override
+    public void registerTiles(HatchRegistry hatches) {
+        registerTiles();
+    }
+
     public static void registerTiles() {
         ResourceLocation input = new ResourceLocation("mmceu", "starlight_input");
         ResourceLocation output = new ResourceLocation("mmceu", "starlight_output");
@@ -85,7 +90,9 @@ public final class AstralSorceryPlugin extends MagicPlugin {
         @Override
         public void onAttach(HatchContext ctx) {
             super.onAttach(ctx);
-            if (ctx instanceof TileStarlightOutput) buffer.markSource();
+            if (ctx instanceof TileStarlightOutput && buffer instanceof PulseMagicBuffer pulse) {
+                pulse.markSource();
+            }
         }
 
         @Override
@@ -116,8 +123,8 @@ public final class AstralSorceryPlugin extends MagicPlugin {
             }
             if (tile instanceof TileStarlightInput input) {
                 input.collectPassive(buffer);
-            } else if (tile instanceof TileStarlightOutput) {
-                buffer.updateSource();
+            } else if (tile instanceof TileStarlightOutput && buffer instanceof PulseMagicBuffer pulse) {
+                pulse.updateSource();
             }
             if (sent != buffer.amount() && ctx.world() instanceof WorldServer) {
                 sent = buffer.amount();
@@ -156,7 +163,9 @@ public final class AstralSorceryPlugin extends MagicPlugin {
                     names.add(star.getSimpleName());
                 }
             }
-            buffer.detect(names);
+            if (buffer instanceof DetectorMagicBuffer detector) {
+                detector.detect(names);
+            }
         }
     }
 }

@@ -58,7 +58,8 @@ public final class RFCompatPlugin implements ICompatPlugin {
         return moved;
     }
 
-    public static void registerTiles(HatchRegistry hatches) {
+    @Override
+    public void registerTiles(HatchRegistry hatches) {
         for (HatchSpec spec : hatches.all()) {
             if (spec.resources().contains(BuiltinResources.ENERGY)) {
                 BlockHatch.registerFactory(
