@@ -1,7 +1,6 @@
 package com.shiver.mmceu.client.preview.data;
 
 import com.shiver.mmceu.MMCEUMod;
-import dev.redstudio.alfheim.lighting.LightingEngine;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.minecraft.block.Block;
@@ -19,7 +18,6 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.IChunkProvider;
 import net.minecraft.world.storage.WorldInfo;
 import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
-import net.minecraftforge.fml.common.Optional;
 
 @SuppressWarnings("MethodMayBeStatic")
 public class DummyWorld extends World {
@@ -51,9 +49,6 @@ public class DummyWorld extends World {
                                     net.minecraft.launchwrapper.Launch.blackboard.get("fml.deobfuscatedEnvironment"))
                             ? "lightUpdateBlockList"
                             : "field_72994_J");
-            if (net.minecraftforge.fml.common.Loader.isModLoaded("alfheim")) {
-                ObfuscationReflectionHelper.setPrivateValue(World.class, this, null, "alfheim$lightingEngine");
-            }
         } catch (Throwable e) {
             MMCEUMod.LOG.warn("Failed to de-allocate lightUpdateBlockList!", e);
         }
@@ -108,30 +103,5 @@ public class DummyWorld extends World {
     @Override
     public boolean checkLightFor(@Nonnull EnumSkyBlock lightType, @Nonnull BlockPos pos) {
         return true;
-    }
-
-    @Nonnull
-    @Override
-    @Optional.Method(modid = "alfheim")
-    public World init() {
-        return this;
-    }
-
-    @Override
-    @Optional.Method(modid = "alfheim")
-    public int getLightFromNeighborsFor(@Nonnull EnumSkyBlock type, @Nonnull BlockPos pos) {
-        return 15;
-    }
-
-    @SuppressWarnings("unused")
-    @Optional.Method(modid = "alfheim")
-    public int alfheim$getLight(BlockPos pos, boolean checkNeighbors) {
-        return 15;
-    }
-
-    @SuppressWarnings("unused")
-    @Optional.Method(modid = "alfheim")
-    public LightingEngine getAlfheim$lightingEngine() {
-        return null;
     }
 }
