@@ -410,7 +410,8 @@ public class CompiledRecipeDriver implements RecipeDriver {
         Pending pending = (Pending) result;
         RecipeQuery q = query(tile, result.slotIndex);
         CompiledRecipeBook.Cache cache = caches.get(result.slotIndex);
-        boolean before = extraCandidates(result.slotIndex) != null;
+        long[] extra = extraCandidates(result.slotIndex);
+        boolean before = extra != null;
         if (before || hasPostChecks()) {
             q.postCheck = match -> postCheck(result.slotIndex, match);
         }
@@ -423,7 +424,10 @@ public class CompiledRecipeDriver implements RecipeDriver {
             };
         }
         if (pending.limits != null && pending.limits.valid(q)) q.limits = pending.limits;
-        Match match = pending.candidates == null ? book.find(q, cache) : book.choose(q, pending.candidates);
+        boolean staleOres = pending.limits != null && !pending.limits.currentOres();
+        Match match = staleOres
+                ? book.find(q, null, extra)
+                : pending.candidates == null ? book.find(q, cache) : book.choose(q, pending.candidates);
         // Share only a proven empty input shortlist across equivalent factory slots. A rejected
         // script, unavailable thread, environment or full output must always be reconsidered.
         boolean noInputs = match == null && !before && q.limits != null && empty(pending.candidates);

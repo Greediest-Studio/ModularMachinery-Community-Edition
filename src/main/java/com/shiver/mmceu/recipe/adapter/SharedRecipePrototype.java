@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
@@ -32,6 +33,7 @@ public final class SharedRecipePrototype {
     final int features;
     final String idText;
     final CompiledRecipe sourceRecipe;
+    final Consumer<NBTTagCompound> initializer;
     final java.util.Map<Integer, Double> secondary;
     private final RecipeRequirement<?, ?, ?>[] lines;
 
@@ -40,6 +42,7 @@ public final class SharedRecipePrototype {
                 ? Collections.emptyMap()
                 : Collections.unmodifiableMap(new java.util.HashMap<>(b.secondary));
         sourceRecipe = b.sourceRecipe;
+        initializer = b.initializer;
         recipeId = b.id;
         idText = recipeId.toString();
         String prefix =
@@ -230,6 +233,13 @@ public final class SharedRecipePrototype {
         private long energy;
         private boolean rate, skip;
         private CompiledRecipe sourceRecipe;
+        private Consumer<NBTTagCompound> initializer;
+
+        @Override
+        public void initialData(Consumer<NBTTagCompound> value) {
+            initializer = Objects.requireNonNull(value);
+        }
+
         private java.util.Map<Integer, Double> secondary;
 
         @Override

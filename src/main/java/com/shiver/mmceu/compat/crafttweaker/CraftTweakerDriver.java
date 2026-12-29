@@ -214,6 +214,8 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
                         availableParallelism(controller.getController(), index));
                 ActiveMachineRecipe preview =
                         new ActiveMachineRecipe(recipe.id, recipe.durationTicks, cap, context.groupId());
+                NBTTagCompound initial = recipe.initialData();
+                if (initial != null) preview.restoreData(initial);
                 controller.beginCheck(scoped);
                 try {
                     RecipeCheckEvent event = new RecipeCheckEvent(controller, thread, preview, Phase.START);
@@ -272,9 +274,8 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
         Map<String, RecipeModifier> scoped = acquireModifiers();
         controller.beginCheck(scoped);
         try {
-            if (match.recipeData() != null) {
-                active.restoreData(match.recipeData());
-            }
+            NBTTagCompound initial = match.recipeData();
+            if (initial != null) active.restoreData(initial);
             RecipeCheckEvent event = new RecipeCheckEvent(controller, controller.thread(slot), active, Phase.END);
             if (fireCheck(match.recipe, event)) {
                 match.fail(event.getFailureReason());

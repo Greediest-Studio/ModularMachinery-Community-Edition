@@ -19,6 +19,7 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
     private final int meta;
     private final NBTTagCompound tag;
     private final String oreName;
+    private volatile OreMembership membership;
     private final List<ItemRequirementStack> alternatives;
     private final boolean fuel;
     private final long amount;
@@ -31,6 +32,7 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
         meta = source.meta;
         tag = source.tag;
         oreName = source.oreName;
+        membership = source.membership;
         fuel = source.fuel;
         alternatives = source.alternatives;
         this.amount = ResourceAmounts.nonNegative(amount);
@@ -270,20 +272,15 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
             }
             return false;
         }
-        if (tag != null && !NbtMatcher.match(tag, actualTag)) {
-            return false;
-        }
         if (item != null) {
-            return matches(key, item, meta);
+            return matches(key, item, meta) && (tag == null || NbtMatcher.match(tag, actualTag));
         }
-        List<ItemStack> ores = OreDictionary.getOres(oreName, false);
-        for (int i = 0; i < ores.size(); i++) {
-            ItemStack ore = ores.get(i);
-            if (!ore.isEmpty() && matches(key, ore.getItem(), ore.getMetadata())) {
-                return true;
-            }
+        OreMembership current = membership;
+        long generation = OreMembership.generation();
+        if (current == null || current.generation != generation) {
+            membership = current = new OreMembership(oreName, generation);
         }
-        return false;
+        return current.matches(key);
     }
 
     private static boolean matches(int key, Item item, int meta) {

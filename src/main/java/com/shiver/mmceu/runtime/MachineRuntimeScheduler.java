@@ -271,10 +271,18 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
                 }
             }
         }
-        while (limit-- > 0 && outstanding < capacity && !wakeups.isEmpty()) {
-            Entry entry = wakeups.removeFirst();
-            entry.queued = false;
-            dispatch(entry);
+        int available = Math.min(limit, capacity - outstanding);
+        Runnable[] independent = available >= 8 ? new Runnable[available] : null;
+        int countJobs = 0;
+        try {
+            while (limit-- > 0 && outstanding < capacity && !wakeups.isEmpty()) {
+                Entry entry = wakeups.removeFirst();
+                entry.queued = false;
+                SearchJob job = dispatch(entry, independent != null);
+                if (job != null) independent[countJobs++] = job;
+            }
+        } finally {
+            if (countJobs > 0) workers.submitIndependent(independent, countJobs);
         }
     }
 
@@ -292,19 +300,19 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
         outstanding++;
     }
 
-    private void dispatch(Entry entry) {
+    private SearchJob dispatch(Entry entry, boolean batch) {
         ScheduledMachine machine = entry.machine;
         if (!machine.canRun() || !machine.needsRecipeSearch()) {
-            return;
+            return null;
         }
         if (!groups.ready(machine)) {
             entry.queued = true;
             wakeups.addLast(entry);
-            return;
+            return null;
         }
         SearchProposal input = machine.prepareSearch(tick);
         if (input == null) {
-            return;
+            return null;
         }
         AsyncWorkerPool.SerialQueue queue = groups.serialQueue(machine.schedulerId());
         // A cached search has no worker computation. Shared groups retain FIFO ordering.
@@ -315,10 +323,12 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
         if (ready != null) {
             job.result = ready;
             job.publish();
-            return;
+            return null;
         }
-        workers.submit(entry.token, job.generation, queue, job, job::publish);
         submitted++;
+        if (batch && queue == null) return job;
+        workers.submit(entry.token, job.generation, queue, job::search, job::publish);
+        return null;
     }
 
     private final class SearchJob implements Runnable, MainThreadCommitBudget.CommitTask {
@@ -337,6 +347,15 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
 
         @Override
         public void run() {
+            try {
+                if (entry.token.valid(generation)) search();
+            } finally {
+                // Every reservation, including cancellation and failure, must reach commit().
+                publish();
+            }
+        }
+
+        private void search() {
             try {
                 result = search.call();
             } catch (Exception failure) {

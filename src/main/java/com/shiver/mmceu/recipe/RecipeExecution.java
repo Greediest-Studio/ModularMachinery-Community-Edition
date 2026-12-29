@@ -109,7 +109,7 @@ public final class RecipeExecution {
 
     RecipeExecution(Match match) {
         machine = match.query.machine;
-        recipeData = match.check == null ? null : match.recipeData();
+        recipeData = match.recipeData();
         recipe = match.recipe;
         base = match.check == null ? recipe : match.check.base;
         localTime = match.check == null ? 1 : match.check.time;
@@ -157,7 +157,7 @@ public final class RecipeExecution {
             }
         }
         recipeData =
-                data.hasKey("ScriptData") ? data.getCompoundTag("ScriptData").copy() : null;
+                data.hasKey("ScriptData") ? data.getCompoundTag("ScriptData").copy() : recipe.initialData();
         base = recipe;
         localTime = data.hasKey("LocalTime") ? data.getDouble("LocalTime") : 1;
         localAdd = data.getDouble("LocalAdd");

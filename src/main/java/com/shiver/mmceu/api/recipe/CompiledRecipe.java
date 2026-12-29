@@ -6,7 +6,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.ToIntFunction;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 
 public final class CompiledRecipe {
@@ -30,6 +32,18 @@ public final class CompiledRecipe {
     public final RecipeCallbacks callbacks;
     public final PreCheckHook preCheck;
     private final RecipeCondition[] conditions;
+    private final Consumer<NBTTagCompound> initializer;
+
+    public NBTTagCompound initialData() {
+        if (initializer == null) return null;
+        NBTTagCompound data = new NBTTagCompound();
+        initializer.accept(data);
+        return data;
+    }
+
+    public void copyInitialDataTo(Builder builder) {
+        builder.initialData(initializer);
+    }
 
     public static final class Bucket {
         public final int ordinal;
@@ -143,6 +157,7 @@ public final class CompiledRecipe {
         modeSelections = base.modeSelections;
         smartInterfaces = base.smartInterfaces;
         callbacks = base.callbacks;
+        initializer = base.initializer;
         preCheck = base.preCheck;
         hasPreCheckMutator = base.hasPreCheckMutator;
         recipeTick = base.recipeTick;
@@ -191,6 +206,7 @@ public final class CompiledRecipe {
                 ? java.util.Collections.emptyList()
                 : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(b.smartInterfaces));
         callbacks = b.callbacks;
+        initializer = b.initializer;
         preCheck = b.hook;
         hasPreCheckMutator = preCheck != null;
         recipeTick = b.recipeTick;
@@ -302,6 +318,7 @@ public final class CompiledRecipe {
                 .tooltips(tooltips)
                 .commands(commands)
                 .preCheck(preCheck)
+                .initialData(initializer)
                 .callbacks(callbacks);
         for (RecipeCondition condition : conditions) {
             builder.when(condition);
@@ -336,6 +353,12 @@ public final class CompiledRecipe {
         private boolean recipeTick, factoryTick;
         private RecipeCallbacks callbacks = RecipeCallbacks.EMPTY;
         private PreCheckHook hook;
+        private Consumer<NBTTagCompound> initializer;
+
+        public Builder initialData(Consumer<NBTTagCompound> value) {
+            initializer = value;
+            return this;
+        }
 
         public Builder(ResourceLocation machine, ResourceLocation id) {
             this.machine = Objects.requireNonNull(machine);

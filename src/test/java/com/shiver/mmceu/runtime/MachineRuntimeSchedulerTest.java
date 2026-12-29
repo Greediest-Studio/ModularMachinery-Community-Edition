@@ -370,6 +370,33 @@ public class MachineRuntimeSchedulerTest {
         }
     }
 
+    @Test(timeout = 10000)
+    public void independentBurstReleasesEveryReservationEvenAfterWorkerFailure() throws Exception {
+        try (var scheduler = new MachineRuntimeScheduler(3, 16, Long.MAX_VALUE, () -> 0L)) {
+            Host[] machines = new Host[16];
+            for (int i = 0; i < machines.length; i++) {
+                Host host = machines[i] = new Host(i);
+                host.demand = true;
+                scheduler.register(host);
+            }
+            machines[7].gate = () -> {
+                throw new IllegalStateException("failed search");
+            };
+            scheduler.tick(1);
+            scheduler.awaitIdle();
+            scheduler.tick(2);
+            assertEquals(1, scheduler.searchErrors());
+            assertEquals(15, scheduler.stats().committedCount);
+            assertEquals(0, machines[7].commits);
+            machines[7].gate = () -> {};
+            scheduler.notifyWakeup(machines[7]);
+            scheduler.tick(3);
+            scheduler.awaitIdle();
+            scheduler.tick(4);
+            assertEquals(1, machines[7].commits);
+        }
+    }
+
     @Test
     public void boundedSubmissionsDeferWithoutDroppingResultsOrStarvingWaiters() throws Exception {
         AtomicLong clock = new AtomicLong();

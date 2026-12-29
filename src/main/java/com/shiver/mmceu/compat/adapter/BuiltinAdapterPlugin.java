@@ -29,6 +29,7 @@ public final class BuiltinAdapterPlugin {
     }
 
     public void register(AdapterRegistry registry, ResourceTypeRegistry types) {
+        registry.register(new VanillaFurnaceAdapter());
         optional(registry, types, "enderio", "EnderIOAdapters", "alloy_smelter");
         optional(
                 registry,

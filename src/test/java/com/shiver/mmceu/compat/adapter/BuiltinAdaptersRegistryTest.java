@@ -14,9 +14,12 @@ import java.util.Set;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.crafting.FurnaceRecipes;
 import net.minecraft.item.crafting.Ingredient;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagString;
 import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.oredict.OreDictionary;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import thaumcraft.api.ThaumcraftApi;
@@ -46,6 +49,7 @@ public class BuiltinAdaptersRegistryTest {
     @Test
     public void registryContainsExactlyTheSupportedIdentifiers() {
         Set<ResourceLocation> expected = new HashSet<>();
+        ids(expected, "minecraft", "furnace");
         ids(expected, "enderio", "alloy_smelter");
         ids(
                 expected,
@@ -59,12 +63,11 @@ public class BuiltinAdaptersRegistryTest {
         ids(expected, "tconstruct", "smeltery_alloy");
         ids(expected, "thaumcraft", "infusion_matrix");
         new BuiltinAdapterPlugin(mod -> true).register(sources, types);
-        assertEquals(20, sources.ids().size());
+        assertEquals(21, sources.ids().size());
         assertEquals(expected, sources.ids());
         assertThrows(IllegalArgumentException.class, () -> sources.get("ic2:compressor"));
         assertThrows(IllegalArgumentException.class, () -> sources.get("draconicevolution:fusion_craft_draconic"));
         for (String removed : new String[] {
-            "minecraft:furnace",
             "dragonresearch:fusion_crafting",
             "tconstruct:smeltery_melting",
             "draconicevolution:fusion_crafting_basic",
@@ -77,6 +80,74 @@ public class BuiltinAdaptersRegistryTest {
     }
 
     @Test
+    public void furnaceExpandsSubtypesWithoutShadowingOverridesAndKeepsExperienceThroughCopyAndReload() {
+        new BuiltinAdapterPlugin(mod -> false).register(sources, types);
+        var furnace = FurnaceRecipes.instance();
+        var table = furnace.getSmeltingList();
+        ItemStack wildcard = new ItemStack(Items.DYE, 2, OreDictionary.WILDCARD_VALUE);
+        ItemStack exact = new ItemStack(Items.DYE, 1, 4);
+        NBTTagCompound sample = new NBTTagCompound();
+        sample.setString("sample", "ignored");
+        wildcard.setTagCompound(sample);
+        ItemStack output = new ItemStack(Items.IRON_INGOT, 3);
+        NBTTagCompound product = new NBTTagCompound();
+        product.setString("grade", "retained");
+        output.setTagCompound(product);
+        ItemStack tool = new ItemStack(Items.DIAMOND_PICKAXE, 1, OreDictionary.WILDCARD_VALUE);
+        var binding = AdapterBinding.builder("mmceu:kiln", "minecraft:furnace").build();
+        try {
+            table.put(wildcard, output);
+            table.put(exact, new ItemStack(Items.GOLD_INGOT));
+            table.put(tool, new ItemStack(Items.EMERALD));
+            var recipes = engine.adapt(binding);
+            Set<ResourceLocation> ids = new HashSet<>();
+            int dye = 0, tools = 0;
+            for (var recipe : recipes) {
+                assertTrue(ids.add(recipe.id));
+                assertEquals(120, recipe.durationTicks);
+                assertFalse(recipe.hasPreCheckMutator);
+                var input = (ItemRequirementStack) recipe.input(0).get(0).stack;
+                var energy = recipe.input(1).get(0);
+                assertTrue(energy.perTick);
+                assertEquals(20, ((com.shiver.mmceu.hatch.resource.EnergyRequirementStack) energy.stack).amount());
+                if (input.item() == Items.DIAMOND_PICKAXE) {
+                    assertTrue(input.matches(new ItemStack(Items.DIAMOND_PICKAXE, 1, 70)));
+                    tools++;
+                }
+                if (input.item() != Items.DYE) continue;
+                dye++;
+                var result = (ItemRequirementStack) recipe.output(0).get(0).stack;
+                assertTrue(input.matches(new ItemStack(Items.DYE, 1, input.meta())));
+                if (input.meta() == 4) {
+                    assertSame(Items.GOLD_INGOT, result.item());
+                    continue;
+                }
+                assertEquals(2, input.amount());
+                assertEquals(3, result.amount());
+                assertEquals(product, result.tag());
+                float xp = furnace.getSmeltingExperience(output);
+                assertTrue(recipe.initialData().hasKey("experience", 5));
+                assertEquals(xp, recipe.initialData().getFloat("experience"), 0);
+                var book = new com.shiver.mmceu.recipe.CompiledRecipeBook(
+                        types, binding.machine, java.util.Collections.singletonList(recipe));
+                var copies = engine.adapt(
+                        AdapterBinding.builder("mmceu:second", "mmceu:kiln").build(),
+                        engine.prototypesFromMachine(binding.machine, book));
+                assertEquals(xp, copies.get(0).initialData().getFloat("experience"), 0);
+            }
+            assertEquals(16, dye);
+            assertEquals(1, tools);
+            table.remove(tool);
+            engine.beginReload();
+            assertEquals(recipes.size() - 1, engine.adapt(binding).size());
+        } finally {
+            table.remove(tool);
+            table.remove(exact);
+            table.remove(wildcard);
+        }
+    }
+
+    @Test
     public void noFusionApiNeededForDragonResearch() {
         ClassLoader forbid = new ClassLoader(null) {
             @Override
@@ -85,7 +156,7 @@ public class BuiltinAdaptersRegistryTest {
             }
         };
         new BuiltinAdapterPlugin("dragonresearch"::equals, forbid).register(sources, types);
-        assertTrue(sources.ids().isEmpty());
+        assertEquals(java.util.Collections.singleton(new ResourceLocation("minecraft:furnace")), sources.ids());
     }
 
     @Test

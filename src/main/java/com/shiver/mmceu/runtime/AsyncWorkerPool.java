@@ -102,6 +102,28 @@ public final class AsyncWorkerPool implements AutoCloseable {
         }
     }
 
+    /** Distribute a burst without one executor wakeup per machine. The array belongs to this batch. */
+    synchronized void submitIndependent(Runnable[] jobs, int size) {
+        if (executor.isShutdown()) throw new RejectedExecutionException("Search pool closed");
+        int count = Math.min(size, executor.getCorePoolSize());
+        AtomicInteger cursor = new AtomicInteger();
+        Runnable drain = () -> {
+            try {
+                for (int i = cursor.getAndIncrement(); i < size; i = cursor.getAndIncrement()) {
+                    try {
+                        jobs[i].run();
+                    } catch (Throwable failure) {
+                        errors.incrementAndGet();
+                    }
+                }
+            } finally {
+                completed();
+            }
+        };
+        pending += count;
+        for (int i = 0; i < count; i++) executor.execute(drain);
+    }
+
     private synchronized void completed() {
         if (--pending == 0) {
             notifyAll();

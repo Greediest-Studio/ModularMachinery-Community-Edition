@@ -13,6 +13,7 @@ import com.shiver.mmceu.hatch.resource.FluidResourceType;
 import com.shiver.mmceu.hatch.resource.ItemLedger;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
 import com.shiver.mmceu.hatch.resource.ItemResourceType;
+import com.shiver.mmceu.hatch.resource.OreMembership;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers;
 import com.shiver.mmceu.recipe.ParallelRecipeSolver.Match;
@@ -40,6 +41,7 @@ public final class CompiledRecipeBook {
     private int dynamicModes;
     private int inputTypes;
     private final boolean[] reusableInputs;
+    private final long oreGeneration = OreMembership.generation();
 
     int inputTypes() {
         return inputTypes;
@@ -53,9 +55,7 @@ public final class CompiledRecipeBook {
             if (bucket.type instanceof ItemResourceType) {
                 for (int j = 0; j < bucket.size(); j++) {
                     ItemRequirementStack item = (ItemRequirementStack) bucket.get(j).stack;
-                    if (item.isFuel()
-                            || item.oreName() != null
-                            || !item.alternatives().isEmpty()) return false;
+                    if (item.isFuel()) return false;
                 }
             } else if (!(bucket.type instanceof EnergyResourceType || bucket.type instanceof FluidResourceType)) {
                 return false;
@@ -117,6 +117,7 @@ public final class CompiledRecipeBook {
         final Int2ObjectOpenHashMap<long[]> items = new Int2ObjectOpenHashMap<>();
         final Int2ObjectOpenHashMap<long[]> anchors = new Int2ObjectOpenHashMap<>();
         final long[] anchored;
+        long[] oreRecipes;
 
         Index(int words) {
             anchored = new long[words];
@@ -261,6 +262,10 @@ public final class CompiledRecipeBook {
         }
         if (line.stack instanceof ItemRequirementStack) {
             ItemRequirementStack item = (ItemRequirementStack) line.stack;
+            if (item.oreName() != null || !item.alternatives().isEmpty()) {
+                if (idx.oreRecipes == null) idx.oreRecipes = new long[words];
+                set(idx.oreRecipes, rank);
+            }
             if (item.spec != null && item.spec.consumeDurability > 0) {
                 line.type.collectIndexKeys(
                         item,
@@ -325,6 +330,10 @@ public final class CompiledRecipeBook {
             }
             Arrays.fill(hit, 0);
             collect(indices[i], ledgers[i], hit);
+            // Until the next book rebuild, newly registered members are absent from the index.
+            if (indices[i].oreRecipes != null && oreGeneration != OreMembership.generation()) {
+                union(hit, indices[i].oreRecipes);
+            }
             long[] required = resourceRequiredMask[i];
             for (int w = 0; w < words; w++) {
                 target[w] &= ~required[w] | hit[w] | alwaysEvaluateMask[w];
@@ -360,7 +369,7 @@ public final class CompiledRecipeBook {
     public static final class Cache {
         private CompiledRecipeBook owner;
         private RecipeInventory inventory;
-        private long modeVersion, revision, modifierVersion;
+        private long modeVersion, revision, modifierVersion, oreVersion;
         private int mode, cap;
         private Map<String, Integer> selections;
         private ResolvedModifiers modifiers;
@@ -381,6 +390,7 @@ public final class CompiledRecipeBook {
             return owner == book
                     && inventory == q.inventory
                     && revision == inventory.revision()
+                    && oreVersion == OreMembership.generation()
                     && modeVersion == q.modeVersion
                     && mode == q.mode
                     && selections.equals(q.selections)
@@ -400,6 +410,7 @@ public final class CompiledRecipeBook {
             owner = book;
             inventory = q.inventory;
             revision = inventory.revision();
+            oreVersion = OreMembership.generation();
             modeVersion = q.modeVersion;
             selections = q.selections;
             mode = q.mode;
@@ -418,6 +429,10 @@ public final class CompiledRecipeBook {
     }
 
     public Match find(RecipeQuery q, Cache cache) {
+        return find(q, cache, null);
+    }
+
+    Match find(RecipeQuery q, Cache cache, long[] extra) {
         q.failure = null;
         q.inventory.refresh();
         boolean cacheable = cache != null && !dynamic(q.mode);
@@ -441,6 +456,7 @@ public final class CompiledRecipeBook {
                     q.modifiers.potentiallyFreeInputMask,
                     candidates[g],
                     scratch.hit);
+            union(candidates[g], extra);
             intersectModes(candidates[g], q.selections);
         }
         Match result = choose(q, candidates);

@@ -62,7 +62,7 @@ public final class ParallelRecipeSolver {
         }
 
         public net.minecraft.nbt.NBTTagCompound recipeData() {
-            return check.data;
+            return check != null && check.data != null ? check.data : recipe.initialData();
         }
 
         public void recipeData(net.minecraft.nbt.NBTTagCompound data) {
@@ -408,7 +408,9 @@ public final class ParallelRecipeSolver {
                     continue;
                 }
                 Object cost = scaled(line, multiplier, rate);
-                if (line.chance == 0 || line.fixedAmount) {
+                // A zero chance prevents consumption. Each parallel still needs its own panel/tool
+                // unless the ingredient is explicitly independent of parallelism.
+                if (line.fixedAmount || (line.chance == 0 && !(type instanceof ItemResourceType))) {
                     if (type.computeMaxInputParallel(cost, 1, ledger) < 1) {
                         return 0;
                     }
@@ -564,7 +566,7 @@ public final class ParallelRecipeSolver {
                                 && stack instanceof com.shiver.mmceu.hatch.resource.ItemRequirementStack) {
                             TransactionLog reusable = new TransactionLog();
                             try {
-                                fits = type.reserveInput(stack, 1, handlers, reusable);
+                                fits = type.reserveInput(stack, line.fixedAmount ? 1 : p, handlers, reusable);
                             } finally {
                                 reusable.clear();
                             }

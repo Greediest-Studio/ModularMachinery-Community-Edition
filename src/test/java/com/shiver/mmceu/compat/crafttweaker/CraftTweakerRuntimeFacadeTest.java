@@ -170,6 +170,15 @@ public class CraftTweakerRuntimeFacadeTest {
     }
 
     private void attach(int slots, int iron, boolean energy, com.shiver.mmceu.api.recipe.RecipeCallbacks callbacks) {
+        attach(slots, iron, energy, callbacks, null);
+    }
+
+    private void attach(
+            int slots,
+            int iron,
+            boolean energy,
+            com.shiver.mmceu.api.recipe.RecipeCallbacks callbacks,
+            java.util.function.Consumer<net.minecraft.nbt.NBTTagCompound> initial) {
         fixture = new ControllerFixture(1, slots, 0);
         MachineDefinition base = fixture.definition;
         MachineMeta meta = new MachineMeta(MACHINE, "machine.test", "Test", 123, base.meta.modes, slots);
@@ -193,7 +202,8 @@ public class CraftTweakerRuntimeFacadeTest {
                     false));
             fixture.hatches[0].storage.getEnergy().setEnergyLong(20);
         }
-        CompiledRecipe recipe = builder.callbacks(callbacks).build(fixture.types::ordinalOf);
+        CompiledRecipe recipe =
+                builder.initialData(initial).callbacks(callbacks).build(fixture.types::ordinalOf);
         CompiledRecipeBook book = new CompiledRecipeBook(fixture.types, MACHINE, Collections.singletonList(recipe));
         tile = new TileController(definition, EnumFacing.NORTH, fixture.types, bridge.driver(book));
         controller = MachineController.of(tile);
@@ -241,6 +251,32 @@ public class CraftTweakerRuntimeFacadeTest {
         tick(2);
         assertEquals(6, calls.get());
         assertEquals(1, fixture.scheduler.stats().sleepingCount);
+    }
+
+    @Test
+    public void initialExperienceIsVisibleToChecksAndCanBeOverridden() throws Exception {
+        List<Float> values = new ArrayList<>();
+        bridge.onMachine(MACHINE.toString(), RecipeCheckEvent.class, event -> {
+            var active = event.getActiveRecipe();
+            if (event.phase == Phase.START) {
+                assertEquals(.75f, active.getDataCompound().getFloat("experience"), 0);
+                active.getData().memberSet("experience", new crafttweaker.api.data.DataFloat(2.5f));
+            } else {
+                assertEquals(2.5f, active.getDataCompound().getFloat("experience"), 0);
+            }
+        });
+        bridge.onMachine(
+                MACHINE.toString(),
+                RecipeStartEvent.class,
+                event -> values.add(event.getActiveRecipe().getDataCompound().getFloat("experience")));
+        attach(
+                1,
+                2,
+                false,
+                com.shiver.mmceu.api.recipe.RecipeCallbacks.EMPTY,
+                data -> data.setFloat("experience", .75f));
+        tick(3);
+        assertEquals(Collections.singletonList(2.5f), values);
     }
 
     @Test

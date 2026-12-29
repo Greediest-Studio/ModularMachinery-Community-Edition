@@ -112,7 +112,8 @@ final class ItemAllocation {
             }
             long unit = ParallelRecipeSolver.amount(line, multiplier, 1);
             if (line.chance == 0) {
-                long need = unit;
+                long need = ResourceAmounts.required(unit, line.fixedAmount ? 1 : parallel);
+                if (need < 0) return false;
                 for (int s = 0; s < slots && need > 0; s++) {
                     if (allowed[i * slots + s]) {
                         need -= ledger.amountAt(s);

@@ -9,13 +9,13 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.oredict.OreDictionary;
 
 public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> {
-    private final Int2LongOpenHashMap totals = new Int2LongOpenHashMap();
-    private int[] keys = new int[16];
-    private int[] sourceIds = new int[16], slots = new int[16];
+    private final Int2LongOpenHashMap totals = new Int2LongOpenHashMap(4);
+    private int[] keys = new int[4];
+    private int[] sourceIds = new int[4], slots = new int[4];
     private int sourceCount;
-    private long[] amounts = new long[16];
-    private NBTTagCompound[] tags = new NBTTagCompound[16];
-    private int[] burnTimes = new int[16];
+    private long[] amounts = new long[4];
+    private NBTTagCompound[] tags = new NBTTagCompound[4];
+    private int[] burnTimes = new int[4];
     private boolean readOnly;
     private int size;
 

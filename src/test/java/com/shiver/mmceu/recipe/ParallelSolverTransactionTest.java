@@ -54,6 +54,71 @@ public class ParallelSolverTransactionTest {
         OreDictionary.registerOre("mmceu4aOnlyIron", new ItemStack(Items.IRON_INGOT));
     }
 
+    @Test
+    public void detachedOreEstimatesExpireWhenNewMembersAreRegistered() {
+        String name = "mmceuLateOreTest";
+        OreDictionary.registerOre(name, new ItemStack(Items.GOLD_INGOT));
+        ItemRequirementStack ore = new ItemRequirementStack(name, 2);
+        var requirement =
+                new ItemRequirementStack(Arrays.asList(ore, new ItemRequirementStack(Items.DIAMOND, 0, 2)), 2);
+        var recipe = recipe("late_ore")
+                .add(new RecipeRequirement<>(ITEM, INPUT, requirement))
+                .build(TYPES::ordinalOf);
+        var book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(recipe));
+        var inv = inventory().add(ITEM, INPUT, "", 0, iron(6)).build();
+        var q = query(inv);
+        var cache = new CompiledRecipeBook.Cache();
+        assertNull(book.find(q, cache));
+        assertFalse(ore.matches(new ItemStack(Items.IRON_INGOT)));
+        var limits = new InputLimits(1, 1, q.cap, q.machineLimit, inv.revision(), q.modifiers, inv.identity);
+        assertTrue(limits.valid(q));
+        var iron = new ItemStack(Items.IRON_INGOT);
+        OreDictionary.registerOre(name, iron);
+        // The headless test bootstrap does not run Forge's mod subscriber discovery.
+        com.shiver.mmceu.hatch.resource.OreMembership.registered(new OreDictionary.OreRegisterEvent(name, iron));
+        assertFalse(limits.valid(q));
+        assertEquals(3, book.find(q, cache).parallel);
+        var fresh = new InputLimits(1, 1, q.cap, q.machineLimit, inv.revision(), q.modifiers, inv.identity);
+        var candidates = book.shortlist(inv.snapshot(), 0, q.modifiers, q.cap, "", q.selections, null, fresh);
+        assertEquals(3, fresh.get(0, 0, 1));
+        q.limits = fresh;
+        assertEquals(3, book.choose(q, candidates).parallel);
+    }
+
+    @Test
+    public void reusablePanelLimitsParallelismWithoutConsumptionUnlessFixed() {
+        for (boolean fixed : new boolean[] {false, true}) {
+            var panel = new RecipeRequirement<>(
+                    ITEM, INPUT, new ItemRequirementStack(Items.IRON_INGOT, 0, 1), false, 0, "", true, false, fixed);
+            var r = recipe("panel").parallel(4).add(panel).build(TYPES::ordinalOf);
+            var input = iron(2);
+            var inv = inventory().add(ITEM, INPUT, "", 0, input).build();
+            var match = solver.solve(r, query(inv));
+            assertEquals(fixed ? 4 : 2, match.parallel);
+            assertTrue(match.execution().start());
+            assertEquals(2, input.getSlotDirect(0).getCount());
+        }
+    }
+
+    @Test
+    public void furnaceExperienceSurvivesSaveAndIndependentExecutions() {
+        var recipe = recipe("experience")
+                .initialData(data -> data.setFloat("experience", .75f))
+                .add(item(Items.IRON_INGOT, 1))
+                .build(TYPES::ordinalOf);
+        var inv = inventory().add(ITEM, INPUT, "", 0, iron(1)).build();
+        var match = solver.solve(recipe, query(inv));
+        assertNotNull(match);
+        var batch = match.execution();
+        batch.recipeData().setFloat("experience", 10);
+        assertEquals(.75f, match.execution().recipeData().getFloat("experience"), 0);
+        assertTrue(batch.start());
+        NBTTagCompound saved = new NBTTagCompound();
+        batch.save(saved);
+        var restored = new RecipeExecution(recipe, batch.parallel, saved, TYPES);
+        assertEquals(.75f, restored.recipeData().getFloat("experience"), 0);
+    }
+
     private static CompiledRecipe.Builder recipe(String id) {
         return new CompiledRecipe.Builder(MACHINE, new ResourceLocation("mmceu", id));
     }

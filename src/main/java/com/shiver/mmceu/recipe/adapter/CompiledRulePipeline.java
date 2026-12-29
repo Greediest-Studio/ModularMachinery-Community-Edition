@@ -50,7 +50,9 @@ public final class CompiledRulePipeline {
                                         + binding.machine.getPath() + "_" + copyIndex));
         Modifiers mods = new Modifiers(out);
         CompiledRecipe inherited = p.sourceRecipe;
+        out.initialData(p.initializer);
         if (inherited != null) {
+            inherited.copyInitialDataTo(out);
             mods.priority = inherited.priority;
             mods.modes = inherited.requiredModeMask;
             mods.controls(inherited.modeSelections, inherited.smartInterfaces);
