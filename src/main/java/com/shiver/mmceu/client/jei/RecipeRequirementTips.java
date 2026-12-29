@@ -67,33 +67,23 @@ public final class RecipeRequirementTips {
     }
 
     public static long totalEnergyPerTick(CompiledRecipe recipe, boolean input) {
-        long total = 0L;
-        int count = input ? recipe.inputCount() : recipe.outputCount();
-        for (int i = 0; i < count; i++) {
-            CompiledRecipe.Bucket bucket = input ? recipe.input(i) : recipe.output(i);
-            for (int j = 0; j < bucket.size(); j++) {
-                RecipeRequirement<?, ?, ?> req = bucket.get(j);
-                if (req.stack instanceof EnergyRequirementStack energy) {
-                    if (req.perTick || energy.perTick()) {
-                        total = saturatedAdd(total, energy.amount());
-                    }
-                }
-            }
-        }
-        return total;
+        return sumEnergy(recipe, input, true);
     }
 
     public static long totalFixedEnergy(CompiledRecipe recipe, boolean input) {
+        return sumEnergy(recipe, input, false);
+    }
+
+    private static long sumEnergy(CompiledRecipe recipe, boolean input, boolean perTickOnly) {
         long total = 0L;
         int count = input ? recipe.inputCount() : recipe.outputCount();
         for (int i = 0; i < count; i++) {
             CompiledRecipe.Bucket bucket = input ? recipe.input(i) : recipe.output(i);
             for (int j = 0; j < bucket.size(); j++) {
                 RecipeRequirement<?, ?, ?> req = bucket.get(j);
-                if (req.stack instanceof EnergyRequirementStack energy) {
-                    if (!req.perTick && !energy.perTick()) {
-                        total = saturatedAdd(total, energy.amount());
-                    }
+                if (req.stack instanceof EnergyRequirementStack energy
+                        && (req.perTick || energy.perTick()) == perTickOnly) {
+                    total = saturatedAdd(total, energy.amount());
                 }
             }
         }

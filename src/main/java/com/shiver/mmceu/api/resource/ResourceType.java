@@ -63,11 +63,6 @@ public interface ResourceType<K, S, H> {
     S readStack(ByteBuf buf);
 
     @Nullable
-    default ResourceJeiRenderer<S> jeiRenderer() {
-        return null;
-    }
-
-    @Nullable
     default ResourceTopFormatter<H> topFormatter() {
         return null;
     }

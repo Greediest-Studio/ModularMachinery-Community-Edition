@@ -94,21 +94,36 @@ public class FlowRecipeLayoutTest {
                 null,
                 null,
                 id,
-                "",
                 ItemStack.EMPTY,
                 null,
                 Arrays.asList(small, mixed));
 
         // Input side: Energy(x=4) -> Fluid(x=22) -> 2 Items(x=40, y=0 and y=18)
-        assertEquals(4, category.inputComponents.size());
-        assertTrue(category.inputComponents.get(0) instanceof RecipeLayoutPart.Energy);
-        assertEquals(new Point(4, 0), category.inputComponents.get(0).getOffset());
-        assertTrue(category.inputComponents.get(1) instanceof RecipeLayoutPart.FluidTank);
-        assertEquals(new Point(22, 0), category.inputComponents.get(1).getOffset());
-        assertTrue(category.inputComponents.get(2) instanceof RecipeLayoutPart.Item);
-        assertEquals(new Point(40, 0), category.inputComponents.get(2).getOffset());
-        assertTrue(category.inputComponents.get(3) instanceof RecipeLayoutPart.Item);
-        assertEquals(new Point(40, 18), category.inputComponents.get(3).getOffset());
+        assertEquals(4, category.inputSlots.size());
+        assertSame(BuiltinJeiAdapters.ENERGY, category.inputSlots.get(0).adapter());
+        assertEquals(
+                new Point(4, 0),
+                new Point(
+                        category.inputSlots.get(0).x(),
+                        category.inputSlots.get(0).y()));
+        assertSame(BuiltinJeiAdapters.FLUID, category.inputSlots.get(1).adapter());
+        assertEquals(
+                new Point(22, 0),
+                new Point(
+                        category.inputSlots.get(1).x(),
+                        category.inputSlots.get(1).y()));
+        assertSame(BuiltinJeiAdapters.ITEM, category.inputSlots.get(2).adapter());
+        assertEquals(
+                new Point(40, 0),
+                new Point(
+                        category.inputSlots.get(2).x(),
+                        category.inputSlots.get(2).y()));
+        assertSame(BuiltinJeiAdapters.ITEM, category.inputSlots.get(3).adapter());
+        assertEquals(
+                new Point(40, 18),
+                new Point(
+                        category.inputSlots.get(3).x(),
+                        category.inputSlots.get(3).y()));
 
         // Arrow after inputs + 4px gap: 40 + 18 + 4 = 62
         assertEquals(62, category.offsetProcessArrow.x);
@@ -116,13 +131,25 @@ public class FlowRecipeLayoutTest {
         assertEquals(15, category.rectangleProcessArrow.height);
 
         // Output side: Item(x=88) -> Fluid(x=106) -> Energy(x=124)
-        assertEquals(3, category.outputComponents.size());
-        assertTrue(category.outputComponents.get(0) instanceof RecipeLayoutPart.Item);
-        assertEquals(new Point(88, 0), category.outputComponents.get(0).getOffset());
-        assertTrue(category.outputComponents.get(1) instanceof RecipeLayoutPart.FluidTank);
-        assertEquals(new Point(106, 0), category.outputComponents.get(1).getOffset());
-        assertTrue(category.outputComponents.get(2) instanceof RecipeLayoutPart.Energy);
-        assertEquals(new Point(124, 0), category.outputComponents.get(2).getOffset());
+        assertEquals(3, category.outputSlots.size());
+        assertSame(BuiltinJeiAdapters.ITEM, category.outputSlots.get(0).adapter());
+        assertEquals(
+                new Point(88, 0),
+                new Point(
+                        category.outputSlots.get(0).x(),
+                        category.outputSlots.get(0).y()));
+        assertSame(BuiltinJeiAdapters.FLUID, category.outputSlots.get(1).adapter());
+        assertEquals(
+                new Point(106, 0),
+                new Point(
+                        category.outputSlots.get(1).x(),
+                        category.outputSlots.get(1).y()));
+        assertSame(BuiltinJeiAdapters.ENERGY, category.outputSlots.get(2).adapter());
+        assertEquals(
+                new Point(124, 0),
+                new Point(
+                        category.outputSlots.get(2).x(),
+                        category.outputSlots.get(2).y()));
 
         // Energy bar height (63) + Energy In/Out tooltip height
         assertTrue(category.realHeight > 63);
@@ -139,19 +166,17 @@ public class FlowRecipeLayoutTest {
 
     @Test
     public void classicItemAndFluidGridCountsMatch7f046221() {
-        RecipeLayoutPart.Item item = new RecipeLayoutPart.Item(new Point(0, 0));
-        assertEquals(1, item.getMaxHorizontalCount(1));
-        assertEquals(1, item.getMaxHorizontalCount(3));
-        assertEquals(2, item.getMaxHorizontalCount(4));
-        assertEquals(3, item.getMaxHorizontalCount(5));
-        assertEquals(3, item.getMaxHorizontalCount(9));
-        assertEquals(4, item.getMaxHorizontalCount(12));
+        assertEquals(1, BuiltinJeiAdapters.ITEM_LAYOUT.maxColumns(1));
+        assertEquals(1, BuiltinJeiAdapters.ITEM_LAYOUT.maxColumns(3));
+        assertEquals(2, BuiltinJeiAdapters.ITEM_LAYOUT.maxColumns(4));
+        assertEquals(3, BuiltinJeiAdapters.ITEM_LAYOUT.maxColumns(5));
+        assertEquals(3, BuiltinJeiAdapters.ITEM_LAYOUT.maxColumns(9));
+        assertEquals(4, BuiltinJeiAdapters.ITEM_LAYOUT.maxColumns(12));
 
-        RecipeLayoutPart.FluidTank tank = new RecipeLayoutPart.FluidTank(new Point(0, 0));
-        assertEquals(1, tank.getMaxHorizontalCount(1));
-        assertEquals(1, tank.getMaxHorizontalCount(4));
-        assertEquals(2, tank.getMaxHorizontalCount(5));
-        assertEquals(2, tank.getMaxHorizontalCount(8));
+        assertEquals(1, BuiltinJeiAdapters.TANK_LAYOUT.maxColumns(1));
+        assertEquals(1, BuiltinJeiAdapters.TANK_LAYOUT.maxColumns(4));
+        assertEquals(2, BuiltinJeiAdapters.TANK_LAYOUT.maxColumns(5));
+        assertEquals(2, BuiltinJeiAdapters.TANK_LAYOUT.maxColumns(8));
     }
 
     @Test
@@ -322,7 +347,8 @@ public class FlowRecipeLayoutTest {
                 "",
                 true,
                 false);
-        RecipeJeiEntry<mekanism.api.gas.GasStack> gasEntry = RecipeJeiEntry.MekanismBridge.createGasEntry(gasReq);
+        RecipeJeiEntry<mekanism.api.gas.GasStack> gasEntry =
+                com.shiver.mmceu.client.jei.compat.MekanismJeiModule.GAS_ADAPTER.createEntry(gasReq);
         assertNotNull(gasEntry);
         assertSame(gas, gasEntry.getJEIIORequirements().get(0).getGas());
         assertEquals(120, gasEntry.getJEIIORequirements().get(0).amount);
@@ -409,15 +435,7 @@ public class FlowRecipeLayoutTest {
 
     private FlowRecipeCategory category(ResourceLocation id, String sub) {
         return new FlowRecipeCategory(
-                FlowRecipeCategory.uidFor(id, sub),
-                "",
-                null,
-                null,
-                id,
-                sub,
-                ItemStack.EMPTY,
-                null,
-                Collections.emptyList());
+                FlowRecipeCategory.uidFor(id, sub), "", null, null, id, ItemStack.EMPTY, null, Collections.emptyList());
     }
 
     @Test
@@ -558,5 +576,424 @@ public class FlowRecipeLayoutTest {
         StructurePreviewCategory perMachine =
                 new StructurePreviewCategory(StructurePreviewCategory.uidFor(machineId), "", built, icon, machineId);
         assertSame(icon, perMachine.getIcon());
+    }
+
+    @Test
+    public void customJeiResourceAdapterIntegratesWithLayoutIngredientsAndDynamicDraw() {
+        ResourceLocation emberId = new ResourceLocation("mmceu", "test_ember");
+        ResourceLocation meterId = new ResourceLocation("mmceu", "test_meter");
+        com.shiver.mmceu.api.resource.ResourceType<String, String, Object> emberType = dummyResourceType(emberId);
+        com.shiver.mmceu.api.resource.ResourceType<String, String, Object> meterType = dummyResourceType(meterId);
+
+        ResourceTypeRegistry types = new ResourceTypeRegistry();
+        BuiltinResources.registerAll(types);
+        types.register(emberType);
+        types.register(meterType);
+
+        List<String> dynamicCalls = new ArrayList<>();
+        JeiResourceAdapter<String> emberAdapter = new JeiResourceAdapter<String>() {
+            private final SlotLayout layout = SlotLayout.simple(16, 2, 500);
+
+            @Override
+            public ResourceLocation resourceId() {
+                return emberId;
+            }
+
+            @Override
+            public Class<String> ingredientClass() {
+                return String.class;
+            }
+
+            @Override
+            public SlotLayout layout() {
+                return layout;
+            }
+
+            @Override
+            public RecipeJeiEntry<String> createEntry(RecipeRequirement<?, ?, ?> req) {
+                return new RecipeJeiEntry<String>(req, this) {
+                    @Override
+                    public List<String> getJEIIORequirements() {
+                        return Collections.singletonList("ember:" + req.stack);
+                    }
+
+                    @Override
+                    public void onJEIHoverTooltip(
+                            int slotIndex, boolean input, String ingredient, List<String> tooltip) {
+                        tooltip.add((input ? "in:" : "out:") + ingredient);
+                    }
+                };
+            }
+        };
+
+        JeiResourceAdapter<Void> meterAdapter = new JeiResourceAdapter<Void>() {
+            private final SlotLayout layout = SlotLayout.of(10, 40, 0, 0, 1, 1200);
+
+            @Override
+            public ResourceLocation resourceId() {
+                return meterId;
+            }
+
+            @Override
+            public Class<Void> ingredientClass() {
+                return null;
+            }
+
+            @Override
+            public SlotLayout layout() {
+                return layout;
+            }
+
+            @Override
+            public RecipeJeiEntry<Void> createEntry(RecipeRequirement<?, ?, ?> req) {
+                return RecipeJeiEntry.marker(req, this);
+            }
+
+            @Override
+            public void drawDynamic(
+                    net.minecraft.client.Minecraft mc, SlotLayout.Placed slot, CompiledRecipe recipe, HatchRole role) {
+                dynamicCalls.add(role + "@" + slot.x() + "," + slot.y());
+            }
+        };
+
+        JeiResourceRegistry.global().register(emberAdapter);
+        JeiResourceRegistry.global().register(meterAdapter);
+        try {
+            ResourceLocation machineId = new ResourceLocation("mmceu", "custom_machine");
+            CompiledRecipe recipe = new CompiledRecipe.Builder(machineId, new ResourceLocation("mmceu", "r_custom"))
+                    .duration(60)
+                    .add(new RecipeRequirement<>(meterType, HatchRole.INPUT, "50"))
+                    .add(new RecipeRequirement<>(emberType, HatchRole.INPUT, "50"))
+                    .add(new RecipeRequirement<>(emberType, HatchRole.INPUT, "75"))
+                    .add(new RecipeRequirement<>(
+                            BuiltinResources.ITEM, HatchRole.INPUT, new ItemRequirementStack(Items.IRON_INGOT, 0, 1)))
+                    .add(new RecipeRequirement<>(emberType, HatchRole.OUTPUT, "75"))
+                    .add(new RecipeRequirement<>(meterType, HatchRole.OUTPUT, "50"))
+                    .build(types::ordinalOf);
+
+            FlowRecipeCategory category = new FlowRecipeCategory(
+                    FlowRecipeCategory.uidFor(machineId, ""),
+                    "Custom",
+                    null,
+                    null,
+                    machineId,
+                    ItemStack.EMPTY,
+                    null,
+                    Collections.singletonList(recipe));
+
+            // Input sort order: meter(1200) -> ember(500, 2 slots horizontally) -> item(10)
+            assertEquals(4, category.inputSlots.size());
+            assertSame(meterAdapter, category.inputSlots.get(0).adapter());
+            assertEquals(4, category.inputSlots.get(0).x());
+            assertSame(emberAdapter, category.inputSlots.get(1).adapter());
+            assertEquals(14, category.inputSlots.get(1).x());
+            assertEquals(0, category.inputSlots.get(1).y());
+            assertSame(emberAdapter, category.inputSlots.get(2).adapter());
+            assertEquals(30, category.inputSlots.get(2).x());
+            assertEquals(0, category.inputSlots.get(2).y());
+            assertSame(BuiltinJeiAdapters.ITEM, category.inputSlots.get(3).adapter());
+            assertEquals(46, category.inputSlots.get(3).x());
+
+            // Output sort order (ascending): ember(500) -> meter(1200)
+            assertEquals(2, category.outputSlots.size());
+            assertSame(emberAdapter, category.outputSlots.get(0).adapter());
+            assertSame(meterAdapter, category.outputSlots.get(1).adapter());
+
+            // Dynamic draw hook works without instanceof checks
+            for (SlotLayout.Placed slot : category.inputSlots) {
+                slot.adapter().drawDynamic(null, slot, recipe, HatchRole.INPUT);
+            }
+            for (SlotLayout.Placed slot : category.outputSlots) {
+                slot.adapter().drawDynamic(null, slot, recipe, HatchRole.OUTPUT);
+            }
+            assertEquals(2, dynamicCalls.size());
+            assertEquals("INPUT@4,0", dynamicCalls.get(0));
+            assertTrue(dynamicCalls.get(1).startsWith("OUTPUT@"));
+
+            // Hover tooltip works for custom adapter entry
+            RecipeJeiEntry<?> entry = RecipeJeiEntry.from(new RecipeRequirement<>(emberType, HatchRole.INPUT, "50"));
+            assertNotNull(entry);
+            List<String> tips = new ArrayList<>();
+            @SuppressWarnings("unchecked")
+            RecipeJeiEntry<String> typed = (RecipeJeiEntry<String>) entry;
+            typed.onJEIHoverTooltip(0, true, typed.getJEIIORequirements().get(0), tips);
+            assertEquals(Collections.singletonList("in:ember:50"), tips);
+
+            // Non-ingredient meter is excluded from IIngredients
+            Map<String, Integer> calls = new HashMap<>();
+            IIngredients recorder = (IIngredients) Proxy.newProxyInstance(
+                    getClass().getClassLoader(), new Class<?>[] {IIngredients.class}, (p, method, args) -> {
+                        calls.put(method.getName() + ":" + args[0], ((List<?>) args[1]).size());
+                        return null;
+                    });
+            new FlowRecipeWrapper(category, recipe, null).getIngredients(recorder);
+            assertEquals(Integer.valueOf(1), calls.get("setInputLists:" + mezz.jei.api.ingredients.VanillaTypes.ITEM));
+            assertEquals(1, calls.size());
+        } finally {
+            JeiResourceRegistry.global().unregister(emberId);
+            JeiResourceRegistry.global().unregister(meterId);
+        }
+    }
+
+    @Test
+    public void wrapperTooltipCacheReusesEntriesAndInvalidatesWhenEnergyUnitChanges() {
+        ResourceTypeRegistry types = new ResourceTypeRegistry();
+        BuiltinResources.registerAll(types);
+        ResourceLocation id = new ResourceLocation("mmceu", "cache_test");
+        CompiledRecipe recipe = new CompiledRecipe.Builder(id, new ResourceLocation("mmceu", "r_cache"))
+                .duration(100)
+                .add(new RecipeRequirement<>(
+                        BuiltinResources.ENERGY,
+                        HatchRole.INPUT,
+                        new EnergyRequirementStack(1000, true),
+                        true,
+                        1,
+                        "",
+                        true,
+                        false))
+                .build(types::ordinalOf);
+
+        com.shiver.mmceu.core.config.MMCEUConfig.EnergyUnit prev =
+                com.shiver.mmceu.core.config.MMCEUConfig.current.client.energyUnit;
+        try {
+            com.shiver.mmceu.core.config.MMCEUConfig.current.client.energyUnit =
+                    com.shiver.mmceu.core.config.MMCEUConfig.EnergyUnit.FE;
+            FlowRecipeWrapper wrapper = new FlowRecipeWrapper(recipe);
+            List<List<String>> first = wrapper.resolveTooltipGroups();
+            List<List<String>> second = wrapper.resolveTooltipGroups();
+            assertSame(first, second);
+
+            com.shiver.mmceu.core.config.MMCEUConfig.current.client.energyUnit =
+                    com.shiver.mmceu.core.config.MMCEUConfig.EnergyUnit.IC2_EU;
+            List<List<String>> afterSwitch = wrapper.resolveTooltipGroups();
+            assertNotSame(first, afterSwitch);
+            assertSame(afterSwitch, wrapper.resolveTooltipGroups());
+        } finally {
+            com.shiver.mmceu.core.config.MMCEUConfig.current.client.energyUnit = prev;
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void multipleAdaptersSharingSameIngredientTypeDoNotOverwriteSlotsOrTooltips() {
+        ResourceLocation catalystItemId = new ResourceLocation("mmceu", "test_item_adapter");
+        com.shiver.mmceu.api.resource.ResourceType<String, String, Object> catalystType =
+                dummyResourceType(catalystItemId);
+
+        ResourceTypeRegistry types = new ResourceTypeRegistry();
+        BuiltinResources.registerAll(types);
+        types.register(catalystType);
+
+        JeiResourceAdapter<ItemStack> catalystAdapter = new JeiResourceAdapter<ItemStack>() {
+            private final SlotLayout layout = SlotLayout.simple(18, 1, 200);
+
+            @Override
+            public ResourceLocation resourceId() {
+                return catalystItemId;
+            }
+
+            @Override
+            public Class<ItemStack> ingredientClass() {
+                return ItemStack.class;
+            }
+
+            @Override
+            public SlotLayout layout() {
+                return layout;
+            }
+
+            @Override
+            public RecipeJeiEntry<ItemStack> createEntry(RecipeRequirement<?, ?, ?> req) {
+                ItemStack stack = new ItemStack(Items.DIAMOND, 1);
+                return new RecipeJeiEntry<ItemStack>(req, this) {
+                    @Override
+                    public List<ItemStack> getJEIIORequirements() {
+                        return Collections.singletonList(stack);
+                    }
+
+                    @Override
+                    public void onJEIHoverTooltip(
+                            int slotIndex, boolean input, ItemStack ingredient, List<String> tooltip) {
+                        tooltip.add("custom_adapter:" + req.stack + ":" + slotIndex);
+                    }
+                };
+            }
+        };
+
+        JeiResourceRegistry.global().register(catalystAdapter);
+        try {
+            ResourceLocation machineId = new ResourceLocation("mmceu", "shared_type_machine");
+            // Recipe 1 has 2 custom-adapter inputs + 1 regular item input (forces 2 layout slots for custom adapter)
+            CompiledRecipe fullRecipe = new CompiledRecipe.Builder(machineId, new ResourceLocation("mmceu", "r_full"))
+                    .duration(40)
+                    .add(new RecipeRequirement<>(catalystType, HatchRole.INPUT, "c0"))
+                    .add(new RecipeRequirement<>(catalystType, HatchRole.INPUT, "c1"))
+                    .add(new RecipeRequirement<>(
+                            BuiltinResources.ITEM,
+                            HatchRole.INPUT,
+                            new ItemRequirementStack(Items.IRON_INGOT, 0, 1),
+                            false,
+                            0.5f,
+                            "",
+                            true,
+                            false))
+                    .build(types::ordinalOf);
+            // Recipe 2 has only 1 custom-adapter input + 1 regular item input (tests sparse slot alignment!)
+            CompiledRecipe sparseRecipe = new CompiledRecipe.Builder(
+                            machineId, new ResourceLocation("mmceu", "r_sparse"))
+                    .duration(40)
+                    .add(new RecipeRequirement<>(catalystType, HatchRole.INPUT, "only_one"))
+                    .add(new RecipeRequirement<>(
+                            BuiltinResources.ITEM,
+                            HatchRole.INPUT,
+                            new ItemRequirementStack(Items.GOLD_INGOT, 0, 1),
+                            false,
+                            0.5f,
+                            "",
+                            true,
+                            false))
+                    .build(types::ordinalOf);
+
+            FlowRecipeCategory category = new FlowRecipeCategory(
+                    FlowRecipeCategory.uidFor(machineId, ""),
+                    "Shared",
+                    null,
+                    null,
+                    machineId,
+                    ItemStack.EMPTY,
+                    null,
+                    Arrays.asList(fullRecipe, sparseRecipe));
+
+            // Layout keeps adapters separate: 2 catalyst slots (sortOrder=200) then 1 item slot (sortOrder=10)
+            assertEquals(3, category.inputSlots.size());
+            assertSame(catalystAdapter, category.inputSlots.get(0).adapter());
+            assertSame(catalystAdapter, category.inputSlots.get(1).adapter());
+            assertSame(BuiltinJeiAdapters.ITEM, category.inputSlots.get(2).adapter());
+
+            List<Integer> initIndices = new ArrayList<>();
+            Map<Integer, List<ItemStack>> boundBySlot = new HashMap<>();
+            List<mezz.jei.api.gui.ITooltipCallback<ItemStack>> callbacks = new ArrayList<>();
+
+            mezz.jei.api.gui.IGuiIngredientGroup<ItemStack> itemGroup =
+                    (mezz.jei.api.gui.IGuiIngredientGroup<ItemStack>) Proxy.newProxyInstance(
+                            getClass().getClassLoader(),
+                            new Class<?>[] {mezz.jei.api.gui.IGuiIngredientGroup.class},
+                            (p, m, args) -> {
+                                if ("init".equals(m.getName())) {
+                                    initIndices.add((Integer) args[0]);
+                                } else if ("set".equals(m.getName())
+                                        && args.length == 2
+                                        && args[0] instanceof Integer) {
+                                    boundBySlot.put((Integer) args[0], (List<ItemStack>) args[1]);
+                                } else if ("addTooltipCallback".equals(m.getName())) {
+                                    callbacks.add((mezz.jei.api.gui.ITooltipCallback<ItemStack>) args[0]);
+                                }
+                                return null;
+                            });
+            mezz.jei.api.gui.IRecipeLayout layout = (mezz.jei.api.gui.IRecipeLayout) Proxy.newProxyInstance(
+                    getClass().getClassLoader(),
+                    new Class<?>[] {mezz.jei.api.gui.IRecipeLayout.class},
+                    (p, m, args) -> {
+                        if ("getIngredientsGroup".equals(m.getName())
+                                && args[0] == mezz.jei.api.ingredients.VanillaTypes.ITEM) {
+                            return itemGroup;
+                        }
+                        return null;
+                    });
+            IIngredients empty = (IIngredients) Proxy.newProxyInstance(
+                    getClass().getClassLoader(), new Class<?>[] {IIngredients.class}, (p, m, args) -> null);
+
+            category.setRecipe(layout, new FlowRecipeWrapper(category, sparseRecipe, null), empty);
+
+            // Unified sequential slot indices 0, 1, 2 (no 0, 0 collision!) and single tooltip callback
+            assertEquals(Arrays.asList(0, 1, 2), initIndices);
+            assertEquals(1, callbacks.size());
+
+            // Slot 0 gets catalystAdapter entry, slot 1 remains empty, slot 2 gets ITEM entry (no shifting!)
+            assertEquals(Items.DIAMOND, boundBySlot.get(0).get(0).getItem());
+            assertFalse(boundBySlot.containsKey(1));
+            assertEquals(Items.GOLD_INGOT, boundBySlot.get(2).get(0).getItem());
+
+            // Tooltip callback dispatches each slot to its exact bound entry
+            List<String> tip0 = new ArrayList<>();
+            callbacks.get(0).onTooltip(0, true, boundBySlot.get(0).get(0), tip0);
+            assertEquals(Collections.singletonList("custom_adapter:only_one:0"), tip0);
+
+            List<String> tip1 = new ArrayList<>();
+            callbacks.get(0).onTooltip(1, true, ItemStack.EMPTY, tip1);
+            assertTrue(tip1.isEmpty());
+
+            List<String> tip2 = new ArrayList<>();
+            callbacks.get(0).onTooltip(2, true, boundBySlot.get(2).get(0), tip2);
+            assertTrue(tip2.contains("tooltip.machinery.chance.in"));
+        } finally {
+            JeiResourceRegistry.global().unregister(catalystItemId);
+        }
+    }
+
+    private static com.shiver.mmceu.api.resource.ResourceType<String, String, Object> dummyResourceType(
+            ResourceLocation id) {
+        return new com.shiver.mmceu.api.resource.ResourceType<String, String, Object>() {
+            @Override
+            public ResourceLocation id() {
+                return id;
+            }
+
+            @Override
+            public Class<Object> handlerClass() {
+                return Object.class;
+            }
+
+            @Override
+            public void collectIndexKeys(String requirementStack, java.util.function.Consumer<String> keySink) {}
+
+            @Override
+            public com.shiver.mmceu.api.resource.ResourceLedgerView<String, String> createLedgerView() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void accumulateIntoLedger(
+                    Object handler, com.shiver.mmceu.api.resource.ResourceLedgerView<String, String> ledger) {}
+
+            @Override
+            public int computeMaxInputParallel(
+                    String costPerOp,
+                    int cap,
+                    com.shiver.mmceu.api.resource.ResourceLedgerView<String, String> ledger) {
+                return 0;
+            }
+
+            @Override
+            public int computeMaxOutputParallel(String outPerOp, int cap, List<Object> outputHandlers) {
+                return 0;
+            }
+
+            @Override
+            public boolean reserveInput(
+                    String costPerOp,
+                    int parallel,
+                    List<Object> inputHandlers,
+                    com.shiver.mmceu.api.resource.TransactionLog tx) {
+                return false;
+            }
+
+            @Override
+            public boolean reserveOutput(
+                    String outPerOp,
+                    int parallel,
+                    List<Object> outputHandlers,
+                    com.shiver.mmceu.api.resource.TransactionLog tx) {
+                return false;
+            }
+
+            @Override
+            public void writeStack(io.netty.buffer.ByteBuf buf, String stack) {}
+
+            @Override
+            public String readStack(io.netty.buffer.ByteBuf buf) {
+                return "";
+            }
+        };
     }
 }

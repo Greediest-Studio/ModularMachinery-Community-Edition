@@ -211,11 +211,6 @@ public final class AspectResourceType extends BaseResourceType<Aspect, AspectRes
     }
 
     @Override
-    public com.shiver.mmceu.api.resource.ResourceJeiRenderer<Cost> jeiRenderer() {
-        return (c, x, y, ctx) -> ctx.drawText(c.aspect.getTag(), x, y, 0xff000000 | c.aspect.getColor());
-    }
-
-    @Override
     public void writeStack(ByteBuf buf, Cost cost) {
         PacketBufUtil.writeUtf8(buf, cost.aspect.getTag());
         PacketBufUtil.writeVarLong(buf, cost.amount);

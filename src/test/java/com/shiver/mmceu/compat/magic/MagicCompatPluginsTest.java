@@ -161,7 +161,6 @@ public class MagicCompatPluginsTest {
                 ResourceType<?, ?, ?> type = types.getById(name);
                 assertSame(type, isolated.getById(name));
                 assertNotNull(type.topFormatter());
-                assertNotNull(type.jeiRenderer());
                 assertTrue(hatches.getById(id + "_input").resources().contains(type));
                 if (!id.equals("constellation")) {
                     assertTrue(hatches.getById(id + "_output").resources().contains(type));

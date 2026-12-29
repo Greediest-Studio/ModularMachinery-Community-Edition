@@ -433,7 +433,6 @@ public class PreReleaseHardeningTest {
                 null,
                 null,
                 id,
-                "",
                 ItemStack.EMPTY,
                 null,
                 java.util.Collections.singletonList(recipe));

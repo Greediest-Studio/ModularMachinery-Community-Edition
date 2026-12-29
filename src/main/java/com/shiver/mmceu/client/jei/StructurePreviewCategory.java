@@ -23,13 +23,6 @@ final class StructurePreviewCategory implements IRecipeCategory<StructurePreview
     @Nullable
     private final IDrawable icon;
 
-    @Nullable
-    private final ResourceLocation machineId;
-
-    StructurePreviewCategory(IDrawable background) {
-        this(background, null);
-    }
-
     StructurePreviewCategory(IDrawable background, @Nullable IDrawable icon) {
         this(UID, "", background, icon, null);
     }
@@ -44,17 +37,11 @@ final class StructurePreviewCategory implements IRecipeCategory<StructurePreview
         this.title = title == null ? "" : title;
         this.background = Objects.requireNonNull(background);
         this.icon = icon;
-        this.machineId = machineId;
     }
 
     static String uidFor(ResourceLocation machineId) {
         ResourceLocation norm = NamespaceAliases.normalize(machineId);
         return UID_PREFIX + norm.getPath();
-    }
-
-    @Nullable
-    ResourceLocation machineId() {
-        return machineId;
     }
 
     @Override

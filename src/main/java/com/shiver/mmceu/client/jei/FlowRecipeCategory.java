@@ -9,13 +9,17 @@ import com.shiver.mmceu.structure.spec.MachineDefinition;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.LinkedList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.ToIntFunction;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -24,6 +28,7 @@ import mezz.jei.api.gui.IDrawable;
 import mezz.jei.api.gui.IGuiIngredientGroup;
 import mezz.jei.api.gui.IRecipeLayout;
 import mezz.jei.api.ingredients.IIngredients;
+import mezz.jei.api.recipe.IIngredientType;
 import mezz.jei.api.recipe.IRecipeCategory;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
@@ -35,12 +40,11 @@ public final class FlowRecipeCategory implements IRecipeCategory<FlowRecipeWrapp
     public static final String UID_PREFIX = "modularmachinery.recipes.";
     public static final String FALLBACK_UID = "modularmachinery.recipes.dynamic";
 
-    final LinkedList<RecipeLayoutPart<?>> inputComponents = new LinkedList<>();
-    final LinkedList<RecipeLayoutPart<?>> outputComponents = new LinkedList<>();
+    final List<SlotLayout.Placed> inputSlots = new ArrayList<>();
+    final List<SlotLayout.Placed> outputSlots = new ArrayList<>();
 
     private final String uid;
     private final String title;
-    private final String subKey;
     private final ItemStack iconStack;
 
     @Nullable
@@ -50,7 +54,7 @@ public final class FlowRecipeCategory implements IRecipeCategory<FlowRecipeWrapp
     private final IGuiHelper guiHelper;
 
     @Nullable
-    private IDrawable iconDrawable;
+    private final IDrawable iconDrawable;
 
     @Nullable
     private MachineDefinition definition;
@@ -67,20 +71,21 @@ public final class FlowRecipeCategory implements IRecipeCategory<FlowRecipeWrapp
             @Nullable IGuiHelper guiHelper,
             @Nullable IDrawable icon,
             @Nullable ResourceLocation machineId,
-            String subKey,
             ItemStack iconStack,
             @Nullable MachineDefinition definition,
             Iterable<CompiledRecipe> recipes) {
         this.uid = Objects.requireNonNull(uid);
         this.title = title == null ? "" : title;
         this.guiHelper = guiHelper;
-        this.iconDrawable = icon;
         this.machineId = machineId;
-        this.subKey = subKey == null ? "" : subKey;
         this.iconStack = iconStack == null ? ItemStack.EMPTY : iconStack.copy();
+        this.iconDrawable = icon != null
+                ? icon
+                : (!this.iconStack.isEmpty() && guiHelper != null
+                        ? guiHelper.createDrawableIngredient(this.iconStack)
+                        : null);
         this.definition = definition;
 
-        updateIconDrawable();
         reloadCategory(recipes, definition);
     }
 
@@ -94,26 +99,12 @@ public final class FlowRecipeCategory implements IRecipeCategory<FlowRecipeWrapp
         return uid != null && uid.startsWith(UID_PREFIX);
     }
 
-    private void updateIconDrawable() {
-        if (this.iconDrawable == null && !this.iconStack.isEmpty() && this.guiHelper != null) {
-            this.iconDrawable = this.guiHelper.createDrawableIngredient(this.iconStack);
-        }
-    }
-
     public void reloadCategory(Iterable<CompiledRecipe> recipes, @Nullable MachineDefinition definition) {
-        reloadCategory(recipes, definition, defaultWidthMeasurer());
-    }
-
-    void reloadCategory(
-            Iterable<CompiledRecipe> recipes,
-            @Nullable MachineDefinition definition,
-            ToIntFunction<String> widthMeasurer) {
         this.definition = definition;
-        inputComponents.clear();
-        outputComponents.clear();
-        updateIconDrawable();
+        inputSlots.clear();
+        outputSlots.clear();
 
-        Point maxPoint = buildRecipeComponents(recipes, widthMeasurer);
+        Point maxPoint = buildRecipeComponents(recipes, defaultWidthMeasurer());
         this.realHeight = Math.max(maxPoint.y, 30);
         this.realWidth = Math.max(maxPoint.x, 100);
         this.sizeEmptyDrawable =
@@ -133,11 +124,11 @@ public final class FlowRecipeCategory implements IRecipeCategory<FlowRecipeWrapp
     }
 
     private Point buildRecipeComponents(Iterable<CompiledRecipe> recipes, ToIntFunction<String> widthOf) {
-        Map<HatchRole, Map<Class<?>, Integer>> componentCounts = new EnumMap<>(HatchRole.class);
-        Map<Class<?>, RecipeJeiEntry<?>> componentsFound = new HashMap<>();
+        Map<HatchRole, Map<JeiResourceAdapter<?>, Integer>> componentCounts = new EnumMap<>(HatchRole.class);
+        Set<JeiResourceAdapter<?>> adaptersFound = new LinkedHashSet<>();
         int offsetX = 4;
         int offsetY = 0;
-        int highestY = 0;
+        int[] highestY = {0};
         int longestTooltip = 0;
         int widestTooltip = 0;
 
@@ -146,19 +137,17 @@ public final class FlowRecipeCategory implements IRecipeCategory<FlowRecipeWrapp
                 if (!FlowJeiPlugin.shouldDisplayInJei(recipe)) {
                     continue;
                 }
-                Map<HatchRole, Object2IntOpenHashMap<Class<?>>> tempComp = new EnumMap<>(HatchRole.class);
-                collectRecipeEntries(recipe, true, tempComp, componentsFound);
-                collectRecipeEntries(recipe, false, tempComp, componentsFound);
+                Map<HatchRole, Object2IntOpenHashMap<JeiResourceAdapter<?>>> tempComp = new EnumMap<>(HatchRole.class);
+                collectRecipeEntries(recipe, true, tempComp, adaptersFound);
+                collectRecipeEntries(recipe, false, tempComp, adaptersFound);
 
-                for (Map.Entry<HatchRole, Object2IntOpenHashMap<Class<?>>> cmpEntry : tempComp.entrySet()) {
-                    for (Map.Entry<Class<?>, Integer> cntEntry :
+                for (Map.Entry<HatchRole, Object2IntOpenHashMap<JeiResourceAdapter<?>>> cmpEntry :
+                        tempComp.entrySet()) {
+                    Map<JeiResourceAdapter<?>, Integer> roleCounts =
+                            componentCounts.computeIfAbsent(cmpEntry.getKey(), role -> new HashMap<>());
+                    for (Map.Entry<JeiResourceAdapter<?>, Integer> cntEntry :
                             cmpEntry.getValue().entrySet()) {
-                        int current = componentCounts
-                                .computeIfAbsent(cmpEntry.getKey(), role -> new HashMap<>())
-                                .computeIfAbsent(cntEntry.getKey(), clazz -> 0);
-                        if (cntEntry.getValue() > current) {
-                            componentCounts.get(cmpEntry.getKey()).put(cntEntry.getKey(), cntEntry.getValue());
-                        }
+                        roleCounts.merge(cntEntry.getKey(), cntEntry.getValue(), Math::max);
                     }
                 }
 
@@ -168,101 +157,33 @@ public final class FlowRecipeCategory implements IRecipeCategory<FlowRecipeWrapp
                         continue;
                     }
                     for (String tipString : tipGroup) {
-                        int length = widthOf.applyAsInt(tipString);
-                        if (length > widestTooltip) {
-                            widestTooltip = length;
-                        }
+                        widestTooltip = Math.max(widestTooltip, widthOf.applyAsInt(tipString));
                     }
                     tipLength += RecipeRequirementTips.LINE_HEIGHT * tipGroup.size();
                     tipLength += RecipeRequirementTips.SPLIT_HEIGHT;
                 }
                 for (String tipString : RecipeRequirementTips.formatRecipeTooltips(recipe)) {
-                    int length = widthOf.applyAsInt(tipString);
-                    if (length > widestTooltip) {
-                        widestTooltip = length;
-                    }
+                    widestTooltip = Math.max(widestTooltip, widthOf.applyAsInt(tipString));
                     tipLength += RecipeRequirementTips.LINE_HEIGHT;
                 }
-                if (tipLength > longestTooltip) {
-                    longestTooltip = tipLength;
-                }
+                longestTooltip = Math.max(longestTooltip, tipLength);
             }
         }
 
-        List<Class<?>> classes = new LinkedList<>(componentsFound.keySet());
-        classes.sort((o1, o2) -> {
-            RecipeLayoutPart<?> part1 = componentsFound.get(o1).getTemplateLayout();
-            RecipeLayoutPart<?> part2 = componentsFound.get(o2).getTemplateLayout();
-            return part2.getComponentHorizontalSortingOrder() - part1.getComponentHorizontalSortingOrder();
-        });
-
-        for (Class<?> clazz : classes) {
-            Map<Class<?>, Integer> compMap = componentCounts.get(HatchRole.INPUT);
-            if (compMap != null && compMap.containsKey(clazz)) {
-                RecipeJeiEntry<?> component = componentsFound.get(clazz);
-                RecipeLayoutPart<?> layoutHelper = component.getTemplateLayout();
-                int amt = compMap.get(clazz);
-
-                int partOffsetX = offsetX;
-                int originalOffsetX = offsetX;
-                int partOffsetY = offsetY;
-                for (int i = 0; i < amt; i++) {
-                    if (i > 0 && i % layoutHelper.getMaxHorizontalCount(amt) == 0) {
-                        partOffsetY += layoutHelper.getComponentHeight() + layoutHelper.getComponentVerticalGap();
-                        partOffsetX = originalOffsetX;
-                    }
-                    inputComponents.add(component.getLayoutPart(new Point(partOffsetX, partOffsetY)));
-                    partOffsetX += layoutHelper.getComponentWidth() + layoutHelper.getComponentHorizontalGap();
-                    if (partOffsetX > offsetX) {
-                        offsetX = partOffsetX;
-                    }
-                    if (partOffsetY + layoutHelper.getComponentHeight() > highestY) {
-                        highestY = partOffsetY + layoutHelper.getComponentHeight();
-                    }
-                }
-            }
-        }
+        List<JeiResourceAdapter<?>> ordered = new ArrayList<>(adaptersFound);
+        ordered.sort(
+                Comparator.comparingInt((JeiResourceAdapter<?> a) -> a.layout().sortOrder())
+                        .reversed());
+        offsetX = placeSide(ordered, componentCounts.get(HatchRole.INPUT), offsetX, offsetY, inputSlots, highestY);
 
         offsetX += 4;
         int tempArrowOffsetX = offsetX;
-        offsetX += RecipeLayoutHelper.PROCESS_ARROW_WIDTH;
-        offsetX += 4;
+        offsetX += RecipeLayoutHelper.PROCESS_ARROW_WIDTH + 4;
 
-        classes = new LinkedList<>(componentsFound.keySet());
-        classes.sort((o1, o2) -> {
-            RecipeLayoutPart<?> part1 = componentsFound.get(o1).getTemplateLayout();
-            RecipeLayoutPart<?> part2 = componentsFound.get(o2).getTemplateLayout();
-            return part1.getComponentHorizontalSortingOrder() - part2.getComponentHorizontalSortingOrder();
-        });
+        ordered.sort(Comparator.comparingInt(a -> a.layout().sortOrder()));
+        offsetX = placeSide(ordered, componentCounts.get(HatchRole.OUTPUT), offsetX, offsetY, outputSlots, highestY);
 
-        for (Class<?> clazz : classes) {
-            Map<Class<?>, Integer> compMap = componentCounts.get(HatchRole.OUTPUT);
-            if (compMap != null && compMap.containsKey(clazz)) {
-                RecipeJeiEntry<?> component = componentsFound.get(clazz);
-                RecipeLayoutPart<?> layoutHelper = component.getTemplateLayout();
-                int amt = compMap.get(clazz);
-
-                int partOffsetX = offsetX;
-                int originalOffsetX = offsetX;
-                int partOffsetY = offsetY;
-                for (int i = 0; i < amt; i++) {
-                    if (i > 0 && i % layoutHelper.getMaxHorizontalCount(amt) == 0) {
-                        partOffsetY += layoutHelper.getComponentHeight() + layoutHelper.getComponentVerticalGap();
-                        partOffsetX = originalOffsetX;
-                    }
-                    outputComponents.add(component.getLayoutPart(new Point(partOffsetX, partOffsetY)));
-                    partOffsetX += layoutHelper.getComponentWidth() + layoutHelper.getComponentHorizontalGap();
-                    if (partOffsetX > offsetX) {
-                        offsetX = partOffsetX;
-                    }
-                    if (partOffsetY + layoutHelper.getComponentHeight() > highestY) {
-                        highestY = partOffsetY + layoutHelper.getComponentHeight();
-                    }
-                }
-            }
-        }
-
-        int halfY = highestY / 2;
+        int halfY = highestY[0] / 2;
         offsetProcessArrow = new Point(tempArrowOffsetX, halfY / 2);
         rectangleProcessArrow = new Rectangle(
                 offsetProcessArrow.x,
@@ -270,21 +191,57 @@ public final class FlowRecipeCategory implements IRecipeCategory<FlowRecipeWrapp
                 RecipeLayoutHelper.PROCESS_ARROW_WIDTH,
                 RecipeLayoutHelper.PROCESS_ARROW_HEIGHT);
 
-        highestY += longestTooltip;
+        int totalHeight = highestY[0] + longestTooltip;
+        int totalWidth = Math.max(offsetX, widestTooltip + 4);
+        return new Point(totalWidth, totalHeight);
+    }
 
-        widestTooltip += 4;
-        if (widestTooltip > offsetX) {
-            offsetX = widestTooltip;
+    private static int placeSide(
+            List<JeiResourceAdapter<?>> orderedAdapters,
+            @Nullable Map<JeiResourceAdapter<?>, Integer> counts,
+            int startX,
+            int startY,
+            List<SlotLayout.Placed> target,
+            int[] highestY) {
+        if (counts == null || counts.isEmpty()) {
+            return startX;
         }
-
-        return new Point(offsetX, highestY);
+        int offsetX = startX;
+        for (JeiResourceAdapter<?> adapter : orderedAdapters) {
+            Integer boxed = counts.get(adapter);
+            if (boxed == null || boxed <= 0) {
+                continue;
+            }
+            int amt = boxed;
+            SlotLayout layout = adapter.layout();
+            int maxCols = layout.maxColumns(amt);
+            int partOffsetX = offsetX;
+            int originalOffsetX = offsetX;
+            int partOffsetY = startY;
+            for (int i = 0; i < amt; i++) {
+                if (i > 0 && i % maxCols == 0) {
+                    partOffsetY += layout.height() + layout.gapY();
+                    partOffsetX = originalOffsetX;
+                }
+                target.add(new SlotLayout.Placed(adapter, partOffsetX, partOffsetY));
+                partOffsetX += layout.width() + layout.gapX();
+                if (partOffsetX > offsetX) {
+                    offsetX = partOffsetX;
+                }
+                int bottom = partOffsetY + layout.height();
+                if (bottom > highestY[0]) {
+                    highestY[0] = bottom;
+                }
+            }
+        }
+        return offsetX;
     }
 
     private static void collectRecipeEntries(
             CompiledRecipe recipe,
             boolean input,
-            Map<HatchRole, Object2IntOpenHashMap<Class<?>>> tempComp,
-            Map<Class<?>, RecipeJeiEntry<?>> componentsFound) {
+            Map<HatchRole, Object2IntOpenHashMap<JeiResourceAdapter<?>>> tempComp,
+            Set<JeiResourceAdapter<?>> adaptersFound) {
         int count = input ? recipe.inputCount() : recipe.outputCount();
         for (int i = 0; i < count; i++) {
             CompiledRecipe.Bucket bucket = input ? recipe.input(i) : recipe.output(i);
@@ -294,10 +251,10 @@ public final class FlowRecipeCategory implements IRecipeCategory<FlowRecipeWrapp
                 if (entry == null) {
                     continue;
                 }
-                Class<?> requirementClass = entry.getJEIRequirementClass();
+                JeiResourceAdapter<?> adapter = entry.adapter();
                 tempComp.computeIfAbsent(req.io, role -> new Object2IntOpenHashMap<>())
-                        .addTo(requirementClass, 1);
-                componentsFound.putIfAbsent(requirementClass, entry);
+                        .addTo(adapter, 1);
+                adaptersFound.add(adapter);
             }
         }
     }
@@ -305,10 +262,6 @@ public final class FlowRecipeCategory implements IRecipeCategory<FlowRecipeWrapp
     @Nullable
     public ResourceLocation machineId() {
         return machineId;
-    }
-
-    public String subKey() {
-        return subKey;
     }
 
     public ItemStack iconStack() {
@@ -348,107 +301,130 @@ public final class FlowRecipeCategory implements IRecipeCategory<FlowRecipeWrapp
     @Override
     public void drawExtras(@Nonnull Minecraft minecraft) {
         if (RecipeLayoutHelper.PART_PROCESS_ARROW != null && offsetProcessArrow != null) {
-            RecipeLayoutHelper.PART_PROCESS_ARROW.drawable.draw(minecraft, offsetProcessArrow.x, offsetProcessArrow.y);
+            RecipeLayoutHelper.PART_PROCESS_ARROW.draw(minecraft, offsetProcessArrow.x, offsetProcessArrow.y);
         }
-        inputComponents.forEach(slot -> slot.drawBackground(minecraft));
-        outputComponents.forEach(slot -> slot.drawBackground(minecraft));
+        for (SlotLayout.Placed slot : inputSlots) {
+            slot.layout().drawBackground(minecraft, slot.x(), slot.y());
+        }
+        for (SlotLayout.Placed slot : outputSlots) {
+            slot.layout().drawBackground(minecraft, slot.x(), slot.y());
+        }
     }
 
     @Override
-    @SuppressWarnings({"rawtypes", "unchecked", "deprecation"})
     public void setRecipe(
             @Nonnull IRecipeLayout recipeLayout,
             @Nonnull FlowRecipeWrapper recipeWrapper,
             @Nonnull IIngredients ingredients) {
-        List<Class<?>> foundClasses = new LinkedList<>();
-
+        Map<Object, Class<?>> groups = new LinkedHashMap<>();
         for (HatchRole role : new HatchRole[] {HatchRole.INPUT, HatchRole.OUTPUT}) {
-            Map<Class<?>, List<RecipeJeiEntry<?>>> map = recipeWrapper.finalOrderedComponents.get(role);
+            Map<JeiResourceAdapter<?>, List<RecipeJeiEntry<?>>> map = recipeWrapper.entriesByAdapter.get(role);
             if (map == null) {
                 continue;
             }
-            for (Class<?> clazz : map.keySet()) {
-                if (clazz.equals(Long.class)) {
-                    continue;
-                }
-                if (!foundClasses.contains(clazz)) {
-                    foundClasses.add(clazz);
+            for (JeiResourceAdapter<?> adapter : map.keySet()) {
+                Class<?> clazz = adapter.ingredientClass();
+                if (clazz != null) {
+                    groups.putIfAbsent(ingredientGroupKey(adapter), clazz);
                 }
             }
         }
 
-        for (Class<?> clazz : foundClasses) {
-            int amtCompInputs = 0;
-            IGuiIngredientGroup clazzGroup = recipeLayout.getIngredientsGroup(clazz);
-            int compSlotIndex = 0;
+        for (Map.Entry<Object, Class<?>> entry : groups.entrySet()) {
+            initIngredientGroup(recipeLayout, recipeWrapper, entry.getKey(), entry.getValue());
+        }
+    }
 
-            List<RecipeJeiEntry<?>> inputReqList = recipeWrapper
-                    .finalOrderedComponents
-                    .getOrDefault(HatchRole.INPUT, Collections.emptyMap())
-                    .getOrDefault(clazz, Collections.emptyList());
-            for (RecipeLayoutPart slot : this.inputComponents) {
-                if (clazz.isAssignableFrom(slot.getLayoutTypeClass())) {
-                    int index = compSlotIndex;
-                    clazzGroup.init(
-                            index,
-                            true,
-                            index < inputReqList.size()
-                                    ? slot.provideIngredientRenderer(inputReqList.get(index))
-                                    : slot.provideIngredientRenderer(),
-                            slot.getOffset().x,
-                            slot.getOffset().y,
-                            slot.getComponentWidth(),
-                            slot.getComponentHeight(),
-                            slot.getRendererPaddingX(),
-                            slot.getRendererPaddingY());
-                    compSlotIndex++;
-                    amtCompInputs++;
-                }
+    @Nullable
+    private static Object ingredientGroupKey(JeiResourceAdapter<?> adapter) {
+        Class<?> clazz = adapter.ingredientClass();
+        if (clazz == null) {
+            return null;
+        }
+        IIngredientType<?> type = FlowRecipeWrapper.resolveIngredientType(clazz);
+        return type != null ? type : clazz;
+    }
+
+    @SuppressWarnings({"unchecked", "deprecation"})
+    private <T> void initIngredientGroup(
+            IRecipeLayout recipeLayout, FlowRecipeWrapper recipeWrapper, Object groupKey, Class<T> fallbackClass) {
+        IGuiIngredientGroup<T> group = groupKey instanceof IIngredientType<?> type
+                ? recipeLayout.getIngredientsGroup((IIngredientType<T>) type)
+                : null;
+        if (group == null) {
+            group = recipeLayout.getIngredientsGroup(fallbackClass);
+        }
+        if (group == null) {
+            return;
+        }
+
+        List<RecipeJeiEntry<T>> boundEntries = new ArrayList<>();
+        List<Integer> boundLocalIndices = new ArrayList<>();
+        initSide(
+                group,
+                groupKey,
+                inputSlots,
+                recipeWrapper.entriesByAdapter.getOrDefault(HatchRole.INPUT, Collections.emptyMap()),
+                true,
+                boundEntries,
+                boundLocalIndices);
+        initSide(
+                group,
+                groupKey,
+                outputSlots,
+                recipeWrapper.entriesByAdapter.getOrDefault(HatchRole.OUTPUT, Collections.emptyMap()),
+                false,
+                boundEntries,
+                boundLocalIndices);
+
+        group.addTooltipCallback((slotIndex, input, ingredient, tooltip) -> {
+            if (slotIndex < 0 || slotIndex >= boundEntries.size()) {
+                return;
             }
-
-            List<RecipeJeiEntry<?>> outputReqList = recipeWrapper
-                    .finalOrderedComponents
-                    .getOrDefault(HatchRole.OUTPUT, Collections.emptyMap())
-                    .getOrDefault(clazz, Collections.emptyList());
-            for (RecipeLayoutPart slot : this.outputComponents) {
-                if (clazz.isAssignableFrom(slot.getLayoutTypeClass())) {
-                    int index = compSlotIndex - amtCompInputs;
-                    clazzGroup.init(
-                            compSlotIndex,
-                            false,
-                            index < outputReqList.size()
-                                    ? slot.provideIngredientRenderer(outputReqList.get(index))
-                                    : slot.provideIngredientRenderer(),
-                            slot.getOffset().x,
-                            slot.getOffset().y,
-                            slot.getComponentWidth(),
-                            slot.getComponentHeight(),
-                            slot.getRendererPaddingX(),
-                            slot.getRendererPaddingY());
-                    compSlotIndex++;
-                }
+            RecipeJeiEntry<T> entry = boundEntries.get(slotIndex);
+            if (entry != null) {
+                entry.onJEIHoverTooltip(boundLocalIndices.get(slotIndex), input, ingredient, tooltip);
             }
+        });
+    }
 
-            clazzGroup.set(ingredients);
-            int finalAmtInputs = amtCompInputs;
-
-            clazzGroup.addTooltipCallback((slotIndex, input, ingredient, tooltip) -> {
-                Map<Class<?>, List<RecipeJeiEntry<?>>> components =
-                        recipeWrapper.finalOrderedComponents.get(input ? HatchRole.INPUT : HatchRole.OUTPUT);
-                if (components == null) {
-                    return;
-                }
-                List<RecipeJeiEntry<?>> compList = components.get(clazz);
-                if (compList == null) {
-                    return;
-                }
-                int index = input ? slotIndex : slotIndex - finalAmtInputs;
-                if (index < 0 || index >= compList.size()) {
-                    return;
-                }
-                RecipeJeiEntry entry = compList.get(index);
-                entry.onJEIHoverTooltip(index, input, ingredient, tooltip);
-            });
+    @SuppressWarnings("unchecked")
+    private static <T> void initSide(
+            IGuiIngredientGroup<T> group,
+            Object groupKey,
+            List<SlotLayout.Placed> slots,
+            Map<JeiResourceAdapter<?>, List<RecipeJeiEntry<?>>> entriesByAdapter,
+            boolean input,
+            List<RecipeJeiEntry<T>> boundEntries,
+            List<Integer> boundLocalIndices) {
+        Map<JeiResourceAdapter<?>, Integer> nextByAdapter = new HashMap<>();
+        for (SlotLayout.Placed slot : slots) {
+            JeiResourceAdapter<?> rawAdapter = slot.adapter();
+            if (!groupKey.equals(ingredientGroupKey(rawAdapter))) {
+                continue;
+            }
+            JeiResourceAdapter<T> adapter = (JeiResourceAdapter<T>) rawAdapter;
+            int localIndex = nextByAdapter.merge(adapter, 1, Integer::sum) - 1;
+            List<RecipeJeiEntry<?>> adapterEntries = entriesByAdapter.getOrDefault(adapter, Collections.emptyList());
+            RecipeJeiEntry<T> entry =
+                    localIndex < adapterEntries.size() ? (RecipeJeiEntry<T>) adapterEntries.get(localIndex) : null;
+            SlotLayout layout = slot.layout();
+            int slotIndex = boundEntries.size();
+            group.init(
+                    slotIndex,
+                    input,
+                    adapter.rendererFor(entry),
+                    slot.x(),
+                    slot.y(),
+                    layout.width(),
+                    layout.height(),
+                    layout.padX(),
+                    layout.padY());
+            if (entry != null) {
+                group.set(slotIndex, entry.getJEIIORequirements());
+            }
+            boundEntries.add(entry);
+            boundLocalIndices.add(localIndex);
         }
     }
 }

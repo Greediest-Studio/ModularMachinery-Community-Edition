@@ -292,11 +292,6 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
     }
 
     @Override
-    public ResourceJeiRenderer<Cost> jeiRenderer() {
-        return (c, x, y, context) -> context.drawText(c.displayKey(), x, y, 0xffe2c4ff);
-    }
-
-    @Override
     public ResourceTopFormatter<MagicBuffer> topFormatter() {
         return (buffer, out) -> {
             String name = loc("jei.mmceu." + id().getPath());

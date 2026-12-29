@@ -4,14 +4,14 @@ import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.client.preview.ClientClock;
-import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.LinkedList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import mezz.jei.api.ingredients.IIngredients;
@@ -21,13 +21,14 @@ import mezz.jei.api.recipe.IRecipeWrapper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.resources.Language;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.MathHelper;
 import net.minecraftforge.client.model.animation.Animation;
 import net.minecraftforge.fluids.FluidStack;
 
 public final class FlowRecipeWrapper implements IRecipeWrapper {
-    public final Map<HatchRole, Map<Class<?>, List<RecipeJeiEntry<?>>>> finalOrderedComponents =
+    final Map<HatchRole, Map<JeiResourceAdapter<?>, List<RecipeJeiEntry<?>>>> entriesByAdapter =
             new EnumMap<>(HatchRole.class);
 
     @Nullable
@@ -37,6 +38,17 @@ public final class FlowRecipeWrapper implements IRecipeWrapper {
 
     @Nullable
     private MachineDefinition definition;
+
+    @Nullable
+    private List<List<String>> cachedTooltipGroups;
+
+    @Nullable
+    private MMCEUConfig.EnergyUnit cachedEnergyUnit;
+
+    @Nullable
+    private String cachedLanguage;
+
+    private int cachedTooltipHeight;
 
     public FlowRecipeWrapper(CompiledRecipe recipe) {
         this(null, recipe, null);
@@ -56,18 +68,20 @@ public final class FlowRecipeWrapper implements IRecipeWrapper {
 
     @Nullable
     private FlowRecipeCategory resolveCategory() {
-        if (recipeCategory != null) {
-            return recipeCategory;
-        }
-        return FlowJeiPlugin.getCategoryFor(recipe);
+        return recipeCategory != null ? recipeCategory : FlowJeiPlugin.getCategoryFor(recipe);
     }
 
     public void reloadWrapper(CompiledRecipe recipe, @Nullable MachineDefinition definition) {
         this.recipe = recipe;
         this.definition = definition;
-        finalOrderedComponents.clear();
-        finalOrderedComponents.put(HatchRole.INPUT, new HashMap<>());
-        finalOrderedComponents.put(HatchRole.OUTPUT, new HashMap<>());
+        this.cachedTooltipGroups = null;
+        this.cachedEnergyUnit = null;
+        this.cachedLanguage = null;
+        this.cachedTooltipHeight = 0;
+
+        entriesByAdapter.clear();
+        entriesByAdapter.put(HatchRole.INPUT, new LinkedHashMap<>());
+        entriesByAdapter.put(HatchRole.OUTPUT, new LinkedHashMap<>());
 
         collectEntries(recipe, true);
         collectEntries(recipe, false);
@@ -83,12 +97,43 @@ public final class FlowRecipeWrapper implements IRecipeWrapper {
                 if (entry == null) {
                     continue;
                 }
-                finalOrderedComponents
+                entriesByAdapter
                         .get(req.io)
-                        .computeIfAbsent(entry.getJEIRequirementClass(), clazz -> new LinkedList<>())
+                        .computeIfAbsent(entry.adapter(), adapter -> new ArrayList<>())
                         .add(entry);
             }
         }
+    }
+
+    List<List<String>> resolveTooltipGroups() {
+        MMCEUConfig.EnergyUnit unit = MMCEUConfig.current.client.energyUnit;
+        String lang = currentLanguageCode();
+        if (cachedTooltipGroups == null || cachedEnergyUnit != unit || !Objects.equals(cachedLanguage, lang)) {
+            List<List<String>> groups = RecipeRequirementTips.buildRequirementTipGroups(recipe, definition);
+            groups.add(RecipeRequirementTips.formatRecipeTooltips(recipe));
+            int totalHeight = 0;
+            for (List<String> group : groups) {
+                totalHeight += RecipeRequirementTips.LINE_HEIGHT * group.size() + RecipeRequirementTips.SPLIT_HEIGHT;
+            }
+            cachedTooltipGroups = groups;
+            cachedEnergyUnit = unit;
+            cachedLanguage = lang;
+            cachedTooltipHeight = totalHeight;
+        }
+        return cachedTooltipGroups;
+    }
+
+    @Nullable
+    private static String currentLanguageCode() {
+        try {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc != null && mc.getLanguageManager() != null) {
+                Language lang = mc.getLanguageManager().getCurrentLanguage();
+                return lang == null ? null : lang.getLanguageCode();
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+        return null;
     }
 
     @Nonnull
@@ -119,30 +164,21 @@ public final class FlowRecipeWrapper implements IRecipeWrapper {
                         * RecipeLayoutHelper.PROCESS_ARROW_WIDTH),
                 0,
                 RecipeLayoutHelper.PROCESS_ARROW_WIDTH);
-        if (pxPart > 0 && FlowJeiPlugin.jeiHelpers != null) {
-            FlowJeiPlugin.jeiHelpers
-                    .getGuiHelper()
-                    .createDrawable(
-                            RecipeLayoutHelper.LOCATION_JEI_ICONS,
-                            72,
-                            15,
-                            pxPart,
-                            RecipeLayoutHelper.PROCESS_ARROW_HEIGHT)
-                    .draw(minecraft, cat.rectangleProcessArrow.x, cat.rectangleProcessArrow.y);
+        if (pxPart > 0 && RecipeLayoutHelper.PART_PROCESS_ARROW_ACTIVE != null) {
+            RecipeLayoutHelper.PART_PROCESS_ARROW_ACTIVE.draw(
+                    minecraft,
+                    cat.rectangleProcessArrow.x,
+                    cat.rectangleProcessArrow.y,
+                    0,
+                    0,
+                    0,
+                    RecipeLayoutHelper.PROCESS_ARROW_WIDTH - pxPart);
         }
 
-        int offsetY = cat.realHeight;
+        List<List<String>> tooltips = resolveTooltipGroups();
         int lineHeight = RecipeRequirementTips.LINE_HEIGHT;
         int splitHeight = RecipeRequirementTips.SPLIT_HEIGHT;
-
-        List<List<String>> tooltips = RecipeRequirementTips.buildRequirementTipGroups(this.recipe, this.definition);
-        tooltips.add(RecipeRequirementTips.formatRecipeTooltips(this.recipe));
-
-        for (List<String> tTip : tooltips) {
-            offsetY -= lineHeight * tTip.size();
-            offsetY -= splitHeight;
-        }
-        offsetY += splitHeight;
+        int offsetY = cat.realHeight - cachedTooltipHeight + splitHeight;
 
         FontRenderer fr = minecraft.fontRenderer;
         GlStateManager.color(1F, 1F, 1F, 1F);
@@ -155,51 +191,43 @@ public final class FlowRecipeWrapper implements IRecipeWrapper {
         }
         GlStateManager.color(1F, 1F, 1F, 1F);
 
-        long totalEnergyIn = RecipeRequirementTips.hasAnyEnergy(this.recipe, true) ? 1L : 0L;
-        long totalEnergyOut = RecipeRequirementTips.hasAnyEnergy(this.recipe, false) ? 1L : 0L;
-
-        for (RecipeLayoutPart<?> part : cat.inputComponents) {
-            if (part instanceof RecipeLayoutPart.Energy energyPart) {
-                energyPart.drawEnergy(minecraft, totalEnergyIn);
-            }
+        for (SlotLayout.Placed slot : cat.inputSlots) {
+            slot.adapter().drawDynamic(minecraft, slot, this.recipe, HatchRole.INPUT);
         }
-        for (RecipeLayoutPart<?> part : cat.outputComponents) {
-            if (part instanceof RecipeLayoutPart.Energy energyPart) {
-                energyPart.drawEnergy(minecraft, totalEnergyOut);
-            }
+        for (SlotLayout.Placed slot : cat.outputSlots) {
+            slot.adapter().drawDynamic(minecraft, slot, this.recipe, HatchRole.OUTPUT);
         }
         GlStateManager.color(1F, 1F, 1F, 1F);
     }
 
     @Override
-    @SuppressWarnings({"rawtypes", "unchecked", "deprecation"})
+    @SuppressWarnings({"rawtypes", "unchecked"})
     public void getIngredients(@Nonnull IIngredients ingredients) {
-        Map<IIngredientType, Map<HatchRole, List<RecipeJeiEntry<?>>>> componentMap = new HashMap<>();
+        Map<IIngredientType, Map<HatchRole, List<RecipeJeiEntry<?>>>> componentMap = new LinkedHashMap<>();
 
         for (HatchRole role : new HatchRole[] {HatchRole.INPUT, HatchRole.OUTPUT}) {
-            Map<Class<?>, List<RecipeJeiEntry<?>>> byClass = finalOrderedComponents.get(role);
-            if (byClass == null) {
+            Map<JeiResourceAdapter<?>, List<RecipeJeiEntry<?>>> byAdapter = entriesByAdapter.get(role);
+            if (byAdapter == null) {
                 continue;
             }
-            for (List<RecipeJeiEntry<?>> entries : byClass.values()) {
-                for (RecipeJeiEntry<?> entry : entries) {
-                    if (entry.requirement.stack instanceof EnergyRequirementStack) {
-                        continue;
-                    }
-                    IIngredientType type = resolveIngredientType(entry.getJEIRequirementClass());
-                    if (type == null) {
-                        continue;
-                    }
-                    componentMap
-                            .computeIfAbsent(type, t -> new EnumMap<>(HatchRole.class))
-                            .computeIfAbsent(role, r -> new LinkedList<>())
-                            .add(entry);
+            for (Map.Entry<JeiResourceAdapter<?>, List<RecipeJeiEntry<?>>> pair : byAdapter.entrySet()) {
+                Class<?> ingredientClass = pair.getKey().ingredientClass();
+                if (ingredientClass == null) {
+                    continue;
                 }
+                IIngredientType type = resolveIngredientType(ingredientClass);
+                if (type == null) {
+                    continue;
+                }
+                componentMap
+                        .computeIfAbsent(type, t -> new EnumMap<>(HatchRole.class))
+                        .computeIfAbsent(role, r -> new ArrayList<>())
+                        .addAll(pair.getValue());
             }
         }
 
         componentMap.forEach((type, ioGroup) -> ioGroup.forEach((role, components) -> {
-            List<List<Object>> componentObjects = new ArrayList<>();
+            List<List<Object>> componentObjects = new ArrayList<>(components.size());
             for (RecipeJeiEntry<?> entry : components) {
                 componentObjects.add(new ArrayList<>(entry.getJEIIORequirements()));
             }
@@ -213,7 +241,7 @@ public final class FlowRecipeWrapper implements IRecipeWrapper {
 
     @Nullable
     @SuppressWarnings("deprecation")
-    private static IIngredientType<?> resolveIngredientType(Class<?> clazz) {
+    static IIngredientType<?> resolveIngredientType(Class<?> clazz) {
         if (FlowJeiPlugin.ingredientRegistry != null) {
             return FlowJeiPlugin.ingredientRegistry.getIngredientType(clazz);
         }

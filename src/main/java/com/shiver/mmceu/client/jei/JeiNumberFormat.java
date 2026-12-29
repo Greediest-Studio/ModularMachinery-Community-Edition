@@ -23,42 +23,34 @@ public final class JeiNumberFormat {
     private static volatile List<ItemStack> knownFuelStacks = null;
     private static volatile Future<Void> fuelInitFuture = null;
 
+    private static final char[] SUFFIXES = {'K', 'M', 'G', 'T', 'P', 'E'};
+
     private JeiNumberFormat() {}
 
     public static String formatNumber(long value) {
         if (value < 1_000L) {
             return String.valueOf(value);
-        } else if (value < 1_000_000L) {
-            return (double) Math.round((double) value) / 1000.0 + "K";
-        } else if (value < 1_000_000_000L) {
-            return (double) Math.round((double) (value / 1_000L)) / 1000.0 + "M";
-        } else if (value < 1_000_000_000_000L) {
-            return (double) Math.round((double) (value / 1_000_000L)) / 1000.0 + "G";
-        } else if (value < 1_000_000_000_000_000L) {
-            return (double) Math.round((double) (value / 1_000_000_000L)) / 1000.0 + "T";
-        } else if (value < 1_000_000_000_000_000_000L) {
-            return (double) Math.round((double) (value / 1_000_000_000_000L)) / 1000.0 + "P";
-        } else {
-            return (double) Math.round((double) (value / 1_000_000_000_000_000L)) / 1000.0 + "E";
         }
+        long div = 1L;
+        int idx = 0;
+        while (idx < SUFFIXES.length - 1 && value >= div * 1_000_000L) {
+            div *= 1_000L;
+            idx++;
+        }
+        return (value / div) / 1000.0 + String.valueOf(SUFFIXES[idx]);
     }
 
     public static String formatNumberToInt(long value) {
         if (value < 1_000L) {
             return String.valueOf(value);
-        } else if (value < 1_000_000L) {
-            return value / 1_000 + "K";
-        } else if (value < 1_000_000_000L) {
-            return value / 1_000_000 + "M";
-        } else if (value < 1_000_000_000_000L) {
-            return value / 1_000_000_000L + "G";
-        } else if (value < 1_000_000_000_000_000L) {
-            return value / 1_000_000_000_000L + "T";
-        } else if (value < 1_000_000_000_000_000_000L) {
-            return value / 1_000_000_000_000_000L + "P";
-        } else {
-            return value / 1_000_000_000_000_000_000L + "E";
         }
+        long div = 1_000L;
+        int idx = 0;
+        while (idx < SUFFIXES.length - 1 && value >= div * 1_000L) {
+            div *= 1_000L;
+            idx++;
+        }
+        return (value / div) + String.valueOf(SUFFIXES[idx]);
     }
 
     public static String formatFloat(float value, int decimalFraction) {
