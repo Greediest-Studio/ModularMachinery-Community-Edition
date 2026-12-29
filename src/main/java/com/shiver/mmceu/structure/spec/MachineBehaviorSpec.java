@@ -17,7 +17,6 @@ public final class MachineBehaviorSpec {
         DECREASE
     }
 
-    public static final int DEFAULT_MAX_PARALLELISM = 2048;
     public final boolean parallelizable;
     public final int internalParallelism, maxParallelism;
     public final int defaultParallelLimit;

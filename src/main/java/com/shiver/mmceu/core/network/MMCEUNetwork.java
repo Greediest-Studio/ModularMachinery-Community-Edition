@@ -25,11 +25,4 @@ public final class MMCEUNetwork {
                 ae2,
                 astralSorcery);
     }
-
-    public static synchronized String getProtocolHash() {
-        if (registry == null) {
-            throw new IllegalStateException("MMCEU packets have not been registered");
-        }
-        return registry.getProtocolHash();
-    }
 }

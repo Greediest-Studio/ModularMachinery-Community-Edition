@@ -47,7 +47,6 @@ public final class PreviewGuiTextures {
     public static final int VIEWPORT_BG = 0xFF1A212C;
     public static final int PROGRESS_TRACK = 0xFF162734;
     public static final int PROGRESS_CYAN = 0xFF2CC8DE;
-    public static final int PROGRESS_CYAN_HI = 0xFF6FEAF8;
 
     public static final int BTN_BG = 0xFFC2C2C2;
     public static final int BTN_HOVER = 0xFFD4DCE8;
@@ -81,7 +80,6 @@ public final class PreviewGuiTextures {
     public static final int ICON_MODE_3D_X = 4, ICON_MODE_3D_Y = 1;
     public static final int ICON_MODE_BUILDUP_X = 5, ICON_MODE_BUILDUP_Y = 1;
     public static final int ICON_MODE_SLICE_X = 6, ICON_MODE_SLICE_Y = 1;
-    public static final int ICON_INFO_X = 7, ICON_INFO_Y = 1;
 
     private PreviewGuiTextures() {}
 

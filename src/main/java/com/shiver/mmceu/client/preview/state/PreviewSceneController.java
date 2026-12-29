@@ -580,14 +580,6 @@ public final class PreviewSceneController {
         return false;
     }
 
-    public void clearMaterialHighlight() {
-        if (highlightedMaterialKey != null || highlightedMaterialSourceInfos != null) {
-            highlightedMaterialKey = null;
-            highlightedMaterialSourceInfos = null;
-            rebuildMaterialHighlight();
-        }
-    }
-
     private void refreshMaterialsForCurrentTick() {
         if (activeBuild == null) {
             return;

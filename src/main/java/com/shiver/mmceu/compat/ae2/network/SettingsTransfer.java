@@ -38,10 +38,6 @@ public final class SettingsTransfer {
                 || "me_gas_output".equals(path);
     }
 
-    public static String settingsNameFor(TileHatch hatch) {
-        return PREFIX + pathOf(hatch);
-    }
-
     @Nullable
     public static SavedSettings copySettings(TileHatch source) {
         if (!supports(source)) {

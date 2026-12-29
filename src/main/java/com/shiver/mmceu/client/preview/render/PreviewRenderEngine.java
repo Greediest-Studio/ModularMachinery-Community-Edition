@@ -19,7 +19,6 @@ import java.nio.FloatBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -135,15 +134,6 @@ public final class PreviewRenderEngine {
     private int lastDrawnSections = 0;
     private long compileStartNanos = 0L;
     private boolean loggedCompileComplete = false;
-
-    public void loadScene(
-            @Nonnull MachineDefinition machine,
-            @Nonnull PreviewVoxelGrid newGrid,
-            @Nonnull PreviewBlockAccess newAccess,
-            boolean structureFormed,
-            @Nonnull PreviewCamera camera) {
-        loadScene(machine, newGrid, newAccess, structureFormed, camera, Collections.emptyList());
-    }
 
     public void loadScene(
             @Nonnull MachineDefinition machine,

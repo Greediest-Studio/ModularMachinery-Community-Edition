@@ -16,21 +16,11 @@ public final class WorldPreviewPlacement {
     }
 
     public enum LayerMode {
-        ALL("all"),
-        ALL_BELOW("all_below"),
-        SINGLE_LAYER("single_layer"),
-        ALL_ABOVE("all_above"),
-        LAYER_RANGE("layer_range");
-
-        private final String langSuffix;
-
-        LayerMode(String langSuffix) {
-            this.langSuffix = langSuffix;
-        }
-
-        public String getLangKey() {
-            return "mmce.world_preview.layer_mode." + langSuffix;
-        }
+        ALL,
+        ALL_BELOW,
+        SINGLE_LAYER,
+        ALL_ABOVE,
+        LAYER_RANGE
     }
 
     public static final double MIN_PLACING_DISTANCE = 4.0;
@@ -141,17 +131,9 @@ public final class WorldPreviewPlacement {
         return dimensionId;
     }
 
-    public void setDimensionId(int dimensionId) {
-        this.dimensionId = dimensionId;
-    }
-
     @Nonnull
     public LayerMode getLayerMode() {
         return layerMode;
-    }
-
-    public void setLayerMode(@Nonnull LayerMode layerMode) {
-        this.layerMode = layerMode;
     }
 
     public int getLayerPatternY() {
@@ -168,16 +150,6 @@ public final class WorldPreviewPlacement {
 
     public int getLayerRangeMaxY() {
         return layerRangeMaxY;
-    }
-
-    public void setLayerRange(int minPatternY, int maxPatternY) {
-        if (minPatternY <= maxPatternY) {
-            this.layerRangeMinY = minPatternY;
-            this.layerRangeMaxY = maxPatternY;
-        } else {
-            this.layerRangeMinY = maxPatternY;
-            this.layerRangeMaxY = minPatternY;
-        }
     }
 
     public boolean isAutoFollowLayer() {
@@ -316,35 +288,6 @@ public final class WorldPreviewPlacement {
         return originPos.getZ();
     }
 
-    @Nonnull
-    public BlockPos getRenderOrigin(int yOffset) {
-        return new BlockPos(originPos.getX(), originPos.getY() - yOffset, originPos.getZ());
-    }
-
-    public int getWorldMinX(@Nonnull PreviewVoxelGrid grid) {
-        return originPos.getX() + grid.getPatternMin().getX();
-    }
-
-    public int getWorldMinY(@Nonnull PreviewVoxelGrid grid) {
-        return originPos.getY() + grid.getPatternMin().getY();
-    }
-
-    public int getWorldMinZ(@Nonnull PreviewVoxelGrid grid) {
-        return originPos.getZ() + grid.getPatternMin().getZ();
-    }
-
-    public int getWorldMaxX(@Nonnull PreviewVoxelGrid grid) {
-        return originPos.getX() + grid.getPatternMax().getX();
-    }
-
-    public int getWorldMaxY(@Nonnull PreviewVoxelGrid grid) {
-        return originPos.getY() + grid.getPatternMax().getY();
-    }
-
-    public int getWorldMaxZ(@Nonnull PreviewVoxelGrid grid) {
-        return originPos.getZ() + grid.getPatternMax().getZ();
-    }
-
     public int getEffectiveMinGridY(@Nonnull PreviewVoxelGrid grid) {
         int yOff = grid.getYOffset();
         return switch (layerMode) {
@@ -361,10 +304,6 @@ public final class WorldPreviewPlacement {
             case SINGLE_LAYER, ALL_BELOW -> layerPatternY + yOff;
             case LAYER_RANGE -> layerRangeMaxY + yOff;
         };
-    }
-
-    public boolean isGridYVisible(int gridY, @Nonnull PreviewVoxelGrid grid) {
-        return gridY >= getEffectiveMinGridY(grid) && gridY <= getEffectiveMaxGridY(grid);
     }
 
     @Nonnull

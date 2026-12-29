@@ -360,14 +360,6 @@ public final class PreviewVoxelGrid {
     }
 
     @Nullable
-    public List<BlockMatcher> getModifierReplacementsAtGridPos(int wx, int wy, int wz) {
-        if (modifierReplacements == null || modifierReplacements.isEmpty()) {
-            return null;
-        }
-        return getModifierReplacementsAtGridPos(wx, wy, wz, new BlockPos.MutableBlockPos());
-    }
-
-    @Nullable
     public List<BlockMatcher> getModifierReplacementsAtGridPos(
             int wx, int wy, int wz, @Nonnull BlockPos.MutableBlockPos reusablePos) {
         if (modifierReplacements == null || modifierReplacements.isEmpty()) {

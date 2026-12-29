@@ -34,15 +34,6 @@ public final class PreviewSceneCache {
         return created;
     }
 
-    @Nullable
-    public static synchronized PreviewSceneController getIfPresent(@Nonnull MachineDefinition machine) {
-        PreviewSceneController existing = CACHE.get(machine);
-        if (existing != null && !existing.isDisposed()) {
-            return existing;
-        }
-        return null;
-    }
-
     public static synchronized void tickCleanup() {
         long now = System.currentTimeMillis();
         if (now - lastCleanupMs < 5_000L || CACHE.isEmpty()) {
@@ -89,10 +80,6 @@ public final class PreviewSceneCache {
         }
         CACHE.clear();
         SectionMeshCompiler.clearStateCaches();
-    }
-
-    public static synchronized int getCachedSceneCount() {
-        return CACHE.size();
     }
 
     public static synchronized long computeTotalGpuBytes() {

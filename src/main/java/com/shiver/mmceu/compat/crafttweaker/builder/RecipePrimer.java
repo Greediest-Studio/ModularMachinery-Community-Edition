@@ -151,19 +151,6 @@ public class RecipePrimer {
         }
     }
 
-    private static <K, S, H> RecipeRequirement<K, S, H> fixedAmount(RecipeRequirement<K, S, H> line) {
-        return new RecipeRequirement<>(
-                line.type,
-                line.io,
-                line.stack,
-                line.perTick,
-                line.chance,
-                line.selectorTag,
-                line.indexable,
-                line.zeroable,
-                true);
-    }
-
     public RecipePrimer addStartCommand(String command) {
         commands.addStart(command);
         return this;

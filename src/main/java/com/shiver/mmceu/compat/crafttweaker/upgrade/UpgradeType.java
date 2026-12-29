@@ -26,10 +26,6 @@ public final class UpgradeType {
         return name;
     }
 
-    public int getMaxStack() {
-        return maxStack;
-    }
-
     public void addCompatibleMachine(String id) {
         allowed.add(NamespaceAliases.parse(id));
     }

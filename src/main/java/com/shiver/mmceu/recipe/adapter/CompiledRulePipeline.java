@@ -30,10 +30,6 @@ public final class CompiledRulePipeline {
         changes = binding.rules.stream().filter(r -> !r.remove).toArray(AdapterRuleSpec[]::new);
     }
 
-    public CompiledRecipe apply(SharedRecipePrototype p) {
-        return apply(p, 0);
-    }
-
     CompiledRecipe apply(SharedRecipePrototype p, int copyIndex) {
         for (AdapterRuleSpec r : removals) {
             if (r.matches(p)) {

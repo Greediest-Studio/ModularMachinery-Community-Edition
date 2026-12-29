@@ -15,10 +15,6 @@ public final class ScriptBuilders {
         return CraftTweakerIRBridge.GLOBAL.builders();
     }
 
-    public Map<ResourceLocation, Boolean> components() {
-        return Collections.unmodifiableMap(components);
-    }
-
     public static void syncPreInitBlocks() {
         ScriptBuilders current = current();
         current.components.forEach(com.shiver.mmceu.core.block.ModContent::registerStatedComponent);
@@ -30,11 +26,6 @@ public final class ScriptBuilders {
                     builder.hasFactory(),
                     builder.factoryOnly());
         }
-    }
-
-    public List<MultiBlockModifierReplacement> modifiers(ResourceLocation id) {
-        MachineBuilder builder = machines.get(id);
-        return builder == null ? Collections.emptyList() : builder.modifiers();
     }
 
     MachineEdits edits(String name) {

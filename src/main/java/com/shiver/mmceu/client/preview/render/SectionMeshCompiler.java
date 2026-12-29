@@ -186,16 +186,6 @@ public final class SectionMeshCompiler {
             @Nonnull PreviewBlockAccess filteredAccess,
             int targetWorldY,
             int generation,
-            @Nonnull AtomicInteger activeGeneration) {
-        return compileSingleLayer(grid, filteredAccess, targetWorldY, generation, activeGeneration, 0, null);
-    }
-
-    @Nullable
-    public static SectionMeshData compileSingleLayer(
-            @Nonnull PreviewVoxelGrid grid,
-            @Nonnull PreviewBlockAccess filteredAccess,
-            int targetWorldY,
-            int generation,
             @Nonnull AtomicInteger activeGeneration,
             int subGeneration,
             @Nullable AtomicInteger activeSubGeneration) {

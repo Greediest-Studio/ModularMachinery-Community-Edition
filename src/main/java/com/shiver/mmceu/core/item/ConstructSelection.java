@@ -20,7 +20,6 @@ import net.minecraft.init.Blocks;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
 
 public final class ConstructSelection {
     private static final Gson GSON =
@@ -112,16 +111,6 @@ public final class ConstructSelection {
             this.blockCount = blockCount;
             this.controllerFacing = controllerFacing;
         }
-    }
-
-    public static ExportResult exportWorld(
-            World world, Selection selection, String registryName, String localizedName) {
-        return export(
-                (x, y, z) -> world.getBlockState(new BlockPos(x, y, z)),
-                selection.pos1,
-                selection.pos2,
-                registryName,
-                localizedName);
     }
 
     public static ExportResult export(

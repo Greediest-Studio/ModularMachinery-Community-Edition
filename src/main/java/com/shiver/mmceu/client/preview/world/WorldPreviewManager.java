@@ -158,21 +158,8 @@ public final class WorldPreviewManager {
         return placement != null && placement.isPlacing();
     }
 
-    public boolean isPlaced() {
-        return placement != null && placement.isPlaced();
-    }
-
-    @Nullable
-    public WorldPreviewPlacement getPlacement() {
-        return placement;
-    }
-
     public int projectedSize(ResourceLocation machine, int dimension) {
         return placement == null ? -1 : placement.projectedSize(machine, dimension);
-    }
-
-    public int getActiveDynamicPatternSize() {
-        return placement != null ? placement.getDynamicPatternSize() : 0;
     }
 
     public boolean startPreview(@Nonnull MachineDefinition machine, int dynamicPatternSize, long tickSnap) {

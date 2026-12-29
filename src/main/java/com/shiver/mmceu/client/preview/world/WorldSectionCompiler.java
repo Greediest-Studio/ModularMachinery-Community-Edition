@@ -1408,23 +1408,6 @@ public final class WorldSectionCompiler {
         return buf;
     }
 
-    private static void abortOverlayBuilders(BufferBuilder[] pair) {
-        for (int i = 0; i < pair.length; i++) {
-            BufferBuilder buf = pair[i];
-            if (buf != null) {
-                try {
-                    buf.finishDrawing();
-                    buf.reset();
-                    if (buf.getByteBuffer().capacity() > MAX_RETAINED_BYTES) {
-                        pair[i] = null;
-                    }
-                } catch (Throwable ignored) {
-                    pair[i] = null;
-                }
-            }
-        }
-    }
-
     private static SectionMeshData.HighlightMeshData finishOverlayMesh(
             BufferBuilder[] pair, int errorBlocks, boolean truncated, int generation) {
         BufferBuilder quadBuf = pair[0];

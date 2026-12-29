@@ -496,33 +496,6 @@ public final class WorldChunkSnapshot {
     }
 
     @Nonnull
-    public static WorldChunkSnapshot createSynthetic(
-            int worldOriginX,
-            int worldOriginY,
-            int worldOriginZ,
-            @Nonnull IBlockState[] paddedStates,
-            boolean hasUnloadedInnerBlocks,
-            @Nullable Int2ObjectOpenHashMap<NBTTagCompound> tileNbtByLocalIdx,
-            @Nullable Int2BooleanOpenHashMap advancedCheckResults) {
-        if (paddedStates.length != PADDED_VOLUME) {
-            throw new IllegalArgumentException(
-                    "Expected paddedStates length " + PADDED_VOLUME + ", got " + paddedStates.length);
-        }
-        return new WorldChunkSnapshot(
-                worldOriginX,
-                worldOriginY,
-                worldOriginZ,
-                -1,
-                PADDED_DIM,
-                Arrays.copyOf(paddedStates, PADDED_VOLUME),
-                hasUnloadedInnerBlocks,
-                tileNbtByLocalIdx,
-                advancedCheckResults,
-                null,
-                null);
-    }
-
-    @Nonnull
     public static WorldChunkSnapshot createAllAir(int worldOriginX, int worldOriginY, int worldOriginZ) {
         IBlockState[] states = new IBlockState[PADDED_VOLUME];
         Arrays.fill(states, AIR);

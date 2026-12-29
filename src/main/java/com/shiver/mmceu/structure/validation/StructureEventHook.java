@@ -1,9 +1,7 @@
 package com.shiver.mmceu.structure.validation;
 
 import com.shiver.mmceu.MMCEUConstants;
-import com.shiver.mmceu.api.structure.StructureControllerHost;
 import com.shiver.mmceu.core.block.BlockStatedComponent;
-import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import javax.annotation.Nullable;
@@ -58,19 +56,6 @@ public final class StructureEventHook implements IWorldEventListener {
     public static StructureEventHook forWorld(World world) {
         checkThread(world);
         return WORLDS.computeIfAbsent(world, StructureEventHook::new);
-    }
-
-    public static void register(World world, StructureControllerHost<CompiledStructure> host) {
-        StructureEventHook hook = forWorld(world);
-        hook.index.register(host);
-        hook.validator.checkAvailability(hook.access, host);
-    }
-
-    public static void unregister(World world, StructureControllerHost<CompiledStructure> host) {
-        StructureEventHook hook = get(world);
-        if (hook != null) {
-            hook.index.unregister(host);
-        }
     }
 
     @SubscribeEvent

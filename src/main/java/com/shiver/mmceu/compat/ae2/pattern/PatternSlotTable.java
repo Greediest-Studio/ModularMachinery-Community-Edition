@@ -274,10 +274,6 @@ public final class PatternSlotTable {
         return buffer != null && buffer.acceptOne(gas);
     }
 
-    boolean push(int index, boolean isolated, List<ItemStack> items, List<FluidStack> fluids) {
-        return push(index, isolated, items, fluids, java.util.Collections.emptyList());
-    }
-
     boolean push(int index, boolean isolated, List<ItemStack> items, List<FluidStack> fluids, List<?> gases) {
         SlotBuffer slot = isolated ? slots[index] : null;
         if (isolated && slot == null) {

@@ -94,7 +94,6 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
     }
 
     private static final class GasCapability implements HatchBehavior, IGasHandler {
-        private HatchContext host;
         private FlatGasStorage storage;
 
         @Override
@@ -104,7 +103,6 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
 
         @Override
         public void onAttach(HatchContext ctx) {
-            host = ctx;
             List<FlatGasStorage> gases = new ArrayList<>(1);
             ctx.collectResourceHandlers(GAS, gases);
             storage = gases.get(0);

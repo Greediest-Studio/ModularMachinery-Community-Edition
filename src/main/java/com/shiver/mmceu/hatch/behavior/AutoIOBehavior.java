@@ -85,10 +85,6 @@ public final class AutoIOBehavior implements HatchBehavior {
         return new AutoIOBehavior(n, HatchRole.INPUT, PushMode.FIXED);
     }
 
-    public static AutoIOBehavior pushToNeighbors(int n) {
-        return new AutoIOBehavior(n, HatchRole.OUTPUT, PushMode.FIXED);
-    }
-
     private long lastTransferRevision = Long.MIN_VALUE;
     private int delay = 60;
 

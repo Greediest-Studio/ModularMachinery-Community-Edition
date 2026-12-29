@@ -2,12 +2,6 @@ package com.shiver.mmceu.core.network;
 
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.server.management.PlayerChunkMap;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 
 public final class SyncRateLimiter {
     private final Long2LongOpenHashMap lastSent = new Long2LongOpenHashMap();
@@ -43,25 +37,5 @@ public final class SyncRateLimiter {
             }
         }
         return before - lastSent.size();
-    }
-
-    public static int sendToTracking(WorldServer world, BlockPos pos, double radius, IMessage update) {
-        if (!Double.isFinite(radius) || radius < 0) {
-            throw new IllegalArgumentException("Invalid sync radius");
-        }
-        PlayerChunkMap chunks = world.getPlayerChunkMap();
-        double limit = radius * radius;
-        int sent = 0;
-        for (int i = 0; i < world.playerEntities.size(); i++) {
-            EntityPlayer player = world.playerEntities.get(i);
-            if (player instanceof EntityPlayerMP target
-                    && !target.isDead
-                    && target.getDistanceSq(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= limit
-                    && chunks.isPlayerWatchingChunk(target, pos.getX() >> 4, pos.getZ() >> 4)) {
-                MMCEUNetwork.CHANNEL.sendTo(update, target);
-                sent++;
-            }
-        }
-        return sent;
     }
 }

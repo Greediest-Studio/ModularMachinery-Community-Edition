@@ -472,6 +472,154 @@ public class WorldPreviewPipelineTest {
         }
     }
 
+    @Test
+    public void rightClickConfirmsWorldPreviewPlacementOnClientOnly() throws Exception {
+        for (Class<?> eventType : new Class<?>[] {
+            net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock.class,
+            net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickItem.class,
+            net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickEmpty.class
+        }) {
+            String methodName = "on" + eventType.getSimpleName();
+            net.minecraftforge.fml.common.eventhandler.SubscribeEvent ann = WorldPreviewInputHandler.class
+                    .getMethod(methodName, eventType)
+                    .getAnnotation(net.minecraftforge.fml.common.eventhandler.SubscribeEvent.class);
+            assertNotNull(methodName + " must be @SubscribeEvent", ann);
+            assertEquals(net.minecraftforge.fml.common.eventhandler.EventPriority.HIGH, ann.priority());
+        }
+
+        net.minecraft.world.World clientWorld =
+                new net.minecraft.world.World(
+                        null,
+                        new net.minecraft.world.storage.WorldInfo(new NBTTagCompound()),
+                        new net.minecraft.world.WorldProviderSurface(),
+                        new net.minecraft.profiler.Profiler(),
+                        true) {
+                    @Override
+                    protected net.minecraft.world.chunk.IChunkProvider createChunkProvider() {
+                        return null;
+                    }
+
+                    @Override
+                    protected boolean isChunkLoaded(int x, int z, boolean allowEmpty) {
+                        return true;
+                    }
+
+                    @Override
+                    public BlockPos getSpawnPoint() {
+                        return BlockPos.ORIGIN;
+                    }
+                };
+        net.minecraft.world.World serverWorld =
+                new net.minecraft.world.World(
+                        null,
+                        new net.minecraft.world.storage.WorldInfo(new NBTTagCompound()),
+                        new net.minecraft.world.WorldProviderSurface(),
+                        new net.minecraft.profiler.Profiler(),
+                        false) {
+                    @Override
+                    protected net.minecraft.world.chunk.IChunkProvider createChunkProvider() {
+                        return null;
+                    }
+
+                    @Override
+                    protected boolean isChunkLoaded(int x, int z, boolean allowEmpty) {
+                        return true;
+                    }
+
+                    @Override
+                    public BlockPos getSpawnPoint() {
+                        return BlockPos.ORIGIN;
+                    }
+                };
+        com.mojang.authlib.GameProfile profile =
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "preview_tester");
+        net.minecraft.entity.player.EntityPlayer clientPlayer =
+                new net.minecraft.entity.player.EntityPlayer(clientWorld, profile) {
+                    @Override
+                    public boolean isSpectator() {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean isCreative() {
+                        return false;
+                    }
+                };
+        net.minecraft.entity.player.EntityPlayer serverPlayer =
+                new net.minecraft.entity.player.EntityPlayer(serverWorld, profile) {
+                    @Override
+                    public boolean isSpectator() {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean isCreative() {
+                        return false;
+                    }
+                };
+
+        java.util.concurrent.atomic.AtomicInteger confirms = new java.util.concurrent.atomic.AtomicInteger();
+        var blockEvent =
+                new net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock(
+                        clientPlayer, net.minecraft.util.EnumHand.MAIN_HAND, BlockPos.ORIGIN, EnumFacing.UP, null) {
+                    @Override
+                    public boolean isCancelable() {
+                        return true;
+                    }
+                };
+        assertTrue(WorldPreviewInputHandler.handlePlacingConfirmRightClick(
+                blockEvent, clientPlayer, () -> confirms.incrementAndGet() > 0));
+        assertTrue(blockEvent.isCanceled());
+        assertEquals(net.minecraft.util.EnumActionResult.SUCCESS, blockEvent.getCancellationResult());
+        assertEquals(1, confirms.get());
+
+        var itemEvent =
+                new net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickItem(
+                        clientPlayer, net.minecraft.util.EnumHand.MAIN_HAND) {
+                    @Override
+                    public boolean isCancelable() {
+                        return true;
+                    }
+                };
+        assertTrue(WorldPreviewInputHandler.handlePlacingConfirmRightClick(
+                itemEvent, clientPlayer, () -> confirms.incrementAndGet() > 0));
+        assertTrue(itemEvent.isCanceled());
+        assertEquals(net.minecraft.util.EnumActionResult.SUCCESS, itemEvent.getCancellationResult());
+        assertEquals(2, confirms.get());
+
+        var emptyEvent = new net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickEmpty(
+                clientPlayer, net.minecraft.util.EnumHand.MAIN_HAND);
+        assertTrue(WorldPreviewInputHandler.handlePlacingConfirmRightClick(
+                emptyEvent, clientPlayer, () -> confirms.incrementAndGet() > 0));
+        assertFalse(emptyEvent.isCanceled());
+        assertEquals(net.minecraft.util.EnumActionResult.SUCCESS, emptyEvent.getCancellationResult());
+        assertEquals(3, confirms.get());
+
+        var idleEvent =
+                new net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock(
+                        clientPlayer, net.minecraft.util.EnumHand.MAIN_HAND, BlockPos.ORIGIN, EnumFacing.UP, null) {
+                    @Override
+                    public boolean isCancelable() {
+                        return true;
+                    }
+                };
+        assertFalse(WorldPreviewInputHandler.handlePlacingConfirmRightClick(idleEvent, clientPlayer, () -> false));
+        assertFalse(idleEvent.isCanceled());
+
+        var serverEvent =
+                new net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock(
+                        serverPlayer, net.minecraft.util.EnumHand.MAIN_HAND, BlockPos.ORIGIN, EnumFacing.UP, null) {
+                    @Override
+                    public boolean isCancelable() {
+                        return true;
+                    }
+                };
+        assertFalse(WorldPreviewInputHandler.handlePlacingConfirmRightClick(
+                serverEvent, serverPlayer, () -> confirms.incrementAndGet() > 0));
+        assertFalse(serverEvent.isCanceled());
+        assertEquals(3, confirms.get());
+    }
+
     private static MachineDefinition machine(String id, StructureBlueprint core, int slots) {
         return new MachineDefinition(
                 new MachineMeta(

@@ -2,6 +2,7 @@ package com.shiver.mmceu.client.preview.world;
 
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.machine.BlockController;
+import java.util.function.BooleanSupplier;
 import javax.annotation.Nonnull;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiIngameMenu;
@@ -10,6 +11,7 @@ import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumFacing;
 import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.client.event.MouseEvent;
@@ -18,6 +20,7 @@ import net.minecraftforge.client.settings.KeyModifier;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.InputEvent;
 import org.lwjgl.input.Keyboard;
@@ -189,16 +192,56 @@ public final class WorldPreviewInputHandler {
         }
     }
 
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        handlePlacingConfirmRightClick(
+                event, Minecraft.getMinecraft().player, WorldPreviewManager.INSTANCE::confirmPlacement);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
+        handlePlacingConfirmRightClick(
+                event, Minecraft.getMinecraft().player, WorldPreviewManager.INSTANCE::confirmPlacement);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public void onRightClickEmpty(PlayerInteractEvent.RightClickEmpty event) {
+        handlePlacingConfirmRightClick(
+                event, Minecraft.getMinecraft().player, WorldPreviewManager.INSTANCE::confirmPlacement);
+    }
+
+    static boolean handlePlacingConfirmRightClick(
+            PlayerInteractEvent event, EntityPlayer localPlayer, BooleanSupplier confirmAction) {
+        if (event.getWorld() == null
+                || !event.getWorld().isRemote
+                || localPlayer == null
+                || !localPlayer.equals(event.getEntityPlayer())) {
+            return false;
+        }
+        if (confirmAction.getAsBoolean()) {
+            if (event.isCancelable()) {
+                event.setCanceled(true);
+            }
+            event.setCancellationResult(EnumActionResult.SUCCESS);
+            return true;
+        }
+        return false;
+    }
+
     @SubscribeEvent
     public void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
-        if (handlePlacingCancelLeftClick(event.getEntityPlayer())) {
+        if (event.getWorld() != null
+                && event.getWorld().isRemote
+                && handlePlacingCancelLeftClick(event.getEntityPlayer())) {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
     public void onLeftClickEmpty(PlayerInteractEvent.LeftClickEmpty event) {
-        handlePlacingCancelLeftClick(event.getEntityPlayer());
+        if (event.getWorld() != null && event.getWorld().isRemote) {
+            handlePlacingCancelLeftClick(event.getEntityPlayer());
+        }
     }
 
     private static boolean handlePlacingCancelLeftClick(EntityPlayer player) {

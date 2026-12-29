@@ -25,7 +25,7 @@ public final class RecipeDefinitionIR {
     public final List<RecipeRequirement<?, ?, ?>> requirements;
     public final List<RecipeCondition> conditions;
     public final List<PreCheckHook> preChecks;
-    public final boolean recipeTick, factoryTick, hasRecipeOrFactoryTickEvent, visibleInJei;
+    public final boolean recipeTick, factoryTick, visibleInJei;
     public final List<String> tooltips;
     public final RecipeCommandContainer commands;
 
@@ -236,7 +236,6 @@ public final class RecipeDefinitionIR {
         this.preChecks = DefinitionIRBundle.freeze(preChecks);
         this.recipeTick = recipeTick;
         this.factoryTick = factoryTick;
-        this.hasRecipeOrFactoryTickEvent = recipeTick || factoryTick;
         this.jeiCategory = Objects.requireNonNull(jeiCategory);
         this.visibleInJei = visibleInJei;
         this.threadName = threadName == null ? "" : threadName.trim();

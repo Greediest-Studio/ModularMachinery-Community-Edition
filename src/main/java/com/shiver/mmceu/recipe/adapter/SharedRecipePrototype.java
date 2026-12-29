@@ -28,7 +28,7 @@ public final class SharedRecipePrototype {
     public final ResourceLocation adaptedId;
     public final String sourceModId;
     public final int baseDuration, inputItemTypeCount, outputItemTypeCount;
-    public final long baseEnergyTotal, baseEnergyPerTick;
+    public final long baseEnergyTotal;
     public final Set<Key> inputItemMetaKeys, inputOreKeys, inputFluidKeys, outputKeys;
     final int features;
     final String idText;
@@ -59,7 +59,6 @@ public final class SharedRecipePrototype {
                     ENERGY, INPUT, new EnergyRequirementStack(b.energy, b.rate), b.rate, 1, "", true, false));
         }
         long energyTotal = b.rate ? Math.multiplyExact(b.energy, b.duration) : b.energy;
-        long energyPerTick = b.rate ? b.energy : b.energy == 0 ? 0 : 1 + (b.energy - 1) / b.duration;
         if (b.energy == 0) {
             long sumTotal = 0;
             for (RecipeRequirement<?, ?, ?> r : b.lines) {
@@ -70,11 +69,9 @@ public final class SharedRecipePrototype {
             }
             if (sumTotal > 0) {
                 energyTotal = sumTotal;
-                energyPerTick = 1 + (sumTotal - 1) / b.duration;
             }
         }
         baseEnergyTotal = energyTotal;
-        baseEnergyPerTick = energyPerTick;
         Set<Key> items = new HashSet<>(), ores = new HashSet<>(), fluids = new HashSet<>(), outputs = new HashSet<>();
         int inputs = 0, products = 0, mask = 0;
         for (RecipeRequirement<?, ?, ?> r : b.lines) {

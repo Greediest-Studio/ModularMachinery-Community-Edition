@@ -152,19 +152,6 @@ public final class CompiledDynamicPattern {
         validate(world, originX, originY, originZ, repeat, slice, faults);
     }
 
-    public void validateEnd(
-            StructureAccess world,
-            int originX,
-            int originY,
-            int originZ,
-            int repeats,
-            StructureDiagnostic.Builder faults) {
-        checkRepeats(repeats);
-        if (end != null) {
-            validate(world, originX, originY, originZ, repeats, end, faults);
-        }
-    }
-
     private void validate(
             StructureAccess world,
             int originX,

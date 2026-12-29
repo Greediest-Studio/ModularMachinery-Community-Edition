@@ -20,7 +20,6 @@ public final class PreviewSubChunk {
     public static final int SECTION_SIZE = 16;
     public static final int SECTION_MASK = 15;
     public static final int VOLUME = 4096;
-    public static final int LAYER_VOLUME = 256;
 
     private static final IBlockState AIR = Blocks.AIR.getDefaultState();
 
@@ -395,10 +394,6 @@ public final class PreviewSubChunk {
             tileRecords = new Int2ObjectOpenHashMap<>(8);
         }
         tileRecords.put(idx, record);
-    }
-
-    public void removeTileRecord(int lx, int ly, int lz) {
-        removeTileRecordByIndex(localIndex(lx, ly, lz));
     }
 
     public void removeTileRecordByIndex(int idx) {
