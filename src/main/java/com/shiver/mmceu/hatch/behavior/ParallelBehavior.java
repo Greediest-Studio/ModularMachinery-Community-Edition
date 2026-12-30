@@ -2,7 +2,10 @@ package com.shiver.mmceu.hatch.behavior;
 
 import com.shiver.mmceu.api.hatch.HatchBehavior;
 import com.shiver.mmceu.api.hatch.HatchContext;
+import com.shiver.mmceu.api.hatch.HatchGuiAction;
 import com.shiver.mmceu.api.hatch.ResourceMask;
+import javax.annotation.Nullable;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 
 public final class ParallelBehavior implements HatchBehavior {
@@ -45,6 +48,29 @@ public final class ParallelBehavior implements HatchBehavior {
         }
         enabled = value;
         host.notifyContentChanged(ResourceMask.CONTROL);
+    }
+
+    @Override
+    public void appendGuiStatus(HatchContext ctx, NBTTagCompound tag) {
+        tag.setLong("Amount", enabled);
+        tag.setLong("Capacity", limit);
+        tag.setInteger("Parallel", enabled);
+        tag.setInteger("MaxParallel", limit);
+        tag.setString("UnitKey", "gui.hatch.unit.parallel");
+    }
+
+    @Override
+    public boolean handleGuiAction(HatchContext ctx, @Nullable EntityPlayerMP player, HatchGuiAction action) {
+        int target;
+        switch (action.type()) {
+            case SET_PARALLEL, CONTROL_EXACT -> target = action.amount();
+            case CONTROL_STEP -> target = enabled + action.amount();
+            default -> {
+                return false;
+            }
+        }
+        setParallel(Math.min(limit, Math.max(1, target)));
+        return true;
     }
 
     @Override

@@ -16,6 +16,7 @@ import java.util.List;
 import javax.annotation.Nullable;
 import mekanism.api.gas.GasStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
 
 public final class MEGasSupport {
@@ -150,6 +151,20 @@ public final class MEGasSupport {
         @Override
         public void setChangeListener(@Nullable Runnable listener) {
             storage.setChangeListener(listener);
+        }
+
+        @Override
+        public void appendCachedGases(NBTTagList out, int maxEntries) {
+            for (int i = 0; i < storage.getTankCount() && out.tagCount() < maxEntries; i++) {
+                GasStack stack = storage.getTank(i);
+                if (stack == null || stack.getGas() == null || stack.amount <= 0) {
+                    continue;
+                }
+                NBTTagCompound entry = new NBTTagCompound();
+                entry.setString("GasName", stack.getGas().getName());
+                entry.setInteger("Amount", stack.amount);
+                out.appendTag(entry);
+            }
         }
     }
 }

@@ -8,7 +8,6 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
-import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import org.lwjgl.input.Keyboard;
 
@@ -54,8 +53,7 @@ public final class GuiContainerParallelController extends GuiContainerBase<Hatch
 
     private void sendExact(int value) {
         int clamped = Math.max(1, Math.min(maxParallel(), value));
-        MMCEUNetwork.CHANNEL.sendToServer(
-                new HatchAction(container.windowId, HatchAction.Kind.CONTROL, 1, clamped, ItemStack.EMPTY));
+        MMCEUNetwork.CHANNEL.sendToServer(HatchAction.setParallel(container.windowId, clamped));
         textField.setText(Integer.toString(clamped));
     }
 

@@ -1,44 +1,35 @@
 package com.shiver.mmceu.client.preview.world;
 
-import com.shiver.mmceu.MMCEUMod;
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
 import com.shiver.mmceu.client.preview.render.PreviewFrustum;
+import com.shiver.mmceu.client.preview.render.PreviewGlPrimitives;
 import com.shiver.mmceu.client.preview.render.SectionGpuMesh;
 import com.shiver.mmceu.client.preview.render.SectionMeshCompiler;
 import com.shiver.mmceu.client.preview.render.SectionMeshData;
 import com.shiver.mmceu.core.config.MMCEUConfig;
-import com.shiver.mmceu.machine.TileController;
 import it.unimi.dsi.fastutil.bytes.ByteArrayList;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.DoubleBuffer;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.TextureMap;
-import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
-import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
@@ -68,9 +59,6 @@ public final class WorldPreviewRenderer {
             ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
     private static final FloatBuffer GL_MV_BUF =
             ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
-    private static final DoubleBuffer CLIP_PLANE_BUF =
-            ByteBuffer.allocateDirect(4 * 8).order(ByteOrder.nativeOrder()).asDoubleBuffer();
-    private static final Set<Class<?>> LOGGED_TESR_ERR = ConcurrentHashMap.newKeySet();
 
     private final SectionGpuMesh.StagingBuffer staging = new SectionGpuMesh.StagingBuffer();
     private final PreviewFrustum frustum = new PreviewFrustum();
@@ -735,7 +723,7 @@ public final class WorldPreviewRenderer {
             GlStateManager.disableBlend();
             GlStateManager.shadeModel(GL11.GL_FLAT);
 
-            beginBlockVertexState();
+            PreviewGlPrimitives.beginBlockVertexState(false);
             GlStateManager.disableAlpha();
             drawLayerSectionsAndCaps(
                     SOLID_IDX,
@@ -769,7 +757,7 @@ public final class WorldPreviewRenderer {
                     topClipNoCap,
                     bottomClipWithCap,
                     bottomClipNoCap);
-            endBlockVertexState();
+            PreviewGlPrimitives.endBlockVertexState(false);
             return;
         }
 
@@ -833,7 +821,7 @@ public final class WorldPreviewRenderer {
         GlStateManager.tryBlendFuncSeparate(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
         GlStateManager.shadeModel(GL11.GL_FLAT);
 
-        beginBlockVertexState();
+        PreviewGlPrimitives.beginBlockVertexState(false);
         GlStateManager.disableAlpha();
         drawLayerSectionsAndCaps(
                 SOLID_IDX,
@@ -867,7 +855,7 @@ public final class WorldPreviewRenderer {
                 topClipNoCap,
                 bottomClipWithCap,
                 bottomClipNoCap);
-        endBlockVertexState();
+        PreviewGlPrimitives.endBlockVertexState(false);
 
         GlStateManager.doPolygonOffset(0.0F, 0.0F);
         GlStateManager.disablePolygonOffset();
@@ -953,7 +941,7 @@ public final class WorldPreviewRenderer {
                 GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
                 GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
 
-        beginBlockVertexState();
+        PreviewGlPrimitives.beginBlockVertexState(false);
         byte activeFlags = CLIP_NONE;
         for (int i = 0, n = translucentItemsScratch.size(); i < n; i++) {
             TranslucentDrawItem item = translucentItemsScratch.get(i);
@@ -964,9 +952,9 @@ public final class WorldPreviewRenderer {
             item.mesh.drawLayerBound(TRANSLUCENT_IDX);
         }
         if (activeFlags != CLIP_NONE) {
-            clearClipPlanes();
+            PreviewGlPrimitives.clearClipPlanes();
         }
-        endBlockVertexState();
+        PreviewGlPrimitives.endBlockVertexState(false);
     }
 
     private void renderErrorOverlaysPass(
@@ -1057,25 +1045,24 @@ public final class WorldPreviewRenderer {
     private static void applyClipFlags(
             byte flags, double topClipWithCap, double topClipNoCap, double bottomClipWithCap, double bottomClipNoCap) {
         if ((flags & CLIP_TOP_WITH_CAP) != 0) {
-            enableTopClipPlane(topClipWithCap);
+            PreviewGlPrimitives.enableTopClipPlane(topClipWithCap);
         } else if ((flags & CLIP_TOP_NO_CAP) != 0) {
-            enableTopClipPlane(topClipNoCap);
+            PreviewGlPrimitives.enableTopClipPlane(topClipNoCap);
         } else {
             GL11.glDisable(GL11.GL_CLIP_PLANE0);
         }
 
         if ((flags & CLIP_BOTTOM_WITH_CAP) != 0) {
-            enableBottomClipPlane(bottomClipWithCap);
+            PreviewGlPrimitives.enableBottomClipPlane(bottomClipWithCap);
         } else if ((flags & CLIP_BOTTOM_NO_CAP) != 0) {
-            enableBottomClipPlane(bottomClipNoCap);
+            PreviewGlPrimitives.enableBottomClipPlane(bottomClipNoCap);
         } else {
             GL11.glDisable(GL11.GL_CLIP_PLANE1);
         }
     }
 
     private static void clearClipPlanes() {
-        GL11.glDisable(GL11.GL_CLIP_PLANE0);
-        GL11.glDisable(GL11.GL_CLIP_PLANE1);
+        PreviewGlPrimitives.clearClipPlanes();
     }
 
     private void renderStructureFrames(
@@ -1112,7 +1099,7 @@ public final class WorldPreviewRenderer {
             bb = 1.00F;
             ba = 0.45F;
         }
-        drawWireframeBox(
+        PreviewGlPrimitives.drawWireframeBox(
                 wMin.getX(),
                 wMin.getY(),
                 wMin.getZ(),
@@ -1132,8 +1119,9 @@ public final class WorldPreviewRenderer {
             float cr = snapped ? 0.15F : 0.20F;
             float cg = snapped ? 1.00F : 0.95F;
             float cb = snapped ? 0.35F : 0.45F;
-            drawSolidBox(ctrl.getX(), ctrl.getY(), ctrl.getZ(), 0.006, cr, cg, cb, snapped ? 0.30F : 0.18F);
-            drawWireframeBox(
+            PreviewGlPrimitives.drawSolidBox(
+                    ctrl.getX(), ctrl.getY(), ctrl.getZ(), 0.006, cr, cg, cb, snapped ? 0.30F : 0.18F);
+            PreviewGlPrimitives.drawWireframeBox(
                     ctrl.getX(),
                     ctrl.getY(),
                     ctrl.getZ(),
@@ -1163,23 +1151,10 @@ public final class WorldPreviewRenderer {
             return;
         }
 
-        List<BlockPos> filtered = new ArrayList<>(Math.min(visibleTesrScratch.size(), maxTesrs * 2));
-        for (int i = 0, n = visibleTesrScratch.size(); i < n; i++) {
-            BlockPos p = visibleTesrScratch.get(i);
-            if (skipFrustum || frustum.containsPoint(p.getX() + 0.5f, p.getY() + 0.5f, p.getZ() + 0.5f, 1.5f)) {
-                filtered.add(p);
-            }
-        }
+        List<BlockPos> filtered = PreviewGlPrimitives.selectBudgetedTesrs(
+                visibleTesrScratch, frustum, skipFrustum, localCamX, localCamY, localCamZ, maxTesrs);
         if (filtered.isEmpty()) {
             return;
-        }
-        if (filtered.size() > maxTesrs) {
-            filtered.sort(Comparator.comparingDouble(p -> {
-                double dx = p.getX() + 0.5 - localCamX;
-                double dy = p.getY() + 0.5 - localCamY;
-                double dz = p.getZ() + 0.5 - localCamZ;
-                return dx * dx + dy * dy + dz * dz;
-            }));
         }
 
         int limit = Math.min(filtered.size(), maxTesrs);
@@ -1206,27 +1181,8 @@ public final class WorldPreviewRenderer {
                             GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
                             GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
                 }
-                for (int i = 0; i < limit; i++) {
-                    BlockPos pos = filtered.get(i);
-                    TileEntity te = currentGrid.getTileEntity(pos.getX(), pos.getY(), pos.getZ());
-                    if (te == null || te instanceof TileController) {
-                        continue;
-                    }
-                    if (!te.shouldRenderInPass(pass)) {
-                        continue;
-                    }
-                    try {
-                        TileEntityRendererDispatcher.instance.render(
-                                te, pos.getX(), pos.getY(), pos.getZ(), partialTicks);
-                    } catch (Throwable t) {
-                        if (LOGGED_TESR_ERR.add(te.getClass())) {
-                            MMCEUMod.LOG.warn(
-                                    "[MMCE-WorldPreview] Isolated TESR exception for {} (logged once): {}",
-                                    te.getClass().getName(),
-                                    t.getMessage());
-                        }
-                    }
-                }
+                PreviewGlPrimitives.renderTesrPass(
+                        currentGrid, filtered, limit, pass, partialTicks, "MMCE-WorldPreview");
             }
         } finally {
             ForgeHooksClient.setRenderPass(-1);
@@ -1247,7 +1203,7 @@ public final class WorldPreviewRenderer {
     }
 
     private static long getMaxVramBytes() {
-        return Math.max(64L, (long) MMCEUConfig.current.preview.previewVramBudgetMB) * 1024L * 1024L;
+        return PreviewGlPrimitives.getMaxVramBytes();
     }
 
     private void extractGlFrustum() {
@@ -1258,139 +1214,6 @@ public final class WorldPreviewRenderer {
         GL_PROJ_BUF.get(projMatrix);
         GL_MV_BUF.get(modelViewMatrix);
         frustum.extract(projMatrix, modelViewMatrix);
-    }
-
-    private static void enableTopClipPlane(double maxY) {
-        CLIP_PLANE_BUF.clear();
-        CLIP_PLANE_BUF.put(0.0);
-        CLIP_PLANE_BUF.put(-1.0);
-        CLIP_PLANE_BUF.put(0.0);
-        CLIP_PLANE_BUF.put(maxY);
-        CLIP_PLANE_BUF.flip();
-        GL11.glClipPlane(GL11.GL_CLIP_PLANE0, CLIP_PLANE_BUF);
-        GL11.glEnable(GL11.GL_CLIP_PLANE0);
-    }
-
-    private static void enableBottomClipPlane(double minY) {
-        CLIP_PLANE_BUF.clear();
-        CLIP_PLANE_BUF.put(0.0);
-        CLIP_PLANE_BUF.put(1.0);
-        CLIP_PLANE_BUF.put(0.0);
-        CLIP_PLANE_BUF.put(-minY);
-        CLIP_PLANE_BUF.flip();
-        GL11.glClipPlane(GL11.GL_CLIP_PLANE1, CLIP_PLANE_BUF);
-        GL11.glEnable(GL11.GL_CLIP_PLANE1);
-    }
-
-    private static void beginBlockVertexState() {
-        GlStateManager.glEnableClientState(GL11.GL_VERTEX_ARRAY);
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
-        GlStateManager.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.lightmapTexUnit);
-        GlStateManager.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
-        GlStateManager.glEnableClientState(GL11.GL_COLOR_ARRAY);
-    }
-
-    private static void endBlockVertexState() {
-        OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
-        GlStateManager.glDisableClientState(GL11.GL_VERTEX_ARRAY);
-        GlStateManager.glDisableClientState(GL11.GL_COLOR_ARRAY);
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
-        GlStateManager.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-        GlStateManager.resetColor();
-    }
-
-    private static void drawSolidBox(
-            double bx, double by, double bz, double expand, float r, float g, float b, float a) {
-        double x0 = bx - expand, y0 = by - expand, z0 = bz - expand;
-        double x1 = bx + 1.0 + expand, y1 = by + 1.0 + expand, z1 = bz + 1.0 + expand;
-
-        Tessellator tess = Tessellator.getInstance();
-        BufferBuilder buf = tess.getBuffer();
-        buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        buf.pos(x0, y0, z0).color(r, g, b, a).endVertex();
-        buf.pos(x0, y0, z1).color(r, g, b, a).endVertex();
-        buf.pos(x0, y1, z1).color(r, g, b, a).endVertex();
-        buf.pos(x0, y1, z0).color(r, g, b, a).endVertex();
-
-        buf.pos(x1, y0, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z1).color(r, g, b, a).endVertex();
-        buf.pos(x1, y0, z1).color(r, g, b, a).endVertex();
-
-        buf.pos(x0, y0, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y0, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y0, z1).color(r, g, b, a).endVertex();
-        buf.pos(x0, y0, z1).color(r, g, b, a).endVertex();
-
-        buf.pos(x0, y1, z0).color(r, g, b, a).endVertex();
-        buf.pos(x0, y1, z1).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z1).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z0).color(r, g, b, a).endVertex();
-
-        buf.pos(x0, y0, z0).color(r, g, b, a).endVertex();
-        buf.pos(x0, y1, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y0, z0).color(r, g, b, a).endVertex();
-
-        buf.pos(x0, y0, z1).color(r, g, b, a).endVertex();
-        buf.pos(x1, y0, z1).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z1).color(r, g, b, a).endVertex();
-        buf.pos(x0, y1, z1).color(r, g, b, a).endVertex();
-        tess.draw();
-    }
-
-    private static void drawWireframeBox(
-            double minX,
-            double minY,
-            double minZ,
-            double maxX,
-            double maxY,
-            double maxZ,
-            double expand,
-            float r,
-            float g,
-            float b,
-            float a,
-            float lineWidth) {
-        double x0 = minX - expand, y0 = minY - expand, z0 = minZ - expand;
-        double x1 = maxX + expand, y1 = maxY + expand, z1 = maxZ + expand;
-
-        GlStateManager.glLineWidth(lineWidth);
-        Tessellator tess = Tessellator.getInstance();
-        BufferBuilder buf = tess.getBuffer();
-        buf.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
-        line(buf, x0, y0, z0, x1, y0, z0, r, g, b, a);
-        line(buf, x1, y0, z0, x1, y0, z1, r, g, b, a);
-        line(buf, x1, y0, z1, x0, y0, z1, r, g, b, a);
-        line(buf, x0, y0, z1, x0, y0, z0, r, g, b, a);
-        line(buf, x0, y1, z0, x1, y1, z0, r, g, b, a);
-        line(buf, x1, y1, z0, x1, y1, z1, r, g, b, a);
-        line(buf, x1, y1, z1, x0, y1, z1, r, g, b, a);
-        line(buf, x0, y1, z1, x0, y1, z0, r, g, b, a);
-        line(buf, x0, y0, z0, x0, y1, z0, r, g, b, a);
-        line(buf, x1, y0, z0, x1, y1, z0, r, g, b, a);
-        line(buf, x1, y0, z1, x1, y1, z1, r, g, b, a);
-        line(buf, x0, y0, z1, x0, y1, z1, r, g, b, a);
-        tess.draw();
-        GlStateManager.glLineWidth(1.0F);
-    }
-
-    private static void line(
-            BufferBuilder buf,
-            double x0,
-            double y0,
-            double z0,
-            double x1,
-            double y1,
-            double z1,
-            float r,
-            float g,
-            float b,
-            float a) {
-        buf.pos(x0, y0, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z1).color(r, g, b, a).endVertex();
     }
 
     private static int getCurrentProgramSafe() {

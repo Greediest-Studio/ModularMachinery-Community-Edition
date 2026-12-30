@@ -3,6 +3,7 @@ package com.shiver.mmceu.api.hatch;
 import com.shiver.mmceu.api.resource.ResourceType;
 import java.util.List;
 import javax.annotation.Nullable;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
@@ -45,4 +46,10 @@ public interface HatchBehavior {
     }
 
     default <H> void collectResourceHandlers(HatchContext ctx, ResourceType<?, ?, H> type, List<H> out) {}
+
+    default void appendGuiStatus(HatchContext ctx, NBTTagCompound tag) {}
+
+    default boolean handleGuiAction(HatchContext ctx, @Nullable EntityPlayerMP player, HatchGuiAction action) {
+        return false;
+    }
 }

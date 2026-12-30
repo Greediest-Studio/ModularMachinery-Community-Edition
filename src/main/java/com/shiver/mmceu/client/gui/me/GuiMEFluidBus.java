@@ -1,22 +1,18 @@
 package com.shiver.mmceu.client.gui.me;
 
-import com.shiver.mmceu.client.gui.container.HatchAction;
 import com.shiver.mmceu.client.gui.container.HatchContainer;
 import com.shiver.mmceu.core.config.MMCEUConfig;
-import com.shiver.mmceu.core.network.MMCEUNetwork;
-import java.io.IOException;
-import java.util.Collections;
+import javax.annotation.Nullable;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.I18n;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidUtil;
 
-public final class GuiMEFluidBus extends GuiMETankBus {
+public final class GuiMEFluidBus extends GuiMETankBus<FluidStack> {
     public GuiMEFluidBus(HatchContainer container) {
         super(container);
     }
@@ -26,29 +22,28 @@ public final class GuiMEFluidBus extends GuiMETankBus {
             return;
         }
         ItemStack copy = stack.copy();
-        int defaultTarget = Math.max(1, MMCEUConfig.current.hatches.meFluidBusDefaultTarget);
-        int target =
-                copy.isEmpty() ? 0 : Math.min(defaultTarget, container.hatch().maxFilterTarget());
+        int target = copy.isEmpty()
+                ? 0
+                : Math.min(Math.max(1, defaultTarget()), container.hatch().maxFilterTarget());
         if (!copy.isEmpty()) {
             copy.setCount(1);
         }
-        container.syncedData().removeTag("FluidFilter" + index);
-        container.syncedData().removeTag("FluidFilterAmt" + index);
-        container.filters.drop(
-                index, copy.isEmpty() ? null : copy, copy.isEmpty() ? "" : copy.getDisplayName(), target);
-        MMCEUNetwork.CHANNEL.sendToServer(
-                new HatchAction(container.windowId, HatchAction.Kind.TEMPLATE, index, target, copy));
+        sendGhostTemplate(index, "FluidFilter", copy, copy.isEmpty() ? "" : copy.getDisplayName(), target);
     }
 
-    private void drawFluidIcon(FluidStack stack, int x, int y, int h) {
-        Fluid fluid = stack.getFluid();
-        net.minecraft.util.ResourceLocation still = fluid.getStill(stack);
-        TextureAtlasSprite sprite =
-                still == null ? null : mc.getTextureMapBlocks().getAtlasSprite(still.toString());
-        drawIcon(sprite, fluid.getColor(stack), x, y, h);
+    @Override
+    protected String titleKey() {
+        return output ? "gui.mefluidoutputbus.title" : "gui.mefluidinputbus.title";
     }
 
-    private FluidStack configuredFluid(int index) {
+    @Override
+    protected int defaultTarget() {
+        return MMCEUConfig.current.hatches.meFluidBusDefaultTarget;
+    }
+
+    @Override
+    @Nullable
+    protected FluidStack configuredResource(int index) {
         NBTTagCompound data = container.syncedData();
         String name = data.getString("FluidFilter" + index);
         Fluid fluid = name.isEmpty() ? null : FluidRegistry.getFluid(name);
@@ -62,97 +57,38 @@ public final class GuiMEFluidBus extends GuiMETankBus {
     }
 
     @Override
-    protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
-        int idx = configSlotAt(mouseX, mouseY);
-        if (idx >= 0) {
-            if (mouseButton == 1) {
-                dropGhost(idx, ItemStack.EMPTY);
-                return;
-            }
-            ItemStack carried = mc.player.inventory.getItemStack();
-            if (!carried.isEmpty() && FluidUtil.getFluidContained(carried) != null) {
-                dropGhost(idx, carried);
-                return;
-            }
-        }
-        super.mouseClicked(mouseX, mouseY, mouseButton);
+    @Nullable
+    protected FluidStack tankResource(NBTTagCompound data, int index, long amount) {
+        String name = data.getString("Fluid" + index);
+        Fluid fluid = name.isEmpty() ? null : FluidRegistry.getFluid(name);
+        return fluid == null || amount <= 0 ? null : new FluidStack(fluid, (int) Math.min(Integer.MAX_VALUE, amount));
     }
 
     @Override
-    protected void renderHoveredToolTip(int mouseX, int mouseY) {
-        if (output && flushBtn != null && flushBtn.isMouseOver()) {
-            drawHoveringText(
-                    Collections.singletonList(I18n.format("gui.mepatternprovider.return_items")), mouseX, mouseY);
-            return;
-        }
-        int rx = mouseX - guiLeft;
-        int ry = mouseY - guiTop;
-        NBTTagCompound data = container.syncedData();
-        for (int i = 0; i < TANKS; i++) {
-            int sx = 8 + i * 18;
-            if (rx >= sx && rx < sx + 16 && ry >= tankY && ry < tankY + 68) {
-                long amount = data.getLong("Amount" + i);
-                long cap = data.getLong("Capacity" + i);
-                String name = data.getString("Fluid" + i);
-                Fluid fluid = name.isEmpty() ? null : FluidRegistry.getFluid(name);
-                String text = fluid != null && amount > 0
-                        ? fluid.getLocalizedName(new FluidStack(fluid, (int) Math.min(Integer.MAX_VALUE, amount)))
-                                + ": " + formatNumber(amount) + " mB"
-                        : I18n.format("tooltip.fluidhatch.empty")
-                                + (cap > 0 ? " (0 / " + formatNumber(cap) + " mB)" : "");
-                drawHoveringText(Collections.singletonList(text), mouseX, mouseY);
-                return;
-            }
-            if (!output && rx >= sx && rx < sx + 16 && ry >= 35 && ry < 51) {
-                FluidStack filter = configuredFluid(i);
-                if (filter != null) {
-                    drawHoveringText(
-                            Collections.singletonList(
-                                    filter.getLocalizedName() + ": " + formatNumber(container.filterTarget(i)) + " mB"),
-                            mouseX,
-                            mouseY);
-                    return;
-                }
-            }
-        }
-        super.renderHoveredToolTip(mouseX, mouseY);
+    protected String localizedName(FluidStack resource) {
+        return resource.getLocalizedName();
     }
 
     @Override
-    protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
-        super.drawGuiContainerForegroundLayer(mouseX, mouseY);
-        fontRenderer.drawString(
-                I18n.format(output ? "gui.mefluidoutputbus.title" : "gui.mefluidinputbus.title"),
-                8,
-                output ? 8 : 6,
-                0x404040);
-        fontRenderer.drawString(I18n.format("container.inventory"), 8, output ? ySize - 104 : ySize - 93, 0x404040);
+    protected void drawResourceIcon(FluidStack stack, int x, int y, int height) {
+        Fluid fluid = stack.getFluid();
+        ResourceLocation still = fluid.getStill(stack);
+        TextureAtlasSprite sprite =
+                still == null ? null : mc.getTextureMapBlocks().getAtlasSprite(still.toString());
+        drawIcon(sprite, fluid.getColor(stack), x, y, height);
+    }
 
-        NBTTagCompound data = container.syncedData();
-        for (int i = 0; i < TANKS; i++) {
-            int sx = 8 + i * 18;
-            if (!output) {
-                FluidStack filter = configuredFluid(i);
-                if (filter != null) {
-                    drawFluidIcon(filter, sx, 35, 16);
-                    drawTarget(i, sx);
-                }
-            }
-            long amount = data.getLong("Amount" + i);
-            long rawCap = data.getLong("Capacity" + i);
-            long visualCap = rawCap >= Integer.MAX_VALUE
-                    ? (!output && container.filterTarget(i) > 0
-                            ? container.filterTarget(i)
-                            : Math.max(amount, (long) Math.max(1, MMCEUConfig.current.hatches.meFluidBusDefaultTarget)))
-                    : Math.max(1L, rawCap);
-            String name = data.getString("Fluid" + i);
-            Fluid fluid = name.isEmpty() ? null : FluidRegistry.getFluid(name);
-            if (fluid != null && amount > 0) {
-                FluidStack fs = new FluidStack(fluid, (int) Math.min(Integer.MAX_VALUE, amount));
-                int h = Math.max(
-                        1, MathHelper.ceil(MathHelper.clamp((float) amount / (float) visualCap, 0F, 1F) * 68F));
-                drawFluidIcon(fs, sx, tankY + 68 - h, h);
-            }
+    @Override
+    protected void clearConfigSlot(int index) {
+        dropGhost(index, ItemStack.EMPTY);
+    }
+
+    @Override
+    protected boolean tryDropCarriedItem(int index, ItemStack carried) {
+        if (!carried.isEmpty() && FluidUtil.getFluidContained(carried) != null) {
+            dropGhost(index, carried);
+            return true;
         }
+        return false;
     }
 }

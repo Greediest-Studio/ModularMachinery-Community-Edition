@@ -8,11 +8,15 @@ import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.compat.ae2.MEGridNodeBehavior;
 import com.shiver.mmceu.compat.ae2.bus.MEHatchTransferBehavior;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
+import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import javax.annotation.Nullable;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.fluids.FluidStack;
 
 public final class MEPatternProviderBehavior implements HatchBehavior, IsolatedSlotProvider {
@@ -244,6 +248,71 @@ public final class MEPatternProviderBehavior implements HatchBehavior, IsolatedS
         state.onMachineCompleted();
         if (table.isEmpty() && state.mode() != PatternBlockingStateMachine.Mode.ISOLATED) {
             state.onBuffersEmpty();
+        }
+    }
+
+    @Override
+    public void appendGuiStatus(HatchContext ctx, NBTTagCompound tag) {
+        tag.setInteger("PatternMode", state.mode().ordinal());
+        tag.setBoolean("PatternReturning", state.returning());
+        NBTTagList cachedItems = new NBTTagList();
+        NBTTagList cachedFluids = new NBTTagList();
+        NBTTagList cachedGases = new NBTTagList();
+        appendCachedItems(table.existingItems(), cachedItems);
+        appendCachedFluids(table.existingFluids(), cachedFluids);
+        if (table.existingGases() != null) {
+            table.existingGases().appendCachedGases(cachedGases, 128);
+        }
+        for (int i = 0; i < table.size(); i++) {
+            PatternSlotTable.SlotBuffer buf = table.get(i);
+            if (buf != null) {
+                appendCachedItems(buf.itemStorage(), cachedItems);
+                appendCachedFluids(buf.fluidStorage(), cachedFluids);
+                if (buf.gasStorage() != null && cachedGases.tagCount() < 128) {
+                    buf.gasStorage().appendCachedGases(cachedGases, 128);
+                }
+            }
+        }
+        if (!cachedItems.isEmpty()) {
+            tag.setTag("CachedItems", cachedItems);
+        }
+        if (!cachedFluids.isEmpty()) {
+            tag.setTag("CachedFluids", cachedFluids);
+        }
+        if (!cachedGases.isEmpty()) {
+            tag.setTag("CachedGases", cachedGases);
+        }
+    }
+
+    private static void appendCachedItems(@Nullable FlatItemStorage inv, NBTTagList out) {
+        if (inv == null) {
+            return;
+        }
+        for (int i = 0; i < inv.getSlots() && out.tagCount() < 128; i++) {
+            ItemStack stack = inv.getSlotDirect(i);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            NBTTagCompound entry = stack.writeToNBT(new NBTTagCompound());
+            entry.setByte("Count", (byte) 1);
+            entry.setInteger("RealCount", stack.getCount());
+            out.appendTag(entry);
+        }
+    }
+
+    private static void appendCachedFluids(@Nullable FlatFluidStorage tanks, NBTTagList out) {
+        if (tanks == null) {
+            return;
+        }
+        for (int i = 0; i < tanks.getTankCount() && out.tagCount() < 128; i++) {
+            FluidStack fluid = tanks.getTankDirect(i);
+            if (fluid == null || fluid.amount <= 0) {
+                continue;
+            }
+            NBTTagCompound entry = new NBTTagCompound();
+            entry.setString("FluidName", fluid.getFluid().getName());
+            entry.setInteger("Amount", fluid.amount);
+            out.appendTag(entry);
         }
     }
 

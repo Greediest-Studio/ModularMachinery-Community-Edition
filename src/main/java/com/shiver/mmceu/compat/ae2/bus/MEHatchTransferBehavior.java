@@ -1,6 +1,7 @@
 package com.shiver.mmceu.compat.ae2.bus;
 
 import com.shiver.mmceu.api.hatch.HatchContext;
+import com.shiver.mmceu.api.hatch.HatchGuiAction;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.compat.ae2.MEGridNodeBehavior;
@@ -12,6 +13,7 @@ import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import javax.annotation.Nullable;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.fluids.FluidStack;
@@ -143,6 +145,50 @@ public final class MEHatchTransferBehavior implements MEFlushable {
                 configured |= fluidFilters.getTankDirect(i) != null;
             }
         }
+    }
+
+    @Override
+    public void appendGuiStatus(HatchContext ctx, NBTTagCompound tag) {
+        if (fluidFilters != null) {
+            for (int i = 0; i < fluidFilters.getTankCount(); i++) {
+                FluidStack filter = fluidFilters.getTankDirect(i);
+                if (filter == null) {
+                    continue;
+                }
+                tag.setString("FluidFilter" + i, filter.getFluid().getName());
+                tag.setInteger("FluidFilterAmt" + i, filter.amount);
+                if (filter.tag != null) {
+                    tag.setTag("FluidFilterTag" + i, filter.tag.copy());
+                }
+            }
+        }
+        if (ctx.spec().role() == HatchRole.OUTPUT) {
+            tag.setInteger("MEOutputStackSize", outputMaxStackSize);
+        }
+    }
+
+    @Override
+    public boolean handleGuiAction(HatchContext ctx, @Nullable EntityPlayerMP player, HatchGuiAction action) {
+        if (action.type() != HatchGuiAction.Type.TANK_SCROLL
+                || fluidFilters == null
+                || ctx.spec().role() != HatchRole.INPUT) {
+            return false;
+        }
+        int index = action.index();
+        int steps = action.amount();
+        if (index < 0
+                || index >= fluidFilters.getTankCount()
+                || (steps != 1 && steps != -1 && steps != 10 && steps != -10)) {
+            return false;
+        }
+        FluidStack filter = fluidFilters.getTankDirect(index);
+        if (filter == null) {
+            return false;
+        }
+        int target = HatchGuiAction.adjustMillibuckets(filter.amount, steps, Math.abs(steps) == 10);
+        ctx.updateFilterTarget(index, target);
+        setFluidFilter(index, new FluidStack(filter, target));
+        return true;
     }
 
     @Override

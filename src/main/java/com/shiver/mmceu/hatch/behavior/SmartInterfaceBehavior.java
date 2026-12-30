@@ -2,8 +2,11 @@ package com.shiver.mmceu.hatch.behavior;
 
 import com.shiver.mmceu.api.hatch.HatchBehavior;
 import com.shiver.mmceu.api.hatch.HatchContext;
+import com.shiver.mmceu.api.hatch.HatchGuiAction;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import java.util.Objects;
+import javax.annotation.Nullable;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 
 public final class SmartInterfaceBehavior implements HatchBehavior {
@@ -52,6 +55,54 @@ public final class SmartInterfaceBehavior implements HatchBehavior {
         value = number;
         if (host != null) {
             host.notifyContentChanged(ResourceMask.CONTROL);
+        }
+    }
+
+    @Override
+    public void appendGuiStatus(HatchContext ctx, NBTTagCompound tag) {
+        tag.setString("SmartType", typeKey == null ? "" : typeKey);
+        tag.setDouble("SmartValue", value);
+        tag.setString("Value", typeKey + "  " + value);
+    }
+
+    @Override
+    public boolean handleGuiAction(HatchContext ctx, @Nullable EntityPlayerMP player, HatchGuiAction action) {
+        switch (action.type()) {
+            case SET_SMART_VALUE -> {
+                float decoded = action.floatValue();
+                if (Float.isFinite(decoded)) {
+                    set(typeKey, decoded);
+                }
+                return true;
+            }
+            case SET_TEXT -> {
+                String safe = action.text().trim();
+                if (action.index() == 0) {
+                    setTypeKey(safe);
+                } else if (action.index() == 1) {
+                    try {
+                        float parsed = Float.parseFloat(safe);
+                        if (Float.isFinite(parsed)) {
+                            set(typeKey, parsed);
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+                return true;
+            }
+            case CONTROL_EXACT, CONTROL_STEP -> {
+                if (ctx.behavior(GroupInputBehavior.class) != null) {
+                    return false;
+                }
+                float next = action.type() == HatchGuiAction.Type.CONTROL_EXACT
+                        ? (float) action.amount()
+                        : value + action.amount();
+                set(typeKey, next);
+                return true;
+            }
+            default -> {
+                return false;
+            }
         }
     }
 

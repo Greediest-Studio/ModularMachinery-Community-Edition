@@ -164,4 +164,26 @@ public class PreviewRenderMathTest {
         holder.dispose();
         assertTrue(holder.isEmpty());
     }
+
+    @Test
+    public void sharedTesrBudgetSelectionFiltersAndSortsNearestFirst() {
+        PreviewCamera camera = new PreviewCamera();
+        camera.fitToBounds(new BlockPos(0, 0, 0), new BlockPos(15, 15, 15), true);
+        float[] proj = new float[16];
+        float[] mv = new float[16];
+        camera.computeMatrices(800, 600, proj, mv);
+        PreviewFrustum frustum = new PreviewFrustum();
+        frustum.extract(proj, mv);
+
+        BlockPos near = new BlockPos(8, 8, 8);
+        BlockPos mid = new BlockPos(2, 2, 2);
+        BlockPos far = new BlockPos(15, 15, 15);
+        BlockPos outside = new BlockPos(5000, 0, 0);
+
+        java.util.List<BlockPos> selected = PreviewGlPrimitives.selectBudgetedTesrs(
+                java.util.Arrays.asList(far, outside, mid, near), frustum, false, 8.5f, 8.5f, 8.5f, 2);
+        assertEquals(3, selected.size());
+        assertFalse(selected.contains(outside));
+        assertEquals(near, selected.get(0));
+    }
 }

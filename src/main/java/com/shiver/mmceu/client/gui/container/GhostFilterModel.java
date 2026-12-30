@@ -73,11 +73,7 @@ public final class GhostFilterModel<T> {
     }
 
     static int adjustMillibuckets(int current, int delta, boolean shift) {
-        if (current <= 0 || delta == 0) {
-            return current;
-        }
-        long next = current + Integer.signum(delta) * (shift ? 10000L : 1000L);
-        return (int) Math.min(Integer.MAX_VALUE, Math.max(1000L, next));
+        return com.shiver.mmceu.api.hatch.HatchGuiAction.adjustMillibuckets(current, delta, shift);
     }
 
     public boolean matches(int index, String query) {

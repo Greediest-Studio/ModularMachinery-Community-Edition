@@ -420,4 +420,152 @@ public class HatchGuiLayoutAndInteractionTest {
         assertEquals(
                 24, providerContainer.syncedData().getTagList("CachedItems", 10).tagCount());
     }
+
+    @Test
+    public void typedHatchActionsAndCustomBehaviorGuiHooksWorkWithoutModifyingContainer() {
+        HatchRegistry registry = new HatchRegistry();
+        BuiltinHatches.registerAll(registry);
+
+        TileHatchStatic parallel = new TileHatchStatic(registry.getById("mmceu:parallel_controller_normal"));
+        HatchContainer parallelPanel = new HatchContainer(parallel, new InventoryPlayer(null));
+        parallelPanel.change(HatchAction.Kind.SET_PARALLEL, 0, 3, ItemStack.EMPTY);
+        assertEquals(3, parallelPanel.status().getInteger("Parallel"));
+
+        TileHatchStatic smart = new TileHatchStatic(registry.getById("mmceu:smart_interface"));
+        HatchContainer smartPanel = new HatchContainer(smart, new InventoryPlayer(null));
+        smartPanel.change(HatchAction.Kind.SET_GROUP_ID, 0, 11, ItemStack.EMPTY);
+        smartPanel.change(HatchAction.Kind.SET_GROUP_ISOLATED, 0, 1, ItemStack.EMPTY);
+        smartPanel.change(HatchAction.Kind.SET_SMART_VALUE, 0, Float.floatToRawIntBits(7.25f), ItemStack.EMPTY);
+        NBTTagCompound smartStatus = smartPanel.status();
+        assertEquals(11, smartStatus.getInteger("GroupId"));
+        assertTrue(smartStatus.getBoolean("GroupIsolated"));
+        assertEquals(7.25, smartStatus.getDouble("SmartValue"), 1e-5);
+
+        for (HatchAction packet : new HatchAction[] {
+            HatchAction.setParallel(4, 3),
+            HatchAction.setGroupId(4, 11),
+            HatchAction.setGroupIsolated(4, true),
+            HatchAction.setSmartValue(4, 7.25f),
+            HatchAction.interactTank(4),
+            HatchAction.scrollTank(4, 2, -10)
+        }) {
+            io.netty.buffer.ByteBuf wire = io.netty.buffer.Unpooled.buffer();
+            try {
+                packet.toBytes(wire);
+                HatchAction decoded = new HatchAction();
+                decoded.fromBytes(wire);
+            } finally {
+                wire.release();
+            }
+        }
+
+        final int[] customValue = {5};
+        HatchSpec customSpec = HatchSpec.builder("custom_gui_behavior")
+                .role(HatchRole.INPUT)
+                .guiSchema(HatchGuiSchema.singleBarWithHeader())
+                .behavior(() -> new com.shiver.mmceu.api.hatch.HatchBehavior() {
+                    @Override
+                    public void appendGuiStatus(com.shiver.mmceu.api.hatch.HatchContext ctx, NBTTagCompound tag) {
+                        tag.setInteger("CustomLevel", customValue[0]);
+                    }
+
+                    @Override
+                    public boolean handleGuiAction(
+                            com.shiver.mmceu.api.hatch.HatchContext ctx,
+                            net.minecraft.entity.player.EntityPlayerMP player,
+                            com.shiver.mmceu.api.hatch.HatchGuiAction action) {
+                        if (action.type() == com.shiver.mmceu.api.hatch.HatchGuiAction.Type.SET_PARALLEL) {
+                            customValue[0] = action.amount();
+                            return true;
+                        }
+                        return false;
+                    }
+                })
+                .build();
+        HatchContainer customPanel = new HatchContainer(new TileHatchStatic(customSpec), new InventoryPlayer(null));
+        assertEquals(5, customPanel.status().getInteger("CustomLevel"));
+        customPanel.change(HatchAction.Kind.SET_PARALLEL, 0, 42, ItemStack.EMPTY);
+        assertEquals(42, customPanel.status().getInteger("CustomLevel"));
+    }
+
+    @Test
+    public void multiStorageGuiStatusKeepsPrimaryTankAndGasGaugeAndSingleTankInteract() {
+        final int[] interactCalls = {0, 0};
+        HatchSpec multiFluid = HatchSpec.builder("multi_fluid_primary")
+                .role(HatchRole.INPUT)
+                .guiSchema(HatchGuiSchema.singleFluidTank())
+                .behavior(StorageBehaviors.fluids(1, 1000, true))
+                .behavior(StorageBehaviors.fluids(1, 9000, true).internalOnly())
+                .behavior(() -> new com.shiver.mmceu.api.hatch.HatchBehavior() {
+                    @Override
+                    public boolean handleGuiAction(
+                            com.shiver.mmceu.api.hatch.HatchContext ctx,
+                            net.minecraft.entity.player.EntityPlayerMP player,
+                            com.shiver.mmceu.api.hatch.HatchGuiAction action) {
+                        if (action.type() == com.shiver.mmceu.api.hatch.HatchGuiAction.Type.TANK_INTERACT) {
+                            interactCalls[0]++;
+                            return true;
+                        }
+                        return false;
+                    }
+                })
+                .behavior(() -> new com.shiver.mmceu.api.hatch.HatchBehavior() {
+                    @Override
+                    public boolean handleGuiAction(
+                            com.shiver.mmceu.api.hatch.HatchContext ctx,
+                            net.minecraft.entity.player.EntityPlayerMP player,
+                            com.shiver.mmceu.api.hatch.HatchGuiAction action) {
+                        if (action.type() == com.shiver.mmceu.api.hatch.HatchGuiAction.Type.TANK_INTERACT) {
+                            interactCalls[1]++;
+                            return true;
+                        }
+                        return false;
+                    }
+                })
+                .build();
+        TileHatchStatic multiTile = new TileHatchStatic(multiFluid);
+        HatchContainer multiPanel = new HatchContainer(multiTile, new InventoryPlayer(null));
+        NBTTagCompound multiStatus = multiPanel.status();
+        assertEquals(1000L, multiStatus.getLong("Capacity0"));
+        multiPanel.change(HatchAction.Kind.TANK_INTERACT, 0, 0, ItemStack.EMPTY);
+        assertEquals(1, interactCalls[0]);
+        assertEquals(0, interactCalls[1]);
+
+        mekanism.api.gas.Gas o2 = mekanism.api.gas.GasRegistry.getGas("mmceu_gauge_o2");
+        if (o2 == null) {
+            o2 = mekanism.api.gas.GasRegistry.register(new mekanism.api.gas.Gas("mmceu_gauge_o2", 0xDDEEFF));
+        }
+        HatchSpec gasGaugeSpec = HatchSpec.builder("gas_header_bar")
+                .role(HatchRole.INPUT)
+                .guiSchema(HatchGuiSchema.singleBarWithHeader())
+                .behavior(com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin.gasStorage(1, 4000, true))
+                .build();
+        TileHatchStatic gasTile = new TileHatchStatic(gasGaugeSpec);
+        gasTile.findStorageHandler(com.shiver.mmceu.compat.mekanism.FlatGasStorage.class)
+                .fill(o2, 750, true);
+        NBTTagCompound gasStatus = new HatchContainer(gasTile, new InventoryPlayer(null)).status();
+        assertEquals(750L, gasStatus.getLong("Amount"));
+        assertEquals(4000L, gasStatus.getLong("Capacity"));
+        assertEquals("mmceu_gauge_o2", gasStatus.getString("Unit"));
+        assertEquals("mmceu_gauge_o2", gasStatus.getString("Gas0"));
+        assertEquals(750L, gasStatus.getLong("Amount0"));
+        assertEquals(4000L, gasStatus.getLong("Capacity0"));
+
+        HatchSpec gasBeforeFluidSpec = HatchSpec.builder("gas_before_fluid")
+                .role(HatchRole.INPUT)
+                .guiSchema(HatchGuiSchema.singleFluidTank())
+                .behavior(com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin.gasStorage(1, 4000, true))
+                .behavior(StorageBehaviors.fluids(1, 1000, true))
+                .build();
+        TileHatchStatic gasBeforeFluid = new TileHatchStatic(gasBeforeFluidSpec);
+        gasBeforeFluid
+                .findStorageHandler(com.shiver.mmceu.hatch.storage.FlatFluidStorage.class)
+                .fill(
+                        new net.minecraftforge.fluids.FluidStack(net.minecraftforge.fluids.FluidRegistry.WATER, 1000),
+                        true);
+        NBTTagCompound fluidStatus = new HatchContainer(gasBeforeFluid, new InventoryPlayer(null)).status();
+        assertEquals("water", fluidStatus.getString("Fluid0"));
+        assertEquals(1000L, fluidStatus.getLong("Amount0"));
+        assertEquals(1000L, fluidStatus.getLong("Capacity0"));
+    }
 }

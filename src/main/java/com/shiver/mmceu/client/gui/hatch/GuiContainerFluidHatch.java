@@ -39,8 +39,7 @@ public final class GuiContainerFluidHatch extends GuiContainerBase<HatchContaine
         if (mouseButton == 0 && rx >= 15 && rx <= 35 && ry >= 10 && ry <= 71) {
             ItemStack held = this.mc.player.inventory.getItemStack();
             if (!held.isEmpty() && FluidUtil.getFluidHandler(held) != null) {
-                MMCEUNetwork.CHANNEL.sendToServer(
-                        new HatchAction(container.windowId, HatchAction.Kind.CONTROL, 10, 0, ItemStack.EMPTY));
+                MMCEUNetwork.CHANNEL.sendToServer(HatchAction.interactTank(container.windowId));
             }
         }
     }

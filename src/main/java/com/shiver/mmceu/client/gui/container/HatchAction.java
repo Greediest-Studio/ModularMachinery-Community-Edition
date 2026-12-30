@@ -17,7 +17,12 @@ public final class HatchAction implements IMessage, IMessageHandler<HatchAction,
         MODE,
         CONTROL,
         TEXT,
-        TANK_SCROLL
+        TANK_SCROLL,
+        TANK_INTERACT,
+        SET_PARALLEL,
+        SET_GROUP_ID,
+        SET_GROUP_ISOLATED,
+        SET_SMART_VALUE
     }
 
     private int window, index, amount;
@@ -44,8 +49,36 @@ public final class HatchAction implements IMessage, IMessageHandler<HatchAction,
         return new HatchAction(window, Kind.TEMPLATE, index, amount, template == null ? ItemStack.EMPTY : template, "");
     }
 
+    public static HatchAction setMode(int window, boolean output) {
+        return new HatchAction(window, Kind.MODE, 0, output ? 1 : 0, ItemStack.EMPTY);
+    }
+
     public static HatchAction setText(int window, int index, String text) {
         return new HatchAction(window, Kind.TEXT, index, 0, ItemStack.EMPTY, text);
+    }
+
+    public static HatchAction scrollTank(int window, int index, int steps) {
+        return new HatchAction(window, Kind.TANK_SCROLL, index, steps, ItemStack.EMPTY);
+    }
+
+    public static HatchAction interactTank(int window) {
+        return new HatchAction(window, Kind.TANK_INTERACT, 0, 0, ItemStack.EMPTY);
+    }
+
+    public static HatchAction setParallel(int window, int value) {
+        return new HatchAction(window, Kind.SET_PARALLEL, 0, value, ItemStack.EMPTY);
+    }
+
+    public static HatchAction setGroupId(int window, int groupId) {
+        return new HatchAction(window, Kind.SET_GROUP_ID, 0, groupId, ItemStack.EMPTY);
+    }
+
+    public static HatchAction setGroupIsolated(int window, boolean isolated) {
+        return new HatchAction(window, Kind.SET_GROUP_ISOLATED, 0, isolated ? 1 : 0, ItemStack.EMPTY);
+    }
+
+    public static HatchAction setSmartValue(int window, float value) {
+        return new HatchAction(window, Kind.SET_SMART_VALUE, 0, Float.floatToRawIntBits(value), ItemStack.EMPTY);
     }
 
     @Override

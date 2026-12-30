@@ -10,7 +10,6 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
-import net.minecraft.item.ItemStack;
 import org.lwjgl.input.Keyboard;
 
 public final class GuiContainerSmartInterface extends GuiContainerBase<HatchContainer> {
@@ -79,8 +78,7 @@ public final class GuiContainerSmartInterface extends GuiContainerBase<HatchCont
             if (!Float.isFinite(val)) {
                 return;
             }
-            MMCEUNetwork.CHANNEL.sendToServer(new HatchAction(
-                    container.windowId, HatchAction.Kind.CONTROL, 2, Float.floatToRawIntBits(val), ItemStack.EMPTY));
+            MMCEUNetwork.CHANNEL.sendToServer(HatchAction.setSmartValue(container.windowId, val));
         } catch (NumberFormatException ignored) {
             textField.setText(formatValue(currentValue()));
         }

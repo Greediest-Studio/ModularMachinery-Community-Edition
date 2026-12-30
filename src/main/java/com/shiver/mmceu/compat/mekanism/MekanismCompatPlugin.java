@@ -63,7 +63,22 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
 
     public static HatchBehavior gasStorage(int tanks, int capacity, boolean oneGasOneSlot) {
         return StorageBehaviors.custom(GAS, () -> new FlatGasStorage(tanks, capacity, oneGasOneSlot), CODEC)
-                .internalOnly();
+                .internalOnly()
+                .withGuiStatus((gasStorage, tag) -> {
+                    if (!tag.hasKey("TankCount")) {
+                        tag.setInteger("TankCount", gasStorage.getTankCount());
+                    }
+                    for (int i = 0; i < gasStorage.getTankCount(); i++) {
+                        GasStack gs = gasStorage.getTank(i);
+                        if (gs != null && gs.getGas() != null && gs.amount > 0) {
+                            tag.setLong("Capacity" + i, gasStorage.getCapacity());
+                            tag.setString("Gas" + i, gs.getGas().getName());
+                            tag.setLong("Amount" + i, gs.amount);
+                        } else if (!tag.hasKey("Capacity" + i)) {
+                            tag.setLong("Capacity" + i, gasStorage.getCapacity());
+                        }
+                    }
+                });
     }
 
     public static HatchBehavior gasCapability() {

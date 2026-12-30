@@ -4,13 +4,12 @@ import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
-import com.shiver.mmceu.client.preview.render.SectionMeshCompiler;
+import com.shiver.mmceu.client.preview.render.PreviewMeshBuffers;
 import com.shiver.mmceu.client.preview.render.SectionMeshData;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -22,8 +21,6 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BlockRendererDispatcher;
 import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.init.Blocks;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
@@ -58,19 +55,9 @@ public final class WorldSectionCompiler {
     private static final float LINE_ALPHA = 0.95f;
     private static final double OVERLAY_EXPAND = 0.002;
 
-    private static final BlockRenderLayer[] LAYERS = BlockRenderLayer.values();
-    private static final int TRANSLUCENT_IDX = BlockRenderLayer.TRANSLUCENT.ordinal();
-    private static final int BLOCK_VERTEX_BYTES = DefaultVertexFormats.BLOCK.getSize();
-    private static final int BLOCK_ALPHA_OFFSET = 15;
-    private static final int INIT_BUILDER_INTS = 4096;
-    private static final int MAX_RETAINED_BYTES = 4 * 1024 * 1024;
+    private static final int LAYER_COUNT = PreviewMeshBuffers.LAYERS.length;
     private static final int MAX_OVERLAY_QUADS = 48_000;
     private static final int MAX_OVERLAY_LINES = 64_000;
-
-    private static final ThreadLocal<BufferBuilder[]> WORKER_BUILDERS =
-            ThreadLocal.withInitial(() -> new BufferBuilder[LAYERS.length]);
-    private static final ThreadLocal<BufferBuilder[]> OVERLAY_BUILDERS =
-            ThreadLocal.withInitial(() -> new BufferBuilder[2]);
 
     private WorldSectionCompiler() {}
 
@@ -301,7 +288,7 @@ public final class WorldSectionCompiler {
             boolean verifyAgainstWorld,
             int generation,
             @Nonnull AtomicInteger activeGeneration) {
-        if (isCancelled(generation, activeGeneration)) {
+        if (PreviewMeshBuffers.isCancelled(generation, activeGeneration)) {
             return null;
         }
         PreviewSubChunk section = grid.getSectionByGridIndex(sectionGridIndex);
@@ -316,9 +303,9 @@ public final class WorldSectionCompiler {
         }
 
         BlockRendererDispatcher dispatcher = Minecraft.getMinecraft().getBlockRendererDispatcher();
-        BufferBuilder[] builders = WORKER_BUILDERS.get();
-        boolean[] activeLayers = new boolean[LAYERS.length];
-        int[] savedVerts = new int[LAYERS.length];
+        BufferBuilder[] builders = PreviewMeshBuffers.blockBuilders();
+        boolean[] activeLayers = new boolean[LAYER_COUNT];
+        int[] savedVerts = new int[LAYER_COUNT];
         List<BlockPos> tesrPositions = null;
         List<BlockPos> fallbacks = null;
         BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
@@ -353,8 +340,8 @@ public final class WorldSectionCompiler {
                     int bit = Long.numberOfTrailingZeros(mask);
                     mask &= (mask - 1L);
 
-                    if ((++checked & 63) == 0 && isCancelled(generation, activeGeneration)) {
-                        abortBuilders(builders, activeLayers);
+                    if ((++checked & 63) == 0 && PreviewMeshBuffers.isCancelled(generation, activeGeneration)) {
+                        PreviewMeshBuffers.abortBuilders(builders, activeLayers);
                         return null;
                     }
 
@@ -436,7 +423,7 @@ public final class WorldSectionCompiler {
                     PreviewSubChunk.TileRecord tileRec = section.getTileRecordByIndex(idx);
                     if (tileRec != null) {
                         TileEntity te = tileRec.getTileEntity();
-                        if (te != null && !(te instanceof TileController) && hasTesrSafe(te)) {
+                        if (te != null && !(te instanceof TileController) && PreviewMeshBuffers.hasTesrSafe(te)) {
                             if (tesrPositions == null) {
                                 tesrPositions = new ArrayList<>(4);
                             }
@@ -456,7 +443,8 @@ public final class WorldSectionCompiler {
                     }
 
                     mutablePos.setPos(gx, gy, gz);
-                    if (!emitBlock(dispatcher, blockAccess, state, mutablePos, builders, activeLayers, savedVerts)) {
+                    if (!PreviewMeshBuffers.emitBlock(
+                            dispatcher, blockAccess, state, mutablePos, builders, activeLayers, savedVerts)) {
                         if (fallbacks == null) {
                             fallbacks = new ArrayList<>(4);
                         }
@@ -468,12 +456,12 @@ public final class WorldSectionCompiler {
             ForgeHooksClient.setRenderLayer(prevLayer);
         }
 
-        if (isCancelled(generation, activeGeneration)) {
-            abortBuilders(builders, activeLayers);
+        if (PreviewMeshBuffers.isCancelled(generation, activeGeneration)) {
+            PreviewMeshBuffers.abortBuilders(builders, activeLayers);
             return null;
         }
 
-        SectionMeshData blockMesh = finishToMeshData(
+        SectionMeshData blockMesh = PreviewMeshBuffers.finishToMeshData(
                 sectionGridIndex,
                 generation,
                 builders,
@@ -513,7 +501,7 @@ public final class WorldSectionCompiler {
             boolean verifyAgainstWorld,
             int generation,
             @Nonnull AtomicInteger activeGeneration) {
-        if (isCancelled(generation, activeGeneration)) {
+        if (PreviewMeshBuffers.isCancelled(generation, activeGeneration)) {
             return null;
         }
         int ly = targetGridY & PreviewSubChunk.SECTION_MASK;
@@ -525,9 +513,9 @@ public final class WorldSectionCompiler {
         int endWord = startWord + 4;
 
         BlockRendererDispatcher dispatcher = Minecraft.getMinecraft().getBlockRendererDispatcher();
-        BufferBuilder[] builders = WORKER_BUILDERS.get();
-        boolean[] activeLayers = new boolean[LAYERS.length];
-        int[] savedVerts = new int[LAYERS.length];
+        BufferBuilder[] builders = PreviewMeshBuffers.blockBuilders();
+        boolean[] activeLayers = new boolean[LAYER_COUNT];
+        int[] savedVerts = new int[LAYER_COUNT];
         List<BlockPos> tesrPositions = null;
         List<BlockPos> fallbacks = null;
         BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
@@ -560,8 +548,8 @@ public final class WorldSectionCompiler {
                     int bit = Long.numberOfTrailingZeros(mask);
                     mask &= (mask - 1L);
 
-                    if ((++checked & 63) == 0 && isCancelled(generation, activeGeneration)) {
-                        abortBuilders(builders, activeLayers);
+                    if ((++checked & 63) == 0 && PreviewMeshBuffers.isCancelled(generation, activeGeneration)) {
+                        PreviewMeshBuffers.abortBuilders(builders, activeLayers);
                         return null;
                     }
 
@@ -635,7 +623,7 @@ public final class WorldSectionCompiler {
                     PreviewSubChunk.TileRecord tileRec = section.getTileRecordByIndex(idx);
                     if (tileRec != null) {
                         TileEntity te = tileRec.getTileEntity();
-                        if (te != null && !(te instanceof TileController) && hasTesrSafe(te)) {
+                        if (te != null && !(te instanceof TileController) && PreviewMeshBuffers.hasTesrSafe(te)) {
                             if (tesrPositions == null) {
                                 tesrPositions = new ArrayList<>(4);
                             }
@@ -648,7 +636,8 @@ public final class WorldSectionCompiler {
                         continue;
                     }
                     mutablePos.setPos(gx, targetGridY, gz);
-                    if (!emitBlock(dispatcher, filteredAccess, state, mutablePos, builders, activeLayers, savedVerts)) {
+                    if (!PreviewMeshBuffers.emitBlock(
+                            dispatcher, filteredAccess, state, mutablePos, builders, activeLayers, savedVerts)) {
                         if (fallbacks == null) {
                             fallbacks = new ArrayList<>(4);
                         }
@@ -660,12 +649,12 @@ public final class WorldSectionCompiler {
             ForgeHooksClient.setRenderLayer(prevLayer);
         }
 
-        if (isCancelled(generation, activeGeneration)) {
-            abortBuilders(builders, activeLayers);
+        if (PreviewMeshBuffers.isCancelled(generation, activeGeneration)) {
+            PreviewMeshBuffers.abortBuilders(builders, activeLayers);
             return null;
         }
 
-        SectionMeshData blockMesh = finishToMeshData(
+        SectionMeshData blockMesh = PreviewMeshBuffers.finishToMeshData(
                 sectionGridIndex,
                 generation,
                 builders,
@@ -800,9 +789,9 @@ public final class WorldSectionCompiler {
             int targetGridY,
             int originZ,
             int generation) {
-        BufferBuilder[] pair = OVERLAY_BUILDERS.get();
-        BufferBuilder quadBuf = acquireOverlayBuilder(pair, 0, GL11.GL_QUADS);
-        BufferBuilder lineBuf = acquireOverlayBuilder(pair, 1, GL11.GL_LINES);
+        BufferBuilder[] pair = PreviewMeshBuffers.overlayBuilders();
+        BufferBuilder quadBuf = PreviewMeshBuffers.acquireOverlayBuilder(pair, 0, GL11.GL_QUADS);
+        BufferBuilder lineBuf = PreviewMeshBuffers.acquireOverlayBuilder(pair, 1, GL11.GL_LINES);
 
         int overlayQuads = 0;
         int overlayLines = 0;
@@ -860,36 +849,19 @@ public final class WorldSectionCompiler {
                 }
             }
         }
-        return finishOverlayMesh(pair, errorBlocks, overlayTruncated, generation);
+        return PreviewMeshBuffers.finishOverlayMesh(pair, errorBlocks, overlayTruncated, generation);
     }
 
     public static void scaleTranslucentVertexAlpha(@Nonnull SectionMeshData meshData, float ghostAlpha) {
-        if (ghostAlpha >= 0.99F) {
-            return;
-        }
-        byte[] data = meshData.getLayerBytes(TRANSLUCENT_IDX);
-        if (data == null || data.length < BLOCK_VERTEX_BYTES) {
-            return;
-        }
-        scaleTranslucentAlphaBytes(data, ghostAlpha);
-    }
-
-    private static void scaleTranslucentAlphaBytes(@Nonnull byte[] data, float ghostAlpha) {
-        for (int off = BLOCK_ALPHA_OFFSET; off < data.length; off += BLOCK_VERTEX_BYTES) {
-            int rawA = data[off] & 0xFF;
-            if (rawA > 0) {
-                int scaled = Math.max(1, Math.min(255, Math.round(rawA * ghostAlpha)));
-                data[off] = (byte) scaled;
-            }
-        }
+        PreviewMeshBuffers.scaleTranslucentVertexAlpha(meshData, ghostAlpha);
     }
 
     @Nonnull
     public static SectionMeshData.HighlightMeshData compileErrorOverlayFromStatusGrid(
             @Nonnull byte[] statusGrid, int originX, int originY, int originZ, int generation) {
-        BufferBuilder[] pair = OVERLAY_BUILDERS.get();
-        BufferBuilder quadBuf = acquireOverlayBuilder(pair, 0, GL11.GL_QUADS);
-        BufferBuilder lineBuf = acquireOverlayBuilder(pair, 1, GL11.GL_LINES);
+        BufferBuilder[] pair = PreviewMeshBuffers.overlayBuilders();
+        BufferBuilder quadBuf = PreviewMeshBuffers.acquireOverlayBuilder(pair, 0, GL11.GL_QUADS);
+        BufferBuilder lineBuf = PreviewMeshBuffers.acquireOverlayBuilder(pair, 1, GL11.GL_LINES);
 
         int quadCount = 0;
         int lineCount = 0;
@@ -949,7 +921,7 @@ public final class WorldSectionCompiler {
             }
         }
 
-        return finishOverlayMesh(pair, errorBlocks, truncated, generation);
+        return PreviewMeshBuffers.finishOverlayMesh(pair, errorBlocks, truncated, generation);
     }
 
     private static int emitErrorOverlayFaces(
@@ -964,63 +936,25 @@ public final class WorldSectionCompiler {
             boolean samePosY,
             boolean sameNegZ,
             boolean samePosZ) {
-        final float r = FILL_R[status];
-        final float g = FILL_G[status];
-        final float b = FILL_B[status];
-        final float a = FILL_ALPHA;
-
-        final float rx = r * 0.84f, gxC = g * 0.84f, bx = b * 0.84f;
-        final float rz = r * 0.92f, gzC = g * 0.92f, bz = b * 0.92f;
-        final float rb = r * 0.72f, gb = g * 0.72f, bb = b * 0.72f;
-
-        final double e = OVERLAY_EXPAND;
-        final double x0 = gx - e, y0 = gy - e, z0 = gz - e;
-        final double x1 = gx + 1.0 + e, y1 = gy + 1.0 + e, z1 = gz + 1.0 + e;
-        int emitted = 0;
-
-        if (!sameNegX) {
-            buf.pos(x0, y0, z0).color(rx, gxC, bx, a).endVertex();
-            buf.pos(x0, y0, z1).color(rx, gxC, bx, a).endVertex();
-            buf.pos(x0, y1, z1).color(rx, gxC, bx, a).endVertex();
-            buf.pos(x0, y1, z0).color(rx, gxC, bx, a).endVertex();
-            emitted++;
-        }
-        if (!samePosX) {
-            buf.pos(x1, y0, z0).color(rx, gxC, bx, a).endVertex();
-            buf.pos(x1, y1, z0).color(rx, gxC, bx, a).endVertex();
-            buf.pos(x1, y1, z1).color(rx, gxC, bx, a).endVertex();
-            buf.pos(x1, y0, z1).color(rx, gxC, bx, a).endVertex();
-            emitted++;
-        }
-        if (!sameNegY) {
-            buf.pos(x0, y0, z0).color(rb, gb, bb, a).endVertex();
-            buf.pos(x1, y0, z0).color(rb, gb, bb, a).endVertex();
-            buf.pos(x1, y0, z1).color(rb, gb, bb, a).endVertex();
-            buf.pos(x0, y0, z1).color(rb, gb, bb, a).endVertex();
-            emitted++;
-        }
-        if (!samePosY) {
-            buf.pos(x0, y1, z0).color(r, g, b, a).endVertex();
-            buf.pos(x0, y1, z1).color(r, g, b, a).endVertex();
-            buf.pos(x1, y1, z1).color(r, g, b, a).endVertex();
-            buf.pos(x1, y1, z0).color(r, g, b, a).endVertex();
-            emitted++;
-        }
-        if (!sameNegZ) {
-            buf.pos(x0, y0, z0).color(rz, gzC, bz, a).endVertex();
-            buf.pos(x0, y1, z0).color(rz, gzC, bz, a).endVertex();
-            buf.pos(x1, y1, z0).color(rz, gzC, bz, a).endVertex();
-            buf.pos(x1, y0, z0).color(rz, gzC, bz, a).endVertex();
-            emitted++;
-        }
-        if (!samePosZ) {
-            buf.pos(x0, y0, z1).color(rz, gzC, bz, a).endVertex();
-            buf.pos(x1, y0, z1).color(rz, gzC, bz, a).endVertex();
-            buf.pos(x1, y1, z1).color(rz, gzC, bz, a).endVertex();
-            buf.pos(x0, y1, z1).color(rz, gzC, bz, a).endVertex();
-            emitted++;
-        }
-        return emitted;
+        return PreviewMeshBuffers.emitBoxFaces(
+                buf,
+                gx,
+                gy,
+                gz,
+                OVERLAY_EXPAND,
+                !sameNegX,
+                !samePosX,
+                !sameNegY,
+                !samePosY,
+                !sameNegZ,
+                !samePosZ,
+                FILL_R[status],
+                FILL_G[status],
+                FILL_B[status],
+                FILL_ALPHA,
+                0.84f,
+                0.92f,
+                0.72f);
     }
 
     private static boolean hasSameStatus(byte[] grid, int lx, int ly, int lz, byte st) {
@@ -1204,8 +1138,7 @@ public final class WorldSectionCompiler {
             float g,
             float b,
             float a) {
-        buf.pos(x0, y0, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z1).color(r, g, b, a).endVertex();
+        PreviewMeshBuffers.emitEdge(buf, x0, y0, z0, x1, y1, z1, r, g, b, a);
     }
 
     private static boolean isOccludedByPreviewOrWorld(
@@ -1254,209 +1187,5 @@ public final class WorldSectionCompiler {
             return true;
         }
         return snapshot.isUnloaded(nlx, nly, nlz) || snapshot.isAirOrReplaceable(nlx, nly, nlz);
-    }
-
-    private static boolean emitBlock(
-            BlockRendererDispatcher dispatcher,
-            PreviewBlockAccess access,
-            IBlockState state,
-            BlockPos pos,
-            BufferBuilder[] builders,
-            boolean[] activeLayers,
-            int[] savedVerts) {
-        IBlockState actualState;
-        try {
-            actualState = state.getActualState(access, pos);
-        } catch (Throwable ignored) {
-            return false;
-        }
-        byte mask = SectionMeshCompiler.getLayerMask(actualState);
-        if (mask == 0) {
-            return true;
-        }
-
-        for (int i = 0; i < LAYERS.length; i++) {
-            savedVerts[i] = (activeLayers[i] && builders[i] != null) ? builders[i].getVertexCount() : 0;
-        }
-
-        for (int i = 0; i < LAYERS.length; i++) {
-            if ((mask & (1 << i)) == 0) {
-                continue;
-            }
-            BufferBuilder builder = getOrBeginBuilder(builders, activeLayers, i);
-            int before = builder.getVertexCount();
-            ForgeHooksClient.setRenderLayer(LAYERS[i]);
-            boolean failed = false;
-            try {
-                dispatcher.renderBlock(actualState, pos, access, builder);
-            } catch (Throwable ignored) {
-                failed = true;
-            }
-            int after = builder.getVertexCount();
-            if (failed || ((after - before) & 3) != 0) {
-                padToQuadAlignment(builder);
-                for (int j = 0; j <= i; j++) {
-                    if (activeLayers[j] && builders[j] != null) {
-                        zeroOutVertexRange(builders[j], savedVerts[j], builders[j].getVertexCount());
-                    }
-                }
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static void padToQuadAlignment(BufferBuilder builder) {
-        int rem = builder.getVertexCount() & 3;
-        if (rem != 0) {
-            for (int k = 4 - rem; k > 0; k--) {
-                builder.pos(0.0, 0.0, 0.0)
-                        .color(0, 0, 0, 0)
-                        .tex(0.0, 0.0)
-                        .lightmap(0, 0)
-                        .endVertex();
-            }
-        }
-    }
-
-    private static void zeroOutVertexRange(BufferBuilder builder, int startVert, int endVert) {
-        if (endVert <= startVert) {
-            return;
-        }
-        ByteBuffer bb = builder.getByteBuffer();
-        int byteStart = startVert * BLOCK_VERTEX_BYTES;
-        int byteEnd = Math.min(bb.capacity(), endVert * BLOCK_VERTEX_BYTES);
-        for (int off = byteStart; off + 4 <= byteEnd; off += 4) {
-            bb.putInt(off, 0);
-        }
-    }
-
-    private static BufferBuilder getOrBeginBuilder(BufferBuilder[] builders, boolean[] activeLayers, int layerIdx) {
-        BufferBuilder builder = builders[layerIdx];
-        if (builder == null) {
-            builder = new BufferBuilder(INIT_BUILDER_INTS);
-            builders[layerIdx] = builder;
-        }
-        if (!activeLayers[layerIdx]) {
-            builder.begin(GL11.GL_QUADS, DefaultVertexFormats.BLOCK);
-            activeLayers[layerIdx] = true;
-        }
-        return builder;
-    }
-
-    private static void abortBuilders(BufferBuilder[] builders, boolean[] activeLayers) {
-        for (int i = 0; i < LAYERS.length; i++) {
-            if (activeLayers[i] && builders[i] != null) {
-                try {
-                    builders[i].finishDrawing();
-                    builders[i].reset();
-                } catch (Throwable ignored) {
-                    builders[i] = null;
-                }
-                activeLayers[i] = false;
-            }
-        }
-    }
-
-    private static SectionMeshData finishToMeshData(
-            int sectionGridIndex,
-            int generation,
-            BufferBuilder[] builders,
-            boolean[] activeLayers,
-            List<BlockPos> tesrPositions,
-            List<BlockPos> fallbackPositions,
-            float ghostAlpha) {
-        byte[][] layerData = new byte[LAYERS.length][];
-        int[] vertexCounts = new int[LAYERS.length];
-
-        for (int i = 0; i < LAYERS.length; i++) {
-            if (!activeLayers[i] || builders[i] == null) {
-                continue;
-            }
-            BufferBuilder builder = builders[i];
-            builder.finishDrawing();
-            ByteBuffer bb = builder.getByteBuffer();
-            int len = bb.limit();
-            if (len > 0) {
-                byte[] copy = new byte[len];
-                bb.position(0);
-                bb.get(copy, 0, len);
-                if (i == TRANSLUCENT_IDX && ghostAlpha < 0.99F) {
-                    scaleTranslucentAlphaBytes(copy, ghostAlpha);
-                }
-                layerData[i] = copy;
-                vertexCounts[i] = len / BLOCK_VERTEX_BYTES;
-            }
-            builder.reset();
-            if (bb.capacity() > MAX_RETAINED_BYTES) {
-                builders[i] = null;
-            }
-            activeLayers[i] = false;
-        }
-
-        return new SectionMeshData(
-                sectionGridIndex, generation, layerData, vertexCounts, tesrPositions, fallbackPositions);
-    }
-
-    private static BufferBuilder acquireOverlayBuilder(BufferBuilder[] pair, int index, int glMode) {
-        BufferBuilder buf = pair[index];
-        if (buf == null) {
-            buf = new BufferBuilder(INIT_BUILDER_INTS);
-            pair[index] = buf;
-        }
-        buf.begin(glMode, DefaultVertexFormats.POSITION_COLOR);
-        return buf;
-    }
-
-    private static SectionMeshData.HighlightMeshData finishOverlayMesh(
-            BufferBuilder[] pair, int errorBlocks, boolean truncated, int generation) {
-        BufferBuilder quadBuf = pair[0];
-        BufferBuilder lineBuf = pair[1];
-        quadBuf.finishDrawing();
-        lineBuf.finishDrawing();
-
-        ByteBuffer rawQ = quadBuf.getByteBuffer();
-        int qLen = rawQ.limit();
-        byte[] qCopy = new byte[qLen];
-        if (qLen > 0) {
-            rawQ.position(0);
-            rawQ.get(qCopy, 0, qLen);
-        }
-        quadBuf.reset();
-        if (rawQ.capacity() > MAX_RETAINED_BYTES) {
-            pair[0] = null;
-        }
-
-        ByteBuffer rawL = lineBuf.getByteBuffer();
-        int lLen = rawL.limit();
-        byte[] lCopy = new byte[lLen];
-        if (lLen > 0) {
-            rawL.position(0);
-            rawL.get(lCopy, 0, lLen);
-        }
-        lineBuf.reset();
-        if (rawL.capacity() > MAX_RETAINED_BYTES) {
-            pair[1] = null;
-        }
-
-        int vertSize = DefaultVertexFormats.POSITION_COLOR.getSize();
-        int qVerts = qLen / vertSize;
-        int lVerts = lLen / vertSize;
-        if (qVerts <= 0 && lVerts <= 0) {
-            return SectionMeshData.HighlightMeshData.empty(generation);
-        }
-        return new SectionMeshData.HighlightMeshData(qCopy, qVerts, lCopy, lVerts, errorBlocks, truncated, generation);
-    }
-
-    private static boolean hasTesrSafe(TileEntity te) {
-        try {
-            return TileEntityRendererDispatcher.instance.getRenderer(te) != null;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static boolean isCancelled(int generation, AtomicInteger activeGeneration) {
-        return activeGeneration.get() != generation || Thread.currentThread().isInterrupted();
     }
 }

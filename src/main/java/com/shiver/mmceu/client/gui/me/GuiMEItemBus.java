@@ -107,8 +107,7 @@ public final class GuiMEItemBus extends GuiContainerBase<HatchContainer> {
             copy.setCount(1);
         }
         container.filters.drop(index, copy.isEmpty() ? null : copy, copy.isEmpty() ? "" : copy.getDisplayName(), count);
-        MMCEUNetwork.CHANNEL.sendToServer(
-                new HatchAction(container.windowId, HatchAction.Kind.TEMPLATE, index, count, copy));
+        MMCEUNetwork.CHANNEL.sendToServer(HatchAction.setTemplate(container.windowId, index, count, copy));
     }
 
     @Override
@@ -157,8 +156,7 @@ public final class GuiMEItemBus extends GuiContainerBase<HatchContainer> {
             return;
         }
         container.filters.drop(index, template, template.getDisplayName(), next);
-        MMCEUNetwork.CHANNEL.sendToServer(
-                new HatchAction(container.windowId, HatchAction.Kind.TEMPLATE, index, next, template));
+        MMCEUNetwork.CHANNEL.sendToServer(HatchAction.setTemplate(container.windowId, index, next, template));
     }
 
     @Override

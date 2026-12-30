@@ -8,7 +8,6 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
-import net.minecraft.item.ItemStack;
 import org.lwjgl.input.Keyboard;
 
 public final class GuiContainerGroupInputConfig extends GuiContainerBase<HatchContainer> {
@@ -64,8 +63,7 @@ public final class GuiContainerGroupInputConfig extends GuiContainerBase<HatchCo
         try {
             long parsed = Long.parseLong(textField.getText().trim());
             int next = (int) Math.max(0L, Math.min(Integer.MAX_VALUE, parsed));
-            MMCEUNetwork.CHANNEL.sendToServer(
-                    new HatchAction(container.windowId, HatchAction.Kind.CONTROL, 1, next, ItemStack.EMPTY));
+            MMCEUNetwork.CHANNEL.sendToServer(HatchAction.setGroupId(container.windowId, next));
         } catch (NumberFormatException ignored) {
             textField.setText(Integer.toString(currentGroupId()));
         }
@@ -76,8 +74,7 @@ public final class GuiContainerGroupInputConfig extends GuiContainerBase<HatchCo
         if (button.id == 1) {
             boolean next = !currentIsolated();
             toggleIsolation.displayString = isolationLabel(next);
-            MMCEUNetwork.CHANNEL.sendToServer(
-                    new HatchAction(container.windowId, HatchAction.Kind.CONTROL, 3, next ? 1 : 0, ItemStack.EMPTY));
+            MMCEUNetwork.CHANNEL.sendToServer(HatchAction.setGroupIsolated(container.windowId, next));
         }
     }
 

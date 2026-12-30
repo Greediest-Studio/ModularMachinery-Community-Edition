@@ -5,6 +5,7 @@ import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.compat.ae2.pattern.MEPatternProviderBehavior;
 import javax.annotation.Nullable;
+import net.minecraft.nbt.NBTTagCompound;
 
 public final class MEGridNodeBehavior implements HatchBehavior {
     private HatchContext host;
@@ -110,6 +111,11 @@ public final class MEGridNodeBehavior implements HatchBehavior {
             publish();
         }
         host.notifyContentChanged(ResourceMask.CONTROL);
+    }
+
+    @Override
+    public void appendGuiStatus(HatchContext ctx, NBTTagCompound tag) {
+        tag.setBoolean("MEOnline", online());
     }
 
     private void publish() {

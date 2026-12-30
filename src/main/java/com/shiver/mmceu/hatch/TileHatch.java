@@ -2,6 +2,7 @@ package com.shiver.mmceu.hatch;
 
 import com.shiver.mmceu.api.hatch.HatchBehavior;
 import com.shiver.mmceu.api.hatch.HatchContext;
+import com.shiver.mmceu.api.hatch.HatchGuiAction;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.ResourceMask;
@@ -74,6 +75,7 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         return spec().maxFilterTarget();
     }
 
+    @Override
     public void updateFilterTarget(int slot, int target) {
         String key = Integer.toString(slot);
         if (filters != null && filters.hasKey(key)) {
@@ -246,8 +248,25 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         revisions.unsubscribe(listener);
     }
 
+    @Override
     public void resetCoalescingWindow() {
         revisions.resetCoalescingWindow();
+    }
+
+    public void appendGuiStatus(NBTTagCompound tag) {
+        for (HatchBehavior behavior : behaviors) {
+            behavior.appendGuiStatus(this, tag);
+        }
+    }
+
+    public void handleGuiAction(@Nullable net.minecraft.entity.player.EntityPlayerMP player, HatchGuiAction action) {
+        boolean singleTarget =
+                action.type() != HatchGuiAction.Type.CONTROL_STEP && action.type() != HatchGuiAction.Type.CONTROL_EXACT;
+        for (HatchBehavior behavior : behaviors) {
+            if (behavior.handleGuiAction(this, player, action) && singleTarget) {
+                return;
+            }
+        }
     }
 
     @Override

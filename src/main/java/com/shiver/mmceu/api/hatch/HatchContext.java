@@ -23,6 +23,10 @@ public interface HatchContext {
 
     void notifyContentChanged(int resourceMask);
 
+    default void resetCoalescingWindow() {}
+
+    default void updateFilterTarget(int slot, int target) {}
+
     default void batchChanges(Runnable operation) {
         operation.run();
     }

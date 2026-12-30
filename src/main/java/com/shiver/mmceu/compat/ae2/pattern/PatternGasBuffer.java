@@ -6,6 +6,7 @@ import com.shiver.mmceu.compat.ae2.bus.MEGasSupport;
 import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 
 public interface PatternGasBuffer {
     boolean isEmpty();
@@ -25,6 +26,8 @@ public interface PatternGasBuffer {
     void readFromNbt(NBTTagCompound tag);
 
     void setChangeListener(@Nullable Runnable listener);
+
+    void appendCachedGases(NBTTagList out, int maxEntries);
 
     @Nullable
     static PatternGasBuffer create(Runnable listener) {

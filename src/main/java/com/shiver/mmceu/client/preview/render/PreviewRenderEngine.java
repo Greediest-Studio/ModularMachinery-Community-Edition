@@ -14,19 +14,16 @@ import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import java.nio.DoubleBuffer;
 import java.nio.FloatBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -35,14 +32,9 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ScaledResolution;
-import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.TextureMap;
-import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.math.BlockPos;
@@ -59,8 +51,6 @@ public final class PreviewRenderEngine {
     private static final int SLICE_CACHE_CAPACITY = 8;
 
     private static final FloatBuffer GL_MATRIX_BUF = BufferUtils.createFloatBuffer(16);
-    private static final DoubleBuffer CLIP_PLANE_BUF = BufferUtils.createDoubleBuffer(4);
-    private static final Set<Class<?>> LOGGED_TESR_ERRORS = ConcurrentHashMap.newKeySet();
 
     private static final float CLEAR_R = 0x1A / 255.0f;
     private static final float CLEAR_G = 0x21 / 255.0f;
@@ -395,7 +385,7 @@ public final class PreviewRenderEngine {
         int curGen = compileGeneration.get();
         long startNanos = System.nanoTime();
         long uploadedBytes = 0L;
-        long maxSceneVramBytes = Math.max(64L, (long) MMCEUConfig.current.preview.previewVramBudgetMB) * 1024L * 1024L;
+        long maxSceneVramBytes = PreviewGlPrimitives.getMaxVramBytes();
 
         SectionMeshData secData;
         while ((secData = completedSectionQueue.poll()) != null) {
@@ -577,7 +567,7 @@ public final class PreviewRenderEngine {
                             init.getWy(),
                             init.getWz(),
                             new PreviewSubChunk.TileRecord(te, init.getPreviewTag(), init.isController()));
-                    if (!(te instanceof TileController) && hasTesrMainThread(te)) {
+                    if (!(te instanceof TileController) && PreviewMeshBuffers.hasTesrSafe(te)) {
                         BlockPos pos = new BlockPos(init.getWx(), init.getWy(), init.getWz());
                         int secIdx = grid.sectionGridIndex(
                                 init.getWx() >> PreviewSubChunk.SECTION_SHIFT,
@@ -812,9 +802,9 @@ public final class PreviewRenderEngine {
             }
             if (sliceMesh.hasLayer(layerIdx)) {
                 applyLayerPassState(pass);
-                beginBlockVertexState();
+                PreviewGlPrimitives.beginBlockVertexState(true);
                 sliceMesh.drawLayerBound(layerIdx);
-                endBlockVertexState();
+                PreviewGlPrimitives.endBlockVertexState(true);
             }
         }
         renderBudgetedTesrs(1, camera, partialTicks);
@@ -889,7 +879,7 @@ public final class PreviewRenderEngine {
             }
 
             applyLayerPassState(pass);
-            beginBlockVertexState();
+            PreviewGlPrimitives.beginBlockVertexState(true);
 
             for (int i = 0, n = fullVisible.size(); i < n; i++) {
                 SectionGpuMesh m = fullVisible.get(i);
@@ -902,7 +892,7 @@ public final class PreviewRenderEngine {
                     && fallbackMesh.hasLayer(layerIdx)
                     && !(hasCap && currentWorldY <= grid.getWorldMin().getY())) {
                 if (buildUp) {
-                    enableTopClipPlane(clipY);
+                    PreviewGlPrimitives.enableTopClipPlane(clipY);
                     fallbackMesh.drawLayerBound(layerIdx);
                     GL11.glDisable(GL11.GL_CLIP_PLANE0);
                 } else {
@@ -911,7 +901,7 @@ public final class PreviewRenderEngine {
             }
 
             if (clippedVisible != null && !clippedVisible.isEmpty()) {
-                enableTopClipPlane(clipY);
+                PreviewGlPrimitives.enableTopClipPlane(clipY);
                 for (int i = 0, n = clippedVisible.size(); i < n; i++) {
                     SectionGpuMesh m = clippedVisible.get(i);
                     if (m.hasLayer(layerIdx)) {
@@ -925,21 +915,10 @@ public final class PreviewRenderEngine {
                 capMesh.drawLayerBound(layerIdx);
             }
 
-            endBlockVertexState();
+            PreviewGlPrimitives.endBlockVertexState(true);
         }
 
         renderBudgetedTesrs(1, camera, partialTicks);
-    }
-
-    private void enableTopClipPlane(double maxY) {
-        CLIP_PLANE_BUF.clear();
-        CLIP_PLANE_BUF.put(0.0);
-        CLIP_PLANE_BUF.put(-1.0);
-        CLIP_PLANE_BUF.put(0.0);
-        CLIP_PLANE_BUF.put(maxY);
-        CLIP_PLANE_BUF.flip();
-        GL11.glClipPlane(GL11.GL_CLIP_PLANE0, CLIP_PLANE_BUF);
-        GL11.glEnable(GL11.GL_CLIP_PLANE0);
     }
 
     private void renderBudgetedTesrs(int pass, PreviewCamera camera, float partialTicks) {
@@ -952,29 +931,13 @@ public final class PreviewRenderEngine {
         }
 
         final int maxTesrs = Math.max(16, MMCEUConfig.current.preview.previewMaxTesrPerFrame);
-        final float ex = camera.getEyeX();
-        final float ey = camera.getEyeY();
-        final float ez = camera.getEyeZ();
 
         if (pass == 0) {
-            List<BlockPos> culled = new ArrayList<>(Math.min(visibleTesrScratch.size(), maxTesrs * 2));
-            for (int i = 0, n = visibleTesrScratch.size(); i < n; i++) {
-                BlockPos p = visibleTesrScratch.get(i);
-                if (frustum.containsPoint(p.getX() + 0.5f, p.getY() + 0.5f, p.getZ() + 0.5f, 1.5f)) {
-                    culled.add(p);
-                }
-            }
+            List<BlockPos> culled = PreviewGlPrimitives.selectBudgetedTesrs(
+                    visibleTesrScratch, frustum, false, camera.getEyeX(), camera.getEyeY(), camera.getEyeZ(), maxTesrs);
             visibleTesrScratch.clear();
             visibleTesrScratch.addAll(culled);
             lastVisibleTesrTotal = visibleTesrScratch.size();
-            if (visibleTesrScratch.size() > maxTesrs) {
-                visibleTesrScratch.sort(Comparator.comparingDouble(p -> {
-                    double dx = p.getX() + 0.5 - ex;
-                    double dy = p.getY() + 0.5 - ey;
-                    double dz = p.getZ() + 0.5 - ez;
-                    return dx * dx + dy * dy + dz * dz;
-                }));
-            }
             lastRenderedTesrCount = Math.min(visibleTesrScratch.size(), maxTesrs);
         }
 
@@ -986,26 +949,7 @@ public final class PreviewRenderEngine {
         RenderHelper.enableStandardItemLighting();
         ForgeHooksClient.setRenderPass(pass);
         try {
-            for (int i = 0; i < limit; i++) {
-                BlockPos pos = visibleTesrScratch.get(i);
-                TileEntity te = grid.getTileEntity(pos.getX(), pos.getY(), pos.getZ());
-                if (te == null || te instanceof TileController) {
-                    continue;
-                }
-                if (!te.shouldRenderInPass(pass)) {
-                    continue;
-                }
-                try {
-                    TileEntityRendererDispatcher.instance.render(te, pos.getX(), pos.getY(), pos.getZ(), partialTicks);
-                } catch (Throwable t) {
-                    if (LOGGED_TESR_ERRORS.add(te.getClass())) {
-                        MMCEUMod.LOG.warn(
-                                "[MMCE-Preview] Isolated TESR exception for {} (logged once): {}",
-                                te.getClass().getName(),
-                                t.getMessage());
-                    }
-                }
-            }
+            PreviewGlPrimitives.renderTesrPass(grid, visibleTesrScratch, limit, pass, partialTicks, "MMCE-Preview");
         } finally {
             ForgeHooksClient.setRenderPass(-1);
             RenderHelper.disableStandardItemLighting();
@@ -1032,7 +976,7 @@ public final class PreviewRenderEngine {
         try {
             GeckoClientBridge.renderPreviewDummy(ctrl, machine, ctrlPos);
         } catch (Throwable t) {
-            if (LOGGED_TESR_ERRORS.add(GeckoClientBridge.class)) {
+            if (PreviewGlPrimitives.recordErrorOnce(GeckoClientBridge.class)) {
                 MMCEUMod.LOG.warn("[MMCE-Preview] Failed to render formed controller GeoModel: {}", t.getMessage());
             }
         }
@@ -1098,8 +1042,8 @@ public final class PreviewRenderEngine {
         if (selectedWorldPos != null && isPosVisibleInMode(selectedWorldPos, viewMode, currentWorldY)) {
             GlStateManager.enableDepth();
             GlStateManager.depthMask(false);
-            drawSolidBox(selectedWorldPos, 0.25f, 0.98f, 0.38f, 0.24f, 0.006);
-            drawWireframeBox(selectedWorldPos, 0.35f, 1.0f, 0.45f, 0.95f, 0.008, 2.0f);
+            PreviewGlPrimitives.drawSolidBox(selectedWorldPos, 0.25f, 0.98f, 0.38f, 0.24f, 0.006);
+            PreviewGlPrimitives.drawWireframeBox(selectedWorldPos, 0.35f, 1.0f, 0.45f, 0.95f, 0.008, 2.0f);
             GlStateManager.depthMask(true);
         }
 
@@ -1108,8 +1052,8 @@ public final class PreviewRenderEngine {
             if (isPosVisibleInMode(ctrlPos, viewMode, currentWorldY)) {
                 GlStateManager.disableDepth();
                 GlStateManager.depthMask(false);
-                drawSolidBox(ctrlPos, 0.12f, 0.78f, 1.0f, 0.24f, 0.008);
-                drawWireframeBox(ctrlPos, 0.22f, 0.92f, 1.0f, 0.95f, 0.010, 2.2f);
+                PreviewGlPrimitives.drawSolidBox(ctrlPos, 0.12f, 0.78f, 1.0f, 0.24f, 0.008);
+                PreviewGlPrimitives.drawWireframeBox(ctrlPos, 0.22f, 0.92f, 1.0f, 0.95f, 0.010, 2.2f);
                 GlStateManager.depthMask(true);
                 GlStateManager.enableDepth();
             }
@@ -1130,94 +1074,6 @@ public final class PreviewRenderEngine {
         return true;
     }
 
-    private static void drawSolidBox(BlockPos pos, float r, float g, float b, float a, double expand) {
-        double x0 = pos.getX() - expand;
-        double y0 = pos.getY() - expand;
-        double z0 = pos.getZ() - expand;
-        double x1 = pos.getX() + 1.0 + expand;
-        double y1 = pos.getY() + 1.0 + expand;
-        double z1 = pos.getZ() + 1.0 + expand;
-
-        Tessellator tess = Tessellator.getInstance();
-        BufferBuilder buf = tess.getBuffer();
-        buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        buf.pos(x0, y0, z0).color(r, g, b, a).endVertex();
-        buf.pos(x0, y0, z1).color(r, g, b, a).endVertex();
-        buf.pos(x0, y1, z1).color(r, g, b, a).endVertex();
-        buf.pos(x0, y1, z0).color(r, g, b, a).endVertex();
-
-        buf.pos(x1, y0, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z1).color(r, g, b, a).endVertex();
-        buf.pos(x1, y0, z1).color(r, g, b, a).endVertex();
-
-        buf.pos(x0, y0, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y0, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y0, z1).color(r, g, b, a).endVertex();
-        buf.pos(x0, y0, z1).color(r, g, b, a).endVertex();
-
-        buf.pos(x0, y1, z0).color(r, g, b, a).endVertex();
-        buf.pos(x0, y1, z1).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z1).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z0).color(r, g, b, a).endVertex();
-
-        buf.pos(x0, y0, z0).color(r, g, b, a).endVertex();
-        buf.pos(x0, y1, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y0, z0).color(r, g, b, a).endVertex();
-
-        buf.pos(x0, y0, z1).color(r, g, b, a).endVertex();
-        buf.pos(x1, y0, z1).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z1).color(r, g, b, a).endVertex();
-        buf.pos(x0, y1, z1).color(r, g, b, a).endVertex();
-        tess.draw();
-    }
-
-    private static void drawWireframeBox(
-            BlockPos pos, float r, float g, float b, float a, double expand, float lineWidth) {
-        double x0 = pos.getX() - expand;
-        double y0 = pos.getY() - expand;
-        double z0 = pos.getZ() - expand;
-        double x1 = pos.getX() + 1.0 + expand;
-        double y1 = pos.getY() + 1.0 + expand;
-        double z1 = pos.getZ() + 1.0 + expand;
-
-        GlStateManager.glLineWidth(lineWidth);
-        Tessellator tess = Tessellator.getInstance();
-        BufferBuilder buf = tess.getBuffer();
-        buf.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
-        line(buf, x0, y0, z0, x1, y0, z0, r, g, b, a);
-        line(buf, x1, y0, z0, x1, y0, z1, r, g, b, a);
-        line(buf, x1, y0, z1, x0, y0, z1, r, g, b, a);
-        line(buf, x0, y0, z1, x0, y0, z0, r, g, b, a);
-        line(buf, x0, y1, z0, x1, y1, z0, r, g, b, a);
-        line(buf, x1, y1, z0, x1, y1, z1, r, g, b, a);
-        line(buf, x1, y1, z1, x0, y1, z1, r, g, b, a);
-        line(buf, x0, y1, z1, x0, y1, z0, r, g, b, a);
-        line(buf, x0, y0, z0, x0, y1, z0, r, g, b, a);
-        line(buf, x1, y0, z0, x1, y1, z0, r, g, b, a);
-        line(buf, x1, y0, z1, x1, y1, z1, r, g, b, a);
-        line(buf, x0, y0, z1, x0, y1, z1, r, g, b, a);
-        tess.draw();
-        GlStateManager.glLineWidth(1.0F);
-    }
-
-    private static void line(
-            BufferBuilder buf,
-            double x0,
-            double y0,
-            double z0,
-            double x1,
-            double y1,
-            double z1,
-            float r,
-            float g,
-            float b,
-            float a) {
-        buf.pos(x0, y0, z0).color(r, g, b, a).endVertex();
-        buf.pos(x1, y1, z1).color(r, g, b, a).endVertex();
-    }
-
     private static void applyLayerPassState(int pass) {
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         if (pass == 0) {
@@ -1235,28 +1091,6 @@ public final class PreviewRenderEngine {
             GlStateManager.depthMask(false);
             GlStateManager.shadeModel(GL11.GL_SMOOTH);
         }
-    }
-
-    private static void beginBlockVertexState() {
-        GlStateManager.glEnableClientState(GL11.GL_VERTEX_ARRAY);
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
-        GlStateManager.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.lightmapTexUnit);
-        GlStateManager.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
-        GlStateManager.glEnableClientState(GL11.GL_COLOR_ARRAY);
-    }
-
-    private static void endBlockVertexState() {
-        OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
-        GlStateManager.glDisableClientState(GL11.GL_VERTEX_ARRAY);
-        GlStateManager.glDisableClientState(GL11.GL_COLOR_ARRAY);
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
-        GlStateManager.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.lightmapTexUnit);
-        GlStateManager.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
-        GlStateManager.resetColor();
     }
 
     private void scheduleSectionCompiles(
@@ -1364,14 +1198,6 @@ public final class PreviewRenderEngine {
         capCompileGeneration.incrementAndGet();
         desiredCapWorldY = Integer.MIN_VALUE;
         completedCapQueue.clear();
-    }
-
-    private static boolean hasTesrMainThread(TileEntity te) {
-        try {
-            return TileEntityRendererDispatcher.instance.getRenderer(te) != null;
-        } catch (Throwable ignored) {
-            return false;
-        }
     }
 
     private void clearGpuMeshes() {

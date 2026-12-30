@@ -17,7 +17,7 @@ public final class HatchSpec {
     private final HatchRole role;
     private final HatchTier tier;
     private final int color, defaultGroupId;
-    private final boolean colorable, requiresTick, translucent, preservesNbtOnDrop;
+    private final boolean colorable, requiresTick, translucent, preservesNbtOnDrop, readOnlyGuiBuffer;
     private final int lightLevel;
     private final String selectorTag;
     private final HatchGuiSchema guiSchema;
@@ -71,6 +71,7 @@ public final class HatchSpec {
         colorable = b.colorable;
         translucent = b.translucent;
         preservesNbtOnDrop = b.preservesNbtOnDrop;
+        readOnlyGuiBuffer = b.readOnlyGuiBuffer;
         lightLevel = b.lightLevel;
         defaultGroupId = b.group;
         selectorTag = b.selectorTag;
@@ -123,6 +124,10 @@ public final class HatchSpec {
 
     public boolean preservesNbtOnDrop() {
         return preservesNbtOnDrop;
+    }
+
+    public boolean readOnlyGuiBuffer() {
+        return readOnlyGuiBuffer;
     }
 
     public int lightLevel() {
@@ -194,6 +199,7 @@ public final class HatchSpec {
         private boolean colorable = true;
         private boolean translucent;
         private boolean preservesNbtOnDrop;
+        private boolean readOnlyGuiBuffer;
         private int lightLevel;
         private int group;
         private String selectorTag = "";
@@ -242,6 +248,11 @@ public final class HatchSpec {
 
         public Builder preservesNbtOnDrop(boolean value) {
             preservesNbtOnDrop = value;
+            return this;
+        }
+
+        public Builder readOnlyGuiBuffer(boolean value) {
+            readOnlyGuiBuffer = value;
             return this;
         }
 

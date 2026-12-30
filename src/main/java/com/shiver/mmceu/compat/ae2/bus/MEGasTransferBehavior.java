@@ -1,6 +1,7 @@
 package com.shiver.mmceu.compat.ae2.bus;
 
 import com.shiver.mmceu.api.hatch.HatchContext;
+import com.shiver.mmceu.api.hatch.HatchGuiAction;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.compat.ae2.MEGridNodeBehavior;
@@ -12,6 +13,7 @@ import mekanism.api.gas.Gas;
 import mekanism.api.gas.GasRegistry;
 import mekanism.api.gas.GasStack;
 import mekanism.api.gas.IGasItem;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -112,6 +114,42 @@ public final class MEGasTransferBehavior implements MEFlushable {
                 break;
             }
         }
+    }
+
+    @Override
+    public void appendGuiStatus(HatchContext ctx, NBTTagCompound tag) {
+        if (gasFilters == null) {
+            return;
+        }
+        for (int i = 0; i < gasFilters.length; i++) {
+            GasStack f = gasFilters[i];
+            if (f != null && f.getGas() != null) {
+                tag.setString("GasFilter" + i, f.getGas().getName());
+                tag.setInteger("GasFilterAmt" + i, f.amount);
+            }
+        }
+    }
+
+    @Override
+    public boolean handleGuiAction(HatchContext ctx, @Nullable EntityPlayerMP player, HatchGuiAction action) {
+        if (action.type() != HatchGuiAction.Type.TANK_SCROLL
+                || gasFilters == null
+                || ctx.spec().role() != HatchRole.INPUT) {
+            return false;
+        }
+        int index = action.index();
+        int steps = action.amount();
+        if (index < 0 || index >= gasFilters.length || (steps != 1 && steps != -1 && steps != 10 && steps != -10)) {
+            return false;
+        }
+        GasStack filter = getGasFilter(index);
+        if (filter == null) {
+            return false;
+        }
+        filter.amount = HatchGuiAction.adjustMillibuckets(filter.amount, steps, Math.abs(steps) == 10);
+        ctx.updateFilterTarget(index, filter.amount);
+        setGasFilter(index, filter);
+        return true;
     }
 
     @Override
