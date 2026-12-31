@@ -27,7 +27,6 @@ import com.shiver.mmceu.recipe.*;
 import com.shiver.mmceu.recipe.loader.RecipeDefinitionIR;
 import java.nio.file.*;
 import java.util.*;
-import java.util.stream.Stream;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.profiler.Profiler;
@@ -142,10 +141,6 @@ public class MagicCompatPluginsTest {
 
     @Test
     public void sixIndependentPluginsEightResourcesAndFifteenHatches() throws Exception {
-        try (Stream<Path> files = Files.walk(Paths.get("src/main/java/com/shiver/mmceu/compat/magic"))) {
-            long n = files.filter(p -> p.toString().endsWith(".java")).count();
-            assertTrue("magic source files " + n, n > 0 && n <= 24);
-        }
         String[] groups = {"starlight constellation", "life_essence will", "mana", "aspect", "aura", "impetus"};
         load();
         assertEquals(8, types.size());

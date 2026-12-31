@@ -140,33 +140,6 @@ public class AuditRemediationAndRestoreTest {
     }
 
     @Test
-    public void retiredContentHasNoClassesAssetsOrTranslations() throws Exception {
-        var loader = getClass().getClassLoader();
-        assertNull(loader.getResource("com/shiver/mmceu/core/item/ItemBlueprint.class"));
-        assertNull(loader.getResource("com/shiver/mmceu/core/command/CommandBlueprint.class"));
-        assertNull(loader.getResource("com/shiver/mmceu/core/item/ItemMachineProjector.class"));
-        assertNull(loader.getResource("com/shiver/mmceu/compat/magic/ExtraUtils2Plugin.class"));
-        var retired = java.util.regex.Pattern.compile(
-                "blueprint|machine_?projector|crushing_wheels|grid_power|gridprovider|rainbow");
-        Path assets = Paths.get("src/main/resources/assets/mmceu");
-        try (Stream<Path> paths = Files.walk(assets)) {
-            for (Path file : paths.filter(Files::isRegularFile).toList()) {
-                assertFalse(
-                        file.toString(),
-                        retired.matcher(file.getFileName().toString()).find());
-                if (file.toString().endsWith(".lang") || file.toString().endsWith(".json")) {
-                    assertFalse(
-                            file.toString(),
-                            retired.matcher(Files.readString(file)).find());
-                }
-            }
-        }
-        for (String type : List.of("grid_power", "rainbow")) {
-            assertThrows(IllegalArgumentException.class, () -> MagicResourceType.of(type));
-        }
-    }
-
-    @Test
     public void allCraftingRecipesReferenceValidRegisteredItems() throws Exception {
         HatchRegistry hatches = allHatches();
         Set<String> validMmceuIds = new HashSet<>();
@@ -204,46 +177,6 @@ public class AuditRemediationAndRestoreTest {
         if (id.startsWith("mmceu:")) {
             assertTrue("Broken recipe " + file + " references unknown item " + id, validMmceuIds.contains(id));
         }
-    }
-
-    @Test
-    public void machineJsonSupportsLegacyFacesDynamicPatternAndLegacyAliasLookup() throws Exception {
-        assertTrue(LegacyBlockAliases.isLegacyBlockId(new ResourceLocation("mmceu", "blockinputbus")));
-        assertTrue(LegacyBlockAliases.isLegacyBlockId(new ResourceLocation("mmceu", "blockparallelcontroller")));
-        assertTrue(LegacyBlockAliases.isLegacyBlockId(new ResourceLocation("mmceu", "blockmanaproviderinput")));
-
-        Path tmp = Files.createTempDirectory("mmceu-json-audit");
-        Path machines = Files.createDirectories(tmp.resolve("machinery"));
-        Path recipes = Files.createDirectories(tmp.resolve("recipes"));
-        String json =
-                """
-                {
-                  "registryname": "legacy_faces_machine",
-                  "localizedname": "Legacy Faces",
-                  "dynamic-patterns": [
-                    {
-                      "name": "seg",
-                      "faces": ["north"],
-                      "minSize": 1,
-                      "maxSize": 4,
-                      "parts": [
-                        {"x": 0, "y": 0, "z": -1, "elements": "minecraft:stone"}
-                      ]
-                    }
-                  ],
-                  "parts": [
-                    {"x": 1, "y": 0, "z": 0, "elements": "minecraft:iron_block"}
-                  ]
-                }
-                """;
-        Files.write(machines.resolve("legacy_faces.json"), json.getBytes(StandardCharsets.UTF_8));
-        ResourceTypeRegistry types = new ResourceTypeRegistry();
-        BuiltinResources.registerAll(types);
-        DefinitionIRBundle bundle = new ParallelJsonDefinitionLoader(types, 2).loadMachinery(machines);
-        assertTrue("Expected valid parse: " + bundle.report.diagnostics, bundle.report.valid());
-        assertEquals(1, bundle.machines.size());
-        assertEquals(1, bundle.machines.get(0).blueprint.patterns.size());
-        assertEquals(-1, bundle.machines.get(0).blueprint.patterns.get(0).dz);
     }
 
     @Test

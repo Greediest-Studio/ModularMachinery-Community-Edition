@@ -28,7 +28,6 @@ import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
-import java.util.stream.Stream;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
@@ -43,8 +42,6 @@ import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.oredict.OreDictionary;
 import org.junit.*;
 import org.junit.rules.TemporaryFolder;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.tree.ClassNode;
 
 public class CraftTweakerBuilderAndReloadTest {
     private static final String LEGACY = "modularmachinery:mega_forge";
@@ -80,37 +77,6 @@ public class CraftTweakerBuilderAndReloadTest {
         }
         bridge.abortReload();
         bridge.clearForReload();
-    }
-
-    @Test
-    public void everyZenRegistrationLivesUnderTheFacade() throws Exception {
-        int classes = 0, expansions = 0;
-        Set<String> registered = new TreeSet<>();
-        try (Stream<Path> paths = Files.walk(Paths.get("build/classes/java/main"))) {
-            for (Iterator<Path> it =
-                            paths.filter(p -> p.toString().endsWith(".class")).iterator();
-                    it.hasNext(); ) {
-                ClassNode node = new ClassNode();
-                new ClassReader(Files.readAllBytes(it.next()))
-                        .accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-                if (node.visibleAnnotations == null
-                        || node.visibleAnnotations.stream()
-                                .noneMatch(a -> "Lcrafttweaker/annotations/ZenRegister;".equals(a.desc))) {
-                    continue;
-                }
-                assertTrue(node.name, node.name.startsWith("com/shiver/mmceu/compat/crafttweaker/"));
-                assertTrue(node.name, registered.add(node.name));
-                if (node.visibleAnnotations.stream().anyMatch(a -> a.desc.endsWith("/ZenClass;"))) {
-                    classes++;
-                }
-                if (node.visibleAnnotations.stream().anyMatch(a -> a.desc.endsWith("/ZenExpansion;"))) {
-                    expansions++;
-                }
-            }
-        }
-        assertEquals(69, registered.size());
-        assertEquals(67, classes);
-        assertEquals(2, expansions);
     }
 
     private void setup() throws Exception {

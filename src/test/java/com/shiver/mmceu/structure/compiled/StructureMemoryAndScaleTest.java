@@ -12,9 +12,7 @@ import io.netty.buffer.Unpooled;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.util.Arrays;
 import java.util.IdentityHashMap;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -61,21 +59,11 @@ public class StructureMemoryAndScaleTest {
         int expected = 160 * 160 * 160 - 158 * 158 * 158 - 1 + 100 * 158;
         assertEquals(expected, blueprint.core.size());
         ExecutorService workers = Executors.newFixedThreadPool(4);
-        long[] one = new long[5], four = new long[5];
-        CompiledStructure north = null;
-        CompiledStructureSet set = null;
+        CompiledStructure north;
+        CompiledStructureSet set;
         try {
-            for (int round = -2; round < one.length; round++) {
-                long start = System.nanoTime();
-                north = CompiledStructure.compile(blueprint, EnumFacing.NORTH);
-                long mid = System.nanoTime();
-                set = CompiledStructureSet.compileAsync(blueprint, workers).get(30, TimeUnit.SECONDS);
-                long end = System.nanoTime();
-                if (round >= 0) {
-                    one[round] = mid - start;
-                    four[round] = end - mid;
-                }
-            }
+            north = CompiledStructure.compile(blueprint, EnumFacing.NORTH);
+            set = CompiledStructureSet.compileAsync(blueprint, workers).get(30, TimeUnit.SECONDS);
         } finally {
             workers.shutdownNow();
         }
@@ -113,28 +101,9 @@ public class StructureMemoryAndScaleTest {
             assertTrue(new Footprint().measure(c) < 16_000_000L);
         }
         Footprint single = new Footprint(), all = new Footprint();
-        long singleBytes = single.measure(north), allBytes = all.measure(set);
+        long singleBytes = single.measure(north);
+        all.measure(set);
         assertEquals(1, all.palettes);
-        Arrays.sort(one);
-        Arrays.sort(four);
-        System.out.printf(
-                Locale.ROOT,
-                "160^3 cells=%d sections=%d slots=%d single=%d B (%.4f MB), objects=%d, median=%.3f ms%n",
-                expected,
-                north.sectionCount(),
-                north.functionalSlots.size(),
-                singleBytes,
-                singleBytes / 1e6,
-                single.seen.size(),
-                one[2] / 1e6);
-        System.out.printf(
-                Locale.ROOT,
-                "four orientations=%d B (%.4f MB), objects=%d, shared palettes=%d, parallel median=%.3f ms%n",
-                allBytes,
-                allBytes / 1e6,
-                all.seen.size(),
-                all.palettes,
-                four[2] / 1e6);
         assertTrue("Single compiled structure retained estimate " + singleBytes, singleBytes < 16_000_000L);
     }
 

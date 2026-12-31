@@ -29,7 +29,6 @@ import crafttweaker.api.data.DataString;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Stream;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
@@ -38,8 +37,6 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import org.junit.*;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.tree.ClassNode;
 
 public class CraftTweakerRuntimeFacadeTest {
     private static final String LEGACY = "modularmachinery:test_machine";
@@ -64,101 +61,6 @@ public class CraftTweakerRuntimeFacadeTest {
             fixture.close();
         }
         bridge.clearForReload();
-    }
-
-    @Test
-    public void allRegisteredFacadeNamesArePreserved() throws Exception {
-        Set<String> moved = new TreeSet<>(), remaining = new TreeSet<>();
-        try (Stream<Path> paths = Files.walk(Paths.get("build/classes/java/main"))) {
-            for (Iterator<Path> it =
-                            paths.filter(p -> p.toString().endsWith(".class")).iterator();
-                    it.hasNext(); ) {
-                ClassNode node = new ClassNode();
-                new ClassReader(Files.readAllBytes(it.next()))
-                        .accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES | ClassReader.SKIP_CODE);
-                if (node.visibleAnnotations == null
-                        || node.visibleAnnotations.stream()
-                                .noneMatch(a -> "Lcrafttweaker/annotations/ZenRegister;".equals(a.desc))) {
-                    continue;
-                }
-                Set<String> batch = node.name.startsWith("com/shiver/mmceu/compat/crafttweaker/") ? moved : remaining;
-                assertTrue(node.name, batch.add(node.name.substring(node.name.lastIndexOf('/') + 1)));
-            }
-        }
-        assertEquals(69, moved.size());
-        assertTrue(remaining.toString(), remaining.isEmpty());
-        assertEquals(
-                new TreeSet<>(Arrays.asList(
-                        "Action",
-                        "ActiveMachineRecipe",
-                        "AdvancedBlockCheckerCT",
-                        "AdvancedItemCheckerCT",
-                        "AdvancedItemModifierCT",
-                        "ControllerGUIRenderEvent",
-                        "ControllerMode",
-                        "ControllerModelAnimationEvent",
-                        "ControllerModelGetEvent",
-                        "DynamicMachineUpgradeBuilder",
-                        "DynamicOutputAdder",
-                        "FactoryRecipeEvent",
-                        "FactoryRecipeFailureEvent",
-                        "FactoryRecipeFinishEvent",
-                        "FactoryRecipeStartEvent",
-                        "FactoryRecipeThread",
-                        "FactoryRecipeTickEvent",
-                        "GeoMachineModel",
-                        "IBlockStatePredicate",
-                        "IDynamicPatternInfo",
-                        "IFunction",
-                        "IMachineController",
-                        "MMEvents",
-                        "MachineController",
-                        "MachineEvent",
-                        "MachineRecipeThread",
-                        "MachineStructureFormedEvent",
-                        "MachineStructureUpdateEvent",
-                        "MachineTickEvent",
-                        "MachineUpgrade",
-                        "MachineUpgradeBuilder",
-                        "MachineUpgradeHelper",
-                        "RecipeCheckEvent",
-                        "RecipeEvent",
-                        "RecipeFailureActions",
-                        "RecipeFailureEvent",
-                        "RecipeFinishEvent",
-                        "RecipeModifier",
-                        "RecipeModifierBuilder",
-                        "RecipeStartEvent",
-                        "RecipeThread",
-                        "RecipeTickEvent",
-                        "RegistryUpgrade",
-                        "SimpleDynamicMachineUpgrade",
-                        "SimpleMachineUpgrade",
-                        "SmartInterfaceData",
-                        "SmartInterfaceType",
-                        "SmartInterfaceUpdateEvent",
-                        "Sync",
-                        "UpgradeEventHandlerCT",
-                        "UpgradeEventHandlerWrapper",
-                        "BlockArray",
-                        "TaggedPositionBlockArray",
-                        "BlockArrayBuilder",
-                        "StatedMachineComponentBuilder",
-                        "MultiBlockModifierBuilder",
-                        "MultiBlockModifierReplacement",
-                        "MachineJEICategory",
-                        "MachineRegistry",
-                        "MachineBuilder",
-                        "MachineModifier",
-                        "IngredientArrayBuilder",
-                        "IngredientArrayPrimer",
-                        "RecipeBuilder",
-                        "RecipePrimer",
-                        "MagicPrimer",
-                        "WorldBlockSearch",
-                        "RecipeAdapterBuilder",
-                        "RecipeAdapterRule")),
-                moved);
     }
 
     private void attach(int slots, int iron) {

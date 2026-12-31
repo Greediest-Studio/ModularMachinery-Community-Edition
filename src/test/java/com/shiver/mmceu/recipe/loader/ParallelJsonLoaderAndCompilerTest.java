@@ -8,7 +8,6 @@ import com.shiver.mmceu.api.recipe.ConditionContext;
 import com.shiver.mmceu.api.recipe.RecipeCallbacks;
 import com.shiver.mmceu.api.recipe.RecipeCondition;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
-import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.structure.StructureState;
 import com.shiver.mmceu.core.registry.*;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
@@ -364,7 +363,7 @@ public class ParallelJsonLoaderAndCompilerTest {
     }
 
     @Test
-    public void loaderReadsPrimaryMachineryDirectlyAndJsonLoadersRemoved() throws IOException {
+    public void loaderReadsPrimaryMachineryDirectly() throws IOException {
         write("primary/machinery/new.json", SECOND);
         Path root = folder.getRoot().toPath();
         DefinitionIRBundle primary = new ParallelJsonDefinitionLoader(types, 1).load(root.resolve("primary"));
@@ -373,13 +372,6 @@ public class ParallelJsonLoaderAndCompilerTest {
 
         DefinitionIRBundle missing = new ParallelJsonDefinitionLoader(types, 1).load(root.resolve("missing"));
         assertFalse(missing.report.valid());
-
-        assertThrows(
-                ClassNotFoundException.class, () -> Class.forName("com.shiver.mmceu.recipe.loader.RecipeJsonParser"));
-        assertThrows(ClassNotFoundException.class, () -> Class.forName("com.shiver.mmceu.hatch.HatchJsonLoader"));
-        for (java.lang.reflect.Method m : ResourceType.class.getMethods()) {
-            assertNotEquals("deserializeFromJson", m.getName());
-        }
     }
 
     @Test

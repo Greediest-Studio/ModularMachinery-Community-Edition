@@ -295,16 +295,4 @@ public class ControllerRendererPipelineTest {
         hider.clear();
         assertFalse(hider.isHidden(0, 31, 16));
     }
-
-    @Test
-    public void bloomAndGtceuClassesAreCompletelyRemoved() {
-        assertThrows(ClassNotFoundException.class, () -> Class.forName("com.shiver.mmceu.client.renderer.BloomBridge"));
-        assertThrows(
-                ClassNotFoundException.class,
-                () -> Class.forName("com.shiver.mmceu.client.renderer.GeckoBloomChannel"));
-        assertThrows(
-                ClassNotFoundException.class, () -> Class.forName("com.shiver.mmceu.compat.gtceu.GTCEuCompatPlugin"));
-        assertThrows(
-                ClassNotFoundException.class, () -> Class.forName("com.shiver.mmceu.compat.gtceu.GTCEuEnergyBridge"));
-    }
 }

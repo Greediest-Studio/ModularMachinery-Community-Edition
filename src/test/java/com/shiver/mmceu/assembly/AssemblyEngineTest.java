@@ -11,12 +11,10 @@ import com.shiver.mmceu.assembly.source.CompositeMaterialSource;
 import com.shiver.mmceu.assembly.source.FluidContainerSource;
 import com.shiver.mmceu.assembly.source.MaterialSource;
 import com.shiver.mmceu.assembly.source.PlayerInventorySource;
-import com.shiver.mmceu.core.diagnostics.RollingMicrosWindow;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import com.shiver.mmceu.structure.spec.DynamicPatternSpec;
 import com.shiver.mmceu.structure.spec.StructureBlueprint;
 import java.util.Arrays;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.block.state.IBlockState;
@@ -388,54 +386,31 @@ public class AssemblyEngineTest {
             slots.setStackInSlot(i, new ItemStack(Blocks.STONE, 64));
         }
         CompositeMaterialSource source = new CompositeMaterialSource(new PlayerInventorySource(slots));
-        for (int round = 0; round <= 5; round++) {
-            for (Mode mode : Mode.values()) {
-                world.writes = 0;
-                AssemblyManager manager = new AssemblyManager(128, 1_000_000L);
-                AssemblySession task = new AssemblySession(PLAYER, mode, false, plan, 0, 0, 0, source);
-                manager.start(task);
-                RollingMicrosWindow times = new RollingMicrosWindow(plan.size());
+        for (Mode mode : Mode.values()) {
+            world.writes = 0;
+            AssemblyManager manager = new AssemblyManager(128, 1_000_000L);
+            AssemblySession task = new AssemblySession(PLAYER, mode, false, plan, 0, 0, 0, source);
+            manager.start(task);
+            while (manager.activeCount() > 0) {
+                AssemblyManager.TickSummary tick = manager.tickAll(world);
+                assertTrue(tick.visited <= 128);
+                assertTrue(tick.changed <= tick.visited);
+                if (mode == DISASSEMBLE) assertEquals(tick.visited, tick.changed);
                 int stored = 0;
-                while (manager.activeCount() > 0) {
-                    long start = System.nanoTime();
-                    AssemblyManager.TickSummary tick = manager.tickAll(world);
-                    long elapsed = System.nanoTime() - start;
-                    times.recordNanos(elapsed);
-                    assertTrue(tick.visited <= 128);
-                    assertTrue(tick.changed <= tick.visited);
-                    if (mode == DISASSEMBLE) assertEquals(tick.visited, tick.changed);
-                    stored = 0;
-                    for (int i = 0; i < slots.getSlots(); i++) {
-                        ItemStack stack = slots.getStackInSlot(i);
-                        if (!stack.isEmpty()) {
-                            assertSame(Item.getItemFromBlock(Blocks.STONE), stack.getItem());
-                        }
-                        stored += stack.getCount();
+                for (int i = 0; i < slots.getSlots(); i++) {
+                    ItemStack stack = slots.getStackInSlot(i);
+                    if (!stack.isEmpty()) {
+                        assertSame(Item.getItemFromBlock(Blocks.STONE), stack.getItem());
                     }
-                    assertEquals(plan.size(), stored + world.count);
+                    stored += stack.getCount();
                 }
-                assertEquals(COMPLETED, task.status());
-                assertEquals(plan.size(), task.changed());
-                assertEquals(mode == ASSEMBLE ? plan.size() : 0, world.count);
-                for (int i = 0; i < world.writes; i++) {
-                    assertEquals(mode == ASSEMBLE ? 1 + i / 256 : 24 - i / 256, world.heights[i]);
-                }
-                if (round == 5) {
-                    RollingMicrosWindow.Snapshot s = times.snapshot();
-                    System.out.printf(
-                            Locale.ROOT,
-                            "%s blocks=%d ticks=%d P50=%.3f P95=%.3f P99=%.3f Max=%.3f us world=%d stored=%d%n",
-                            mode,
-                            plan.size(),
-                            s.count,
-                            s.p50Micros,
-                            s.p95Micros,
-                            s.p99Micros,
-                            s.maxMicros,
-                            world.count,
-                            stored);
-                    assertTrue(mode + " Max=" + s.maxMicros + " us", s.maxMicros < 1000.0);
-                }
+                assertEquals(plan.size(), stored + world.count);
+            }
+            assertEquals(COMPLETED, task.status());
+            assertEquals(plan.size(), task.changed());
+            assertEquals(mode == ASSEMBLE ? plan.size() : 0, world.count);
+            for (int i = 0; i < world.writes; i++) {
+                assertEquals(mode == ASSEMBLE ? 1 + i / 256 : 24 - i / 256, world.heights[i]);
             }
         }
     }

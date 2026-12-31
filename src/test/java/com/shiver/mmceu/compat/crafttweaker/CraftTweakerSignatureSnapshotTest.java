@@ -48,6 +48,7 @@ public class CraftTweakerSignatureSnapshotTest {
         Map<String, String> names = new HashMap<>();
         Map<ClassNode, String> contracts = new HashMap<>();
         for (ClassNode node : registrations) {
+            assertTrue(node.name, node.name.startsWith("com/shiver/mmceu/compat/crafttweaker/"));
             AnnotationNode type = annotation(node, ZEN + "ZenClass;");
             AnnotationNode expansion = annotation(node, ZEN + "ZenExpansion;");
             assertTrue("Expected one ZenClass or ZenExpansion on " + node.name, (type != null) ^ (expansion != null));

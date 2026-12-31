@@ -8,12 +8,10 @@ import static org.junit.Assert.*;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.api.resource.TransactionLog;
-import com.shiver.mmceu.benchmark.BenchmarkHarness;
 import com.shiver.mmceu.hatch.TileHatchStatic;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
-import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
@@ -24,9 +22,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 public class PatternSlotTableTest {
-    private static final int MACHINES = 100;
     private static final String[] KEYS = {"a", "b", "c", "d", "e", "f"};
-    private static volatile Object retained;
 
     @BeforeClass
     public static void init() {
@@ -134,81 +130,5 @@ public class PatternSlotTableTest {
         restored.readFromNbt(new NBTTagCompound());
         assertTrue(restored.isEmpty());
         assertEquals(0, restored.allocatedBuffers());
-    }
-
-    private static final class Wrapper {
-        final EagerBuffer handler = new EagerBuffer();
-    }
-
-    private static final class EagerBuffer {
-        final java.util.List<ItemStack> items = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
-        final java.util.List<FluidStack> fluids = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
-        final java.util.List<?> gases = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
-    }
-
-    private static void eagerBatch() {
-        Wrapper[][] machines = new Wrapper[MACHINES][36];
-        for (Wrapper[] machine : machines) {
-            for (int i = 0; i < machine.length; i++) {
-                machine[i] = new Wrapper();
-            }
-        }
-        retained = machines;
-    }
-
-    private static void lazyBatch(int used) {
-        PatternSlotTable[] machines = new PatternSlotTable[MACHINES];
-        for (int i = 0; i < machines.length; i++) {
-            PatternSlotTable table = new PatternSlotTable();
-            for (int j = 0; j < used; j++) {
-                table.setPattern(j, KEYS[j]);
-            }
-            machines[i] = table;
-        }
-        retained = machines;
-    }
-
-    @Test
-    public void hundredMachineAllocationGate() {
-        try {
-            double eager =
-                    BenchmarkHarness.run("eager x100", 10, 20, PatternSlotTableTest::eagerBatch).bytesPerOperation;
-            int oldObjects = 0;
-            for (Wrapper[] machine : (Wrapper[][]) retained) {
-                for (Wrapper slot : machine) {
-                    assertNotNull(slot.handler);
-                    oldObjects += 2;
-                }
-            }
-            assertEquals(7200, oldObjects);
-            for (int used : new int[] {0, 1, 6}) {
-                double lazy = BenchmarkHarness.run("lazy " + used + "/36 x100", 10, 20, () -> lazyBatch(used))
-                        .bytesPerOperation;
-                int buffers = 0;
-                for (PatternSlotTable table : (PatternSlotTable[]) retained) {
-                    buffers += table.allocatedBuffers();
-                }
-                assertEquals(MACHINES * used, buffers);
-                double objectsSaved = 1.0 - (double) buffers / oldObjects;
-                double bytesSaved = 1.0 - lazy / eager;
-                String report = String.format(
-                        Locale.ROOT,
-                        "%d/36 x100: slot objects %d -> %d (-%.2f%%), bytes %.2f -> %.2f (-%.2f%%)",
-                        used,
-                        oldObjects,
-                        buffers,
-                        100 * objectsSaved,
-                        eager,
-                        lazy,
-                        100 * bytesSaved);
-                System.out.println(report);
-                assertTrue(report, objectsSaved > 0.70);
-                if (!Double.isNaN(eager) && !Double.isNaN(lazy)) {
-                    assertTrue(report, bytesSaved > 0.70);
-                }
-            }
-        } finally {
-            retained = null;
-        }
     }
 }

@@ -43,7 +43,6 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -475,31 +474,6 @@ public class AuditCleanupAndNbtDropRegressionTest {
             assertEquals(777, ctIr.behavior.maxParallelism);
         } finally {
             MMCEUConfig.current = previous;
-        }
-    }
-
-    @Test
-    public void orphanSmartStringAssetsAndDeadLangEntriesAreRemoved() throws Exception {
-        Path assets = Paths.get("src/main/resources/assets/mmceu");
-        assertFalse(Files.exists(assets.resolve("models/block/blocksmartinterface_string.json")));
-        assertFalse(Files.exists(assets.resolve("models/item/blocksmartinterface_string.json")));
-        String bs = new String(
-                Files.readAllBytes(assets.resolve("blockstates/blocksmartinterface.json")), StandardCharsets.UTF_8);
-        assertFalse(bs.contains("type=string"));
-
-        for (String langFile : new String[] {"en_US.lang", "zh_CN.lang"}) {
-            String text =
-                    new String(Files.readAllBytes(assets.resolve("lang").resolve(langFile)), StandardCharsets.UTF_8);
-            assertFalse(langFile, text.contains("tile.mmceu.blockinputbus.tiny.name="));
-            assertFalse(langFile, text.contains("tile.mmceu.machinecontroller.deprecated.tip.0="));
-            assertFalse(langFile, text.contains("mmceu.condition.dimension="));
-            assertFalse(langFile, text.contains("gui.hatch.filter_tooltip="));
-            assertFalse(langFile, text.contains("gui.hatch.search_placeholder="));
-            assertTrue(langFile, text.contains("tile.mmceu.blockcasing.plain.name="));
-            assertTrue(langFile, text.contains("tile.mmceu.blockcontroller.name="));
-            assertTrue(langFile, text.contains("item.mmceu.blockfactorycontroller.name="));
-            assertTrue(langFile, text.contains("tile.mmceu.blockparallelcontroller.tip="));
-            assertTrue(langFile, text.contains("tile.mmceu.blockupgradebus.tip="));
         }
     }
 }

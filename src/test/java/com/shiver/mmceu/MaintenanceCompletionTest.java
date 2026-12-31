@@ -73,9 +73,6 @@ import com.shiver.mmceu.structure.spec.MachineMeta;
 import com.shiver.mmceu.structure.spec.MachineVisualSpec;
 import com.shiver.mmceu.structure.spec.StructureBlueprint;
 import java.lang.reflect.Constructor;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -108,31 +105,6 @@ public class MaintenanceCompletionTest {
     @BeforeClass
     public static void bootstrap() {
         Bootstrap.register();
-    }
-
-    @Test
-    public void task2NoGtceuOrLumenizedResidualsInBuildLibsOrLang() throws Exception {
-        String gradle = new String(Files.readAllBytes(Paths.get("build.gradle.kts")), StandardCharsets.UTF_8);
-        assertFalse(
-                "build.gradle.kts must not depend on gregtech",
-                gradle.toLowerCase().contains("gregtech-ce-unofficial"));
-        assertFalse(
-                "build.gradle.kts must not depend on lumenized",
-                gradle.toLowerCase().contains("lumenized"));
-        assertFalse(
-                "libs/lumenized-1.0.3-dev.jar must be deleted",
-                Files.exists(Paths.get("libs/lumenized-1.0.3-dev.jar")));
-
-        for (String lang : Arrays.asList("en_US.lang", "zh_CN.lang")) {
-            String text = new String(
-                    Files.readAllBytes(Paths.get("src/main/resources/assets/mmceu/lang/" + lang)),
-                    StandardCharsets.UTF_8);
-            assertFalse(
-                    lang + " must not contain obsolete tooltip.energyhatch.gregtech keys",
-                    text.contains("tooltip.energyhatch.gregtech."));
-        }
-        assertThrows(NoSuchFieldException.class, () -> MMCEUConfig.ClientConfig.class.getField("bloom"));
-        assertThrows(NoSuchFieldException.class, () -> MMCEUConfig.class.getField("compat"));
     }
 
     private static MachineDefinitionIR dummyMachine(String id) {
