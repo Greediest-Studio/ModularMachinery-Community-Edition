@@ -22,6 +22,7 @@ public final class CompiledRecipe {
     public final int durationTicks, priority, maxParallel, requiredModeMask, requiredInputResourceMask;
     public final boolean parallelized;
     public final int multipleParallelism, maxParallelismModifier, recipeMaxParallelism, maxThreads;
+    public final float maintenanceMultiplier;
     public final boolean hasPerTickRequirement,
             hasTriggerRequirement,
             hasRecipeOrFactoryTickEvent,
@@ -148,6 +149,7 @@ public final class CompiledRecipe {
         maxParallelismModifier = base.maxParallelismModifier;
         recipeMaxParallelism = base.recipeMaxParallelism;
         maxThreads = base.maxThreads;
+        maintenanceMultiplier = base.maintenanceMultiplier;
         maxParallel = base.maxParallel;
         requiredModeMask = base.requiredModeMask;
         modeSelections = base.modeSelections;
@@ -194,6 +196,7 @@ public final class CompiledRecipe {
         recipeMaxParallelism = b.cap;
         maxParallel = parallelized ? recipeMaxParallelism : 1;
         maxThreads = b.maxThreads;
+        maintenanceMultiplier = b.maintenanceMultiplier;
         requiredModeMask = b.modes;
         modeSelections = b.modeSelections.isEmpty()
                 ? java.util.Collections.emptyMap()
@@ -305,6 +308,7 @@ public final class CompiledRecipe {
                 .duration(durationTicks)
                 .parallelism(parallelized, multipleParallelism, maxParallelismModifier, recipeMaxParallelism)
                 .maxThreads(maxThreads)
+                .maintenanceMultiplier(maintenanceMultiplier)
                 .events(recipeTick, factoryTick)
                 .modes(requiredModeMask)
                 .controls(modeSelections, smartInterfaces)
@@ -409,6 +413,16 @@ public final class CompiledRecipe {
             multipleParallelism = Math.max(1, multiple);
             maxParallelismModifier = bonus;
             return parallel(limit);
+        }
+
+        private float maintenanceMultiplier = 1;
+
+        public Builder maintenanceMultiplier(float value) {
+            if (!Float.isFinite(value) || value < 0.0f) {
+                throw new IllegalArgumentException("Invalid maintenance multiplier");
+            }
+            maintenanceMultiplier = value;
+            return this;
         }
 
         public Builder maxThreads(int value) {

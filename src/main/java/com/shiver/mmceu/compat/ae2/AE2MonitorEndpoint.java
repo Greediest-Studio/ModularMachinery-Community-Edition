@@ -1,5 +1,6 @@
 package com.shiver.mmceu.compat.ae2;
 
+import appeng.api.config.Actionable;
 import appeng.api.networking.energy.IEnergySource;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.storage.IBaseMonitor;
@@ -16,6 +17,7 @@ import net.minecraftforge.fluids.FluidStack;
 
 public final class AE2MonitorEndpoint implements MENetworkTransferEndpoint {
     private final IEnergySource energy;
+    private final boolean poweredItemInsert;
     private final IActionSource source;
     private final IMEMonitor<IAEItemStack> items;
     private final IMEMonitor<IAEFluidStack> fluids;
@@ -28,6 +30,16 @@ public final class AE2MonitorEndpoint implements MENetworkTransferEndpoint {
             IActionSource source,
             IMEMonitor<IAEItemStack> items,
             IMEMonitor<IAEFluidStack> fluids) {
+        this(energy, source, items, fluids, true);
+    }
+
+    public AE2MonitorEndpoint(
+            IEnergySource energy,
+            IActionSource source,
+            IMEMonitor<IAEItemStack> items,
+            IMEMonitor<IAEFluidStack> fluids,
+            boolean poweredItemInsert) {
+        this.poweredItemInsert = poweredItemInsert;
         this.energy = Objects.requireNonNull(energy);
         this.source = Objects.requireNonNull(source);
         this.items = Objects.requireNonNull(items);
@@ -84,7 +96,9 @@ public final class AE2MonitorEndpoint implements MENetworkTransferEndpoint {
         if (stack == null) {
             return 0;
         }
-        IAEItemStack rest = Platform.poweredInsert(energy, items, stack, source);
+        IAEItemStack rest = poweredItemInsert
+                ? Platform.poweredInsert(energy, items, stack, source)
+                : items.injectItems(stack, Actionable.MODULATE, source);
         return offer.getCount() - (rest == null ? 0 : Math.toIntExact(rest.getStackSize()));
     }
 

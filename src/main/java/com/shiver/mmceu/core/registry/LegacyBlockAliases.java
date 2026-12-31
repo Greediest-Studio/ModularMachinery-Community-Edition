@@ -19,6 +19,10 @@ public final class LegacyBlockAliases {
     private static final HatchTier[] FLUID_TIERS = MMCEUConfig.HatchConfig.FLUID_TIERS;
     private static final HatchTier[] ENERGY_TIERS = MMCEUConfig.HatchConfig.ENERGY_TIERS;
     private static final String[] CONTROL_TIERS = {"normal", "reinforced", "elite", "super", "ultimate"};
+    private static final String[] PARALLEL_TIERS = {
+        "normal", "reinforced", "elite", "super", "ultimate", "tier_8", "tier_32", "tier_128", "tier_512", "tier_2048"
+    };
+    private static final Map<String, String> GODULAR_HATCHES = new HashMap<>();
     private static final Map<String, TieredFamily> TIERED_FAMILIES = new HashMap<>();
     private static final Map<String, String> CONTROL_FAMILIES = new HashMap<>();
     private static final Map<String, String> SINGLE_BLOCKS = new HashMap<>();
@@ -45,6 +49,16 @@ public final class LegacyBlockAliases {
 
         CONTROL_FAMILIES.put("blockparallelcontroller", "parallel_controller_");
         CONTROL_FAMILIES.put("blockupgradebus", "upgrade_bus_");
+
+        for (int i = 0; i < 5; i++) {
+            SINGLE_BLOCKS.put("blockparallelcontroller_whimcraft_" + i, "parallel_controller_" + PARALLEL_TIERS[5 + i]);
+        }
+        GODULAR_HATCHES.put("maintenance_hatch", "maintenance_hatch");
+        GODULAR_HATCHES.put("auto_maintenance_hatch", "auto_maintenance_hatch");
+        GODULAR_HATCHES.put("muffler_hatch", "muffler_hatch_small");
+        for (String tier : new String[] {"medium", "large", "huge", "me"}) {
+            GODULAR_HATCHES.put(tier + "_muffler_hatch", "muffler_hatch_" + tier);
+        }
 
         SINGLE_BLOCKS.put("blockparallelequalizerhatch", "parallel_equalizer_hatch");
         SINGLE_BLOCKS.put("blocksmartinterface", "smart_interface");
@@ -76,6 +90,13 @@ public final class LegacyBlockAliases {
     private LegacyBlockAliases() {}
 
     public static List<Block> resolveBlocks(ResourceLocation id, int meta) {
+        id = NamespaceAliases.normalize(id);
+        if ("godular_tachinery".equals(id.getNamespace()) && GODULAR_HATCHES.containsKey(id.getPath())) {
+            ResourceLocation target = new ResourceLocation("mmceu", GODULAR_HATCHES.get(id.getPath()));
+            if (Block.REGISTRY.containsKey(target)) {
+                return Collections.singletonList(Block.REGISTRY.getObject(target));
+            }
+        }
         if (Block.REGISTRY.containsKey(id)) {
             return Collections.singletonList(Block.REGISTRY.getObject(id));
         }
@@ -85,15 +106,16 @@ public final class LegacyBlockAliases {
         String path = id.getPath().toLowerCase(Locale.ROOT);
         String controlPrefix = CONTROL_FAMILIES.get(path);
         if (controlPrefix != null) {
+            String[] tiers = "blockparallelcontroller".equals(path) ? PARALLEL_TIERS : CONTROL_TIERS;
             if (meta >= 0) {
-                int clamped = Math.min(meta, CONTROL_TIERS.length - 1);
-                ResourceLocation target = new ResourceLocation("mmceu", controlPrefix + CONTROL_TIERS[clamped]);
+                int clamped = Math.min(meta, tiers.length - 1);
+                ResourceLocation target = new ResourceLocation("mmceu", controlPrefix + tiers[clamped]);
                 return Block.REGISTRY.containsKey(target)
                         ? Collections.singletonList(Block.REGISTRY.getObject(target))
                         : Collections.emptyList();
             }
-            List<Block> all = new ArrayList<>(CONTROL_TIERS.length);
-            for (String tier : CONTROL_TIERS) {
+            List<Block> all = new ArrayList<>(tiers.length);
+            for (String tier : tiers) {
                 ResourceLocation target = new ResourceLocation("mmceu", controlPrefix + tier);
                 if (Block.REGISTRY.containsKey(target)) {
                     all.add(Block.REGISTRY.getObject(target));
@@ -131,6 +153,10 @@ public final class LegacyBlockAliases {
     }
 
     public static boolean isLegacyBlockId(ResourceLocation id) {
+        id = NamespaceAliases.normalize(id);
+        if ("godular_tachinery".equals(id.getNamespace())) {
+            return GODULAR_HATCHES.containsKey(id.getPath());
+        }
         if (!"mmceu".equals(id.getNamespace())) {
             return false;
         }

@@ -187,6 +187,18 @@ public class MachineBuilder {
     }
 
     @ZenMethod
+    public MachineBuilder setMaintenance(boolean enabled) {
+        edits.maintenance = enabled;
+        return this;
+    }
+
+    @ZenMethod
+    public MachineBuilder setMuffler(boolean enabled) {
+        edits.muffler = enabled;
+        return this;
+    }
+
+    @ZenMethod
     public MachineBuilder setMaxParallelism(int maxParallelism) {
         edits.limit = maxParallelism;
         return this;

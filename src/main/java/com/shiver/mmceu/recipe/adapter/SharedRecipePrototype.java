@@ -5,6 +5,7 @@ import static com.shiver.mmceu.hatch.resource.BuiltinResources.ENERGY;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.api.recipe.PreCheckHook;
 import com.shiver.mmceu.api.recipe.PrototypeBuilder;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
@@ -12,9 +13,13 @@ import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
 import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -28,20 +33,33 @@ public final class SharedRecipePrototype {
     public final ResourceLocation adaptedId;
     public final String sourceModId;
     public final int baseDuration, inputItemTypeCount, outputItemTypeCount;
+    final int priority;
     public final long baseEnergyTotal;
     public final Set<Key> inputItemMetaKeys, inputOreKeys, inputFluidKeys, outputKeys;
     final int features;
     final String idText;
     final CompiledRecipe sourceRecipe;
+    final PreCheckHook preCheck;
+    final List<String> tooltips;
     final Consumer<NBTTagCompound> initializer;
-    final java.util.Map<Integer, Double> secondary;
+    final Map<Integer, Double> secondary;
+    final PrototypeBuilder.ModifierMode modifierMode;
+    private final BitSet unmodified;
     private final RecipeRequirement<?, ?, ?>[] lines;
 
+    boolean acceptsModifiers(int index) {
+        return modifierMode != PrototypeBuilder.ModifierMode.DURATION_ONLY
+                && (unmodified == null || !unmodified.get(index));
+    }
+
     private SharedRecipePrototype(Builder b) {
-        secondary = b.secondary == null
-                ? Collections.emptyMap()
-                : Collections.unmodifiableMap(new java.util.HashMap<>(b.secondary));
+        secondary =
+                b.secondary == null ? Collections.emptyMap() : Collections.unmodifiableMap(new HashMap<>(b.secondary));
+        modifierMode = b.modifierMode;
+        unmodified = b.unmodified == null ? null : (BitSet) b.unmodified.clone();
         sourceRecipe = b.sourceRecipe;
+        preCheck = b.preCheck;
+        tooltips = b.tooltips;
         initializer = b.initializer;
         recipeId = b.id;
         idText = recipeId.toString();
@@ -51,6 +69,12 @@ public final class SharedRecipePrototype {
             default -> b.source.getPath() + "_";
         };
         adaptedId = new ResourceLocation(b.source.getNamespace(), prefix + b.row);
+        // 兼容 WhimCraft：坩埚与注魔矩阵按源注册顺序分配相反的优先级
+        priority = switch (b.source.toString()) {
+            case "thaumcraft:crucible" -> Integer.MAX_VALUE - b.row;
+            case "thaumcraft:infusion_matrix_research" -> b.row;
+            default -> 0;
+        };
         sourceModId = b.mod;
         baseDuration = b.duration;
         if (b.energy > 0) {
@@ -225,7 +249,33 @@ public final class SharedRecipePrototype {
         private int duration = 1;
         private long energy;
         private boolean rate, skip;
+        private ModifierMode modifierMode = ModifierMode.STANDARD;
+        private BitSet unmodified;
+
+        @Override
+        public void modifierMode(ModifierMode mode) {
+            modifierMode = Objects.requireNonNull(mode);
+        }
+
+        @Override
+        public void unmodified(RecipeRequirement<?, ?, ?> line) {
+            if (unmodified == null) {
+                unmodified = new BitSet();
+            }
+            unmodified.set(lines.size());
+            add(line);
+        }
+
         private CompiledRecipe sourceRecipe;
+        private PreCheckHook preCheck;
+        private List<String> tooltips;
+
+        @Override
+        public void preCheck(PreCheckHook hook, String... tooltips) {
+            this.preCheck = Objects.requireNonNull(hook);
+            this.tooltips = Arrays.asList(tooltips.clone());
+        }
+
         private Consumer<NBTTagCompound> initializer;
 
         @Override

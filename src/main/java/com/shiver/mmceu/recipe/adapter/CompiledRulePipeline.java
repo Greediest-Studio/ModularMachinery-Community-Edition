@@ -5,6 +5,7 @@ import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
 
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.PreCheckHook;
+import com.shiver.mmceu.api.recipe.PrototypeBuilder.ModifierMode;
 import com.shiver.mmceu.api.recipe.RecipeCallbacks;
 import com.shiver.mmceu.api.recipe.RecipeCommandContainer;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
@@ -38,7 +39,9 @@ public final class CompiledRulePipeline {
         }
         CompiledRecipe inherited = p.sourceRecipe;
         CompiledRecipe.Builder out = inherited == null
-                ? new CompiledRecipe.Builder(binding.machine, p.adaptedId).initialData(p.initializer)
+                ? new CompiledRecipe.Builder(binding.machine, p.adaptedId)
+                        .priority(p.priority)
+                        .initialData(p.initializer)
                 : inherited.derive(
                         binding.machine,
                         new net.minecraft.util.ResourceLocation(
@@ -64,6 +67,13 @@ public final class CompiledRulePipeline {
             mods.bonus = inherited.maxParallelismModifier;
             mods.limit = inherited.recipeMaxParallelism;
             mods.append(inherited.tooltips, inherited.commands);
+        }
+        if (p.preCheck != null) {
+            if (mods.checks == null) {
+                mods.checks = new ArrayList<>();
+            }
+            mods.checks.add(p.preCheck);
+            mods.append(p.tooltips, RecipeCommandContainer.EMPTY);
         }
         mods.apply(binding.global);
         for (AdapterRuleSpec r : changes) {
@@ -95,12 +105,29 @@ public final class CompiledRulePipeline {
         if (mods.selections != null) {
             out.controls(mods.selections, mods.interfaces);
         }
-        out.events(mods.recipeTick, mods.factoryTick).duration(mods.duration(p.baseDuration));
+        var mode = p.modifierMode;
+        boolean strict =
+                mode == ModifierMode.REQUIRE_POSITIVE_INPUT || mode == ModifierMode.REQUIRE_POSITIVE_INPUT_AND_OUTPUT;
+        int ticks = mods.duration(p.baseDuration, mode);
+        if (strict && ticks <= 0) {
+            return null;
+        }
+        out.events(mods.recipeTick, mods.factoryTick).duration(Math.max(1, ticks));
+        boolean hasProduct = false;
         for (int i = 0; i < p.size(); i++) {
-            RecipeRequirement<?, ?, ?> r = mods.rewrite(p.get(i), out, p.secondary.get(i));
+            RecipeRequirement<?, ?, ?> r =
+                    mods.rewrite(p.get(i), out, p.secondary.get(i), p.acceptsModifiers(i), strict);
+            // 严格模式下首行原料代表核心或催化剂，若被修改器缩减为空则直接舍弃配方
+            if (i == 0 && strict && r == null) {
+                return null;
+            }
             if (r != null) {
                 out.add(r);
+                hasProduct |= r.io != INPUT;
             }
+        }
+        if (mode == ModifierMode.REQUIRE_POSITIVE_INPUT_AND_OUTPUT && !hasProduct) {
+            return null;
         }
         if (mods.extra != null) {
             for (RecipeRequirement<?, ?, ?> r : mods.extra) {
@@ -160,11 +187,14 @@ public final class CompiledRulePipeline {
         List<Replacement> replace;
         List<RecipeRequirement<?, ?, ?>> extra;
 
-        int duration(int base) {
+        int duration(int base, ModifierMode mode) {
             double add = 0, factor = duration;
             if (adjustments != null) {
                 for (AdapterRuleSpec.Adjustment a : adjustments) {
-                    if (!"mmceu".equals(a.type.getNamespace()) || !"duration".equals(a.type.getPath()) || a.chance) {
+                    if (!"mmceu".equals(a.type.getNamespace())
+                            || !"duration".equals(a.type.getPath())
+                            || a.chance
+                            || mode != ModifierMode.STANDARD && a.role != INPUT) {
                         continue;
                     }
                     if (a.multiply) {
@@ -178,7 +208,9 @@ public final class CompiledRulePipeline {
             if (!Double.isFinite(result)) {
                 throw new ArithmeticException("Invalid duration");
             }
-            return Math.toIntExact(Math.max(1L, Math.round(result)));
+            return mode == ModifierMode.STANDARD
+                    ? Math.toIntExact(Math.max(1L, Math.round(result)))
+                    : Math.round((float) result);
         }
 
         void apply(AdapterRuleSpec r) {
@@ -234,6 +266,9 @@ public final class CompiledRulePipeline {
             if (r.recipeMaxParallelism != null) {
                 limit = r.recipeMaxParallelism;
             }
+            if (r.maintenanceMultiplier != null) {
+                out.maintenanceMultiplier(r.maintenanceMultiplier);
+            }
             if (r.maxThreads != null) {
                 out.maxThreads(r.maxThreads);
             }
@@ -258,7 +293,12 @@ public final class CompiledRulePipeline {
             }
         }
 
-        RecipeRequirement<?, ?, ?> rewrite(RecipeRequirement<?, ?, ?> r, CompiledRecipe.Builder out, Double secondary) {
+        RecipeRequirement<?, ?, ?> rewrite(
+                RecipeRequirement<?, ?, ?> r,
+                CompiledRecipe.Builder out,
+                Double secondary,
+                boolean acceptsModifiers,
+                boolean strict) {
             double factor = r.stack instanceof EnergyRequirementStack ? energy : r.io == INPUT ? input : output;
             if (replace != null
                     && (r.stack instanceof ItemRequirementStack || r.stack instanceof FluidRequirementStack)) {
@@ -268,7 +308,7 @@ public final class CompiledRulePipeline {
                     }
                 }
             }
-            if (factor == 1 && adjustments == null && secondary == null) {
+            if (!acceptsModifiers || factor == 1 && adjustments == null && secondary == null) {
                 return r;
             }
             if (!(r.stack instanceof RecipeStack)) {
@@ -282,6 +322,9 @@ public final class CompiledRulePipeline {
                         continue;
                     }
                     if (a.chance) {
+                        if (strict) {
+                            continue;
+                        }
                         if (a.multiply) {
                             chanceScale *= a.value;
                         } else {
@@ -304,7 +347,7 @@ public final class CompiledRulePipeline {
             if (!Double.isFinite(amount) || amount >= 0x1p63) {
                 throw new ArithmeticException("Adapter amount overflow");
             }
-            long count = Math.round(amount);
+            long count = strict ? Math.round((float) amount) : Math.round(amount);
             if (secondary != null && count > 0 && chance >= 1) {
                 if (!Double.isFinite(chance) || chance >= 0x1p63) throw new ArithmeticException("Invalid chance");
                 long copies = (long) chance;

@@ -278,6 +278,7 @@ public final class TileController extends ControllerBinding
             structure.replaceResources(hatches, modifiers);
         }
         rememberModes();
+        boolean monitored = monitorsHatches();
         structure.onRegistryReloaded(next, keep ? requested : ReloadPolicy.SAFE_CANCEL, index);
         if (replacement != null) {
             if (!keep || pool.baseCapacity() != capacity(replacement)) {
@@ -287,6 +288,9 @@ public final class TileController extends ControllerBinding
                 modes = modesFor(replacement);
             }
             color = replacement.visual.displayColor;
+        }
+        if (keep && monitored != monitorsHatches()) {
+            pool.refreshEvents(scheduler);
         }
         topologyChanged(false);
         dirty(ALL);
@@ -388,6 +392,7 @@ public final class TileController extends ControllerBinding
 
     @Override
     public void topologyChanged(boolean broken) {
+        checkHatches();
         if (scheduler == null) {
             return;
         }
@@ -425,6 +430,38 @@ public final class TileController extends ControllerBinding
         return driver.modifier(slot, tile);
     }
 
+    public boolean monitorsHatches() {
+        if (structure == null || structure.definition == null) {
+            return false;
+        }
+        var spec = structure.definition.behavior;
+        return spec.maintenance || spec.muffler;
+    }
+
+    public String hatchFailure() {
+        return monitorsHatches() && structure.structureState() == StructureState.FORMED
+                ? hatches.failure(structure.definition.behavior)
+                : null;
+    }
+
+    // 配方启动前仅检查所需服务仓室是否存在；具体故障在运行 tick 中暂停进度
+    public boolean checkHatchPresence() {
+        if (!monitorsHatches()) {
+            return true;
+        }
+        String failure = hatches.missingHatch(structure.definition.behavior);
+        if (failure != null) {
+            metrics.hatchFailure(failure);
+        }
+        return failure == null;
+    }
+
+    public boolean checkHatches() {
+        String failure = hatchFailure();
+        metrics.hatchFailure(failure);
+        return failure == null;
+    }
+
     public void slotsChanged() {
         updateState();
         if (!loading) {
@@ -448,6 +485,9 @@ public final class TileController extends ControllerBinding
 
     @Override
     public SearchProposal prepareSearch(long tick) {
+        if (!checkHatchPresence()) {
+            return null;
+        }
         processing = true;
         try {
             pool.retryOutputs();
@@ -468,6 +508,9 @@ public final class TileController extends ControllerBinding
 
     @Override
     public CommitProposal resolveProposal(CommitProposal proposal) {
+        if (!checkHatchPresence()) {
+            return null;
+        }
         return proposal.versions.registrySnapshotVersion == registrySnapshotVersion()
                 ? driver.resolve(this, proposal)
                 : null;

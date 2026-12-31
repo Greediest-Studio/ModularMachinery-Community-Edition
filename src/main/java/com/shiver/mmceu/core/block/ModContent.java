@@ -239,7 +239,7 @@ public final class ModContent {
             plugins.registerTiles(HatchRegistry.GLOBAL);
         }
         HatchRegistry.GLOBAL.all().forEach(spec -> {
-            BlockHatch block = new BlockHatch(spec);
+            BlockHatch block = BlockServiceHatch.create(spec);
             HATCHES.add(block);
             event.getRegistry().register(block.setCreativeTab(TAB));
         });

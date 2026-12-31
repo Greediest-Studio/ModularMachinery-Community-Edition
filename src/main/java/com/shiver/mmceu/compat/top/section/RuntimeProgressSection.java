@@ -34,8 +34,12 @@ public final class RuntimeProgressSection implements ITopSectionProvider {
             blocked |= slot.state() == SlotState.OUTPUT_BLOCKED;
         }
         String state;
+        String hatchFailure = tile.hatchFailure();
         if (tile.state() == MachineState.REDSTONE_DISABLED) {
             state = "§c" + loc("gui.controller.status.redstone_stopped");
+        } else if (hatchFailure != null) {
+            state = "§c" + loc(hatchFailure);
+            blocked = true;
         } else if (blocked) {
             state = "§c" + loc("top.mmceu.state.output_blocked");
         } else if (running) {

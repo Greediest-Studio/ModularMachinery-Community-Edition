@@ -2,6 +2,7 @@ package com.shiver.mmceu.client;
 
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.hatch.BlockHatch;
+import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import com.shiver.mmceu.machine.BlockController;
 import java.text.NumberFormat;
 import java.util.Locale;
@@ -20,6 +21,20 @@ public final class BlockTooltips {
             return;
         }
         if (item.getBlock() instanceof BlockHatch hatch) {
+            String path = hatch.spec().id().getPath();
+            if (path.startsWith("muffler_hatch_")) {
+                for (var size : MufflerBehavior.Size.values()) {
+                    if (!size.id().equals(path)) {
+                        continue;
+                    }
+                    event.getToolTip()
+                            .add(TextFormatting.GRAY
+                                    + I18n.format("tooltip.mmceu.muffler.byproduct_chance", size.percentage()));
+                    if (size == MufflerBehavior.Size.ME) {
+                        event.getToolTip().add(TextFormatting.AQUA + I18n.format("tooltip.mmceu.me_muffler.network"));
+                    }
+                }
+            }
             if (stack.hasTagCompound() && stack.getTagCompound().hasKey(BlockHatch.DROP_NBT_KEY, 10)) {
                 String dropKey = hatch.spec().dropNbtTooltipKey();
                 if (dropKey != null) {

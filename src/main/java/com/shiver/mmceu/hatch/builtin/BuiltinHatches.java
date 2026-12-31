@@ -8,6 +8,8 @@ import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.AutoIOBehavior;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
+import com.shiver.mmceu.hatch.behavior.MaintenanceBehavior;
+import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelEqualizerBehavior;
 import com.shiver.mmceu.hatch.behavior.RedstoneBehavior;
@@ -33,11 +35,31 @@ public final class BuiltinHatches {
             energyFamily(registry, tier, cfg.energyHatchSize(tier), cfg.energyHatchLimit(tier));
         }
 
+        for (boolean automatic : new boolean[] {false, true}) {
+            String id = automatic ? "auto_maintenance_hatch" : "maintenance_hatch";
+            registry.register(HatchSpec.builder(id)
+                    .role(HatchRole.CONTROL)
+                    .model(id, "facing=north,needs_maintenance=false", id)
+                    .behavior(() -> new MaintenanceBehavior(automatic))
+                    .build());
+        }
+        for (MufflerBehavior.Size size : MufflerBehavior.Size.values()) {
+            if (size != MufflerBehavior.Size.ME) {
+                registry.register(
+                        muffler(size).behavior(() -> new MufflerBehavior(size)).build());
+            }
+        }
+
         parallelTier(registry, "normal", HatchTier.NORMAL, Math.max(1, cfg.parallelNormal));
+        parallelTier(registry, "tier_8", HatchTier.NORMAL, 8);
         parallelTier(registry, "reinforced", HatchTier.REINFORCED, Math.max(1, cfg.parallelReinforced));
+        parallelTier(registry, "tier_32", HatchTier.REINFORCED, 32);
         parallelTier(registry, "elite", HatchTier.BIG, Math.max(1, cfg.parallelElite));
+        parallelTier(registry, "tier_128", HatchTier.BIG, 128);
         parallelTier(registry, "super", HatchTier.HUGE, Math.max(1, cfg.parallelSuper));
+        parallelTier(registry, "tier_512", HatchTier.HUGE, 512);
         parallelTier(registry, "ultimate", HatchTier.ULTIMATE, Math.max(1, cfg.parallelUltimate));
+        parallelTier(registry, "tier_2048", HatchTier.ULTIMATE, 2048);
         registry.register(HatchSpec.builder("parallel_equalizer_hatch")
                 .role(HatchRole.CONTROL)
                 .tier(HatchTier.NORMAL)
@@ -60,6 +82,13 @@ public final class BuiltinHatches {
                         .behavior(SmartInterfaceBehavior::new))
                 .guiSchema(HatchGuiSchema.smartInterface())
                 .build());
+    }
+
+    public static HatchSpec.Builder muffler(MufflerBehavior.Size size) {
+        return HatchSpec.builder(size.id())
+                .role(HatchRole.OUTPUT)
+                .model(size.id(), "facing=north,obstructed=false", size.id())
+                .guiSchema(HatchGuiSchema.itemGrid(4, size.slots / 4));
     }
 
     private static void parallelTier(HatchRegistry registry, String name, HatchTier tier, int maxParallel) {

@@ -260,6 +260,49 @@ public class CraftTweakerBuilderAndReloadTest {
     }
 
     @Test
+    public void scriptsPublishHatchRulesAndRecipeWearAndClearThemOnReload() throws Exception {
+        setup();
+        for (boolean enabled : new boolean[] {true, false}) {
+            reload.beforeScripts();
+            MachineBuilder.registerMachine(LEGACY, "Forge");
+            MachineBuilder machine = MachineBuilder.getBuilder(LEGACY);
+            machine.getBlockArrayBuilder().addBlock(1, 0, 0, "minecraft:stone");
+            if (enabled) {
+                machine.setMaintenance(true);
+                MachineModifier.setMuffler(LEGACY, true);
+            }
+            machine.build();
+            var recipe = RecipeBuilder.newBuilder("mmceu:wear", LEGACY, 10, 0)
+                    .addItemInput(item(Items.IRON_INGOT))
+                    .addItemOutput(item(Items.GOLD_INGOT));
+            if (enabled) recipe.setMaintenanceMultiplier(0.25f);
+            recipe.build();
+            RecipeBuilder.newBuilder("mmceu:no_wear", LEGACY, 10, 0)
+                    .addItemInput(item(Items.GOLD_INGOT))
+                    .addItemOutput(item(Items.IRON_INGOT))
+                    .setMaintenanceMultiplier(-1f)
+                    .build();
+            LoadReport report = reload.afterScripts(true);
+            assertTrue(report.diagnostics.toString(), report.valid());
+            var behavior = holder.current().machines.get(MACHINE).behavior;
+            assertEquals(enabled, behavior.maintenance);
+            assertEquals(enabled, behavior.muffler);
+            assertEquals(
+                    0f,
+                    holder.current()
+                            .books
+                            .get(MACHINE)
+                            .get(new ResourceLocation("mmceu:no_wear"))
+                            .maintenanceMultiplier,
+                    0);
+            assertEquals(
+                    enabled ? .25f : 1f,
+                    holder.current().books.get(MACHINE).get(new ResourceLocation("mmceu:wear")).maintenanceMultiplier,
+                    0);
+        }
+    }
+
+    @Test
     public void scriptModifiersFollowTheWorldAndPublishOnlyChanges() throws Exception {
         setup();
         reload.beforeScripts();

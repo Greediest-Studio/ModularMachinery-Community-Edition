@@ -20,6 +20,39 @@ public final class MMCEUConfig {
     public final ParallelConfig parallel = new ParallelConfig();
     public final FactoryConfig factory = new FactoryConfig();
     public final HatchConfig hatches = new HatchConfig();
+    public final AdapterConfig adapters = new AdapterConfig();
+
+    public static final class AdapterConfig {
+        public int transposerTime = 160;
+        public int transposerPower = 80;
+        public int crucibleTime = 40;
+        public int infusionMatrixTime = 80;
+        public int infusionMatrixTimeMul = 1000;
+    }
+
+    public final MaintenanceConfig maintenance = new MaintenanceConfig();
+    public final MufflerConfig muffler = new MufflerConfig();
+
+    public static final class MaintenanceConfig {
+        public double baseDamagePerRecipe = 1.0E-5;
+        public String[] maintenanceItems = {
+            "tconstruct:pickaxe@0:1", "tconstruct:shovel@0:1", "tconstruct:hatchet@0:1", "tcomplement:chisel@0:1"
+        };
+        public int autoRepairDelayTicks = 200;
+    }
+
+    public static final class MufflerConfig {
+        public boolean blockWhenFull = true;
+        public String byproductItem = "jaopca:dust.carbon";
+        public int byproductMeta;
+        public double smallByproductChance = 0.15;
+        public double mediumByproductChance = 0.25;
+        public double largeByproductChance = 0.35;
+        public double hugeByproductChance = 0.45;
+        public double meByproductChance = 0.50;
+        public String[] passableBlocks = {};
+    }
+
     private Configuration file;
 
     public static final class GeneralConfig {
@@ -77,7 +110,7 @@ public final class MMCEUConfig {
         public int parallelReinforced = 16;
         public int parallelElite = 64;
         public int parallelSuper = 256;
-        public int parallelUltimate = 512;
+        public int parallelUltimate = 1024;
 
         public int upgradeNormal = 3;
         public int upgradeReinforced = 6;
@@ -372,6 +405,16 @@ public final class MMCEUConfig {
                             1L,
                             Long.MAX_VALUE - 1L));
         }
+        adapters.transposerTime =
+                number(load, "adapters", "transposerTime", adapters.transposerTime, 1, Integer.MAX_VALUE);
+        adapters.transposerPower =
+                number(load, "adapters", "transposerPower", adapters.transposerPower, 0, Integer.MAX_VALUE);
+        adapters.crucibleTime = number(load, "adapters", "crucibleTime", adapters.crucibleTime, 1, Integer.MAX_VALUE);
+        adapters.infusionMatrixTime =
+                number(load, "adapters", "infusionMatrixTime", adapters.infusionMatrixTime, 1, Integer.MAX_VALUE);
+        adapters.infusionMatrixTimeMul =
+                number(load, "adapters", "infusionMatrixTimeMul", adapters.infusionMatrixTimeMul, 1, Integer.MAX_VALUE);
+
         hatches.parallelNormal = number(
                 load, "parallel-controller.normal", "max-parallelism", hatches.parallelNormal, 1, Integer.MAX_VALUE);
         hatches.parallelReinforced = number(
@@ -428,7 +471,49 @@ public final class MMCEUConfig {
                 number(load, "ae2", "meGasBusDefaultTarget", hatches.meGasBusDefaultTarget, 1, Integer.MAX_VALUE);
     }
 
+    private double fraction(boolean load, String group, String key, double value) {
+        Property property = file.get(group, key, value);
+        double next = load ? property.getDouble(value) : value;
+        double bounded = Double.isFinite(next) ? Math.min(1, Math.max(0, next)) : value;
+        if (!Double.toString(bounded).equals(property.getString())) {
+            property.set(bounded);
+        }
+        return bounded;
+    }
+
+    private void syncMachineHatches(boolean load) {
+        maintenance.baseDamagePerRecipe =
+                fraction(load, "maintenance", "baseDamagePerRecipe", maintenance.baseDamagePerRecipe);
+        maintenance.autoRepairDelayTicks = number(
+                load, "maintenance", "autoRepairDelayTicks", maintenance.autoRepairDelayTicks, 1, Integer.MAX_VALUE);
+        Property tools = file.get(
+                "maintenance",
+                "maintenanceItems",
+                maintenance.maintenanceItems,
+                "modid:item[@meta][:cost] or ore:name[:cost]. Cost defaults to 1. Use 0 to keep the tool intact.");
+        Property blocks = file.get("muffler", "passableBlocks", muffler.passableBlocks);
+        Property item = file.get("muffler", "byproductItem", muffler.byproductItem);
+        if (load) {
+            maintenance.maintenanceItems = tools.getStringList();
+            muffler.passableBlocks = blocks.getStringList();
+            muffler.byproductItem = item.getString().trim();
+        } else {
+            tools.set(maintenance.maintenanceItems);
+            blocks.set(muffler.passableBlocks);
+            item.set(muffler.byproductItem);
+        }
+        muffler.blockWhenFull = flag(load, "muffler", "blockWhenFull", muffler.blockWhenFull);
+        muffler.byproductMeta = number(load, "muffler", "byproductMeta", muffler.byproductMeta, 0, 32767);
+        muffler.smallByproductChance = fraction(load, "muffler", "smallByproductChance", muffler.smallByproductChance);
+        muffler.mediumByproductChance =
+                fraction(load, "muffler", "mediumByproductChance", muffler.mediumByproductChance);
+        muffler.largeByproductChance = fraction(load, "muffler", "largeByproductChance", muffler.largeByproductChance);
+        muffler.hugeByproductChance = fraction(load, "muffler", "hugeByproductChance", muffler.hugeByproductChance);
+        muffler.meByproductChance = fraction(load, "muffler", "meByproductChance", muffler.meByproductChance);
+    }
+
     private void sync(boolean load) {
+        syncMachineHatches(load);
         syncTop(load);
         syncHatches(load);
         general.enableFluxNetworksIntegration =

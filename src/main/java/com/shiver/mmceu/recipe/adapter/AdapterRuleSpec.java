@@ -39,6 +39,7 @@ public final class AdapterRuleSpec {
     final Integer priority, modes;
     final String category, threadName;
     final Boolean parallelized, visibleInJei;
+    final Float maintenanceMultiplier;
     final Integer multipleParallelism, maxParallelismModifier, recipeMaxParallelism, maxThreads;
     final List<String> tooltips;
     final RecipeCommandContainer commands;
@@ -79,6 +80,7 @@ public final class AdapterRuleSpec {
         maxParallelismModifier = b.maxParallelismModifier;
         recipeMaxParallelism = b.recipeMaxParallelism;
         maxThreads = b.maxThreads;
+        maintenanceMultiplier = b.maintenanceMultiplier;
         tooltips = freeze(b.tooltips);
         commands = b.commands;
         replacements = freeze(b.replacements);
@@ -228,6 +230,13 @@ public final class AdapterRuleSpec {
 
         public Builder threadName(String value) {
             threadName = value;
+            return this;
+        }
+
+        private Float maintenanceMultiplier;
+
+        public Builder maintenanceMultiplier(float value) {
+            maintenanceMultiplier = value;
             return this;
         }
 

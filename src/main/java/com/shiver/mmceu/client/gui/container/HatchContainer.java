@@ -4,6 +4,7 @@ import com.shiver.mmceu.api.hatch.HatchGuiAction;
 import com.shiver.mmceu.api.hatch.HatchGuiSchema;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.hatch.TileHatch;
+import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehavior;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.machine.component.StructureHandle;
@@ -33,6 +34,7 @@ public final class HatchContainer extends PanelContainer {
     public final int filterCount;
     NBTTagCompound data = new NBTTagCompound();
     private final boolean readOnlyBuffer;
+    private final boolean muffler;
     private int[] bufferCounts = new int[0];
 
     public HatchContainer(TileHatch hatch, InventoryPlayer player) {
@@ -40,6 +42,7 @@ public final class HatchContainer extends PanelContainer {
         this.hatch = hatch;
         schema = hatch.spec().guiSchema();
         readOnlyBuffer = hatch.spec().readOnlyGuiBuffer();
+        muffler = hatch.behavior(MufflerBehavior.class) != null;
         filterCount = schema.filterCount();
         filters = new GhostFilterModel<>(
                 filterCount,
@@ -70,6 +73,14 @@ public final class HatchContainer extends PanelContainer {
         }
         for (int i = 0; i < 9; i++) {
             addSlotToContainer(new Slot(player, i, 8 + i * 18, 142));
+        }
+        if (muffler) {
+            int[][] positions = new int[itemSlots][2];
+            for (int i = 0; i < itemSlots; i++) {
+                positions[i][0] = 52 + 18 * (i % 4);
+                positions[i][1] = 35 + 18 * (i / 4);
+            }
+            positionOriginal(positions, 0, 8, 84 + 18 * (schema.rows() - 1));
         }
         if (hatch.getWorld() == null || hatch.getWorld().isRemote) {
             accept(status());
@@ -250,7 +261,7 @@ public final class HatchContainer extends PanelContainer {
             int total = inventorySlots.size();
 
             if (index < itemSlots) {
-                if (!this.mergeItemStack(stack, playerStart, total, false)) {
+                if (!this.mergeItemStack(stack, playerStart, total, muffler)) {
                     return ItemStack.EMPTY;
                 }
             } else {

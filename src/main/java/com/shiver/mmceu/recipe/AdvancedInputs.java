@@ -93,7 +93,7 @@ final class AdvancedInputs {
         Choice(ItemRequirementStack root, ItemRequirementStack base, List<Object> selected) {
             this.base = base;
             wear = root.spec == null ? 0 : root.spec.consumeDurability;
-            chance = root == base ? 1 : base.spec.chance;
+            chance = root == base || base.spec == null ? 1 : base.spec.chance;
             this.selected = selected;
         }
 

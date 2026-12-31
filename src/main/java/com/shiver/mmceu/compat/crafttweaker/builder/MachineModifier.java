@@ -56,6 +56,16 @@ public class MachineModifier {
     }
 
     @ZenMethod
+    public static void setMaintenance(String machineName, boolean enabled) {
+        ScriptBuilders.current().edits(machineName).maintenance = enabled;
+    }
+
+    @ZenMethod
+    public static void setMuffler(String machineName, boolean enabled) {
+        ScriptBuilders.current().edits(machineName).muffler = enabled;
+    }
+
+    @ZenMethod
     public static void setMaxParallelism(String machineName, int maxParallelism) {
         ScriptBuilders.current().edits(machineName).limit = maxParallelism;
     }

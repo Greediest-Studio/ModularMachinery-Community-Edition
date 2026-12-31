@@ -7,6 +7,7 @@ import com.shiver.mmceu.compat.ICompatPlugin;
 import com.shiver.mmceu.compat.ae2.bus.MEGasSupport;
 import com.shiver.mmceu.compat.ae2.bus.MEHatchTile;
 import com.shiver.mmceu.compat.ae2.bus.MEHatchTransferBehavior;
+import com.shiver.mmceu.compat.ae2.bus.MEMufflerBehavior;
 import com.shiver.mmceu.compat.ae2.network.AE2MemoryCardHandler;
 import com.shiver.mmceu.compat.ae2.pattern.MEPatternMirrorBehavior;
 import com.shiver.mmceu.compat.ae2.pattern.MEPatternProviderBehavior;
@@ -16,7 +17,9 @@ import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
+import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
+import com.shiver.mmceu.hatch.builtin.BuiltinHatches;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 
 public final class AE2CompatPlugin implements ICompatPlugin {
@@ -75,7 +78,9 @@ public final class AE2CompatPlugin implements ICompatPlugin {
         com.shiver.mmceu.hatch.BlockHatch.registerFactory(mirrorId, PatternMirrorTile::new);
         net.minecraftforge.fml.common.registry.GameRegistry.registerTileEntity(PatternMirrorTile.class, mirrorId);
 
-        for (String name : new String[] {"me_item_input", "me_item_output", "me_fluid_input", "me_fluid_output"}) {
+        for (String name :
+                new String[] {"me_item_input", "me_item_output", "me_fluid_input", "me_fluid_output", "muffler_hatch_me"
+                }) {
             com.shiver.mmceu.hatch.BlockHatch.registerFactory(
                     new net.minecraft.util.ResourceLocation("mmceu", name), MEHatchTile::new);
         }
@@ -94,6 +99,10 @@ public final class AE2CompatPlugin implements ICompatPlugin {
 
     @Override
     public void registerHatches(HatchRegistry hatches) {
+        hatches.register(BuiltinHatches.muffler(MufflerBehavior.Size.ME)
+                .behavior(MEGridNodeBehavior::new)
+                .behavior(MEMufflerBehavior::new)
+                .build());
         HatchSpec.Builder providerBuilder = HatchSpec.builder("me_pattern_provider")
                 .role(HatchRole.INPUT)
                 .resource(BuiltinResources.ITEM)

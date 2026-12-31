@@ -15,6 +15,7 @@ final class MachineEdits {
     final Map<String, ControllerMode> modes = new LinkedHashMap<>();
     final Map<String, MachineJEICategory> categories = new LinkedHashMap<>();
     Integer limit, internal, maxSlots;
+    Boolean maintenance, muffler;
 
     void internal(int value) {
         internal = value;
@@ -100,6 +101,8 @@ final class MachineEdits {
                 model,
                 prefix,
                 buttons,
-                smartInfo);
+                smartInfo,
+                maintenance,
+                muffler);
     }
 }

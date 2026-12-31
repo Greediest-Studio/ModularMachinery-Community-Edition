@@ -2,6 +2,8 @@ package com.shiver.mmceu.compat.top;
 
 import com.shiver.mmceu.compat.top.section.EnergySection;
 import com.shiver.mmceu.compat.top.section.HatchResourceSection;
+import com.shiver.mmceu.compat.top.section.MaintenanceTopSection;
+import com.shiver.mmceu.compat.top.section.MufflerTopSection;
 import com.shiver.mmceu.compat.top.section.OutputSection;
 import com.shiver.mmceu.compat.top.section.ParallelSpeedSection;
 import com.shiver.mmceu.compat.top.section.PerfMicrosSection;
@@ -23,6 +25,8 @@ public final class TopSectionChain {
                 .add(new EnergySection())
                 .add(new ParallelSpeedSection())
                 .add(new HatchResourceSection())
+                .add(new MufflerTopSection())
+                .add(new MaintenanceTopSection())
                 .add(new PerfMicrosSection())
                 .add(new OutputSection());
     }

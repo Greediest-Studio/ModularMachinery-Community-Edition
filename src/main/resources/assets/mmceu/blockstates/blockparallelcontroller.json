@@ -1,9 +1,14 @@
 {
   "variants": {
+    "type=tier_8": { "model":"mmceu:blockparallelcontroller_tier_8" },
     "type=normal": { "model":"mmceu:blockparallelcontroller_normal" },
+    "type=tier_32": { "model":"mmceu:blockparallelcontroller_tier_32" },
     "type=reinforced": { "model":"mmceu:blockparallelcontroller_reinforced" },
+    "type=tier_128": { "model":"mmceu:blockparallelcontroller_tier_128" },
     "type=elite": { "model":"mmceu:blockparallelcontroller_elite" },
+    "type=tier_512": { "model":"mmceu:blockparallelcontroller_tier_512" },
     "type=super": { "model":"mmceu:blockparallelcontroller_super" },
+    "type=tier_2048": { "model":"mmceu:blockparallelcontroller_tier_2048" },
     "type=ultimate": { "model":"mmceu:blockparallelcontroller_ultimate" }
   }
 }

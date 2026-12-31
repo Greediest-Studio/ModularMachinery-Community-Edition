@@ -47,6 +47,14 @@ public final class RecipeDiagnosticProbe {
         public final String key, detail;
         public final int satisfied, total;
 
+        private Result(String hatchFailure) {
+            reason = Reason.PRE_CHECK;
+            recipe = null;
+            key = hatchFailure;
+            detail = "";
+            satisfied = total = 0;
+        }
+
         private Result(Reason reason, ResourceLocation recipe, String detail, int satisfied, int total) {
             this.reason = reason;
             this.recipe = recipe;
@@ -63,6 +71,10 @@ public final class RecipeDiagnosticProbe {
                 || tile.isInvalid()
                 || tile.getWorld() != null && tile.getWorld().isRemote) {
             return Result.EMPTY;
+        }
+        String failure = tile.hatchFailure();
+        if (failure != null) {
+            return new Result(failure);
         }
         for (var slot : tile.slots()) {
             if (slot.active()) {

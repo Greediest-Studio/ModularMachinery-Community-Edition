@@ -166,7 +166,7 @@ public class PhaseBFeaturesTest {
         HatchRegistry hatches = new HatchRegistry();
         BuiltinHatches.registerAll(hatches);
 
-        int[] expectedParallel = {4, 16, 64, 256, 512};
+        int[] expectedParallel = {4, 16, 64, 256, 1024};
         String[] tiers = {"normal", "reinforced", "elite", "super", "ultimate"};
         for (int i = 0; i < tiers.length; i++) {
             HatchSpec spec = hatches.getById("mmceu:parallel_controller_" + tiers[i]);

@@ -100,6 +100,29 @@ public class HatchBehaviorsNbtTest {
     }
 
     @Test
+    public void parallelControllerAcceptsZeroAndRejectsOutOfRangePackets() {
+        var spec = HatchSpec.builder("parallel_config")
+                .behavior(new ParallelBehavior(100))
+                .build();
+        var a = new TileHatchStatic(spec);
+        var parallel = a.behavior(ParallelBehavior.class);
+        assertEquals(100, parallel.parallel());
+        parallel.setParallel(0);
+        assertEquals(0, parallel.parallel());
+        NBTTagCompound saved = new NBTTagCompound();
+        parallel.writeToNbt(a, saved);
+        parallel.setParallel(75);
+        parallel.readFromNbt(a, saved);
+        assertEquals(0, parallel.parallel());
+        assertFalse(parallel.handleGuiAction(a, null, com.shiver.mmceu.api.hatch.HatchGuiAction.setParallel(101)));
+        assertEquals(0, parallel.parallel());
+        assertTrue(parallel.handleGuiAction(a, null, com.shiver.mmceu.api.hatch.HatchGuiAction.setParallel(100)));
+        assertEquals(100, parallel.parallel());
+        assertTrue(parallel.handleGuiAction(a, null, com.shiver.mmceu.api.hatch.HatchGuiAction.setParallel(0)));
+        assertEquals(0, parallel.parallel());
+    }
+
+    @Test
     public void controlsUpgradesAndPendingPulsePersistOncePerChange() {
         HatchSpec spec = HatchSpec.builder("control")
                 .defaultGroupId(5)

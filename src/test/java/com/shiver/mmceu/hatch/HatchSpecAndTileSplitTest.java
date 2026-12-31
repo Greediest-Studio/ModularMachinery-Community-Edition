@@ -123,12 +123,12 @@ public class HatchSpecAndTileSplitTest {
     public void allStandardFamiliesHaveDistinctCanonicalIdsAndPassiveTiles() {
         HatchRegistry registry = new HatchRegistry();
         BuiltinHatches.registerAll(registry);
-        assertEquals(58, registry.size());
+        assertEquals(69, registry.size());
         assertEquals(23, registry.byRole(HatchRole.INPUT).size());
-        assertEquals(23, registry.byRole(HatchRole.OUTPUT).size());
-        assertEquals(12, registry.byRole(HatchRole.CONTROL).size());
+        assertEquals(27, registry.byRole(HatchRole.OUTPUT).size());
+        assertEquals(19, registry.byRole(HatchRole.CONTROL).size());
         assertEquals(2, registry.byTier(HatchTier.VACUUM).size());
-        assertEquals(4, registry.byTier(HatchTier.ULTIMATE).size());
+        assertEquals(5, registry.byTier(HatchTier.ULTIMATE).size());
         int ticking = 0;
         for (HatchSpec spec : registry.all()) {
             assertSame(spec, registry.getById(spec.id()));
@@ -136,14 +136,17 @@ public class HatchSpecAndTileSplitTest {
             assertEquals(spec.requiresTick(), tile instanceof ITickable);
             boolean expectedTick = spec.id().getPath().startsWith("item_output_")
                     || spec.id().getPath().startsWith("item_input_")
-                    || spec.id().getPath().startsWith("energy_output_");
+                    || spec.id().getPath().startsWith("energy_output_")
+                    || spec.id().getPath().startsWith("muffler_hatch_")
+                    || spec.id().getPath().equals("auto_maintenance_hatch")
+                    || spec.id().getPath().equals("maintenance_hatch");
             assertEquals("Unexpected tick policy for " + spec.id(), expectedTick, spec.requiresTick());
             if (tile instanceof ITickable) {
                 ticking++;
             }
         }
         System.out.println("Built-in hatches static=" + (registry.size() - ticking) + " ticking=" + ticking);
-        assertEquals(22, ticking);
+        assertEquals(28, ticking);
         assertSame(registry.getById("item_input_big"), registry.getById("modularmachinery:item_input_big"));
         assertThrows(
                 IllegalStateException.class,

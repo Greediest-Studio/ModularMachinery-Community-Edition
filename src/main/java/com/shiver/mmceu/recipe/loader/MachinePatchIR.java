@@ -13,6 +13,7 @@ public final class MachinePatchIR {
     private final Map<String, String> labels, messages;
     private final List<MachineMeta.JeiCategorySpec> categories;
     private final Integer slots, limit, internal;
+    private final Boolean maintenance, muffler;
     private final Map<String, MachineMeta.ModeButton> buttons;
     private final Map<String, MachineBehaviorSpec.SmartInfo> smartInfo;
     private final ResourceLocation model;
@@ -32,7 +33,11 @@ public final class MachinePatchIR {
             ResourceLocation model,
             String prefix,
             Map<String, MachineMeta.ModeButton> buttons,
-            Map<String, MachineBehaviorSpec.SmartInfo> smartInfo) {
+            Map<String, MachineBehaviorSpec.SmartInfo> smartInfo,
+            Boolean maintenance,
+            Boolean muffler) {
+        this.maintenance = maintenance;
+        this.muffler = muffler;
         this.buttons = new LinkedHashMap<>(buttons);
         this.smartInfo = new LinkedHashMap<>(smartInfo);
         this.id = NamespaceAliases.normalize(id);
@@ -109,7 +114,9 @@ public final class MachinePatchIR {
                 b.ignoreOutputOverflow,
                 b.evenParallelismDistribution,
                 failures,
-                mergedInfo);
+                mergedInfo,
+                maintenance == null ? b.maintenance : maintenance,
+                muffler == null ? b.muffler : muffler);
         MachineVisualSpec v = base.visual;
         MachineVisualSpec visual = model == null
                 ? v

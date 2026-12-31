@@ -90,7 +90,7 @@ public class HatchDefaultsAndConfigRegressionTest {
     public void builtinHatchTiersAndDefaultValuesMatchOriginalBaseline() {
         HatchRegistry registry = new HatchRegistry();
         BuiltinHatches.registerAll(registry);
-        assertEquals(58, registry.size());
+        assertEquals(69, registry.size());
 
         HatchTier[] itemTiers = {
             HatchTier.TINY,
@@ -170,7 +170,7 @@ public class HatchDefaultsAndConfigRegressionTest {
         }
 
         String[] controlTiers = {"normal", "reinforced", "elite", "super", "ultimate"};
-        int[] parallelMax = {4, 16, 64, 256, 512};
+        int[] parallelMax = {4, 16, 64, 256, 1024};
         int[] upgradeSlots = {3, 6, 9, 12, 18};
         for (int i = 0; i < controlTiers.length; i++) {
             HatchSpec pSpec = registry.getById("parallel_controller_" + controlTiers[i]);
@@ -185,6 +185,14 @@ public class HatchDefaultsAndConfigRegressionTest {
                     createTile(uSpec).behavior(UpgradeBehavior.class).handler().getSlots());
         }
 
+        for (int i = 0; i < 5; i++) {
+            int limit = 8 << (i * 2);
+            var spec = registry.getById("parallel_controller_tier_" + limit);
+            assertEquals(
+                    limit, createTile(spec).behavior(ParallelBehavior.class).maxParallel());
+            assertTrue(LegacyBlockAliases.isLegacyBlockId(
+                    new ResourceLocation("modularmachinery:blockparallelcontroller_whimcraft_" + i)));
+        }
         assertNotNull(registry.getById("parallel_equalizer_hatch"));
         assertNotNull(registry.getById("smart_interface"));
 
@@ -240,6 +248,15 @@ public class HatchDefaultsAndConfigRegressionTest {
             custom.hatches.meFluidBusDefaultTarget = 4000;
             custom.hatches.meGasBusCapacity = 48000;
             custom.hatches.meGasBusDefaultTarget = 2000;
+            custom.maintenance.baseDamagePerRecipe = 0.00000025;
+            custom.maintenance.autoRepairDelayTicks = 125;
+            custom.maintenance.maintenanceItems = new String[] {"minecraft:iron_pickaxe@0:2"};
+            custom.muffler.byproductItem = "minecraft:coal";
+            custom.muffler.byproductMeta = 1;
+            custom.muffler.blockWhenFull = false;
+            custom.muffler.meByproductChance = .72;
+            custom.muffler.passableBlocks = new String[] {"minecraft:glass"};
+            custom.adapters.crucibleTime = 19;
             custom.save();
 
             MMCEUConfig reloaded = new MMCEUConfig(cfgFile);
@@ -262,6 +279,15 @@ public class HatchDefaultsAndConfigRegressionTest {
             assertEquals(48000, reloaded.hatches.meGasBusCapacity);
             assertEquals(2000, reloaded.hatches.meGasBusDefaultTarget);
 
+            assertEquals(.00000025, reloaded.maintenance.baseDamagePerRecipe, 0);
+            assertEquals(125, reloaded.maintenance.autoRepairDelayTicks);
+            assertArrayEquals(custom.maintenance.maintenanceItems, reloaded.maintenance.maintenanceItems);
+            assertEquals("minecraft:coal", reloaded.muffler.byproductItem);
+            assertEquals(1, reloaded.muffler.byproductMeta);
+            assertFalse(reloaded.muffler.blockWhenFull);
+            assertEquals(.72, reloaded.muffler.meByproductChance, 0);
+            assertArrayEquals(custom.muffler.passableBlocks, reloaded.muffler.passableBlocks);
+            assertEquals(19, reloaded.adapters.crucibleTime);
             MMCEUConfig.current = reloaded;
             ResourceTypeRegistry types = new ResourceTypeRegistry();
             BuiltinResources.registerAll(types);

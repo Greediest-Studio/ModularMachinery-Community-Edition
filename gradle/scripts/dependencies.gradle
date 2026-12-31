@@ -107,6 +107,7 @@ dependencies {
 
     // Exercise optional compat APIs in tests without shipping them at runtime
     testImplementation rfg.deobf('curse.maven:thaumcraft-223628:2629023')
+    testImplementation rfg.deobf('curse.maven:nuclearcraft-overhauled-336895:8133438')
     testImplementation rfg.deobf('curse.maven:astral-sorcery-241721:3044416')
     testImplementation rfg.deobf('curse.maven:thaumic-augmentation-319441:6047659')
     testImplementation rfg.deobf('curse.maven:flux-networks-248020:3178199')

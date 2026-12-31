@@ -157,6 +157,70 @@ public class MEHatchTransferBehaviorTest {
     }
 
     @Test
+    public void savedMufflerDrainsEveryTickAfterReloadWithoutDuplicatingItems() {
+        var original = new TileHatchTickable(SPECS.getById("mmceu:muffler_hatch_me"));
+        var saved = original.behavior(MEMufflerBehavior.class);
+        saved.handler().setStackInSlot(12, new ItemStack(Items.COAL, 3));
+        var restored = new TileHatchTickable(original.spec()) {
+            long tick = 7;
+
+            @Override
+            public long currentTick() {
+                return tick++;
+            }
+        };
+        restored.readFromNBT(original.writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
+        var hatch = restored.behavior(MEMufflerBehavior.class);
+        assertFalse(hatch.online());
+        restored.update();
+        assertEquals(3, hatch.handler().getStackInSlot(12).getCount());
+        network.limit = 1;
+        connect(restored);
+        for (int i = 1; i <= 3; i++) {
+            restored.update();
+            assertEquals(i, network.itemsSent);
+            assertEquals(3 - i, hatch.handler().getStackInSlot(12).getCount());
+        }
+        restored.update();
+        assertEquals(3, network.itemsSent);
+    }
+
+    @Test
+    public void meMufflerPrefersNetworkAndDrainsLocalFallbackAfterReconnection() {
+        var config = com.shiver.mmceu.core.config.MMCEUConfig.current.muffler;
+        String previous = config.byproductItem;
+        double chance = config.meByproductChance;
+        try {
+            config.byproductItem = "minecraft:coal";
+            config.meByproductChance = 1;
+            var tile = connect(new TileHatchTickable(SPECS.getById("mmceu:muffler_hatch_me")));
+            var exhaust = tile.behavior(MEMufflerBehavior.class);
+            assertTrue(exhaust.online());
+            assertFalse(exhaust.obstructed());
+            exhaust.completed();
+            assertEquals(1, network.itemsSent);
+            assertTrue(exhaust.handler().getStackInSlot(0).isEmpty());
+            network.limit = 0;
+            exhaust.completed();
+            tile.behavior(MEGridNodeBehavior.class).onPowerChanged(false);
+            network.limit = 1;
+            exhaust.completed();
+            tile.update();
+            assertEquals(2, exhaust.handler().getStackInSlot(0).getCount());
+            assertEquals(1, network.itemsSent);
+            tile.behavior(MEGridNodeBehavior.class).onPowerChanged(true);
+            tile.update();
+            assertEquals(1, exhaust.handler().getStackInSlot(0).getCount());
+            tile.update();
+            assertTrue(exhaust.handler().getStackInSlot(0).isEmpty());
+            assertEquals(3, network.itemsSent);
+        } finally {
+            config.byproductItem = previous;
+            config.meByproductChance = chance;
+        }
+    }
+
+    @Test
     public void ghostFilterAndRoleApplyWithoutAnotherNetworkEvent() {
         TileHatchTickable tile = bus("item_input");
         FlatItemStorage items =

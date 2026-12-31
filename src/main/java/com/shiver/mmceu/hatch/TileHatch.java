@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import javax.annotation.Nullable;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.inventory.InventoryHelper;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -258,7 +259,7 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
 
     private void syncColor(int previous) {
         if (world != null && !world.isRemote && previous != color()) {
-            net.minecraft.block.state.IBlockState state = world.getBlockState(pos);
+            IBlockState state = world.getBlockState(pos);
             world.notifyBlockUpdate(pos, state, state, 2);
         }
     }
@@ -381,6 +382,14 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         for (HatchBehavior behavior : behaviors) {
             behavior.collectResourceHandlers(this, type, out);
         }
+    }
+
+    @Override
+    public boolean shouldRefresh(World world, BlockPos pos, IBlockState oldState, IBlockState newState) {
+        if (oldState.getBlock() instanceof BlockServiceHatch) {
+            return oldState.getBlock() != newState.getBlock();
+        }
+        return super.shouldRefresh(world, pos, oldState, newState);
     }
 
     @Override

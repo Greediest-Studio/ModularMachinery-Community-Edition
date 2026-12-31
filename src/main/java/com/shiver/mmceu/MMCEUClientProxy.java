@@ -17,6 +17,7 @@ import com.shiver.mmceu.core.block.TileCasing;
 import com.shiver.mmceu.core.item.ItemConstructTool;
 import com.shiver.mmceu.core.registry.RegistryHolder;
 import com.shiver.mmceu.hatch.BlockHatch;
+import com.shiver.mmceu.hatch.BlockServiceHatch;
 import com.shiver.mmceu.hatch.TileHatch;
 import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.machine.TileController;
@@ -225,9 +226,15 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
         for (BlockHatch hatch : ModContent.HATCHES) {
             HatchModelMapper.ModelBinding binding = HatchModelMapper.resolve(hatch.spec());
             ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(hatch), 0, binding.itemModel);
+            // 服务类仓室使用默认状态映射以保留朝向与故障属性
+            if (hatch instanceof BlockServiceHatch) {
+                continue;
+            }
             ModelLoader.setCustomStateMapper(hatch, block -> {
                 Map<IBlockState, ModelResourceLocation> states = new IdentityHashMap<>();
-                block.getBlockState().getValidStates().forEach(state -> states.put(state, binding.blockState));
+                for (IBlockState state : block.getBlockState().getValidStates()) {
+                    states.put(state, binding.blockState);
+                }
                 return states;
             });
         }

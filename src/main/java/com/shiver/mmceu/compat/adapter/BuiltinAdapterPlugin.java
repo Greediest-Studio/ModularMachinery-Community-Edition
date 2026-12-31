@@ -30,12 +30,14 @@ public final class BuiltinAdapterPlugin {
 
     public void register(AdapterRegistry registry, ResourceTypeRegistry types) {
         registry.register(new VanillaFurnaceAdapter());
+        optional(registry, types, "bonsaitrees", "BonsaiTreesAdapters", "bonsai");
         optional(registry, types, "enderio", "EnderIOAdapters", "alloy_smelter");
         optional(
                 registry,
                 types,
                 "thermalexpansion",
                 "ThermalExpansionAdapters",
+                "transposer",
                 "pulverizer",
                 "centrifuge",
                 "compactor_plate",
@@ -58,7 +60,14 @@ public final class BuiltinAdapterPlugin {
                 "separator");
         optional(registry, types, "ic2", "IC2Adapters", "te_compressor", "te_macerator");
         optional(registry, types, "tconstruct", "TConstructAdapters", "smeltery_alloy");
-        optional(registry, types, "thaumcraft", "ThaumcraftAdapters", "infusion_matrix");
+        optional(
+                registry,
+                types,
+                "thaumcraft",
+                "ThaumcraftAdapters",
+                "infusion_matrix",
+                "infusion_matrix_research",
+                "crucible");
     }
 
     private void optional(

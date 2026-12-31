@@ -4,6 +4,7 @@ import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.resource.ResourceHandler;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
+import com.shiver.mmceu.hatch.behavior.MaintenanceBehavior;
 import com.shiver.mmceu.hatch.behavior.RedstoneBehavior;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
@@ -14,6 +15,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockHorizontal;
 import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
+import net.minecraft.block.properties.PropertyDirection;
 import net.minecraft.block.state.BlockStateContainer;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.EntityLivingBase;
@@ -38,7 +40,7 @@ import net.minecraftforge.fluids.FluidUtil;
 import net.minecraftforge.fluids.capability.CapabilityFluidHandler;
 import net.minecraftforge.items.ItemHandlerHelper;
 
-public final class BlockHatch extends BlockHorizontal implements com.shiver.mmceu.api.structure.BlockMatcher.Colorable {
+public class BlockHatch extends BlockHorizontal implements com.shiver.mmceu.api.structure.BlockMatcher.Colorable {
     public static final String DROP_NBT_KEY = "MMCEUHatchData";
 
     @Override
@@ -77,7 +79,7 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
         setSoundType(SoundType.METAL);
         setResistance(10.0F * 5 / 3);
         setHarvestLevel("pickaxe", 1);
-        setDefaultState(blockState.getBaseState().withProperty(FACING, EnumFacing.NORTH));
+        setDefaultState(blockState.getBaseState().withProperty(facingProperty(), EnumFacing.NORTH));
     }
 
     public HatchSpec spec() {
@@ -155,6 +157,10 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
         return spec == null ? 0 : spec.lightLevel();
     }
 
+    protected PropertyDirection facingProperty() {
+        return FACING;
+    }
+
     @Override
     protected BlockStateContainer createBlockState() {
         return new BlockStateContainer(this, FACING);
@@ -162,7 +168,8 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
 
     @Override
     public IBlockState withRotation(IBlockState state, net.minecraft.util.Rotation rotation) {
-        return state.withProperty(FACING, rotation.rotate(state.getValue(FACING)));
+        var facing = facingProperty();
+        return state.withProperty(facing, rotation.rotate(state.getValue(facing)));
     }
 
     @Override
@@ -258,6 +265,12 @@ public final class BlockHatch extends BlockHorizontal implements com.shiver.mmce
             float hitY,
             float hitZ) {
         var held = player.getHeldItem(hand);
+        if (world.getTileEntity(pos) instanceof TileHatch tile) {
+            var maintenance = tile.behavior(MaintenanceBehavior.class);
+            if (maintenance != null) {
+                return maintenance.repair(player);
+            }
+        }
         if (!player.isSneaking()
                 && !held.isEmpty()
                 && FluidUtil.getFluidHandler(held) != null

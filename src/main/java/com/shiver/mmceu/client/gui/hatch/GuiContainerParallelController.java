@@ -13,7 +13,6 @@ import org.lwjgl.input.Keyboard;
 
 public final class GuiContainerParallelController extends GuiContainerBase<HatchContainer> {
     private GuiTextField textField;
-    private int lastSynced = -1;
 
     public GuiContainerParallelController(HatchContainer container) {
         super(container);
@@ -28,8 +27,6 @@ public final class GuiContainerParallelController extends GuiContainerBase<Hatch
         buttonList.clear();
         textField = new GuiTextField(0, fontRenderer, guiLeft + 73, guiTop + 48, 95, 10);
         textField.setMaxStringLength(10);
-        lastSynced = currentParallel();
-        textField.setText(Integer.toString(lastSynced));
 
         addButton(new GuiButton(4, guiLeft + 7, guiTop + 26, 30, 20, "-1"));
         addButton(new GuiButton(5, guiLeft + 72, guiTop + 26, 30, 20, "-10"));
@@ -42,7 +39,7 @@ public final class GuiContainerParallelController extends GuiContainerBase<Hatch
 
     private int currentParallel() {
         NBTTagCompound data = container.syncedData();
-        return Math.max(1, data.hasKey("Parallel") ? data.getInteger("Parallel") : (int) data.getLong("Amount"));
+        return Math.max(0, data.hasKey("Parallel") ? data.getInteger("Parallel") : (int) data.getLong("Amount"));
     }
 
     private int maxParallel() {
@@ -51,15 +48,14 @@ public final class GuiContainerParallelController extends GuiContainerBase<Hatch
                 1, data.hasKey("MaxParallel") ? data.getInteger("MaxParallel") : (int) data.getLong("Capacity"));
     }
 
-    private void sendExact(int value) {
-        int clamped = Math.max(1, Math.min(maxParallel(), value));
+    private void sendExact(long value) {
+        int clamped = (int) Math.max(0, Math.min(maxParallel(), value));
         MMCEUNetwork.CHANNEL.sendToServer(HatchAction.setParallel(container.windowId, clamped));
-        textField.setText(Integer.toString(clamped));
     }
 
     @Override
     protected void actionPerformed(GuiButton button) {
-        int cur = currentParallel();
+        long cur = currentParallel();
         switch (button.id) {
             case 1 -> sendExact(cur + 1);
             case 2 -> sendExact(cur + 10);
@@ -72,12 +68,8 @@ public final class GuiContainerParallelController extends GuiContainerBase<Hatch
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
-        boolean focusedBefore = textField.isFocused();
         if (textField.mouseClicked(mouseX, mouseY, mouseButton)) {
             return;
-        }
-        if (focusedBefore) {
-            commitField();
         }
         super.mouseClicked(mouseX, mouseY, mouseButton);
     }
@@ -87,7 +79,6 @@ public final class GuiContainerParallelController extends GuiContainerBase<Hatch
         if (textField.isFocused()) {
             if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
                 commitField();
-                textField.setFocused(false);
                 return;
             }
             if (keyCode == Keyboard.KEY_ESCAPE) {
@@ -110,9 +101,13 @@ public final class GuiContainerParallelController extends GuiContainerBase<Hatch
 
     private void commitField() {
         try {
-            sendExact(Integer.parseInt(textField.getText().trim()));
+            int requested = Integer.parseInt(textField.getText());
+            if (requested >= 0 && requested <= maxParallel()) {
+                sendExact(requested);
+            }
+            textField.setText("");
         } catch (NumberFormatException ignored) {
-            textField.setText(Integer.toString(currentParallel()));
+            // 保留未输入完成的文本
         }
     }
 
@@ -120,13 +115,6 @@ public final class GuiContainerParallelController extends GuiContainerBase<Hatch
     public void updateScreen() {
         super.updateScreen();
         textField.updateCursorCounter();
-        int cur = currentParallel();
-        if (cur != lastSynced) {
-            lastSynced = cur;
-            if (!textField.isFocused()) {
-                textField.setText(Integer.toString(cur));
-            }
-        }
     }
 
     @Override

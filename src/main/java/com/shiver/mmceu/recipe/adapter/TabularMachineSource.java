@@ -4,6 +4,7 @@ import static com.shiver.mmceu.api.hatch.HatchRole.*;
 import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
+import com.shiver.mmceu.api.recipe.PreCheckHook;
 import com.shiver.mmceu.api.recipe.PrototypeBuilder;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.recipe.RecipeSource;
@@ -88,12 +89,32 @@ public class TabularMachineSource<R> implements RecipeSource<R> {
         private final PrototypeBuilder out;
         private boolean input, output;
 
+        public Row modifierMode(PrototypeBuilder.ModifierMode mode) {
+            out.modifierMode(mode);
+            return this;
+        }
+
+        public Row unmodified(RecipeRequirement<?, ?, ?> line) {
+            if (line.io == INPUT) {
+                input = true;
+            } else {
+                output = true;
+            }
+            out.unmodified(line);
+            return this;
+        }
+
         private Row(PrototypeBuilder out) {
             this.out = out;
         }
 
         public Row id(ResourceLocation id) {
             out.recipeId(id);
+            return this;
+        }
+
+        public Row preCheck(PreCheckHook hook, String... tooltips) {
+            out.preCheck(hook, tooltips);
             return this;
         }
 
@@ -220,19 +241,33 @@ public class TabularMachineSource<R> implements RecipeSource<R> {
         }
 
         public Row input(FluidStack stack) {
-            return fluid(stack, INPUT);
+            return fluid(stack, INPUT, 1);
         }
 
         public Row output(FluidStack stack) {
-            return fluid(stack, OUTPUT);
+            return output(stack, 1);
         }
 
-        private Row fluid(FluidStack stack, HatchRole role) {
+        public Row output(FluidStack stack, float chance) {
+            return fluid(stack, OUTPUT, chance);
+        }
+
+        private Row fluid(FluidStack stack, HatchRole role, float chance) {
             if (stack == null || stack.amount <= 0) {
                 return role == INPUT ? skip() : this;
             }
+            if (chance <= 0.0f) {
+                return this;
+            }
             return add(new RecipeRequirement<>(
-                    FLUID, role, new FluidRequirementStack(stack.getFluid(), stack.tag, stack.amount)));
+                    FLUID,
+                    role,
+                    new FluidRequirementStack(stack.getFluid(), stack.tag, stack.amount),
+                    false,
+                    Math.min(1, chance),
+                    "",
+                    true,
+                    false));
         }
 
         public Row skip() {

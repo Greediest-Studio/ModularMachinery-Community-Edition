@@ -11,6 +11,8 @@ import com.shiver.mmceu.api.structure.FunctionalSlot;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.TileHatch;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
+import com.shiver.mmceu.hatch.behavior.MaintenanceBehavior;
+import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelEqualizerBehavior;
 import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
@@ -33,6 +35,9 @@ public final class HatchBusIndex {
     private Bucket[] buckets = new Bucket[0];
     private int[] offsets;
     private boolean mainThread;
+    private MaintenanceBehavior maintenance;
+    private int maintenanceCount;
+    private final List<MufflerBehavior> mufflers = new ArrayList<>();
     private List<ParallelBehavior> parallelHatches = Collections.emptyList();
     private List<ParallelEqualizerBehavior> equalizerHatches = Collections.emptyList();
     private List<UpgradeBehavior> upgradeBuses = Collections.emptyList();
@@ -157,6 +162,9 @@ public final class HatchBusIndex {
             binding.tile.unsubscribe(binding);
         }
         bindings.clear();
+        maintenance = null;
+        maintenanceCount = 0;
+        mufflers.clear();
         live = new Binding[0];
         ids = new long[0];
         versions = new HatchVersions();
@@ -245,6 +253,9 @@ public final class HatchBusIndex {
             }
         }
         buckets = result.toArray(new Bucket[0]);
+        maintenance = null;
+        maintenanceCount = 0;
+        mufflers.clear();
         List<ParallelBehavior> parallels = new ArrayList<>();
         List<ParallelEqualizerBehavior> equalizers = new ArrayList<>();
         List<UpgradeBehavior> upgrades = new ArrayList<>();
@@ -253,6 +264,15 @@ public final class HatchBusIndex {
         List<TileHatch> smartTiles = new ArrayList<>();
         List<IsolatedProviderEntry> isolated = new ArrayList<>();
         for (Binding binding : live) {
+            var service = binding.tile.behavior(MaintenanceBehavior.class);
+            if (service != null && service != maintenance) {
+                maintenance = service;
+                maintenanceCount++;
+            }
+            var muffler = binding.tile.behavior(MufflerBehavior.class);
+            if (muffler != null && !mufflers.contains(muffler)) {
+                mufflers.add(muffler);
+            }
             ParallelBehavior p = binding.tile.behavior(ParallelBehavior.class);
             if (p != null) {
                 parallels.add(p);
@@ -285,6 +305,59 @@ public final class HatchBusIndex {
         isolatedProviders = isolated.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(isolated);
     }
 
+    public String missingHatch(MachineBehaviorSpec spec) {
+        if (spec.maintenance && maintenanceCount == 0) {
+            return "error.mmceu.maintenance.no_hatch";
+        }
+        if (spec.muffler && mufflers.isEmpty()) {
+            return "error.mmceu.muffler.no_hatch";
+        }
+        return null;
+    }
+
+    public String failure(MachineBehaviorSpec spec) {
+        String missing = missingHatch(spec);
+        if (missing != null) {
+            return missing;
+        }
+        if (spec.maintenance) {
+            if (maintenanceCount > 1) {
+                return "error.mmceu.maintenance.too_many";
+            }
+            if (maintenance.needsMaintenance()) {
+                return "error.mmceu.maintenance.needs_repair";
+            }
+        }
+        if (spec.muffler) {
+            for (int i = 0; i < mufflers.size(); i++) {
+                String failure = mufflers.get(i).failure();
+                if (failure != null) {
+                    return failure;
+                }
+            }
+        }
+        return null;
+    }
+
+    public void running(MachineBehaviorSpec spec) {
+        if (spec.muffler) {
+            for (int i = 0; i < mufflers.size(); i++) {
+                mufflers.get(i).running();
+            }
+        }
+    }
+
+    public void completed(MachineBehaviorSpec spec, float multiplier) {
+        if (spec.maintenance && maintenance != null) {
+            maintenance.completed(multiplier);
+        }
+        if (spec.muffler) {
+            for (int i = 0; i < mufflers.size(); i++) {
+                mufflers.get(i).completed();
+            }
+        }
+    }
+
     public int effectiveParallelLimit(MachineBehaviorSpec spec) {
         if (!spec.parallelizable) {
             return 1;
@@ -293,7 +366,7 @@ public final class HatchBusIndex {
         for (int i = 0; i < parallelHatches.size() && total < spec.maxParallelism; i++) {
             total += parallelHatches.get(i).parallel();
         }
-        return (int) Math.min(spec.maxParallelism, total);
+        return (int) Math.max(1, Math.min(spec.maxParallelism, total));
     }
 
     public boolean hasParallelEqualizer() {

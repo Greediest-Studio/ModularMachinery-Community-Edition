@@ -59,6 +59,7 @@ public final class MachineBehaviorSpec {
 
     public final boolean ignoreOutputOverflow;
     public final boolean evenParallelismDistribution;
+    public final boolean maintenance, muffler;
 
     public MachineBehaviorSpec(
             int defaultParallelLimit,
@@ -134,6 +135,34 @@ public final class MachineBehaviorSpec {
             boolean evenParallelismDistribution,
             Map<String, String> smartFailures,
             Map<String, SmartInfo> smartInfo) {
+        this(
+                parallelizable,
+                internalParallelism,
+                maxParallelism,
+                failurePolicy,
+                smartInterfacePresets,
+                ignoreOutputOverflow,
+                evenParallelismDistribution,
+                smartFailures,
+                smartInfo,
+                false,
+                false);
+    }
+
+    public MachineBehaviorSpec(
+            boolean parallelizable,
+            int internalParallelism,
+            int maxParallelism,
+            FailurePolicy failurePolicy,
+            List<String> smartInterfacePresets,
+            boolean ignoreOutputOverflow,
+            boolean evenParallelismDistribution,
+            Map<String, String> smartFailures,
+            Map<String, SmartInfo> smartInfo,
+            boolean maintenance,
+            boolean muffler) {
+        this.maintenance = maintenance;
+        this.muffler = muffler;
         this.smartInfo = Collections.unmodifiableMap(new LinkedHashMap<>(smartInfo));
         this.smartFailures = Collections.unmodifiableMap(new LinkedHashMap<>(smartFailures));
         if (internalParallelism < 0 || maxParallelism < 1) {

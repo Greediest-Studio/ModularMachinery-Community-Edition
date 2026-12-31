@@ -9,6 +9,7 @@ import com.shiver.mmceu.compat.top.TopContext;
 import com.shiver.mmceu.compat.top.TopLineSink;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.TileHatch;
+import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
@@ -22,6 +23,9 @@ public final class HatchResourceSection implements ITopSectionProvider {
 
     @Override
     public void appendHatch(TileHatch tile, TopContext ctx, TopLineSink out) {
+        if (tile.behavior(MufflerBehavior.class) != null) {
+            return;
+        }
         if (ctx.loaded.test("appliedenergistics2") && Grid.append(tile, out)) {
             return;
         }

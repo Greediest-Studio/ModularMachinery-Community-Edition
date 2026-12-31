@@ -57,7 +57,7 @@ public class StorageBehavior<H> implements HatchBehavior {
         this(type, factory, codec, mask, true, null);
     }
 
-    private StorageBehavior(
+    StorageBehavior(
             @Nullable ResourceType<?, ?, ?> type,
             Supplier<? extends H> factory,
             NbtCodec<H> codec,

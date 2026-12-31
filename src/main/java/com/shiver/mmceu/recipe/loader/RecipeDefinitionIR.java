@@ -15,6 +15,7 @@ import java.util.Objects;
 import net.minecraft.util.ResourceLocation;
 
 public final class RecipeDefinitionIR {
+    public final float maintenanceMultiplier;
     public final java.util.Map<String, Integer> modeSelections;
     public final List<SmartInterfaceRequirement> smartInterfaces;
     public final String sourceLocation, jeiCategory, threadName;
@@ -217,6 +218,61 @@ public final class RecipeDefinitionIR {
             RecipeCommandContainer commands,
             java.util.Map<String, Integer> modes,
             List<SmartInterfaceRequirement> interfaces) {
+        this(
+                sourceLocation,
+                id,
+                machine,
+                durationTicks,
+                priority,
+                parallelized,
+                multipleParallelism,
+                maxParallelismModifier,
+                recipeMaxParallelism,
+                maxThreads,
+                requiredModeMask,
+                requirements,
+                conditions,
+                preChecks,
+                recipeTick,
+                factoryTick,
+                jeiCategory,
+                callbacks,
+                visibleInJei,
+                threadName,
+                tooltips,
+                commands,
+                modes,
+                interfaces,
+                1f);
+    }
+
+    public RecipeDefinitionIR(
+            String sourceLocation,
+            String id,
+            String machine,
+            int durationTicks,
+            int priority,
+            boolean parallelized,
+            int multipleParallelism,
+            int maxParallelismModifier,
+            int recipeMaxParallelism,
+            int maxThreads,
+            int requiredModeMask,
+            List<RecipeRequirement<?, ?, ?>> requirements,
+            List<RecipeCondition> conditions,
+            List<PreCheckHook> preChecks,
+            boolean recipeTick,
+            boolean factoryTick,
+            String jeiCategory,
+            RecipeCallbacks callbacks,
+            boolean visibleInJei,
+            String threadName,
+            List<String> tooltips,
+            RecipeCommandContainer commands,
+            java.util.Map<String, Integer> modes,
+            List<SmartInterfaceRequirement> interfaces,
+            float maintenanceMultiplier) {
+        this.maintenanceMultiplier = maintenanceMultiplier;
         modeSelections = Collections.unmodifiableMap(new java.util.LinkedHashMap<>(modes));
         smartInterfaces = DefinitionIRBundle.freeze(interfaces);
         this.callbacks = Objects.requireNonNull(callbacks);
@@ -256,6 +312,7 @@ public final class RecipeDefinitionIR {
         maxParallelismModifier = source.maxParallelismModifier;
         recipeMaxParallelism = source.recipeMaxParallelism;
         maxThreads = source.maxThreads;
+        maintenanceMultiplier = source.maintenanceMultiplier;
         requiredModeMask = mask;
         requirements = source.requirements;
         conditions = source.conditions;
@@ -282,6 +339,7 @@ public final class RecipeDefinitionIR {
                 .priority(priority)
                 .parallelism(parallelized, multipleParallelism, maxParallelismModifier, recipeMaxParallelism)
                 .maxThreads(maxThreads)
+                .maintenanceMultiplier(maintenanceMultiplier)
                 .modes(requiredModeMask)
                 .controls(modeSelections, smartInterfaces)
                 .events(recipeTick, factoryTick)

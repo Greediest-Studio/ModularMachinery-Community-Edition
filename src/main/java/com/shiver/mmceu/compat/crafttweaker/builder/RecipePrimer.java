@@ -49,6 +49,7 @@ public class RecipePrimer {
     protected final ResourceLocation id, machine;
     private final int duration, priority;
     private int multipleParallelism = 1, maxParallelismModifier, recipeMaxParallelism = Integer.MAX_VALUE;
+    private Float maintenanceMultiplier;
     private int maxThreads = Integer.MAX_VALUE;
     private boolean parallelized = MMCEUConfig.current.parallel.recipeParallelizeEnabledByDefault;
     private boolean recipeTick, factoryTick;
@@ -206,6 +207,9 @@ public class RecipePrimer {
         if (!ir.threadName.isEmpty()) {
             rule.threadName(ir.threadName);
         }
+        if (maintenanceMultiplier != null) {
+            rule.maintenanceMultiplier(maintenanceMultiplier);
+        }
         if (maxThreadsSet) {
             rule.maxThreads(ir.maxThreads);
         }
@@ -254,7 +258,8 @@ public class RecipePrimer {
                 tooltips,
                 commands.build(),
                 modes,
-                smart);
+                smart,
+                maintenanceMultiplier == null ? 1f : maintenanceMultiplier);
     }
 
     @ZenMethod
@@ -749,6 +754,15 @@ public class RecipePrimer {
     public RecipePrimer setMaxParallelism(int maxParallelism) {
         capSet = true;
         recipeMaxParallelism = maxParallelism > 0 ? maxParallelism : Integer.MAX_VALUE;
+        return this;
+    }
+
+    @ZenMethod
+    public RecipePrimer setMaintenanceMultiplier(float multiplier) {
+        if (!Float.isFinite(multiplier)) {
+            throw new IllegalArgumentException("Invalid maintenance multiplier");
+        }
+        maintenanceMultiplier = Math.max(0f, multiplier);
         return this;
     }
 

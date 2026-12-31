@@ -40,8 +40,8 @@ public final class ParallelBehavior implements HatchBehavior {
     }
 
     public void setParallel(int value) {
-        if (value < 1 || value > limit) {
-            throw new IllegalArgumentException("Parallel outside 1.." + limit);
+        if (value < 0 || value > limit) {
+            throw new IllegalArgumentException("Parallel outside 0.." + limit);
         }
         if (enabled == value) {
             return;
@@ -63,13 +63,19 @@ public final class ParallelBehavior implements HatchBehavior {
     public boolean handleGuiAction(HatchContext ctx, @Nullable EntityPlayerMP player, HatchGuiAction action) {
         int target;
         switch (action.type()) {
-            case SET_PARALLEL, CONTROL_EXACT -> target = action.amount();
+            case SET_PARALLEL -> {
+                target = action.amount();
+                if (target < 0 || target > limit) {
+                    return false;
+                }
+            }
+            case CONTROL_EXACT -> target = action.amount();
             case CONTROL_STEP -> target = enabled + action.amount();
             default -> {
                 return false;
             }
         }
-        setParallel(Math.min(limit, Math.max(1, target)));
+        setParallel(Math.min(limit, Math.max(0, target)));
         return true;
     }
 
@@ -81,6 +87,7 @@ public final class ParallelBehavior implements HatchBehavior {
 
     @Override
     public void readFromNbt(HatchContext ctx, NBTTagCompound tag) {
-        enabled = tag.hasKey("Enabled") ? Math.max(1, Math.min(limit, tag.getInteger("Enabled"))) : limit;
+        String key = tag.hasKey("Enabled") ? "Enabled" : "parallelism";
+        enabled = tag.hasKey(key) ? Math.max(0, Math.min(limit, tag.getInteger(key))) : limit;
     }
 }

@@ -23,8 +23,14 @@ public final class DiagnosticMetrics {
     private long calls;
     private String recipeFailure;
 
+    private String hatchFailure;
+
+    public void hatchFailure(String key) {
+        hatchFailure = key;
+    }
+
     public String recipeFailure() {
-        return recipeFailure;
+        return hatchFailure == null ? recipeFailure : hatchFailure;
     }
 
     public void recipeFailure(String message) {

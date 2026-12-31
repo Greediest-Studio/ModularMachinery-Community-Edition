@@ -309,8 +309,10 @@
       "@ZenMethod instance setFailureAction(mods.modularmachinery.RecipeFailureActions) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod instance setHasFactory(boolean) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod instance setInternalParallelism(int) -> mods.modularmachinery.MachineBuilder",
+      "@ZenMethod instance setMaintenance(boolean) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod instance setMaxParallelism(int) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod instance setMaxThreads(int) -> mods.modularmachinery.MachineBuilder",
+      "@ZenMethod instance setMuffler(boolean) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod instance setNBT(crafttweaker.api.data.IData) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod instance setParallelizable(boolean) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod instance setPreviewNBT(crafttweaker.api.data.IData) -> mods.modularmachinery.MachineBuilder",
@@ -364,8 +366,10 @@
       "@ZenMethod static setInternalParallelism(java.lang.String, int) -> void",
       "@ZenMethod static setMachineGeoModel(java.lang.String, java.lang.String) -> void",
       "@ZenMethod static setMachinePrefix(java.lang.String, java.lang.String) -> void",
+      "@ZenMethod static setMaintenance(java.lang.String, boolean) -> void",
       "@ZenMethod static setMaxParallelism(java.lang.String, int) -> void",
-      "@ZenMethod static setMaxThreads(java.lang.String, int) -> void"
+      "@ZenMethod static setMaxThreads(java.lang.String, int) -> void",
+      "@ZenMethod static setMuffler(java.lang.String, boolean) -> void"
     ]
   },
   "mods.modularmachinery.MachineRecipeThread": {
@@ -587,6 +591,7 @@
       "@ZenMethod instance setJEICategory(java.lang.String, java.lang.String) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance setJEICategory(java.lang.String, java.lang.String, crafttweaker.api.item.IItemStack) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance setLoadJEI(boolean) -> mods.modularmachinery.RecipePrimer",
+      "@ZenMethod instance setMaintenanceMultiplier(float) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance setMaxParallelism(int) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance setMaxThreads(int) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance setMinMaxAmount(int, int) -> mods.modularmachinery.RecipePrimer",

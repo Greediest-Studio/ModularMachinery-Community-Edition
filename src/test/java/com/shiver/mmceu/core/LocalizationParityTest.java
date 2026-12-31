@@ -361,7 +361,10 @@ public class LocalizationParityTest {
                             && !id.startsWith("energy_")
                             && !id.equals("me_pattern_mirror_image");
             assertEquals(id, grouped, spec.tooltips().stream().anyMatch(t -> t.key.equals("tooltip.groupinput.block")));
-            if (!(id.startsWith("me_")
+            if (id.equals("maintenance_hatch") || id.equals("auto_maintenance_hatch")) {
+                // The original maintenance items have no tooltip. Fault messages belong to the controller.
+                assertTrue(id, spec.tooltips().isEmpty());
+            } else if (!(id.startsWith("me_")
                     || spec.role() == HatchRole.OUTPUT && spec.tier() == com.shiver.mmceu.api.hatch.HatchTier.CUSTOM)) {
                 assertFalse(id, spec.tooltips().isEmpty());
             }
