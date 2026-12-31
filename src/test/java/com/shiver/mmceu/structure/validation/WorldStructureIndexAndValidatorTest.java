@@ -477,7 +477,7 @@ public class WorldStructureIndexAndValidatorTest {
     }
 
     @Test
-    public void retryStillEvaluatesEarlierScriptsAndNbtInOrder() {
+    public void retryProbesOnlyTheKnownFaultThenChecksEarlierScriptsAndNbtOnceAfterRepair() {
         int[] calls = {0};
         var nbt = new NBTTagCompound();
         nbt.setInteger("tier", 1);
@@ -492,9 +492,19 @@ public class WorldStructureIndexAndValidatorTest {
         assertEquals(2, validator.tick(world));
         assertEquals(1, validator.tick(world));
         world.tag = null;
+        int tags = world.tags;
         for (int i = 1; i < 20; i++) assertEquals(0, validator.tick(world));
+        assertEquals(1, validator.tick(world));
+        assertEquals(1, calls[0]);
+        assertEquals(tags, world.tags);
+        assertEquals(10, host.diagnostic.faults.get(0).x);
+
+        world.air.clear();
+        validator.onBlockChanged(world, 10, 13, -5);
         assertEquals(2, validator.tick(world));
+        assertEquals(1, validator.tick(world));
         assertEquals(2, calls[0]);
+        assertEquals(tags * 2, world.tags);
         assertEquals(9, host.diagnostic.faults.get(0).x);
         assertEquals(StructureDiagnostic.FaultKind.WRONG_NBT, host.diagnostic.faults.get(0).kind);
     }
@@ -519,9 +529,9 @@ public class WorldStructureIndexAndValidatorTest {
         var one = new IncrementalStructureValidator(index, 1);
         for (int i = 1; i < 20; i++) assertEquals(0, one.tick(world));
         assertEquals(1, one.tick(world));
-        assertEquals(1, one.tick(world));
-        assertEquals(26, world.reads);
-        assertEquals(2, world.tags);
+        assertEquals(0, one.tick(world));
+        assertEquals(25, world.reads);
+        assertEquals(1, world.tags);
         assertEquals(UNFORMED, host.structureState());
         world.air.clear();
         world.remove(12, 13, -5);
@@ -655,7 +665,8 @@ public class WorldStructureIndexAndValidatorTest {
                 .slot(0, 1, 0, stone, FunctionalSlotKind.HATCH)
                 .build();
         Host host = register(StructureBlueprint.builder().dynamic(arm), UNFORMED);
-        var scan = new IncrementalStructureValidator(index, 2048);
+        // This checks the exact rank across a cell quota. Time-based yields have separate coverage.
+        var scan = new IncrementalStructureValidator(index, 2048, () -> 0L);
         assertEquals(2048, scan.tick(world));
         assertEquals(UNFORMED, host.structureState());
         assertEquals(2046, scan.tick(world));
@@ -733,5 +744,131 @@ public class WorldStructureIndexAndValidatorTest {
         validator.onChunkLoad(world, cx, cz);
         assertEquals(2, validator.tick(world));
         assertEquals(FORMED, host.structureState());
+    }
+
+    @Test
+    public void followingSmallHostGetsAShareAndOrdinaryCellsBatchClockReads() {
+        int[] samples = {0};
+        IncrementalStructureValidator timed = new IncrementalStructureValidator(index, 256, () -> {
+            samples[0]++;
+            return 0L;
+        });
+        StructureBlueprint.Builder layout = StructureBlueprint.builder();
+        for (int i = 1; i <= 256; i++) layout.place(i, 0, 0, stone);
+        Host large = register(layout, UNFORMED);
+        Host small = register(StructureBlueprint.builder().place(1, 0, 0, stone), UNFORMED);
+        assertEquals(256, timed.tick(world));
+        assertEquals(1, small.formed);
+        assertEquals(0, large.formed);
+        assertTrue(samples[0] < 12);
+        assertEquals(1, timed.tick(world));
+        assertEquals(1, large.formed);
+    }
+
+    @Test
+    public void sameStateEventsOnlyReachStructuresWatchingTileData() {
+        Host plain = register(StructureBlueprint.builder().place(1, 0, 0, stone), FORMED);
+        assertFalse(index.watchesTileNbt());
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setInteger("type", 1);
+        Host watched = register(StructureBlueprint.builder().place(1, 0, 0, stone.withNbt(tag)), FORMED);
+        assertTrue(index.watchesTileNbt());
+        validator.onBlockChanged(world, 8, 13, -5, false);
+        assertEquals(1, world.reads);
+        assertEquals(1, world.tags);
+        assertEquals(1, watched.broken);
+        assertEquals(0, plain.broken);
+        index.unregister(watched);
+        assertFalse(index.watchesTileNbt());
+    }
+
+    @Test
+    public void expensiveFirstSetupStillAdvancesOneCellBeforeYielding() {
+        int[] samples = {0};
+        IncrementalStructureValidator timed =
+                new IncrementalStructureValidator(index, 100, () -> ++samples[0] <= 2 ? 0L : 4_000_000L);
+        Host host = register(StructureBlueprint.builder().place(1, 0, 0, stone).place(2, 0, 0, stone), UNFORMED);
+        assertEquals(1, timed.tick(world));
+        assertEquals(0, host.formed);
+        assertEquals(1, timed.tick(world));
+        assertEquals(1, host.formed);
+    }
+
+    @Test
+    public void unfinishedScanReclaimsBudgetAfterDueFailedCellsWithoutRepeatingBackoff() {
+        long[] time = {0};
+        var timed = new IncrementalStructureValidator(index, 512, () -> time[0]);
+        var slow = stone.withPredicate("cost", (state, nbt) -> {
+            time[0] += 10_000L;
+            return true;
+        });
+        var layout = StructureBlueprint.builder();
+        for (int i = 1; i <= 400; i++) layout.place(i, 0, 0, slow);
+        Host large = register(layout, UNFORMED);
+        var small = StructureBlueprint.builder().place(1, 1, 0, stone);
+        for (int i = 0; i < 29; i++) register(small, UNFORMED);
+        world.remove(8, 13, -5);
+        world.remove(8, 14, -5);
+        assertEquals(30, timed.tick(world));
+        for (int i = 1; i < 20; i++) assertEquals(0, timed.tick(world));
+        // Only the large host can recover. The other 29 each need one retry.
+        world.air.remove(new BlockPos(8, 13, -5).toLong());
+        timed.requestRefresh(large, false);
+        time[0] = 0;
+        assertEquals(329, timed.tick(world));
+        assertEquals(3_000_000L, time[0]);
+        assertEquals(0, large.formed);
+        assertEquals(100, timed.tick(world));
+        assertEquals(1, large.formed);
+        assertEquals(29, index.pendingCount());
+        for (int i = 2; i < 40; i++) assertEquals(0, timed.tick(world));
+    }
+
+    @Test
+    public void scanCallbackCanCancelOrReplaceAContinuationWithoutRunningFreshWorkThisTick() {
+        var timed = new IncrementalStructureValidator(index, 12, () -> 0L);
+        var layout = StructureBlueprint.builder();
+        for (int i = 1; i <= 8; i++) layout.place(i, 0, 0, stone);
+        Host refreshed = register(layout, UNFORMED);
+        Host removed = register(layout, UNFORMED);
+        var trigger = stone.withPredicate("refresh", (state, nbt) -> {
+            timed.requestRefresh(refreshed, false);
+            index.unregister(removed);
+            register(StructureBlueprint.builder().place(1, 0, 0, stone), UNFORMED);
+            return true;
+        });
+        register(StructureBlueprint.builder().place(1, 0, 0, trigger), UNFORMED);
+        assertEquals(9, timed.tick(world));
+        assertEquals(0, refreshed.formed);
+        assertEquals(2, index.pendingCount());
+        assertEquals(9, timed.tick(world));
+        assertEquals(1, refreshed.formed);
+        assertEquals(0, removed.formed);
+        assertEquals(0, index.pendingCount());
+    }
+
+    @Test
+    public void sleepingRetriesDoNotDivideTheReadyHostsCellOrTimeBudget() {
+        long[] time = {0};
+        var timed = new IncrementalStructureValidator(index, 128, () -> time[0]);
+        var slow = stone.withPredicate("cost", (state, nbt) -> {
+            time[0] += 10_000L;
+            return true;
+        });
+        var layout = StructureBlueprint.builder();
+        for (int i = 1; i <= 128; i++) layout.place(i, 0, 0, slow);
+        Host ready = register(layout, UNFORMED);
+        var small = StructureBlueprint.builder().place(1, 0, 0, stone);
+        for (int i = 0; i < 99; i++) register(small, UNFORMED);
+        world.remove(8, 13, -5);
+        assertEquals(100, timed.tick(world));
+        world.air.clear();
+        timed.requestRefresh(ready, false);
+        assertEquals(128, timed.tick(world));
+        assertEquals(1, ready.formed);
+        for (int i = 2; i < 20; i++) assertEquals(0, timed.tick(world));
+        assertEquals(128, timed.tick(world));
+        assertEquals(70, timed.tick(world));
+        assertEquals(0, index.pendingCount());
     }
 }

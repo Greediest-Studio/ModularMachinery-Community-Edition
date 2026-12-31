@@ -23,6 +23,7 @@ public final class CompiledStructure {
     public final int totalBlockCount, maxBlockCount;
     public final boolean staticStateOnly;
     public final FunctionalSlotTable functionalSlots;
+    public final boolean requiresTileNbt;
     private final BlockMatcher[] palette;
     private final StructureModifierSpec[] modifiers;
     private final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<int[]> modifierCells;
@@ -47,7 +48,6 @@ public final class CompiledStructure {
     private final StructureSection[] sections, occupied;
     private final int[] covered;
     final BlockPos[] stated, colorable;
-    private final BlockPos[] liveChecks;
 
     public int colorableCount() {
         return colorable.length;
@@ -55,19 +55,6 @@ public final class CompiledStructure {
 
     public BlockPos colorable(int i) {
         return colorable[i];
-    }
-
-    // Preserve the normal section/local scan order for scripts and NBT that can change
-    // without a block event. Ordinary cells before a known fault need no reads on retry.
-    @Nullable
-    public BlockPos liveCheckBefore(int i, int x, int y, int z) {
-        if (i >= liveChecks.length) return null;
-        BlockPos p = liveChecks[i];
-        return scanOrder(p.getX(), p.getY(), p.getZ()) < scanOrder(x, y, z) ? p : null;
-    }
-
-    private int scanOrder(int x, int y, int z) {
-        return (sectionIndex(x, y, z) << 12) | StructureSection.localIndex(x, y, z);
     }
 
     private final boolean statedSlices, colorableSlices;
@@ -97,6 +84,17 @@ public final class CompiledStructure {
             int[] repeats,
             int[] directions,
             boolean working) {
+        updateStatedComponents(updates, world, origin, repeats, directions, working, false);
+    }
+
+    public void updateStatedComponents(
+            StructureVisualUpdates updates,
+            StructureAccess world,
+            BlockPos origin,
+            int[] repeats,
+            int[] directions,
+            boolean working,
+            boolean transition) {
         updates.submit(
                 this,
                 world,
@@ -105,6 +103,7 @@ public final class CompiledStructure {
                 directions,
                 true,
                 !working,
+                transition,
                 (access, x, y, z) -> updateComponent(access, x, y, z, working));
     }
 
@@ -130,11 +129,13 @@ public final class CompiledStructure {
     CompiledStructure(StructureBlueprint source, HorizontalRotation rotation, BlockMatcher[] palette, int[][] remap) {
         facing = rotation.facing;
         this.palette = palette;
+        boolean nbt = false;
         modifiers = new StructureModifierSpec[source.modifiers.size()];
         modifierCells = modifiers.length == 0 ? null : new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
         for (int i = 0; i < modifiers.length; i++) {
             modifiers[i] = source.modifiers.get(i).rotate(rotation);
             for (BlockPos p : modifiers[i].cells.keySet()) {
+                nbt |= modifiers[i].cells.get(p).requiresTileNbt();
                 int key = StructureOffset.pack(p.getX(), p.getY(), p.getZ());
                 int[] old = modifierCells.get(key);
                 int[] ids = old == null ? new int[1] : java.util.Arrays.copyOf(old, old.length + 1);
@@ -148,27 +149,24 @@ public final class CompiledStructure {
         Bounds bounds = new Bounds();
         boolean[] stateOnly = new boolean[palette.length];
         boolean[] component = new boolean[palette.length];
-        boolean[] live = new boolean[palette.length];
         boolean onlyStates = source.patterns.isEmpty();
         for (int i = 0; i < palette.length; i++) {
+            nbt |= palette[i].requiresTileNbt();
             component[i] = palette[i].acceptsStatedComponent();
-            live[i] = palette[i].hasPredicate() || palette[i].requiresTileNbt();
-            stateOnly[i] = !live[i] && !component[i];
+            stateOnly[i] = !palette[i].hasPredicate() && !palette[i].requiresTileNbt() && !component[i];
             onlyStates &= stateOnly[i];
         }
+        requiresTileNbt = nbt;
         staticStateOnly = onlyStates;
         boolean[] canColor = new boolean[palette.length];
         for (int i = 0; i < palette.length; i++) {
             canColor[i] = palette[i].acceptsColorable();
         }
-        List<BlockPos> offsets = new ArrayList<>(), colors = new ArrayList<>(), checks = new ArrayList<>();
+        List<BlockPos> offsets = new ArrayList<>(), colors = new ArrayList<>();
         for (int i = 0; i < core.size(); i++) {
             int x = core.x(i), z = core.z(i);
             bounds.include(rotation.x(x, z), core.y(i), rotation.z(x, z));
             int id = remap[0][core.paletteIndex(i)];
-            if (live[id]) {
-                checks.add(new BlockPos(rotation.x(x, z), core.y(i), rotation.z(x, z)));
-            }
             if (canColor[id]) {
                 colors.add(new BlockPos(rotation.x(x, z), core.y(i), rotation.z(x, z)));
             }
@@ -207,8 +205,6 @@ public final class CompiledStructure {
         maxZ = bounds.maxZ;
         width = (maxX >> 4) - (minX >> 4) + 1;
         depth = (maxZ >> 4) - (minZ >> 4) + 1;
-        checks.sort(java.util.Comparator.comparingInt(p -> scanOrder(p.getX(), p.getY(), p.getZ())));
-        liveChecks = checks.toArray(new BlockPos[0]);
         int height = (maxY >> 4) - (minY >> 4) + 1;
         sections = new StructureSection[width * height * depth];
         StructureSection.Builder[] builders = new StructureSection.Builder[sections.length];

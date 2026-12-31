@@ -18,6 +18,17 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     private int[] burnTimes = new int[4];
     private boolean fuelCached;
     private int size;
+    private ItemLedger shared;
+
+    /** Local handlers precede the disjoint shared handlers. Never mutate the shared balance on a debit. */
+    public void shareInputs(ItemLedger inputs) {
+        if (inputs == this || inputs.shared != null) throw new IllegalArgumentException("Nested shared ledger");
+        shared = inputs;
+    }
+
+    public ItemLedger sharedInputs() {
+        return shared;
+    }
 
     private void ensure(int length) {
         if (length <= keys.length) {
@@ -54,6 +65,7 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
 
     // Forge may dispatch mod events. Resolve even non-fuels before sharing the snapshot with workers.
     public void freezeFuelCache() {
+        if (shared != null) shared.freezeFuelCache();
         if (!fuelCached) {
             for (int i = 0; i < size; i++) {
                 burnTimeAt(i);
@@ -63,7 +75,7 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     }
 
     public boolean hasFuelCache() {
-        return fuelCached;
+        return fuelCached && (shared == null || shared.hasFuelCache());
     }
 
     private int burnTimeAt(int index) {
@@ -92,34 +104,40 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         Arrays.fill(tags, 0, size, null);
         size = 0;
         sourceCount = 0;
+        shared = null;
     }
 
     @Override
     public boolean isEmpty() {
-        return totals.isEmpty();
+        return totals.isEmpty() && (shared == null || shared.isEmpty());
+    }
+
+    public it.unimi.dsi.fastutil.ints.IntIterator localKeys() {
+        return totals.keySet().iterator();
     }
 
     public int entryCount() {
-        return size;
+        return size + (shared == null ? 0 : shared.size);
     }
 
     public int keyAt(int index) {
-        return keys[index];
+        return index < size ? keys[index] : shared.keys[index - size];
     }
 
     public long amountAt(int index) {
-        return amounts[index];
+        return index < size ? amounts[index] : shared.amounts[index - size];
     }
 
     public int sourceAt(int index) {
-        return sourceIds[index];
+        return index < size ? sourceIds[index] : sourceCount + shared.sourceIds[index - size];
     }
 
     public int slotAt(int index) {
-        return slots[index];
+        return index < size ? slots[index] : shared.slots[index - size];
     }
 
     public boolean accepts(int index, ItemRequirementStack cost) {
+        if (index >= size) return shared.accepts(index - size, cost);
         return cost.isFuel() ? burnTimeAt(index) > 0 : cost.matches(keys[index], tags[index]);
     }
 
@@ -129,6 +147,10 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     }
 
     public long available(int key) {
+        return localAmount(key) + (shared == null ? 0 : shared.localAmount(key));
+    }
+
+    private long localAmount(int key) {
         if ((key & 0xffff) != OreDictionary.WILDCARD_VALUE) {
             return totals.get(key);
         }
@@ -142,6 +164,11 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     }
 
     public long available(ItemRequirementStack cost) {
+        long own = localAmount(cost);
+        return shared == null ? own : ResourceAmounts.add(own, shared.localAmount(cost));
+    }
+
+    private long localAmount(ItemRequirementStack cost) {
         if (cost.isFuel()) {
             long totalBurn = 0;
             for (int i = 0; i < size; i++) {
@@ -175,22 +202,57 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
             return;
         }
         ItemLedger other = (ItemLedger) scratch;
+        copyLocalTo(other);
+        if (shared != null) other.append(shared);
+    }
+
+    /** Copies only the local entries. The inventory attaches the same frozen shared ledger to every group. */
+    public void copyLocalTo(ItemLedger other) {
+        if (other == this) return;
         copySourcesTo(other);
-        other.ensure(size);
-        other.size = size;
         other.fuelCached = fuelCached;
-        other.sourceCount = sourceCount;
-        System.arraycopy(sourceIds, 0, other.sourceIds, 0, size);
-        System.arraycopy(slots, 0, other.slots, 0, size);
-        System.arraycopy(keys, 0, other.keys, 0, size);
-        System.arraycopy(tags, 0, other.tags, 0, size);
-        System.arraycopy(amounts, 0, other.amounts, 0, size);
-        System.arraycopy(burnTimes, 0, other.burnTimes, 0, size);
-        other.totals.putAll(totals);
+        other.append(this);
+    }
+
+    private void append(ItemLedger source) {
+        int count = source.size;
+        ensure(size + count);
+        System.arraycopy(source.slots, 0, slots, size, count);
+        System.arraycopy(source.keys, 0, keys, size, count);
+        System.arraycopy(source.tags, 0, tags, size, count);
+        System.arraycopy(source.amounts, 0, amounts, size, count);
+        System.arraycopy(source.burnTimes, 0, burnTimes, size, count);
+        if (sourceCount == 0) {
+            System.arraycopy(source.sourceIds, 0, sourceIds, size, count);
+        } else {
+            for (int i = 0; i < count; i++) sourceIds[size + i] = sourceCount + source.sourceIds[i];
+        }
+        for (var entries = source.totals.int2LongEntrySet().fastIterator(); entries.hasNext(); ) {
+            var entry = entries.next();
+            totals.addTo(entry.getIntKey(), entry.getLongValue());
+        }
+        size += count;
+        sourceCount += source.sourceCount;
+        fuelCached &= source.fuelCached;
+    }
+
+    /** Undo a failed or successful probe against the same source, keeping the slot layout and tags. */
+    public void restoreAmounts(ItemLedger source) {
+        for (int i = 0; i < size; i++) {
+            long original = source.amountAt(i);
+            if (original != amounts[i]) {
+                totals.addTo(keys[i], original - amounts[i]);
+                amounts[i] = original;
+            }
+        }
     }
 
     @Override
     public boolean tryDeduct(ItemRequirementStack cost, int parallel) {
+        if (shared != null) {
+            append(shared);
+            shared = null;
+        }
         if (cost.isFuel()) {
             long neededBurn = ResourceAmounts.required(cost.amount(), parallel);
             if (neededBurn < 0 || neededBurn > available(cost)) {

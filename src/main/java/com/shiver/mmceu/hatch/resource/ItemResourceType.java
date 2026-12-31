@@ -37,6 +37,16 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
     }
 
     @Override
+    public boolean reusableInputSnapshots() {
+        return true;
+    }
+
+    @Override
+    public boolean tracksInputRevision(IItemHandler handler) {
+        return handler instanceof FlatItemStorage;
+    }
+
+    @Override
     public void collectIndexKeys(ItemRequirementStack stack, Consumer<Integer> sink) {
         if (stack.isFuel()) {
             return;

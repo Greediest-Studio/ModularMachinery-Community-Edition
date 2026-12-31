@@ -7,13 +7,10 @@ import com.shiver.mmceu.api.resource.ResourceLedgerView;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.BaseLedger;
-import com.shiver.mmceu.hatch.resource.EnergyLedger;
 import com.shiver.mmceu.hatch.resource.FluidLedger;
 import com.shiver.mmceu.hatch.resource.ItemLedger;
 import com.shiver.mmceu.hatch.resource.ItemResourceType;
-import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
-import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
 import com.shiver.mmceu.machine.component.HatchBusIndex;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -111,18 +108,35 @@ public final class RecipeInventory {
 
     static final class Scope {
         final ResourceTypeRegistry registry;
-        final int group;
+        final int group, localInputTypes;
         final ResourceLedgerView[] balances;
         final List<Source> sources;
         private final List<Object>[] inputs, outputs;
         private final long[][] inputRevisions;
         private final ResourceLedgerView[] frozen;
+        private final Scope shared;
+        private final int[] localCounts;
+        private final ResourceLedgerView[] frozenShared;
         private boolean initialized;
 
         Scope(ResourceTypeRegistry registry, int group, List<Source> sources) {
+            this(registry, group, sources, null);
+        }
+
+        Scope(ResourceTypeRegistry registry, int group, List<Source> sources, Scope shared) {
             this.registry = registry;
+            this.shared = shared;
+            localCounts = shared == null ? null : new int[registry.size()];
+            frozenShared = shared == null ? null : new ResourceLedgerView[registry.size()];
             this.group = group;
             this.sources = sources;
+            int mask = 0;
+            for (Source source : sources) {
+                if (!source.shared && (source.role == HatchRole.INPUT || source.role == HatchRole.HYBRID)) {
+                    mask |= 1 << source.ordinal;
+                }
+            }
+            localInputTypes = mask;
             inputs = new List[registry.size()];
             outputs = new List[inputs.length];
             balances = new ResourceLedgerView[inputs.length];
@@ -131,9 +145,19 @@ public final class RecipeInventory {
             for (int i = 0; i < inputs.length; i++) {
                 inputs[i] = select(i, true, "");
                 outputs[i] = select(i, false, "");
-                balances[i] = registry.getByOrdinal(i).createLedgerView();
-                if (!inputs[i].isEmpty() && nativeInputs(inputs[i])) {
-                    inputRevisions[i] = new long[inputs[i].size()];
+                ResourceType type = registry.getByOrdinal(i);
+                int count = inputs[i].size();
+                if (shared != null) {
+                    int local = localCounts[i] = localPrefix(i);
+                    if (local == 0) {
+                        balances[i] = shared.balances[i];
+                        continue;
+                    }
+                    if (local > 0) count = local;
+                }
+                balances[i] = type.createLedgerView();
+                if (count > 0 && tracksInputs(type, inputs[i], count)) {
+                    inputRevisions[i] = new long[count];
                 }
             }
         }
@@ -162,24 +186,46 @@ public final class RecipeInventory {
             return tag.isEmpty() ? (input ? inputs : outputs)[ordinal] : select(ordinal, input, tag);
         }
 
-        private static boolean nativeInputs(List<Object> handlers) {
-            for (Object handler : handlers) {
-                if (!(handler instanceof FlatItemStorage
-                        || handler instanceof FlatFluidStorage
-                        || handler instanceof LongEnergyStorage)) return false;
+        private static boolean tracksInputs(ResourceType type, List<Object> handlers, int count) {
+            for (int j = 0; j < count; j++) {
+                Object handler = handlers.get(j);
+                if (!(handler instanceof ResourceHandler) || !type.tracksInputRevision(handler)) return false;
             }
             return true;
         }
 
+        // Shared handlers form a suffix unless a local alias names the same physical handler.
+        // Keep the ordinary, identity-deduplicated path for overlaps and non-composable ledgers.
+        private int localPrefix(int i) {
+            if (shared.inputRevisions[i] == null) return -1;
+            List<Object> common = shared.inputs[i];
+            int prefix = inputs[i].size() - common.size();
+            if (prefix < 0) return -1;
+            if (prefix > 0
+                    && !(shared.balances[i] instanceof ItemLedger || shared.balances[i] instanceof FluidLedger)) {
+                return -1;
+            }
+            for (int j = 0; j < common.size(); j++) {
+                if (inputs[i].get(prefix + j) != common.get(j)) return -1;
+            }
+            return prefix;
+        }
+
         void refresh() {
+            if (shared != null) shared.refresh(false);
             refresh(true);
         }
 
         // A shared output change or an energy debit must not rebuild every isolated item ledger.
         void refresh(boolean force) {
+            refresh(force, null);
+        }
+
+        private void refresh(boolean force, Scope combined) {
             for (int i = 0; i < balances.length; i++) {
                 List<Object> list = inputs[i];
-                if (list.isEmpty()) continue;
+                int local = shared == null ? -1 : localCounts[i];
+                if (list.isEmpty() || local == 0) continue;
                 long[] versions = inputRevisions[i];
                 if (versions != null) {
                     boolean dirty = force || !initialized;
@@ -192,33 +238,64 @@ public final class RecipeInventory {
                 }
                 frozen[i] = null;
                 ResourceLedgerView ledger = balances[i];
+                if (combined != null && combined.copyLocalTo(i, list.size(), ledger)) continue;
                 ledger.clear();
                 ResourceType type = registry.getByOrdinal(i);
-                for (int j = 0; j < list.size(); j++) {
+                int count = local < 0 ? list.size() : local;
+                for (int j = 0; j < count; j++) {
                     type.accumulateIntoLedger(list.get(j), ledger);
                 }
+                if (local > 0) attach(ledger, shared.balances[i]);
             }
             initialized = true;
         }
 
+        // Local handlers precede shared ones. Only reuse a complete prefix, since an alias
+        // can cause a local handler to be included in the deduplicated shared suffix.
+        private boolean copyLocalTo(int i, int count, ResourceLedgerView target) {
+            int prefix = localCounts == null ? -1 : localCounts[i];
+            if (count != (prefix > 0 ? prefix : inputs[i].size())) return false;
+            if (balances[i] instanceof ItemLedger items) items.copyLocalTo((ItemLedger) target);
+            else if (balances[i] instanceof FluidLedger fluids) fluids.copyLocalTo((FluidLedger) target);
+            else return false;
+            return true;
+        }
+
+        private static void attach(ResourceLedgerView ledger, ResourceLedgerView suffix) {
+            if (ledger instanceof ItemLedger items) items.shareInputs((ItemLedger) suffix);
+            else ((FluidLedger) ledger).shareInputs((FluidLedger) suffix);
+        }
+
+        private ResourceLedgerView freeze(int i, boolean fuel) {
+            int local = shared == null ? -1 : localCounts[i];
+            ResourceLedgerView suffix = local < 0 ? null : shared.freeze(i, fuel);
+            if (local == 0) return suffix;
+            ResourceLedgerView copy = frozen[i];
+            if (copy != null
+                    && (local < 0 || frozenShared[i] == suffix)
+                    && !(fuel && copy instanceof ItemLedger items && !items.hasFuelCache())) {
+                return copy;
+            }
+            if (fuel && balances[i] instanceof ItemLedger items) items.freezeFuelCache();
+            ResourceType type = registry.getByOrdinal(i);
+            copy = type.createLedgerView();
+            if (local > 0) {
+                if (balances[i] instanceof ItemLedger items) items.copyLocalTo((ItemLedger) copy);
+                else ((FluidLedger) balances[i]).copyLocalTo((FluidLedger) copy);
+                attach(copy, suffix);
+                frozenShared[i] = suffix;
+            } else {
+                balances[i].copyResidualsTo(copy);
+            }
+            if (copy instanceof BaseLedger ledger) ledger.detachSources();
+            if (type.reusableInputSnapshots()) frozen[i] = copy;
+            return copy;
+        }
+
         ResourceLedgerView[] snapshot(int used, boolean fuel) {
-            // Publish a new reference array. Previously published copies may still be in flight.
             ResourceLedgerView[] result = new ResourceLedgerView[balances.length];
             for (int i = 0; i < balances.length; i++) {
-                if ((used & (1 << i)) == 0) continue;
-                ResourceLedgerView copy = frozen[i];
-                if (copy == null || fuel && copy instanceof ItemLedger items && !items.hasFuelCache()) {
-                    if (fuel && balances[i] instanceof ItemLedger items) {
-                        items.freezeFuelCache();
-                    }
-                    copy = registry.getByOrdinal(i).createLedgerView();
-                    balances[i].copyResidualsTo(copy);
-                    if (copy instanceof BaseLedger) ((BaseLedger) copy).detachSources();
-                    if (copy instanceof ItemLedger || copy instanceof FluidLedger || copy instanceof EnergyLedger) {
-                        frozen[i] = copy;
-                    }
-                }
-                result[i] = copy;
+                if ((used & (1 << i)) != 0) result[i] = freeze(i, fuel);
             }
             return result;
         }
@@ -231,7 +308,7 @@ public final class RecipeInventory {
     private final Scope sharedScope;
     private final List<Source> sharedOutputs = new ArrayList<>();
     private final TreeMap<Integer, Group> groups = new TreeMap<>();
-    private int localOnlyScopes;
+    private final int sharedInputTypes;
     private final HatchBusIndex controls;
     private final Revisions base;
 
@@ -256,7 +333,8 @@ public final class RecipeInventory {
         }
 
         boolean changed() {
-            boolean dirty = untracked;
+            if (untracked) return true;
+            boolean dirty = false;
             for (int i = 0; i < tracked.length; i++) {
                 long rev = tracked[i].getRevision();
                 if (revisions[i] != rev) {
@@ -269,26 +347,39 @@ public final class RecipeInventory {
     }
 
     private final class Group {
-        final Scope local, combined;
+        final List<Source> sources;
+        final Scope combined;
         final Revisions revisions;
+        private Scope local;
+        private long localVersion;
 
         Group(int id, List<Source> sources, boolean pattern) {
+            this.sources = sources;
             revisions = pattern ? new Revisions(sources) : null;
-            local = scope(id, sources, sharedOutputs);
-            combined = sharedScope.sources.isEmpty() ? local : scope(id, sources, sharedScope.sources);
+            combined = scope(id, sharedScope.sources, sharedInputTypes != 0 ? sharedScope : null);
         }
 
-        private Scope scope(int id, List<Source> sources, List<Source> extra) {
+        private Scope scope(int id, List<Source> extra, Scope shared) {
             List<Source> all = new ArrayList<>(sources.size() + extra.size());
             all.addAll(sources);
             all.addAll(extra);
-            return new Scope(registry, id, all);
+            return new Scope(registry, id, all, shared);
         }
 
-        boolean sameSources(List<Source> sources) {
-            if (local.sources.size() != sources.size() + sharedOutputs.size()) return false;
+        // Only a shortlisted, non-scripted recipe needs a local-only attempt.
+        Scope local() {
+            if (local == null) local = scope(combined.group, sharedOutputs, null);
+            if (localVersion != version) {
+                local.refresh(false, combined);
+                localVersion = version;
+            }
+            return local;
+        }
+
+        boolean sameSources(List<Source> other) {
+            if (sources.size() != other.size()) return false;
             for (int i = 0; i < sources.size(); i++) {
-                Source a = local.sources.get(i), b = sources.get(i);
+                Source a = sources.get(i), b = other.get(i);
                 if (a.handler != b.handler || a.ordinal != b.ordinal || a.role != b.role || !a.tag.equals(b.tag)) {
                     return false;
                 }
@@ -323,6 +414,7 @@ public final class RecipeInventory {
         this.controls = controls;
         base = new Revisions(all);
         List<Source> shared = new ArrayList<>();
+        int sharedMask = 0;
         Map<Integer, List<Source>> fixed = new HashMap<>();
         for (Source source : all) {
             if (!source.shared) {
@@ -331,6 +423,7 @@ public final class RecipeInventory {
                 continue;
             }
             shared.add(source);
+            if (source.role == HatchRole.INPUT || source.role == HatchRole.HYBRID) sharedMask |= 1 << source.ordinal;
             if (source.role == HatchRole.OUTPUT) {
                 sharedOutputs.add(source);
             } else if (source.role == HatchRole.HYBRID) {
@@ -345,23 +438,27 @@ public final class RecipeInventory {
             for (var entry : controls.isolatedProviders()) isolatedProviders.add(entry.provider);
         }
         sharedScope = new Scope(registry, 0, shared);
+        sharedInputTypes = sharedMask;
         fixed.forEach((id, sources) -> groups.put(id, new Group(id, sources, false)));
         refresh();
     }
 
     private void orderScopes() {
         if (groups.isEmpty()) {
-            localOnlyScopes = 0;
             scopes = new Scope[] {sharedScope};
             return;
         }
-        localOnlyScopes = sharedScope.sources.isEmpty() ? 0 : groups.size();
-        scopes = new Scope[groups.size() + localOnlyScopes];
+        scopes = new Scope[groups.size()];
         int i = 0;
-        for (Group group : groups.values()) {
-            if (localOnlyScopes != 0) scopes[i] = group.local;
-            scopes[localOnlyScopes + i++] = group.combined;
-        }
+        for (Group group : groups.values()) scopes[i++] = group.combined;
+    }
+
+    int sharedInputTypes() {
+        return groups.isEmpty() ? 0 : sharedInputTypes;
+    }
+
+    Scope localScope(int index) {
+        return groups.get(scopes[index].group).local();
     }
 
     // The same physical provider can be reachable through multiple mirrors and selector aliases.
@@ -429,22 +526,26 @@ public final class RecipeInventory {
     }
 
     public long refresh() {
+        boolean baseChanged = base.changed() || version == 0;
+        if (!baseChanged && isolatedProviders.isEmpty()) return version;
+        return refreshGroups(baseChanged);
+    }
+
+    private long refreshGroups(boolean baseChanged) {
         boolean layoutChanged = syncIsolated();
         if (scopes == null) orderScopes();
-        boolean baseChanged = base.changed() || version == 0;
         boolean dirty = layoutChanged || baseChanged;
         if (baseChanged) {
-            for (Scope scope : scopes) scope.refresh(false);
-        } else if (layoutChanged && groups.isEmpty()) {
-            // Shared inputs may have changed while the shared-only scope was absent.
             sharedScope.refresh(false);
+            if (!groups.isEmpty()) {
+                for (Scope scope : scopes) scope.refresh(false);
+            }
         }
         for (Integer id : isolatedGroups.keySet()) {
             Group group = groups.get(id);
             boolean changed = group.revisions.changed();
-            if (!baseChanged && (changed || !group.local.initialized)) {
-                group.local.refresh(false);
-                if (group.combined != group.local) group.combined.refresh(false);
+            if (!baseChanged && (changed || !group.combined.initialized)) {
+                group.combined.refresh(false);
                 dirty = true;
             }
         }
@@ -454,10 +555,6 @@ public final class RecipeInventory {
 
     public long revision() {
         return version;
-    }
-
-    int firstScope(boolean precheck) {
-        return precheck ? localOnlyScopes : 0;
     }
 
     ResourceLedgerView[][] snapshot() {

@@ -451,6 +451,20 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
     }
 
     @Override
+    public boolean reusableInputSnapshots() {
+        return true;
+    }
+
+    @Override
+    public boolean tracksInputRevision(MagicBuffer handler) {
+        return handler instanceof StoredMagicBuffer
+                || handler instanceof DetectorMagicBuffer
+                || handler instanceof PulseMagicBuffer
+                || handler instanceof LiveMagicBuffer
+                || handler instanceof SharedWorldMagicBuffer;
+    }
+
+    @Override
     public void collectIndexKeys(Cost c, Consumer<String> sink) {
         sink.accept(c.variant);
     }

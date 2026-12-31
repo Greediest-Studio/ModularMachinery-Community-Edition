@@ -610,7 +610,11 @@ public class MachineStructureParityTest {
             world.tiles.put(new BlockPos(102, 0, 0), end);
             f.dynamic[0].setColor(0x102030);
             tile.attach(f.scheduler, f.index, world);
-            f.validator.tick(world);
+            // A cold NBT check can use the first time slice. Verify the total work across slices.
+            for (int i = 0; i < 10 && f.index.pendingCount() > 0; i++) f.validator.tick(world);
+            assertEquals(0, f.index.pendingCount());
+            assertEquals(102, world.reads);
+            assertEquals(1, world.nbtReads);
             assertTrue(tile.canRun());
             assertEquals(4, world.tilesRead);
             assertEquals(0x445566, core.color());

@@ -10,9 +10,8 @@ import javax.annotation.Nullable;
 final class FailedCell {
     final int x, y, z;
     final BlockMatcher matcher;
-    int checked;
 
-    private FailedCell(StructureDiagnostic.Fault fault, BlockMatcher matcher) {
+    FailedCell(StructureDiagnostic.Fault fault, BlockMatcher matcher) {
         x = fault.x;
         y = fault.y;
         z = fault.z;

@@ -101,15 +101,21 @@ public class TileControllerIntegrationTest {
                 if (tick == 8) {
                     assertEquals(4, d.starts);
                     for (int i = 0; i < 4; i++) {
-                        assertEquals(6 - 2 * i, tile.slots().get(i).elapsedTicks());
+                        // Commits at ticks 2, 3, 4 and 5 dispatch the next search immediately.
+                        // A newly started slot must still wait one tick before its first debit.
+                        assertEquals(6 - i, tile.slots().get(i).elapsedTicks());
                     }
-                    assertEquals(600 - 12 * 3, h.storage.getEnergy().getEnergyLong());
-                    assertEquals(400 - 12 * 2, h.storage.getFluids().getTankDirect(0).amount);
+                    assertEquals(600 - 18 * 3, h.storage.getEnergy().getEnergyLong());
+                    assertEquals(400 - 18 * 2, h.storage.getFluids().getTankDirect(0).amount);
                 }
             }
             assertEquals(0, f.scheduler.stats().casConflicts);
-            assertEquals(2, d.finishes);
-            assertEquals(5, d.starts);
+            assertEquals(3, d.finishes);
+            assertEquals(6, d.starts);
+            assertEquals(1, tile.slots().get(0).elapsedTicks());
+            assertEquals(0, tile.slots().get(1).elapsedTicks());
+            assertEquals(600 - 48 * 3, h.storage.getEnergy().getEnergyLong());
+            assertEquals(400 - 48 * 2, h.storage.getFluids().getTankDirect(0).amount);
         }
     }
 

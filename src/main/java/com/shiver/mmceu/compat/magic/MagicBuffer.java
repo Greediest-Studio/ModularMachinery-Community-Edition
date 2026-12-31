@@ -109,7 +109,7 @@ public abstract class MagicBuffer implements ResourceHandler, ResourceHandler.Ga
     protected void writeNbt(NBTTagCompound tag) {}
 
     protected void readNbt(NBTTagCompound tag) {
-        values.clear();
+        replaceValues(new HashMap<>());
     }
 
     abstract long reserve(MagicResourceType.Cost cost, long n, boolean output, TransactionLog tx);
@@ -135,20 +135,21 @@ public abstract class MagicBuffer implements ResourceHandler, ResourceHandler.Ga
     }
 
     protected final void readBalancesNbt(NBTTagCompound tag) {
-        values.clear();
+        Map<String, Long> restored = new HashMap<>();
+        long space = capacity();
         NBTTagCompound data = tag.getCompoundTag("Balances");
         for (String key : data.getKeySet()) {
             long amount = data.getLong(key);
             if (amount <= 0) {
                 continue;
             }
-            long moved = Math.min(amount, space());
+            long moved = Math.min(amount, space);
             if (moved != 0) {
-                long old = values.getOrDefault(key, 0L);
-                put(values, key, old + moved);
-                changed();
+                restored.put(key, moved);
+                space -= moved;
             }
         }
+        replaceValues(restored);
     }
 
     protected final void replaceValues(Map<String, Long> next) {

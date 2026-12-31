@@ -12,6 +12,7 @@ import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
+import com.shiver.mmceu.structure.compiled.StructureVisualUpdates;
 import com.shiver.mmceu.structure.spec.DynamicPatternSpec;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import com.shiver.mmceu.structure.spec.StructureBlueprint;
@@ -73,9 +74,9 @@ public class StructureVisualUpdatesTest {
         void finish(ControllerFixture fixture) {
             int ticks = 0;
             while (fixture.index.visuals().pendingCount() != 0) {
-                int before = tiles + reads;
+                int before = tiles + 4 * reads;
                 fixture.validator.tick(this);
-                assertTrue(tiles + reads - before <= 256);
+                assertTrue(tiles + 4 * reads - before <= 4096);
                 assertTrue(++ticks < 100);
             }
         }
@@ -99,8 +100,7 @@ public class StructureVisualUpdatesTest {
                 f.validator.tick(world);
             }
             assertEquals(StructureState.FORMED, tile.structure().structureState());
-            assertTrue(world.tiles + world.writes <= 256);
-            assertTrue(f.index.visuals().pendingCount() > 0);
+            assertTrue(world.tiles + 4 * world.writes <= 4096);
             world.finish(f);
             assertEquals(SIZE, world.tiles);
             assertEquals(SIZE, world.writes);
@@ -143,6 +143,162 @@ public class StructureVisualUpdatesTest {
             layout.updateStatedComponents(updates, world, BlockPos.ORIGIN, new int[] {SIZE}, null, false);
             f.index.clear();
             assertEquals(0, updates.pendingCount());
+        }
+    }
+
+    @Test
+    public void cheapColorsShareTheWorldBudgetAndExpensiveWorkYieldsAfterOneCell() {
+        var world = new World();
+        var arm = DynamicPatternSpec.builder("colors")
+                .start(1, 0, 0)
+                .step(1, 0, 0)
+                .repeats(1, 1000);
+        var casing = BlockMatcher.of(world.casing);
+        for (int z = 0; z < 100; z++) arm.place(0, 0, z, casing);
+        var layout = CompiledStructure.compile(
+                StructureBlueprint.builder().dynamic(arm.build()).build(), EnumFacing.NORTH);
+        long[] time = {0};
+        int[] samples = {0};
+        var updates = new StructureVisualUpdates(() -> {
+            samples[0]++;
+            return time[0];
+        });
+        int[] counts = new int[2];
+        for (int i = 0; i < 2; i++) {
+            updates.submit(
+                    layout,
+                    world,
+                    new BlockPos(0, i, 0),
+                    new int[] {1000},
+                    null,
+                    false,
+                    false,
+                    (w, x, y, z) -> counts[y]++);
+        }
+        assertEquals(32, counts[0] + counts[1]);
+        assertEquals(4096 - 32, updates.tick());
+        assertTrue(Math.abs(counts[0] - counts[1]) <= 64);
+        assertTrue(samples[0] < 400);
+        int ticks = 1;
+        while (updates.pendingCount() > 0) {
+            assertTrue(updates.tick() <= 4096);
+            assertTrue(++ticks <= 50);
+        }
+        assertArrayEquals(new int[] {100_000, 100_000}, counts);
+        int[] expensive = {0};
+        updates.submit(layout, world, BlockPos.ORIGIN, new int[] {3}, null, false, false, (w, x, y, z) -> {
+            time[0] += 3_000_000L;
+            expensive[0]++;
+        });
+        assertEquals(1, expensive[0]);
+        assertEquals(0, updates.tick());
+        assertEquals(1, updates.tick());
+        assertEquals(1, updates.tick());
+        assertEquals(3, expensive[0]);
+    }
+
+    @Test
+    public void reversingAnInterruptedPassVisitsOnlyTheDirtyPrefixAndPreservesFurtherFlips() {
+        var world = new World();
+        var arm = DynamicPatternSpec.builder("rotors")
+                .start(1, 1, 0)
+                .step(1, 0, 0)
+                .repeats(1, SIZE)
+                .place(0, 0, 0, BlockMatcher.of(world.rotor.getDefaultState()))
+                .build();
+        var layout = CompiledStructure.compile(
+                StructureBlueprint.builder().dynamic(arm).build(), EnumFacing.NORTH);
+        long[] time = {0}, clockStep = {0};
+        var updates = new StructureVisualUpdates(() -> time[0] += clockStep[0]);
+        int[] repeats = {SIZE};
+        layout.updateStatedComponents(updates, world, BlockPos.ORIGIN, repeats, null, false);
+        updates.tick();
+        assertEquals(SIZE, world.reads);
+        world.reads = 0;
+        layout.updateStatedComponents(updates, world, BlockPos.ORIGIN, repeats, null, true, true);
+        int lit = world.reads;
+        assertTrue(lit > 0 && lit < SIZE);
+        layout.updateStatedComponents(updates, world, BlockPos.ORIGIN, repeats, null, false, true);
+        assertEquals(lit, updates.tick());
+        assertEquals(2 * lit, world.reads);
+        for (var state : world.states) assertSame(world.rotor.getDefaultState(), state);
+        layout.updateStatedComponents(updates, world, BlockPos.ORIGIN, repeats, null, true, true);
+        layout.updateStatedComponents(updates, world, BlockPos.ORIGIN, repeats, null, false, true);
+        clockStep[0] = 3_000_000;
+        assertEquals(1, updates.tick());
+        assertSame(world.rotor.getDefaultState(), world.states[0]);
+        assertSame(world.rotor.getStateFromMeta(1), world.states[1]);
+        clockStep[0] = 0;
+        layout.updateStatedComponents(updates, world, BlockPos.ORIGIN, repeats, null, true, true);
+        updates.tick();
+        for (var state : world.states) assertSame(world.rotor.getStateFromMeta(1), state);
+        assertEquals(0, updates.pendingCount());
+    }
+
+    @Test
+    public void oneTickRecipesAndRapidRedstoneChangesDoNotRestartTheRunningPass() throws Exception {
+        var world = new World();
+        Arrays.fill(world.states, world.rotor.getDefaultState());
+        var layout = StructureBlueprint.builder();
+        var rotor = BlockMatcher.of(world.rotor.getDefaultState());
+        for (int x = 1; x <= SIZE; x++) layout.place(x, 1, 0, rotor);
+        try (var f = new ControllerFixture(1, 1, 6)) {
+            var driver = new ControllerFixture.Driver();
+            driver.automatic = true;
+            driver.duration = 1;
+            var def = new MachineDefinition(
+                    f.definition.meta, layout.build(), f.definition.behavior, f.definition.visual);
+            var tile = new TileController(def, EnumFacing.NORTH, f.types, driver);
+            tile.attach(f.scheduler, f.index, world);
+            while (f.index.pendingCount() != 0) f.validator.tick(world);
+            world.reads = 0;
+            for (int tick = 1; tick <= 24; tick++) {
+                f.validator.tick(world);
+                f.scheduler.tick(tick);
+                f.scheduler.awaitIdle();
+            }
+            assertTrue(driver.starts > 5);
+            assertEquals(SIZE, world.reads);
+            assertEquals(SIZE, world.writes);
+            for (var state : world.states) assertSame(world.rotor.getStateFromMeta(1), state);
+
+            // A single disable still takes effect immediately. Rapid redstone changes
+            // must not restart the update at the same first slice every tick.
+            tile.setDisabled(true);
+            assertSame(world.rotor.getDefaultState(), world.states[0]);
+            tile.setDisabled(false);
+            world.finish(f);
+            int stableWrites = world.writes;
+            for (int i = 0; i < 24; i++) {
+                tile.setDisabled((i & 1) == 0);
+                f.validator.tick(world);
+            }
+            world.finish(f);
+            assertEquals(stableWrites, world.writes);
+            for (var state : world.states) assertSame(world.rotor.getStateFromMeta(1), state);
+            for (int period : new int[] {3, 4, 8}) {
+                int before = world.writes;
+                for (int tick = 0; tick < period * 6; tick++) {
+                    tile.setDisabled(tick % period < period / 2);
+                    f.validator.tick(world);
+                }
+                world.finish(f);
+                assertEquals("period " + period, before, world.writes);
+            }
+            tile.setDisabled(true);
+            for (int i = 0; i < 9; i++) f.validator.tick(world);
+            assertSame(world.rotor.getStateFromMeta(1), world.states[0]);
+            world.finish(f);
+            for (var state : world.states) assertSame(world.rotor.getDefaultState(), state);
+            tile.setDisabled(false);
+            world.finish(f);
+            for (var state : world.states) assertSame(world.rotor.getStateFromMeta(1), state);
+            int runningWrites = world.writes;
+            tile.slots().get(0).abort();
+            world.finish(f);
+            assertEquals(runningWrites + SIZE, world.writes);
+            for (var state : world.states) assertSame(world.rotor.getDefaultState(), state);
+            tile.detach();
         }
     }
 }

@@ -210,6 +210,11 @@ public final class MEPatternProviderBehavior implements HatchBehavior, IsolatedS
     }
 
     @Override
+    public long isolatedLayoutVersion() {
+        return table.layoutVersion();
+    }
+
+    @Override
     public <H> void collectIsolatedSlotHandlers(int index, ResourceType<?, ?, H> type, List<H> out) {
         PatternSlotTable.SlotBuffer slot = index >= 0 && index < table.size() ? table.get(index) : null;
         if (slot != null && isIsolatedMode()) {

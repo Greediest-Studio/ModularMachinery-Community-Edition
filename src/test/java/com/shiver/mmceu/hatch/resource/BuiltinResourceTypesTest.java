@@ -370,4 +370,47 @@ public class BuiltinResourceTypesTest {
         }
         assertThrows(IllegalArgumentException.class, () -> new EnergyRequirementStack(-1, false));
     }
+
+    @Test
+    public void repeatedKeysAndRestoredProbesDoNotLeakIntoAnotherInventory() {
+        var store = new FlatItemStorage(4);
+        for (int i = 0; i < 4; i++) store.setStackInSlot(i, new ItemStack(Items.DYE, 5, 1));
+        ItemLedger original = ITEM.createLedgerView();
+        ITEM.accumulateIntoLedger(store, original);
+        var keys = original.localKeys();
+        assertEquals(FlatItemStorage.key(Items.DYE, 1), keys.nextInt());
+        assertFalse(keys.hasNext());
+        ItemLedger scratch = ITEM.createLedgerView();
+        original.copyResidualsTo(scratch);
+        var dye = new ItemRequirementStack(Items.DYE, 1, 1);
+        for (int count : new int[] {20, 10, 15, 19}) {
+            assertTrue(scratch.tryDeduct(dye, count));
+            assertEquals(20 - count, scratch.available(dye));
+            scratch.restoreAmounts(original);
+            assertEquals(20, scratch.available(dye));
+        }
+        ItemLedger other = ITEM.createLedgerView();
+        var next = new FlatItemStorage(1);
+        next.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 3));
+        ITEM.accumulateIntoLedger(next, other);
+        other.copyResidualsTo(scratch);
+        assertEquals(0, scratch.available(dye));
+        assertEquals(3, scratch.available(FlatItemStorage.key(Items.IRON_INGOT, 0)));
+    }
+
+    @Test
+    public void oreRegistrationPublishesWildcardWithSmallAndSortedMemberships() {
+        for (int count : new int[] {2, 6}) {
+            String name = "mmceuWildcardRefresh" + count;
+            for (int i = 0; i < count; i++) OreDictionary.registerOre(name, new ItemStack(Items.DYE, 1, i));
+            var membership = OreMembership.acquire(name);
+            assertTrue(membership.matches(FlatItemStorage.key(Items.DYE, 1)));
+            assertFalse(membership.matches(FlatItemStorage.key(Items.DYE, 12)));
+            var wildcard = new ItemStack(Items.DYE, 1, OreDictionary.WILDCARD_VALUE);
+            OreDictionary.registerOre(name, wildcard);
+            OreMembership.registered(new OreDictionary.OreRegisterEvent(name, wildcard));
+            assertTrue(membership.matches(FlatItemStorage.key(Items.DYE, 12)));
+            assertFalse(membership.matches(FlatItemStorage.key(Items.APPLE, 12)));
+        }
+    }
 }

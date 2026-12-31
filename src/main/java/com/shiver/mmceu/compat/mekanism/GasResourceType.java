@@ -31,6 +31,16 @@ public final class GasResourceType extends BaseResourceType<Gas, GasRequirementS
     }
 
     @Override
+    public boolean reusableInputSnapshots() {
+        return true;
+    }
+
+    @Override
+    public boolean tracksInputRevision(FlatGasStorage handler) {
+        return true;
+    }
+
+    @Override
     public void collectIndexKeys(GasRequirementStack stack, Consumer<Gas> sink) {
         sink.accept(stack.gas());
     }

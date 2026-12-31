@@ -45,8 +45,9 @@ public final class PulseMagicBuffer extends MagicBuffer {
 
     @Override
     protected void readNbt(NBTTagCompound tag) {
-        values.clear();
-        if (!source) {
+        if (source) {
+            super.readNbt(tag);
+        } else {
             readBalancesNbt(tag);
         }
     }

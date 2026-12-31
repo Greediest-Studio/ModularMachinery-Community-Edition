@@ -62,6 +62,11 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     private StructureAccess world;
     private StructureVisualUpdates visuals;
     private boolean componentsSynced, componentsWorking;
+    private final Runnable stopComponents = () -> updateComponents(false);
+    private static final int REDSTONE_QUIET_TICKS = 20;
+    private static final int REDSTONE_STOP_TICKS = 10;
+    private boolean wasDisabled;
+    private long debounceUntil;
     private final BitSet activeModifiers = new BitSet();
     private final Set<String> found = new LinkedHashSet<>();
     private final Map<Long, ModifierLedger.Factor> slotFactors = new LinkedHashMap<>();
@@ -150,11 +155,21 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     }
 
     public void syncComponents(ExecutionSlotPool pool, boolean disabled) {
-        if (state == StructureState.FORMED && compiled.hasStatedComponents()) {
-            updateComponents(!disabled
-                    && (pool.has(ExecutionSlotPool.SlotState.ACTIVE_TICK)
-                            || pool.has(ExecutionSlotPool.SlotState.TIMED_WAIT)));
+        if (state != StructureState.FORMED || visuals == null || !compiled.hasStatedComponents()) return;
+        boolean working = !disabled
+                && (pool.has(ExecutionSlotPool.SlotState.ACTIVE_TICK)
+                        || pool.has(ExecutionSlotPool.SlotState.TIMED_WAIT));
+        long tick = visuals.currentTick();
+        if (wasDisabled && !disabled) debounceUntil = tick + REDSTONE_QUIET_TICKS;
+        wasDisabled = disabled;
+        // The first disable is immediate. A clock keeps renewing the quiet period on
+        // each rising edge, so a short pause cannot repeatedly restart the component pass.
+        if (!working && componentsSynced && componentsWorking && (!disabled || tick < debounceUntil)) {
+            visuals.deferComponentStop(origin, stopComponents, disabled ? REDSTONE_STOP_TICKS : 2);
+            return;
         }
+        visuals.cancelComponentStop(origin);
+        updateComponents(working);
     }
 
     private void updateComponents(boolean working) {
@@ -164,9 +179,10 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
                 || (componentsSynced && componentsWorking == working)) {
             return;
         }
-        compiled.updateStatedComponents(visuals, world, origin, repeats, directions, working);
+        boolean transition = componentsSynced;
         componentsWorking = working;
         componentsSynced = true;
+        compiled.updateStatedComponents(visuals, world, origin, repeats, directions, working, transition);
     }
 
     public StructureHandle(
@@ -238,13 +254,18 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
 
     public void attach(BlockPos origin, StructureAccess world, StructureVisualUpdates visuals) {
         this.visuals = visuals;
+        wasDisabled = false;
+        debounceUntil = 0;
         this.origin = origin.toImmutable();
         this.world = world;
         state = StructureState.UNFORMED;
     }
 
     public void detach() {
-        if (visuals != null) visuals.cancelApplications(origin);
+        if (visuals != null) {
+            if (visuals.cancelComponentStop(origin)) updateComponents(false);
+            visuals.cancelApplications(origin);
+        }
         visuals = null;
         hatches.clear();
         componentsSynced = false;
@@ -259,8 +280,8 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
 
     private void resetVisuals(boolean clearColor) {
         if (visuals == null) return;
-        visuals.cancelApplications(origin);
         updateComponents(false);
+        visuals.cancelApplications(origin);
         if (clearColor && MMCEUConfig.current.server.resetCasingColorOnUnform) {
             syncCasingColors(false, TileCasing.UNDYED);
         }

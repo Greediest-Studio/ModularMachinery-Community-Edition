@@ -25,13 +25,17 @@ public final class LiveMagicBuffer extends MagicBuffer {
 
     private LiveBackend backend;
     private String liveKey;
+    private long sampledFloor;
 
     public LiveMagicBuffer(MagicResourceType type, long capacity) {
         super(type, capacity);
     }
 
     public void attach(LiveBackend live) {
-        backend = Objects.requireNonNull(live);
+        Objects.requireNonNull(live);
+        if (backend == live) return;
+        backend = live;
+        clearSample();
     }
 
     @Override
@@ -41,7 +45,7 @@ public final class LiveMagicBuffer extends MagicBuffer {
 
     @Override
     long minimumBalance() {
-        return backend != null ? backend.minimumBalance() : 0;
+        return sampledFloor;
     }
 
     public void sample() {
@@ -53,10 +57,14 @@ public final class LiveMagicBuffer extends MagicBuffer {
             key = type.normalize(key);
         }
         long balance = key == null ? 0 : backend.balance();
-        if (Objects.equals(liveKey, key) && (key == null || values.getOrDefault(key, 0L) == balance)) {
+        long floor = key == null ? 0 : backend.minimumBalance();
+        if (Objects.equals(liveKey, key)
+                && sampledFloor == floor
+                && (key == null || values.getOrDefault(key, 0L) == balance)) {
             return;
         }
         liveKey = key;
+        sampledFloor = floor;
         values = new HashMap<>();
         if (key != null) {
             values.put(key, balance);
@@ -66,8 +74,13 @@ public final class LiveMagicBuffer extends MagicBuffer {
 
     @Override
     protected void readNbt(NBTTagCompound tag) {
-        values.clear();
+        clearSample();
+    }
+
+    private void clearSample() {
         liveKey = null;
+        sampledFloor = 0;
+        if (!values.isEmpty()) replaceValues(new HashMap<>());
     }
 
     @Override
@@ -141,6 +154,7 @@ public final class LiveMagicBuffer extends MagicBuffer {
             applied = delta;
             installed = true;
             values = next;
+            sampledFloor = backend.minimumBalance();
             changed();
         }
 
@@ -153,6 +167,7 @@ public final class LiveMagicBuffer extends MagicBuffer {
                 backend.change(-applied);
             }
             values = before;
+            sampledFloor = backend.minimumBalance();
             changed();
         }
     }

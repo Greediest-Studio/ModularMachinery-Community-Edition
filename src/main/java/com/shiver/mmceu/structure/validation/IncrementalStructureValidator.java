@@ -52,6 +52,7 @@ public final class IncrementalStructureValidator {
                 continue;
             }
             CompiledStructure c = r.structure;
+            if (!stateChanged && !c.requiresTileNbt) continue;
             int x = wx - host.originX(), y = wy - host.originY(), z = wz - host.originZ();
             int[] optional = c.modifierCount() == 0 ? null : c.modifiersAt(x, y, z);
             if (optional == null
@@ -69,9 +70,10 @@ public final class IncrementalStructureValidator {
                 }
             }
             if (host.structureState() == StructureState.UNFORMED) {
+                BlockMatcher fixed = stateChanged ? null : c.matcherAt(x, y, z);
                 if (stateChanged
                         || optional != null
-                        || c.matcherAt(x, y, z) != null && c.matcherAt(x, y, z).requiresTileNbt()
+                        || fixed != null && fixed.requiresTileNbt()
                         || r.lookup != null && r.lookup.needsNbt(x, y, z)) {
                     // A repair event at the scan's first cell needs no separate probe.
                     FailedCell fault = r.failedCell;
@@ -175,7 +177,7 @@ public final class IncrementalStructureValidator {
                         continue;
                     }
                 }
-                broken(r, StructureDiagnostic.single(wx, wy, wz, failure, matcher));
+                broken(r, StructureDiagnostic.single(wx, wy, wz, failure, matcher), dynamicIndex < 0 ? matcher : null);
                 if (dynamicIndex >= 0) {
                     refresh(r, r.diagnostic);
                 }
@@ -227,7 +229,6 @@ public final class IncrementalStructureValidator {
     }
 
     private void refresh(Registration r, boolean diagnostic) {
-        if (r.failedCell != null) r.failedCell.checked = 0;
         r.scan = null;
         r.delay = 1;
         r.backoff = 20;
@@ -327,21 +328,14 @@ public final class IncrementalStructureValidator {
     }
 
     private int scan(StructureAccess world) {
-        if (index.scanCount() == 0) {
-            return 0;
-        }
+        index.prepareScans();
+        if (index.readyCount() == 0) return 0;
         ScanBudget budget = new ScanBudget(maxCellsPerTick, clock);
-        int jobs = index.scanCount();
-        while (jobs-- > 0 && !budget.exhausted()) {
-            Registration r = index.poll();
-            if (r == null) {
-                break;
-            }
-            if (r.missing != null) {
-                continue;
-            }
+        while (index.readyCount() > 0 && budget.beginJob(index.readyCount())) {
+            Registration r = index.pollReady();
+            // Earlier scans can invalidate a queued controller synchronously.
+            if (r == null || r.missing != null) continue;
             if (r.delay > 1) {
-                r.delay--;
                 index.enqueue(r);
                 continue;
             }
@@ -366,7 +360,7 @@ public final class IncrementalStructureValidator {
                 continue;
             }
             if (!scan.complete()) {
-                index.enqueue(r);
+                index.resumeLater(r);
                 continue;
             }
             if (resuming && !scan.failed() && !available(world, r)) {
@@ -377,7 +371,7 @@ public final class IncrementalStructureValidator {
             java.util.Map<java.util.UUID, java.util.function.Consumer<StructureDiagnostic>> requests = r.requests;
             r.requests = null;
             if (scan.failed()) {
-                broken(r, scan.diagnostic());
+                broken(r, scan.diagnostic(), null);
             } else {
                 r.backoff = 20;
                 r.directions = scan.directions();
@@ -393,38 +387,31 @@ public final class IncrementalStructureValidator {
 
     private boolean retry(StructureAccess world, Registration r, ScanBudget budget) {
         FailedCell cell = r.failedCell;
-        int ox = r.host.originX(), oy = r.host.originY(), oz = r.host.originZ();
-        while (!budget.exhausted()) {
-            var prior = r.structure.liveCheckBefore(cell.checked, cell.x - ox, cell.y - oy, cell.z - oz);
-            int x = prior == null ? cell.x : ox + prior.getX();
-            int y = prior == null ? cell.y : oy + prior.getY();
-            int z = prior == null ? cell.z : oz + prior.getZ();
-            if (!world.isChunkLoaded(x >> 4, z >> 4)) {
-                suspend(r, WorldStructureIndex.packChunk(x >> 4, z >> 4));
-                return false;
-            }
-            BlockMatcher matcher = prior == null ? cell.matcher : r.structure.matcherAt(x - ox, y - oy, z - oz);
-            budget.consume(1);
-            MatchFailure failure = matcher.match(
-                    world,
-                    x,
-                    y,
-                    z,
-                    world.getBlockState(x, y, z),
-                    matcher.requiresTileNbt() ? world.getTileNbt(x, y, z) : null);
-            if (index.registration(r.host) != r || r.failedCell != cell || r.diagnostic) return false;
-            if (failure != null) {
-                broken(r, StructureDiagnostic.single(x, y, z, failure, matcher));
-                return false;
-            }
-            if (prior == null) return true;
-            cell.checked++;
+        int x = cell.x, y = cell.y, z = cell.z;
+        if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+            suspend(r, WorldStructureIndex.packChunk(x >> 4, z >> 4));
+            return false;
         }
-        index.enqueue(r);
+        // A broken mandatory cell alone rules out formation. Once it passes, the regular
+        // scan checks everything in order, including earlier predicates and tile data.
+        BlockMatcher matcher = cell.matcher;
+        budget.consume(1);
+        MatchFailure failure = matcher.match(
+                world,
+                x,
+                y,
+                z,
+                world.getBlockState(x, y, z),
+                matcher.requiresTileNbt() ? world.getTileNbt(x, y, z) : null);
+        if (index.registration(r.host) != r || r.failedCell != cell || r.diagnostic || r.queued || r.missing != null) {
+            return false;
+        }
+        if (failure == null) return true;
+        broken(r, StructureDiagnostic.single(x, y, z, failure, matcher), matcher);
         return false;
     }
 
-    private void broken(Registration r, StructureDiagnostic diagnostic) {
+    private void broken(Registration r, StructureDiagnostic diagnostic, BlockMatcher fixed) {
         r.scan = null;
         r.diagnostic = r.requests != null;
         retryLater(r);
@@ -434,7 +421,11 @@ public final class IncrementalStructureValidator {
         if (index.registration(r.host) != r) {
             return;
         }
-        r.failedCell = FailedCell.from(r.structure, r.host.originX(), r.host.originY(), r.host.originZ(), diagnostic);
+        // A single known core fault already has its matcher. Scans and dynamic failures still
+        // have to prove that the first fault is mandatory for every repeat count.
+        r.failedCell = fixed == null
+                ? FailedCell.from(r.structure, r.host.originX(), r.host.originY(), r.host.originZ(), diagnostic)
+                : new FailedCell(diagnostic.faults.get(0), fixed);
         r.host.onDiagnosticUpdated(diagnostic);
         index.enqueue(r);
     }

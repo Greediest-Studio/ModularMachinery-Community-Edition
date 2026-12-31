@@ -208,7 +208,7 @@ public final class ThaumcraftPlugin extends MagicPlugin {
         return new ItemStack(ItemsTC.phial, 1, 0);
     }
 
-    private static final class Tank extends AspectList implements ChangeSource, ResourceHandler, ResourceHandler.Gauge {
+    static final class Tank extends AspectList implements ChangeSource, ResourceHandler, ResourceHandler.Gauge {
         // AspectList exposes its map directly. Bulk replacement, NBT loads and transaction
         // rollback can all bypass add/reduce. Compare the actual contents when polled.
         private final java.util.Map<Aspect, Integer> observed = new java.util.HashMap<>();

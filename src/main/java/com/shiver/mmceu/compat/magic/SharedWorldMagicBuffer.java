@@ -2,10 +2,12 @@ package com.shiver.mmceu.compat.magic;
 
 import com.shiver.mmceu.api.resource.TransactionLog;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import javax.annotation.Nullable;
+import net.minecraft.nbt.NBTTagCompound;
 
 public final class SharedWorldMagicBuffer extends MagicBuffer {
     public interface SharedWorldBackend {
@@ -19,13 +21,25 @@ public final class SharedWorldMagicBuffer extends MagicBuffer {
     }
 
     private SharedWorldBackend backend;
+    private Object sampledLocation;
+    private String[] fixedKeys;
 
     public SharedWorldMagicBuffer(MagicResourceType type, long capacity) {
         super(type, capacity);
     }
 
     public void attach(SharedWorldBackend live) {
-        backend = Objects.requireNonNull(live);
+        attach(live, null);
+    }
+
+    /** A backend with a fixed set of canonical variant names can supply them once at attachment. */
+    public void attach(SharedWorldBackend live, @Nullable Collection<String> canonicalKeys) {
+        Objects.requireNonNull(live);
+        String[] keys = canonicalKeys == null ? null : canonicalKeys.toArray(new String[0]);
+        if (backend == live && Arrays.equals(fixedKeys, keys)) return;
+        backend = live;
+        fixedKeys = keys;
+        clearSample();
     }
 
     public boolean hasBackend() {
@@ -35,18 +49,46 @@ public final class SharedWorldMagicBuffer extends MagicBuffer {
     @Override
     @Nullable
     Object sharedLocation() {
-        return backend != null ? backend.location() : null;
+        return sampledLocation;
+    }
+
+    @Override
+    protected void readNbt(NBTTagCompound tag) {
+        clearSample();
+    }
+
+    private void clearSample() {
+        if (sampledLocation == null && values.isEmpty()) return;
+        sampledLocation = null;
+        values = new HashMap<>();
+        changed();
     }
 
     public void sample() {
         if (backend == null) {
             return;
         }
-        Map<String, Long> next = new HashMap<>();
-        for (String key : backend.variants()) {
-            next.put(type.normalize(key), backend.balance(key));
+        // Keep previously published balances intact. The fixed variant path only allocates
+        // a replacement map and boxes amounts when a balance actually changes.
+        Map<String, Long> next = values;
+        if (fixedKeys != null) {
+            for (String key : fixedKeys) {
+                long balance = backend.balance(key);
+                Long previous = values.get(key);
+                if (previous != null && previous == balance) continue;
+                if (next == values) next = new HashMap<>(values);
+                next.put(key, balance);
+            }
+        } else {
+            next = new HashMap<>();
+            for (String key : backend.variants()) next.put(type.normalize(key), backend.balance(key));
         }
-        replaceValues(next);
+        // Equal balances in different chunks no longer refer to the same pool.
+        Object location = backend.location();
+        if (Objects.equals(sampledLocation, location) && values.equals(next)) return;
+        sampledLocation = location;
+        values = next;
+        changed();
     }
 
     @Override

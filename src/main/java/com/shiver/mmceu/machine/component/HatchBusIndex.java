@@ -77,7 +77,7 @@ public final class HatchBusIndex {
         final GroupInputBehavior selectedGroup;
         final IsolatedSlotProvider isolatedProvider;
         int group, index;
-        long isolatedSig;
+        long isolatedSig, isolatedLayout;
         HatchRole role;
 
         Binding(TileHatch tile, FunctionalSlot slot, String suffix) {
@@ -90,7 +90,11 @@ public final class HatchBusIndex {
                     ? selectedGroup.groupId()
                     : slot.groupId == null ? tile.spec().defaultGroupId() : slot.groupId;
             isolatedProvider = tile.behavior(IsolatedSlotProvider.class);
-            isolatedSig = isolatedProvider == null ? 0L : isolatedProvider.isolatedOccupancySignature();
+        }
+
+        void captureIsolatedLayout() {
+            isolatedSig = isolatedProvider.isolatedOccupancySignature();
+            isolatedLayout = isolatedSig == 0 ? 0 : isolatedProvider.isolatedLayoutVersion();
         }
 
         @Override
@@ -100,17 +104,15 @@ public final class HatchBusIndex {
             }
             int nextGroup = selectedGroup == null ? group : selectedGroup.groupId();
             long nextPhysicalId = tile.physicalHatchId();
-            long nextIsolatedSig = isolatedProvider == null ? 0L : isolatedProvider.isolatedOccupancySignature();
             if (role != tile.ioRole() || group != nextGroup || ids[index] != nextPhysicalId) {
                 group = nextGroup;
                 role = tile.ioRole();
                 ids[index] = nextPhysicalId;
-                isolatedSig = nextIsolatedSig;
                 rebuildBuckets();
-            } else if (isolatedSig != nextIsolatedSig || (nextIsolatedSig != 0 && (mask & ResourceMask.CONTROL) != 0)) {
-                // Occupied patterns contribute local scopes, never shared routing buckets.
-                isolatedSig = nextIsolatedSig;
-                isolatedVersion++;
+            } else if (isolatedProvider != null) {
+                long previousSig = isolatedSig, previousLayout = isolatedLayout;
+                captureIsolatedLayout();
+                if (previousSig != isolatedSig || previousLayout != isolatedLayout) isolatedVersion++;
             }
             versions.set(index, revision);
             if ((mask & ResourceMask.UPGRADE) != 0) {
@@ -278,7 +280,7 @@ public final class HatchBusIndex {
                 smartTiles.add(binding.tile);
             }
             if (binding.isolatedProvider != null) {
-                binding.isolatedSig = binding.isolatedProvider.isolatedOccupancySignature();
+                binding.captureIsolatedLayout();
                 isolated.add(new IsolatedProviderEntry(
                         binding.isolatedProvider, binding.role, binding.selector, binding.alias));
             }

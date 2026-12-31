@@ -20,7 +20,22 @@ public final class OreMembership {
     // touches a published array in place.
     private static final Map<String, WeakReference<OreMembership>> ACTIVE = new WeakHashMap<>();
     private final String name;
-    private volatile int[] keys;
+    private volatile Members members;
+    private volatile long lastChange;
+
+    private static final class Members {
+        final int[] keys;
+        final boolean hasWildcard;
+
+        Members(int[] keys, boolean hasWildcard) {
+            this.keys = keys;
+            this.hasWildcard = hasWildcard;
+        }
+    }
+
+    public long lastChange() {
+        return lastChange;
+    }
 
     static synchronized OreMembership acquire(String name) {
         OreMembership active = lookup(name);
@@ -41,7 +56,8 @@ public final class OreMembership {
     public static synchronized void registered(OreDictionary.OreRegisterEvent event) {
         OreMembership active = lookup(event.getName());
         if (active != null) {
-            active.keys = load(active.name);
+            active.members = load(active.name);
+            active.lastChange = GENERATION.get() + 1;
         }
         GENERATION.incrementAndGet();
     }
@@ -52,41 +68,48 @@ public final class OreMembership {
 
     private OreMembership(String name) {
         this.name = name;
-        keys = load(name);
+        members = load(name);
     }
 
-    private static int[] load(String name) {
+    private static Members load(String name) {
         List<ItemStack> ores = OreDictionary.getOres(name, false);
         int[] members = new int[ores.size()];
         int count = 0;
+        boolean wildcard = false;
         for (int i = 0; i < members.length; i++) {
             ItemStack member = ores.get(i);
             if (member.isEmpty()) continue;
             int meta = member.getMetadata();
+            wildcard |= meta == OreDictionary.WILDCARD_VALUE;
             members[count++] = FlatItemStorage.key(member.getItem(), meta);
         }
         if (count > 4) Arrays.sort(members, 0, count);
-        return count == members.length ? members : Arrays.copyOf(members, count);
+        return new Members(count == members.length ? members : Arrays.copyOf(members, count), wildcard);
     }
 
     public void forEachKey(java.util.function.IntConsumer consumer) {
-        for (int key : keys) consumer.accept(key);
+        for (int key : members.keys) consumer.accept(key);
     }
 
     boolean matches(int key) {
-        int[] snapshot = keys;
-        int wildcard = (key & 0xffff0000) | OreDictionary.WILDCARD_VALUE;
-        if (snapshot.length > 4) {
-            return Arrays.binarySearch(snapshot, key) >= 0 || Arrays.binarySearch(snapshot, wildcard) >= 0;
+        Members snapshot = members;
+        int[] keys = snapshot.keys;
+        if (keys.length > 4) {
+            return Arrays.binarySearch(keys, key) >= 0
+                    || snapshot.hasWildcard
+                            && Arrays.binarySearch(keys, (key & 0xffff0000) | OreDictionary.WILDCARD_VALUE) >= 0;
         }
-        for (int member : snapshot) {
-            if (key == member || wildcard == member) return true;
+        if (!snapshot.hasWildcard) {
+            for (int member : keys) if (key == member) return true;
+        } else {
+            int wildcard = (key & 0xffff0000) | OreDictionary.WILDCARD_VALUE;
+            for (int member : keys) if (key == member || wildcard == member) return true;
         }
         return false;
     }
 
     boolean containsItem(int id) {
-        for (int member : keys) {
+        for (int member : members.keys) {
             if (member >>> 16 == id) return true;
         }
         return false;

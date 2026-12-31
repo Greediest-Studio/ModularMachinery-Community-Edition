@@ -248,7 +248,7 @@ public class MachineRuntimeSchedulerTest {
     }
 
     @Test(timeout = 20000)
-    public void allFiveRacingChangesAreRejectedAndSearchedAgainNextTick() throws Exception {
+    public void allFiveRacingChangesAreRejectedAndSearchedAgainInTheCommitTick() throws Exception {
         for (int axis = 0; axis < 5; axis++) {
             try (MachineRuntimeScheduler scheduler = scheduler()) {
                 Host host = new Host(1);
@@ -286,10 +286,9 @@ public class MachineRuntimeSchedulerTest {
                 scheduler.tick(2);
                 assertEquals(1, scheduler.stats().casConflicts);
                 assertEquals(0, host.commits);
-                assertEquals(1, host.searches);
-                scheduler.tick(3);
+                assertEquals(2, host.searches);
                 scheduler.awaitIdle();
-                scheduler.tick(4);
+                scheduler.tick(3);
                 assertEquals(2, host.searches);
                 assertEquals(1, host.commits);
                 assertEquals(0, scheduler.searchErrors());
@@ -528,6 +527,39 @@ public class MachineRuntimeSchedulerTest {
             scheduler.tick(3);
             assertEquals(1, changing.commits);
             assertEquals(0, old.commits);
+        }
+    }
+
+    @Test
+    public void timedAndActiveCompletionsDispatchInTheSameTick() throws Exception {
+        try (MachineRuntimeScheduler scheduler = scheduler()) {
+            Host timed = new Host(1) {
+                @Override
+                public void onTimedSlotComplete(int index, long tick) {
+                    super.onTimedSlotComplete(index, tick);
+                    demand = true;
+                }
+            };
+            Host active = new Host(2) {
+                @Override
+                public boolean tickActive(long tick) {
+                    demand = true;
+                    return false;
+                }
+            };
+            scheduler.register(timed);
+            scheduler.register(active);
+            scheduler.restoreSlots(timed, false, 0, 2);
+            scheduler.tick(1);
+            scheduler.restoreSlots(active, true, -1, 0);
+            scheduler.tick(2);
+            assertEquals(1, timed.completions);
+            assertEquals(1, timed.searches);
+            assertEquals(1, active.searches);
+            assertEquals(0, timed.commits + active.commits);
+            scheduler.awaitIdle();
+            scheduler.tick(3);
+            assertEquals(2, timed.commits + active.commits);
         }
     }
 }

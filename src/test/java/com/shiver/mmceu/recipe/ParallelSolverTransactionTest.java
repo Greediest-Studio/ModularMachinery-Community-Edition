@@ -637,15 +637,15 @@ public class ParallelSolverTransactionTest {
         stock.refresh();
         var after = stock.snapshot();
         ItemRequirementStack one = new ItemRequirementStack(Items.IRON_INGOT, 0, 1);
-        assertEquals(4, ITEM.computeMaxInputParallel(one, 10, before[2][item]));
-        assertEquals(2, ITEM.computeMaxInputParallel(one, 10, after[2][item]));
-        assertEquals(12, before[3][fe].available(ENERGY.id()));
-        assertEquals(3, after[3][fe].available(ENERGY.id()));
-        assertSame(before[3][item], after[3][item]);
+        assertEquals(4, ITEM.computeMaxInputParallel(one, 10, before[0][item]));
+        assertEquals(2, ITEM.computeMaxInputParallel(one, 10, after[0][item]));
+        assertEquals(12, before[1][fe].available(ENERGY.id()));
+        assertEquals(3, after[1][fe].available(ENERGY.id()));
+        assertSame(before[1][item], after[1][item]);
         var scratch = ITEM.createLedgerView();
-        before[3][item].copyResidualsTo(scratch);
+        before[1][item].copyResidualsTo(scratch);
         assertTrue(scratch.tryDeduct(one, 3));
-        assertEquals(3, ITEM.computeMaxInputParallel(one, 10, after[3][item]));
+        assertEquals(3, ITEM.computeMaxInputParallel(one, 10, after[1][item]));
     }
 
     @Test
@@ -996,36 +996,38 @@ public class ParallelSolverTransactionTest {
                 custom, query(inventory().add(ITEM, INPUT, "", 0, iron(1)).build())));
     }
 
+    private static final class ItemsProbe extends net.minecraftforge.items.ItemStackHandler
+            implements com.shiver.mmceu.api.resource.ResourceHandler {
+        int reads;
+
+        ItemsProbe() {
+            super(27);
+        }
+
+        @Override
+        public ItemStack getStackInSlot(int slot) {
+            reads++;
+            return super.getStackInSlot(slot);
+        }
+    }
+
+    private static final class TankProbe extends net.minecraftforge.fluids.FluidTank
+            implements com.shiver.mmceu.api.resource.ResourceHandler {
+        int reads;
+
+        TankProbe() {
+            super(1000);
+        }
+
+        @Override
+        public net.minecraftforge.fluids.capability.IFluidTankProperties[] getTankProperties() {
+            reads++;
+            return super.getTankProperties();
+        }
+    }
+
     @Test
     public void emptyInputsReadOnceAndNeverProbeOutput() {
-        class ItemsProbe extends net.minecraftforge.items.ItemStackHandler
-                implements com.shiver.mmceu.api.resource.ResourceHandler {
-            int reads;
-
-            ItemsProbe() {
-                super(27);
-            }
-
-            @Override
-            public ItemStack getStackInSlot(int slot) {
-                reads++;
-                return super.getStackInSlot(slot);
-            }
-        }
-        class TankProbe extends net.minecraftforge.fluids.FluidTank
-                implements com.shiver.mmceu.api.resource.ResourceHandler {
-            int reads;
-
-            TankProbe() {
-                super(1000);
-            }
-
-            @Override
-            public net.minecraftforge.fluids.capability.IFluidTankProperties[] getTankProperties() {
-                reads++;
-                return super.getTankProperties();
-            }
-        }
         ItemsProbe items = new ItemsProbe();
         TankProbe input = new TankProbe(), output = new TankProbe();
         input.fill(new FluidStack(FluidRegistry.WATER, 99), true);
@@ -1353,5 +1355,387 @@ public class ParallelSolverTransactionTest {
         assertTrue(exec.start());
         assertTrue(exec.finish(inv));
         assertEquals(64, target.getSlotDirect(0).getCount());
+    }
+
+    @Test
+    public void sharedTaggedStockUsesOneSnapshotAndKeepsSourceOffsets() {
+        FlatItemStorage shared = iron(5);
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setInteger("grade", 3);
+        ItemStack tagged = new ItemStack(Items.DIAMOND, 5);
+        tagged.setTagCompound(tag);
+        shared.setStackInSlot(1, tagged);
+        FlatItemStorage local = iron(2);
+        var inv = inventory()
+                .add(ITEM, INPUT, "local", 1, local)
+                .add(ITEM, INPUT, "local", 2, iron(1))
+                .add(ITEM, INPUT, "common", 0, shared)
+                .add(ITEM, INPUT, "alias", 0, shared)
+                .build();
+        int item = TYPES.ordinalOf(ITEM);
+        var before = inv.snapshot();
+        assertEquals(2, before.length);
+        var a = (ItemLedger) before[0][item];
+        var b = (ItemLedger) before[1][item];
+        assertNotNull(a.sharedInputs());
+        assertSame(a.sharedInputs(), b.sharedInputs());
+        assertEquals(3, a.entryCount());
+        assertEquals(1, a.sourceAt(2));
+        assertEquals(1, a.slotAt(2));
+        var cost = new ItemRequirementStack(Items.DIAMOND, 0, tag, 1);
+        assertEquals(5, a.available(cost));
+        shared.shrinkSlot(1, 2);
+        inv.refresh();
+        var after = inv.snapshot();
+        var changed = (ItemLedger) after[0][item];
+        assertNotSame(a, changed);
+        assertSame(changed.sharedInputs(), ((ItemLedger) after[1][item]).sharedInputs());
+        assertEquals(3, changed.available(cost));
+        assertEquals(5, a.available(cost));
+        var scratch = ITEM.createLedgerView();
+        changed.copyResidualsTo(scratch);
+        assertTrue(scratch.tryDeduct(cost, 3));
+        assertEquals(3, changed.available(cost));
+
+        var r = recipe("labeled_inputs")
+                .add(new RecipeRequirement<>(
+                        ITEM, INPUT, new ItemRequirementStack(Items.IRON_INGOT, 0, 1), false, 1, "local", true, false))
+                .add(new RecipeRequirement<>(ITEM, INPUT, cost, false, 1, "alias", true, false))
+                .build(TYPES::ordinalOf);
+        var book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(r));
+        RecipeQuery q = query(inv);
+        q.limits = new InputLimits(2, 1, q.cap, q.machineLimit, inv.revision(), q.modifiers, inv.identity);
+        var candidates = book.shortlist(after, 0, q.modifiers, q.cap, "", q.selections, null, q.limits);
+        Match result = book.choose(q, candidates);
+        assertEquals(1, result.group);
+        assertEquals(2, result.parallel);
+        assertTrue(result.execution().start());
+        assertTrue(local.getSlotDirect(0).isEmpty());
+        assertEquals(5, shared.getSlotDirect(0).getCount());
+        assertEquals(1, shared.getSlotDirect(1).getCount());
+    }
+
+    @Test
+    public void combinedEstimateDoesNotReplaceLocalTieBreakOrDoubleCountAliases() {
+        var common = iron(4);
+        var preferred = iron(4);
+        var inv = inventory()
+                .add(ITEM, INPUT, "", 1, iron(1))
+                .add(ITEM, INPUT, "", 2, preferred)
+                .add(ITEM, INPUT, "", 3, common)
+                .add(ITEM, INPUT, "", 0, common)
+                .build();
+        var r = recipe("prefer_local")
+                .parallel(4)
+                .add(item(Items.IRON_INGOT, 1))
+                .build(TYPES::ordinalOf);
+        var book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(r));
+        var q = query(inv);
+        var snapshots = inv.snapshot();
+        assertEquals(3, snapshots.length);
+        assertEquals(
+                4,
+                ((ItemLedger) snapshots[2][TYPES.ordinalOf(ITEM)])
+                        .available(new ItemRequirementStack(Items.IRON_INGOT, 0, 1)));
+        q.limits = new InputLimits(3, 1, q.cap, q.machineLimit, inv.revision(), q.modifiers, inv.identity);
+        var candidates = book.shortlist(snapshots, 0, q.modifiers, q.cap, "", q.selections, null, q.limits);
+        assertEquals(4, q.limits.get(0, 0, 1));
+        Match result = book.choose(q, candidates);
+        assertEquals(2, result.group);
+        assertEquals(4, result.parallel);
+        assertTrue(result.execution().start());
+        assertTrue(preferred.getSlotDirect(0).isEmpty());
+        assertEquals(4, common.getSlotDirect(0).getCount());
+    }
+
+    @Test
+    public void rareAnchorFiltersBeforeAdvancedChecksAndExcludesDeferredInputs() {
+        var spec = new ItemSpec(null, 1, 1, 0, 1, null, Collections.emptyList(), null, false, false);
+        var rare = new ItemRequirementStack(Items.DIAMOND, 0, 1).withSpec(spec);
+        var r = recipe("a_rare")
+                .add(item(Items.IRON_INGOT, 1))
+                .add(new RecipeRequirement<>(ITEM, INPUT, rare))
+                .build(TYPES::ordinalOf);
+        var common = recipe("b_common").add(item(Items.IRON_INGOT, 1)).build(TYPES::ordinalOf);
+        var deferred = new RecipeRequirement<>(
+                ITEM,
+                INPUT,
+                new ItemRequirementStack(Items.GOLD_INGOT, 0, 1),
+                false,
+                1,
+                "",
+                true,
+                false,
+                false,
+                10,
+                false,
+                false);
+        var later = recipe("c_deferred")
+                .add(deferred)
+                .add(item(Items.IRON_INGOT, 1))
+                .build(TYPES::ordinalOf);
+        var book = new CompiledRecipeBook(TYPES, MACHINE, Arrays.asList(r, common, later));
+        var stock = iron(1);
+        var inv = inventory().add(ITEM, INPUT, "", 0, stock).build();
+        assertEquals(6L, book.shortlist(inv.snapshot(), 0, modifiers.resolved(), 1)[0][0]);
+        stock.setStackInSlot(1, new ItemStack(Items.DIAMOND));
+        inv.refresh();
+        assertEquals(7L, book.shortlist(inv.snapshot(), 0, modifiers.resolved(), 1)[0][0]);
+    }
+
+    @Test
+    public void oreIndexTracksOnlyMatchingNamesIncludingWildcardAlternatives() {
+        String name = "mmceuPreciseIndex";
+        var ore = new ItemRequirementStack(name, 1);
+        var choices = new ItemRequirementStack(Arrays.asList(ore, new ItemRequirementStack(Items.APPLE, 0, 1)), 1)
+                .withSpec(new ItemSpec(null, 1, 1, 0, 1, null, Collections.emptyList(), null, true, false));
+        var recipe = recipe("choices")
+                .add(new RecipeRequirement<>(ITEM, INPUT, choices))
+                .build(TYPES::ordinalOf);
+        var book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(recipe));
+        assertSame(ore.oreMembership(), new ItemRequirementStack(new String(name), 3).oreMembership());
+        assertSame(ore.oreMembership(), ore.withAmount(25).oreMembership());
+        var stock = iron(1);
+        stock.setStackInSlot(0, new ItemStack(Items.DYE, 1, 4));
+        var inv = inventory().add(ITEM, INPUT, "", 0, stock).build();
+        var snapshot = inv.snapshot();
+        assertEquals(0L, book.shortlist(snapshot, 0, modifiers.resolved(), 1)[0][0]);
+        var wildcard = new ItemStack(Items.DYE, 1, OreDictionary.WILDCARD_VALUE);
+        OreMembership.registered(new OreDictionary.OreRegisterEvent("mmceuOtherOre", wildcard));
+        assertEquals(0L, book.shortlist(snapshot, 0, modifiers.resolved(), 1)[0][0]);
+        OreDictionary.registerOre(name, wildcard);
+        OreMembership.registered(new OreDictionary.OreRegisterEvent(name, wildcard));
+        assertEquals(1L, book.shortlist(snapshot, 0, modifiers.resolved(), 1)[0][0]);
+        stock.setStackInSlot(0, new ItemStack(Items.GOLD_INGOT));
+        inv.refresh();
+        assertEquals(0L, book.shortlist(inv.snapshot(), 0, modifiers.resolved(), 1)[0][0]);
+    }
+
+    @Test
+    public void localProbeReusesItemAndFluidPrefixesAndKeepsSelectorsAndOutputs() {
+        var items = new ItemsProbe();
+        items.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 3));
+        var water = new TankProbe();
+        water.fill(new FluidStack(FluidRegistry.WATER, 100), true);
+        var output = iron(1);
+        var shared = iron(4);
+        var inv = inventory()
+                .add(ITEM, INPUT, "local", 1, items)
+                .add(ITEM, INPUT, "alias", 1, items)
+                .add(FLUID, INPUT, "", 1, water)
+                .add(ITEM, INPUT, "", 0, shared)
+                .add(FLUID, INPUT, "", 0, tank(200))
+                .add(ITEM, OUTPUT, "result", 0, output)
+                .build();
+        int itemReads = items.reads, fluidReads = water.reads;
+        var local = inv.localScope(0);
+        int item = TYPES.ordinalOf(ITEM), fluid = TYPES.ordinalOf(FLUID);
+        assertEquals(3, ((ItemLedger) local.balances[item]).amountAt(0));
+        assertEquals(1, ((ItemLedger) local.balances[item]).entryCount());
+        assertEquals(100, local.balances[fluid].available(FluidRegistry.WATER));
+        assertEquals(300, inv.scopes[0].balances[fluid].available(FluidRegistry.WATER));
+        assertSame(items, local.handlers(item, true, "alias").get(0));
+        assertSame(output, local.handlers(item, false, "result").get(0));
+        assertEquals(itemReads, items.reads);
+        assertEquals(fluidReads, water.reads);
+        items.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 2));
+        water.drain(10, true);
+        shared.extractItem(0, 1, false);
+        inv.refresh();
+        itemReads = items.reads;
+        fluidReads = water.reads;
+        assertSame(local, inv.localScope(0));
+        assertEquals(2, ((ItemLedger) local.balances[item]).amountAt(0));
+        assertEquals(90, local.balances[fluid].available(FluidRegistry.WATER));
+        assertEquals(itemReads, items.reads);
+        assertEquals(fluidReads, water.reads);
+    }
+
+    @Test
+    public void missingLocalPowerSkipsImpossibleGroupsAndFreePowerKeepsTheLocalTieBreak() {
+        int[] checks = {0};
+        var condition = new RecipeCondition() {
+            public boolean test(ConditionContext context) {
+                checks[0]++;
+                return true;
+            }
+
+            public String failureKey() {
+                return "test";
+            }
+        };
+        var power = new LongEnergyStorage(1000);
+        power.setEnergyLong(1000);
+        var preferred = iron(4);
+        var common = iron(4);
+        var inv = inventory()
+                .add(ITEM, INPUT, "", 1, iron(1))
+                .add(ITEM, INPUT, "", 2, preferred)
+                .add(ITEM, INPUT, "", 0, common)
+                .add(ENERGY, INPUT, "", 0, power)
+                .build();
+        var recipe = recipe("common_power")
+                .parallel(4)
+                .add(item(Items.IRON_INGOT, 1))
+                .add(new RecipeRequirement<>(
+                        ENERGY, INPUT, new EnergyRequirementStack(1, true), true, 1, "", true, false))
+                .when(condition)
+                .build(TYPES::ordinalOf);
+        var book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(recipe));
+        var q = query(inv);
+        q.limits = new InputLimits(2, 1, q.cap, q.machineLimit, inv.revision(), q.modifiers, inv.identity);
+        var candidates = book.shortlist(inv.snapshot(), 0, q.modifiers, q.cap, "", q.selections, null, q.limits);
+        var paid = book.choose(q, candidates);
+        assertEquals(1, paid.group);
+        assertEquals(4, paid.parallel);
+        assertEquals(1, checks[0]);
+
+        var highCost = recipe("discounted_power")
+                .parallel(4)
+                .add(item(Items.IRON_INGOT, 1))
+                .add(new RecipeRequirement<>(
+                        ENERGY, INPUT, new EnergyRequirementStack(1, true), true, 1, "", true, false))
+                .add(new RecipeRequirement<>(
+                        ENERGY, INPUT, new EnergyRequirementStack(100, true), true, 1, "", true, false))
+                .when(condition)
+                .build(TYPES::ordinalOf);
+        for (double multiplier : new double[] {0.75, 0.25}) {
+            modifiers.set(
+                    ModifierLedger.Layer.UPGRADE,
+                    1,
+                    new ModifierLedger.Factor(TYPES.ordinalOf(ENERGY), multiplier, 1, 1));
+            checks[0] = 0;
+            var discounted = solver.solve(highCost, query(inv));
+            assertEquals(1, discounted.group);
+            assertEquals(4, discounted.parallel);
+            assertEquals(1, checks[0]);
+        }
+        for (double multiplier : new double[] {0, 0.75}) {
+            modifiers.set(
+                    ModifierLedger.Layer.UPGRADE,
+                    1,
+                    new ModifierLedger.Factor(TYPES.ordinalOf(ENERGY), multiplier, 1, 1));
+            var free = solver.solve(recipe, query(inv));
+            assertEquals(2, free.group);
+            assertEquals(4, free.parallel);
+        }
+        modifiers.set(ModifierLedger.Layer.UPGRADE, 1, new ModifierLedger.Factor(TYPES.ordinalOf(ENERGY), 0.75, 1, 1));
+        var delayed = new RecipeRequirement<>(ENERGY, INPUT, new EnergyRequirementStack(100, false))
+                .withExecutionOptions(false, 2, false, false);
+        for (boolean perTick : new boolean[] {false, true}) {
+            var fractional = recipe("fractional_energy")
+                    .parallel(4)
+                    .add(item(Items.IRON_INGOT, 1))
+                    .add(delayed)
+                    .add(new RecipeRequirement<>(
+                            ENERGY, INPUT, new EnergyRequirementStack(1, perTick), perTick, 1, "", true, false))
+                    .when(condition)
+                    .build(TYPES::ordinalOf);
+            checks[0] = 0;
+            var selected = solver.solve(fractional, query(inv));
+            // A single 0.75 FE payment rounds up. Per-tick costs truncate, and a future trigger is not due.
+            assertEquals(perTick ? 2 : 1, selected.group);
+            assertEquals(perTick ? 2 : 1, checks[0]);
+        }
+        for (double add : new double[] {-90, -100}) {
+            modifiers.set(
+                    ModifierLedger.Layer.UPGRADE,
+                    1,
+                    new ModifierLedger.Factor(TYPES.ordinalOf(ENERGY), 0.75, 1, 1, 0, add, 0, 0, 0, 1, 1));
+            checks[0] = 0;
+            var discounted = solver.solve(highCost, query(inv));
+            assertEquals(add == -100 ? 2 : 1, discounted.group);
+            assertEquals(add == -100 ? 2 : 1, checks[0]);
+        }
+        var onlyLocal = inventory()
+                .add(ITEM, INPUT, "", 1, preferred)
+                .add(ENERGY, INPUT, "", 0, power)
+                .build();
+        var simple = recipe("only_local")
+                .parallel(10)
+                .add(item(Items.IRON_INGOT, 1))
+                .when(condition)
+                .build(TYPES::ordinalOf);
+        checks[0] = 0;
+        assertEquals(4, solver.solve(simple, query(onlyLocal)).parallel);
+        assertEquals(1, checks[0]);
+    }
+
+    @Test
+    public void fuelDoesNotBypassOtherRequiredKeysOrPreheatDeferredCosts() {
+        var fuel = new RecipeRequirement<>(ITEM, INPUT, ItemRequirementStack.fuel(100), false, 1, "", false, false);
+        var spec = new ItemSpec(null, 1, 1, 0, 1, null, Collections.emptyList(), null, false, false);
+        var diamond =
+                new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Items.DIAMOND, 0, 1).withSpec(spec));
+        var exact = recipe("a_exact").add(fuel).add(diamond).build(TYPES::ordinalOf);
+        var alone = recipe("b_fuel").add(fuel).build(TYPES::ordinalOf);
+        var wet = recipe("c_wet")
+                .add(fuel)
+                .add(water(50))
+                .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Items.STICK, 0, 1).withSpec(spec)))
+                .build(TYPES::ordinalOf);
+        var book = new CompiledRecipeBook(TYPES, MACHINE, Arrays.asList(exact, alone, wet));
+        var items = new FlatItemStorage(2);
+        items.setStackInSlot(0, new ItemStack(Items.STICK, 5));
+        var fluids = tank(0);
+        var inv = inventory()
+                .add(ITEM, INPUT, "", 0, items)
+                .add(FLUID, INPUT, "", 0, fluids)
+                .build();
+        assertTrue(book.hasFuelInputs());
+        assertEquals(2L, book.shortlist(inv.snapshot(), 0, modifiers.resolved(), 1)[0][0]);
+        assertSame(alone, book.find(query(inv), null).recipe);
+        items.setStackInSlot(1, new ItemStack(Items.DIAMOND));
+        fluids.fill(new FluidStack(FluidRegistry.WATER, 50), true);
+        inv.refresh();
+        assertEquals(7L, book.shortlist(inv.snapshot(), 0, modifiers.resolved(), 1)[0][0]);
+
+        var catalyst = new ItemSpec.Catalyst(false, Collections.emptyList(), Collections.emptyList());
+        var optional = new ItemSpec(null, 1, 1, 0, 1, null, Collections.emptyList(), catalyst, false, false);
+        var deferred = recipe("later")
+                .add(fuel.withExecutionOptions(false, 5, false, false))
+                .add(diamond)
+                .build(TYPES::ordinalOf);
+        var extra = recipe("extra")
+                .add(new RecipeRequirement<>(ITEM, INPUT, fuel.stack.withSpec(optional)))
+                .add(diamond)
+                .build(TYPES::ordinalOf);
+        var later = new CompiledRecipeBook(TYPES, MACHINE, Arrays.asList(deferred, extra));
+        assertFalse(later.hasFuelInputs());
+        items.setStackInSlot(1, ItemStack.EMPTY);
+        inv.refresh();
+        assertEquals(0L, later.shortlist(inv.snapshot(later.inputTypes(), false), 0, modifiers.resolved(), 1)[0][0]);
+    }
+
+    @Test
+    public void expiredEmptyShortlistRunsAnotherWorkerBeforeConsumingNewOre() throws Exception {
+        try (var f = new ControllerFixture(1, 1, 6)) {
+            String name = "mmceuRescheduleOre";
+            var recipe = recipe("late_ore")
+                    .duration(5)
+                    .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(name, 1)))
+                    .build(f.types::ordinalOf);
+            var book = new CompiledRecipeBook(f.types, MACHINE, Collections.singletonList(recipe));
+            var items = f.hatches[0].storage.getItems();
+            var iron = new ItemStack(Items.IRON_INGOT);
+            items.setStackInSlot(0, iron.copy());
+            var tile = attach(f, 0, new CompiledRecipeDriver(book));
+            f.form();
+            f.scheduler.tick(1);
+            f.scheduler.awaitIdle();
+            assertEquals(1, f.scheduler.stats().asyncSubmitted);
+            OreDictionary.registerOre(name, iron);
+            OreMembership.registered(new OreDictionary.OreRegisterEvent(name, iron));
+            f.scheduler.tick(2);
+            assertFalse(tile.slots().get(0).active());
+            assertEquals(1, items.countItemMeta(Items.IRON_INGOT, 0));
+            assertEquals(2, f.scheduler.stats().asyncSubmitted);
+            f.scheduler.awaitIdle();
+            f.scheduler.tick(3);
+            assertTrue(tile.slots().get(0).active());
+            assertEquals(0, items.countItemMeta(Items.IRON_INGOT, 0));
+            assertEquals(1, f.scheduler.stats().committedCount);
+            tile.detach();
+        }
     }
 }

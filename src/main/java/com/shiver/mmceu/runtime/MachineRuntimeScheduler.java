@@ -253,7 +253,6 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
         if (count > 0) {
             System.arraycopy(active, 0, frame, 0, count);
         }
-        int limit = wakeups.size();
         deferred += ready - commits.drainWithinBudget(budgetNanos, ready);
         for (int i = 0; i < count; i++) {
             Entry entry = frame[i];
@@ -271,6 +270,8 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
                 }
             }
         }
+        // Include wakeups from commits and active slots, but do not spin on jobs requeued by dispatch.
+        int limit = wakeups.size();
         int available = Math.min(limit, capacity - outstanding);
         Runnable[] independent = available >= 8 ? new Runnable[available] : null;
         int countJobs = 0;

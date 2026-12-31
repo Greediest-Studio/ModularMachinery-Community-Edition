@@ -432,11 +432,15 @@ public class CompiledRecipeDriver implements RecipeDriver {
         // Scope offsets may have shifted while a detached shortlist was in flight.
         if (pending.limits != null) {
             q.inventory.refreshIsolatedIfNeeded();
-            if (pending.limits.valid(q)) q.limits = pending.limits;
+            if (!pending.limits.valid(q)) {
+                // Neither the candidate offsets nor a negative result can be reused.
+                // The scheduler has released this job and can dispatch a fresh snapshot.
+                tile.requestSearch();
+                return null;
+            }
+            q.limits = pending.limits;
         }
-        Match match = pending.limits != null && q.limits == null
-                ? book.find(q, null, extra)
-                : pending.candidates == null ? book.find(q, cache) : book.choose(q, pending.candidates);
+        Match match = pending.candidates == null ? book.find(q, cache) : book.choose(q, pending.candidates);
         // Share only a proven empty input shortlist across equivalent factory slots. A rejected
         // script, unavailable thread, environment or full output must always be reconsidered.
         boolean noInputs = match == null && !before && q.limits != null && empty(pending.candidates);

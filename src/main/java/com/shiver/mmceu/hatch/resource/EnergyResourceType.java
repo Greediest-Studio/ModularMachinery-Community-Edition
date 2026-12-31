@@ -37,6 +37,16 @@ public final class EnergyResourceType
     }
 
     @Override
+    public boolean reusableInputSnapshots() {
+        return true;
+    }
+
+    @Override
+    public boolean tracksInputRevision(IEnergyStorage handler) {
+        return handler instanceof com.shiver.mmceu.hatch.storage.LongEnergyStorage;
+    }
+
+    @Override
     public void collectIndexKeys(EnergyRequirementStack stack, Consumer<ResourceLocation> sink) {
         sink.accept(id());
     }

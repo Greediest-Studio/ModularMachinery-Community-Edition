@@ -18,6 +18,7 @@ import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.UpgradeBehavior;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.world.World;
 import net.minecraftforge.fml.common.registry.GameRegistry;
 
 public final class BloodMagicPlugin extends MagicPlugin {
@@ -137,6 +138,9 @@ public final class BloodMagicPlugin extends MagicPlugin {
     private static final class Will extends Exchange implements SharedWorldMagicBuffer.SharedWorldBackend {
         private HatchContext context;
         private SharedWorldMagicBuffer sharedBuffer;
+        private World cachedWorld;
+        private int chunkX, chunkZ;
+        private Object address;
         private final java.util.Map<String, EnumDemonWillType> types = new java.util.HashMap<>();
 
         @Override
@@ -145,21 +149,25 @@ public final class BloodMagicPlugin extends MagicPlugin {
             context = ctx;
             for (EnumDemonWillType t : EnumDemonWillType.values()) types.put(buffer.type.normalize(t.name()), t);
             sharedBuffer = (SharedWorldMagicBuffer) buffer;
-            sharedBuffer.attach(this);
+            sharedBuffer.attach(this, types.keySet());
         }
 
         @Override
-        public void onTick(HatchContext ctx) {
-            if (ctx.world() != null && !ctx.world().isRemote && sharedBuffer != null) sharedBuffer.sample();
+        protected void exchange(HatchContext ctx, boolean input) {
+            sharedBuffer.sample();
         }
-
-        @Override
-        protected void exchange(HatchContext ctx, boolean input) {}
 
         @Override
         public Object location() {
-            return java.util.Arrays.asList(
-                    context.world(), context.pos().getX() >> 4, context.pos().getZ() >> 4);
+            World world = context.world();
+            int x = context.pos().getX() >> 4, z = context.pos().getZ() >> 4;
+            if (address == null || world != cachedWorld || x != chunkX || z != chunkZ) {
+                cachedWorld = world;
+                chunkX = x;
+                chunkZ = z;
+                address = java.util.Arrays.asList(world, x, z);
+            }
+            return address;
         }
 
         @Override

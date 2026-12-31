@@ -142,4 +142,83 @@ public class PackedStructureScanTest {
         assertEquals(-6, scan.diagnostic().faults.get(0).x);
         assertEquals(-1, scan.diagnostic().faults.get(0).z);
     }
+
+    @Test
+    public void denseTimeSliceStopsWithinALayerAndResumesAtTheNextCell() {
+        StructureBlueprint.Builder b = StructureBlueprint.builder();
+        for (int z = 0; z < 12; z++) {
+            for (int x = 1; x < 16; x++) {
+                b.place(x, 0, z, BlockMatcher.of(stone));
+                world.put(x - 7, 31, z - 2, stone);
+            }
+        }
+        SlicedScanSession scan = session(b, false);
+        AtomicInteger samples = new AtomicInteger();
+        ScanBudget budget = new ScanBudget(1000, () -> samples.incrementAndGet() <= 2 ? 0L : 3_000_000L);
+        scan.advance(access, budget);
+        assertEquals(75, budget.used());
+        assertFalse(scan.complete());
+        world.put(-6, 31, 3, Blocks.AIR.getDefaultState());
+        assertEquals(1, advance(scan, 1000));
+        assertTrue(scan.complete());
+        assertEquals(3, scan.diagnostic().faults.get(0).z);
+    }
+
+    @Test
+    public void widerPalettesCacheBySectionAndMatcherAndReopenAfterYield() {
+        for (int bits = 5; bits <= 8; bits++) {
+            LoadedChunkWorld loaded = new LoadedChunkWorld();
+            int entries = 1 << (bits - 1);
+            int n = 0;
+            for (net.minecraft.block.Block block : net.minecraft.block.Block.REGISTRY) {
+                for (IBlockState state : block.getBlockState().getValidStates()) {
+                    loaded.put(n & 15, 24 + (n >> 8), (n >> 4) & 15, state);
+                    n++;
+                    if (n >= entries + 8) break;
+                }
+                if (n >= entries + 8) break;
+            }
+            StructureBlueprint.Builder b = StructureBlueprint.builder();
+            for (int x = 1; x <= 15; x++) {
+                b.place(x, 0, 0, BlockMatcher.of(x == 8 ? Blocks.GOLD_BLOCK.getDefaultState() : stone));
+                loaded.put(x, 16, 0, stone);
+            }
+            Chunk chunk = loaded.chunks.get(ChunkPos.asLong(0, 0));
+            assertEquals(
+                    1 << bits,
+                    com.shiver.mmceu.core.PackedBlockSection.open(chunk, 1).capacity());
+            CompiledStructure layout = CompiledStructure.compile(b.build(), EnumFacing.NORTH);
+            SlicedScanSession scan = new SlicedScanSession(
+                    new WorldStructureIndexAndValidatorTest.Host(layout, 0, 16, 0, StructureState.UNFORMED), true);
+            WorldStructureAccess view = new WorldStructureAccess(loaded);
+            scan.advance(view, new ScanBudget(10, () -> 0L));
+            loaded.put(13, 16, 0, Blocks.AIR.getDefaultState());
+            scan.advance(view, new ScanBudget(10, () -> 0L));
+            assertTrue(scan.complete());
+            assertEquals(2, scan.diagnostic().totalFaults);
+            assertEquals(8, scan.diagnostic().faults.get(0).x);
+            assertEquals(13, scan.diagnostic().faults.get(1).x);
+        }
+    }
+
+    @Test
+    public void sparseTimeChecksAreBatchedAndKeepTheExactQuota() {
+        StructureBlueprint.Builder b = StructureBlueprint.builder();
+        for (int z = 0; z < 16; z++) {
+            for (int x = 1; x < 16; x += 2) {
+                b.place(x, 0, z, BlockMatcher.of(stone));
+                world.put(x - 7, 31, z - 2, stone);
+            }
+        }
+        SlicedScanSession scan = session(b, false);
+        AtomicInteger samples = new AtomicInteger();
+        ScanBudget budget = new ScanBudget(113, samples::incrementAndGet);
+        scan.advance(access, budget);
+        assertEquals(113, budget.used());
+        assertTrue(samples.get() <= 3);
+        assertFalse(scan.complete());
+        assertEquals(15, advance(scan, 32));
+        assertTrue(scan.complete());
+        assertFalse(scan.failed());
+    }
 }

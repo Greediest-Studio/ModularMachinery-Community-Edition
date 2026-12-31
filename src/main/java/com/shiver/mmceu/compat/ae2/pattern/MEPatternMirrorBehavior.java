@@ -164,6 +164,12 @@ public final class MEPatternMirrorBehavior implements HatchBehavior, IsolatedSlo
     }
 
     @Override
+    public long isolatedLayoutVersion() {
+        MEPatternProviderBehavior provider = resolveProviderBehavior();
+        return provider == null ? 0L : provider.isolatedLayoutVersion();
+    }
+
+    @Override
     public <H> void collectIsolatedSlotHandlers(int slot, ResourceType<?, ?, H> type, List<H> out) {
         MEPatternProviderBehavior b = resolveProviderBehavior();
         if (b != null) {

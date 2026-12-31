@@ -15,6 +15,16 @@ public interface ResourceType<K, S, H> {
 
     ResourceLedgerView<K, S> createLedgerView();
 
+    /** Opt in only if detached ledger copies are reusable and input estimates depend solely on them. */
+    default boolean reusableInputSnapshots() {
+        return false;
+    }
+
+    /** True if every change to this handler's input ledger advances its ResourceHandler revision. */
+    default boolean tracksInputRevision(H handler) {
+        return false;
+    }
+
     void accumulateIntoLedger(H handler, ResourceLedgerView<K, S> ledger);
 
     int computeMaxInputParallel(S costPerOp, int cap, ResourceLedgerView<K, S> ledger);

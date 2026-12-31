@@ -105,6 +105,17 @@ public final class AspectResourceType extends BaseResourceType<Aspect, AspectRes
     }
 
     @Override
+    public boolean reusableInputSnapshots() {
+        return true;
+    }
+
+    @Override
+    public boolean tracksInputRevision(AspectList handler) {
+        // A plain AspectList exposes a mutable map with no change notifications.
+        return handler instanceof ThaumcraftPlugin.Tank;
+    }
+
+    @Override
     protected long amount(Cost cost) {
         return cost.amount;
     }

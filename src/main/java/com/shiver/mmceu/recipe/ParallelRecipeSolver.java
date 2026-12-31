@@ -103,15 +103,19 @@ public final class ParallelRecipeSolver {
     }
 
     static long amount(RecipeRequirement line, double factor, double durationMultiplier) {
+        return amount(line, factor, durationMultiplier, line.amountAdd);
+    }
+
+    private static long amount(RecipeRequirement line, double factor, double durationMultiplier, double add) {
         long base = ((RecipeStack) line.stack).amount();
         if (line.perTick && line.stack instanceof EnergyRequirementStack) {
-            long unit = Math.max(0L, (long) ((base + line.amountAdd) * factor));
+            long unit = Math.max(0L, (long) ((base + add) * factor));
             return (long) (unit * durationMultiplier);
         }
-        if (factor == 1 && line.amountAdd == 0) {
+        if (factor == 1 && add == 0) {
             return base;
         }
-        return Math.max(0, Math.round((base + line.amountAdd) * factor));
+        return Math.max(0, Math.round((base + add) * factor));
     }
 
     static double factor(ResolvedModifiers modifiers, RecipeCheck check, int i, boolean input) {
@@ -141,29 +145,60 @@ public final class ParallelRecipeSolver {
         return best(recipe, query, null, 0, 0);
     }
 
+    // Match the initial input probe, including truncation of per-tick energy before duration scaling.
+    private static boolean requiresEnergy(Bucket bucket, ResolvedModifiers modifiers) {
+        double factor = modifiers.input(bucket.ordinal);
+        if (factor <= 0) return false;
+        double add = 0;
+        for (int i = 0; i < modifiers.adjustments.size(); i++) {
+            var change = modifiers.adjustments.get(i);
+            if (change.ordinal == bucket.ordinal) add += change.inputAdd;
+        }
+        for (int i = 0; i < bucket.size(); i++) {
+            var line = bucket.get(i);
+            if (!line.isTriggered() && amount(line, factor, 1, line.amountAdd + add) > 0) return true;
+        }
+        return false;
+    }
+
     Match best(CompiledRecipe recipe, RecipeQuery query, long[][] candidates, int word, long bit) {
         Match best = null;
         RecipeInventory inventory = query.inventory;
-        for (int g = inventory.firstScope(recipe.hasAdvancedInputs
-                        || recipe.hasPreCheckMutator
-                        || query.hooks != null
-                        || query.postCheck != null);
-                g < inventory.scopes.length;
-                g++) {
-            if (candidates != null && (candidates[g][word] & bit) == 0) {
-                continue;
+        int shared = inventory.sharedInputTypes() & ~query.modifiers.zeroCostInputResourceMask;
+        int required = recipe.requiredInputResourceMask & ~query.modifiers.potentiallyFreeInputMask;
+        boolean localFirst = false;
+        if (shared != 0
+                && !recipe.hasAdvancedInputs
+                && !recipe.hasPreCheckMutator
+                && query.hooks == null
+                && query.postCheck == null) {
+            // If none of the recipe's inputs can come from a shared bus, the combined
+            // scope already is the local solution and can use the worker's estimate.
+            for (int i = 0; i < recipe.inputCount(); i++) {
+                Bucket bucket = recipe.input(i);
+                int mask = 1 << bucket.ordinal;
+                if ((shared & mask) != 0) localFirst = true;
+                if (bucket.type instanceof EnergyResourceType) {
+                    required = requiresEnergy(bucket, query.modifiers) ? required | mask : required & ~mask;
+                }
             }
-            int estimate = query.limits == null || candidates == null ? -1 : query.limits.get(g, word, bit);
-            Match result = solve(recipe, query, inventory.scopes[g], estimate);
-            if (result == null) {
-                continue;
-            }
-            if (result.parallel == result.parallelLimit) {
-                query.failure = null;
-                return result;
-            }
-            if (best == null || result.parallel > best.parallel) {
-                best = result;
+        }
+        // One candidate mask per group. Keep the global local-before-shared tie break.
+        for (int pass = localFirst ? 0 : 1; pass < 2; pass++) {
+            boolean local = pass == 0;
+            for (int g = 0; g < inventory.scopes.length; g++) {
+                if (candidates != null && (candidates[g][word] & bit) == 0) continue;
+                if (local && (required & ~inventory.scopes[g].localInputTypes) != 0) continue;
+                int estimate =
+                        local || query.limits == null || candidates == null ? -1 : query.limits.get(g, word, bit);
+                RecipeInventory.Scope scope = local ? inventory.localScope(g) : inventory.scopes[g];
+                Match result = solve(recipe, query, scope, estimate);
+                if (result == null) continue;
+                if (result.parallel == result.parallelLimit) {
+                    query.failure = null;
+                    return result;
+                }
+                if (best == null || result.parallel > best.parallel) best = result;
             }
         }
         if (best != null) {
@@ -436,11 +471,17 @@ public final class ParallelRecipeSolver {
             if (remaining == null) {
                 scratch[b.ordinal] = remaining = type.createLedgerView();
             }
-            if (!fits(b, ledger, remaining, multiplier, cap, rate)) {
+            ledger.copyResidualsTo(remaining);
+            if (!fits(b, remaining, multiplier, cap, rate)) {
                 int low = 0, high = cap - 1;
                 while (low < high) {
                     int mid = low + ((high - low + 1) >>> 1);
-                    if (fits(b, ledger, remaining, multiplier, mid, rate)) {
+                    if (remaining instanceof ItemLedger items) {
+                        items.restoreAmounts((ItemLedger) ledger);
+                    } else {
+                        ledger.copyResidualsTo(remaining);
+                    }
+                    if (fits(b, remaining, multiplier, mid, rate)) {
                         low = mid;
                     } else {
                         high = mid - 1;
@@ -456,9 +497,7 @@ public final class ParallelRecipeSolver {
         return cap;
     }
 
-    private static boolean fits(
-            Bucket bucket, ResourceLedgerView src, ResourceLedgerView scratch, double factor, int p, double rate) {
-        src.copyResidualsTo(scratch);
+    private static boolean fits(Bucket bucket, ResourceLedgerView scratch, double factor, int p, double rate) {
         for (int k = 0; k < bucket.size(); k++) {
             RecipeRequirement r = bucket.get(k);
             if (r.isTriggered()) {

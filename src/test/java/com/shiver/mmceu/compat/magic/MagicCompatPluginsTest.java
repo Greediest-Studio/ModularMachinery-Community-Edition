@@ -33,6 +33,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.profiler.Profiler;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldProviderSurface;
 import net.minecraft.world.chunk.IChunkProvider;
@@ -505,6 +506,10 @@ public class MagicCompatPluginsTest {
                 .behavior(StorageBehaviors.custom(aura, () -> aura.createBuffer(1000), MagicBuffer.CODEC))
                 .behavior(() -> new NaturesAuraPlugin.Ambient(source))
                 .build();
+        return tickingHatch(spec);
+    }
+
+    private static TileHatchTickable tickingHatch(HatchSpec spec) {
         TileHatchTickable hatch = new TileHatchTickable(spec);
         hatch.setWorld(
                 new World(
@@ -598,6 +603,10 @@ public class MagicCompatPluginsTest {
         source.raw = -200_000;
         assertThrows(IllegalStateException.class, tx::commit);
         assertEquals(2, source.drains);
+        long revision = buffer.getRevision();
+        MagicBuffer.CODEC.read(buffer, saved);
+        assertTrue(buffer.getRevision() > revision);
+        assertTrue(buffer.balances().isEmpty());
     }
 
     @Test
@@ -643,6 +652,59 @@ public class MagicCompatPluginsTest {
     }
 
     @Test
+    public void idleWillSamplesOnTheStaggeredExchangeTickAndReusesChunkAddresses() {
+        load();
+        var hatch = tickingHatch(hatches.getById("will_input"));
+        var backend = (SharedWorldMagicBuffer.SharedWorldBackend) hatch.behavior(MagicPlugin.Exchange.class);
+        var buffer = (SharedWorldMagicBuffer) hatch.findStorageHandler(MagicBuffer.class);
+        hatch.setPos(new BlockPos(3201, 7, -512));
+        var address = backend.location();
+        hatch.setPos(new BlockPos(3202, 9, -511));
+        assertSame(address, backend.location());
+        hatch.setPos(new BlockPos(3216, 9, -511));
+        assertNotEquals(address, backend.location());
+        hatch.setPos(new BlockPos(3201, 7, -512));
+        assertEquals(address, backend.location());
+
+        class Probe implements SharedWorldMagicBuffer.SharedWorldBackend {
+            int samples;
+            List<String> keys = Arrays.asList(" RAW ", "vengeful");
+
+            public Object location() {
+                return backend.location();
+            }
+
+            public Iterable<String> variants() {
+                samples++;
+                return keys;
+            }
+
+            public long balance(String key) {
+                return 1_000_000;
+            }
+
+            public long move(String key, long delta, boolean execute) {
+                throw new AssertionError();
+            }
+        }
+        var probe = new Probe();
+        buffer.attach(probe);
+        for (int tick = 0; tick < 1000; tick++) {
+            int previous = probe.samples;
+            hatch.getWorld().setTotalWorldTime(tick);
+            hatch.update();
+            assertEquals((tick + hatch.getPos().toLong()) % 10 == 0 ? 1 : 0, probe.samples - previous);
+        }
+        assertEquals(100, probe.samples);
+        assertEquals(1, buffer.getRevision());
+        assertEquals(1_000_000, buffer.stored("default"));
+        probe.keys = Collections.singletonList("vengeful");
+        buffer.sample();
+        assertEquals(0, buffer.stored("default"));
+        assertEquals(2, buffer.getRevision());
+    }
+
+    @Test
     public void willBalancesAreLiveTypedAndRecheckedWithCompensation() {
         MagicResourceType type = MagicResourceType.of("will");
         class WorldWill implements SharedWorldMagicBuffer.SharedWorldBackend {
@@ -676,12 +738,16 @@ public class MagicCompatPluginsTest {
         WorldWill world = new WorldWill();
         SharedWorldMagicBuffer a = new SharedWorldMagicBuffer(type, 20_000_000);
         SharedWorldMagicBuffer b = new SharedWorldMagicBuffer(type, 20_000_000);
-        a.attach(world);
+        a.attach(world, Arrays.asList("default", "vengeful"));
         b.attach(world);
+        a.sample();
+        var published = a.values;
         for (int i = 0; i < 20; i++) {
             a.sample();
             b.sample();
         }
+        assertSame(published, a.values);
+        assertEquals(1, a.getRevision());
         var ledger = type.createLedgerView();
         type.accumulateIntoLedger(a, ledger);
         type.accumulateIntoLedger(b, ledger);
@@ -694,6 +760,8 @@ public class MagicCompatPluginsTest {
         assertTrue(type.reserveInput(cost, 1, handlers, tx));
         tx.commit();
         assertEquals(1_000_000, world.raw);
+        assertEquals(1_000_000, a.stored("raw"));
+        assertEquals(3_000_000L, (long) published.get("default"));
         assertEquals(2_500_000, world.vengeful);
         world.raw = 8_000_000;
         tx.clear();
@@ -1065,6 +1133,22 @@ public class MagicCompatPluginsTest {
             assertFalse((Boolean) isReg.invoke(null, "test_rollback_magic"));
             assertTrue((Boolean) isReg.invoke(null, "  TEST_VIRTUAL_EMBER "));
             assertNotNull(ofMethod.invoke(null, "test_virtual_ember"));
+        }
+    }
+
+    @Test
+    public void reloadingEmptyMagicInvalidatesStoredDetectorAndPulseRevisions() {
+        for (String name : Arrays.asList("mana", "constellation", "starlight")) {
+            MagicResourceType type = MagicResourceType.of(name);
+            MagicBuffer buffer = type.createBuffer(100);
+            if (buffer instanceof DetectorMagicBuffer detector) detector.detect(Collections.singleton("test"));
+            else buffer.fill("test", 12, false);
+            long revision = buffer.getRevision();
+            MagicBuffer.CODEC.read(buffer, new NBTTagCompound());
+            assertEquals(0, buffer.amount());
+            assertTrue(buffer.getRevision() > revision);
+            assertTrue(type.tracksInputRevision(buffer));
+            assertTrue(type.reusableInputSnapshots());
         }
     }
 }

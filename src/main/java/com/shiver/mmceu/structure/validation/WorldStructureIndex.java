@@ -25,6 +25,14 @@ public final class WorldStructureIndex {
             new IdentityHashMap<>();
     private final IdentityHashMap<CompiledStructure, DynamicLookup> lookups = new IdentityHashMap<>();
     private final ArrayDeque<Registration> pending = new ArrayDeque<>();
+    private ArrayDeque<Registration> ready = new ArrayDeque<>();
+    private ArrayDeque<Registration> continuations = new ArrayDeque<>();
+    private boolean resuming;
+    private int nbtUsers;
+
+    boolean watchesTileNbt() {
+        return nbtUsers != 0;
+    }
 
     public static long packSection(int cx, int cy, int cz) {
         return ((long) cx & 0x3fffffL) << 42 | ((long) cz & 0x3fffffL) << 20 | (cy & 0xfffffL);
@@ -63,11 +71,39 @@ public final class WorldStructureIndex {
     }
 
     public int pendingCount() {
-        return pending.size() + visuals.pendingCount();
+        return pending.size() + ready.size() + continuations.size() + visuals.pendingCount();
     }
 
-    int scanCount() {
-        return pending.size();
+    // Advance each retry once. Leave unfinished turns at the front and any work enqueued
+    // from scan callbacks in pending until the next tick.
+    void prepareScans() {
+        resuming = false;
+        // A controller left over from the previous tick may now be suspended or in backoff.
+        while (!ready.isEmpty()) pending.addFirst(ready.removeLast());
+        while (!continuations.isEmpty()) pending.addLast(continuations.removeFirst());
+        for (int n = pending.size(); n > 0; n--) {
+            Registration r = pending.removeFirst();
+            if (r.missing != null) {
+                r.queued = false;
+            } else if (r.delay > 1) {
+                r.delay--;
+                pending.addLast(r);
+            } else {
+                ready.addLast(r);
+            }
+        }
+    }
+
+    // Only unfinished scans get a second turn. New requests and retries wait for prepareScans.
+    int readyCount() {
+        return ready.isEmpty() ? continuations.size() : ready.size();
+    }
+
+    void resumeLater(Registration r) {
+        if (!r.queued) {
+            continuations.addLast(r);
+            r.queued = true;
+        }
     }
 
     public void register(StructureControllerHost<CompiledStructure> host) {
@@ -137,6 +173,7 @@ public final class WorldStructureIndex {
             add(columns, key, host);
         }
         registrations.put(host, r);
+        if (c.requiresTileNbt) nbtUsers++;
         if (host.structureState() == StructureState.UNFORMED) {
             enqueue(r);
         }
@@ -147,9 +184,8 @@ public final class WorldStructureIndex {
         if (r == null) {
             return;
         }
-        if (r.queued) {
-            pending.remove(r);
-        }
+        if (r.structure.requiresTileNbt) nbtUsers--;
+        if (r.queued && !pending.remove(r) && !ready.remove(r)) continuations.remove(r);
         for (long key : r.sections) {
             remove(sections, key, host);
         }
@@ -164,10 +200,13 @@ public final class WorldStructureIndex {
     public void clear() {
         visuals.clear();
         pending.clear();
+        ready.clear();
+        continuations.clear();
         sections.clear();
         columns.clear();
         lookups.clear();
         registrations.clear();
+        nbtUsers = 0;
     }
 
     @SuppressWarnings("unchecked")
@@ -211,10 +250,20 @@ public final class WorldStructureIndex {
         }
     }
 
-    Registration poll() {
-        Registration r = pending.pollFirst();
-        if (r != null) {
-            r.queued = false;
+    @Nullable
+    Registration pollReady() {
+        if (ready.isEmpty()) {
+            var previous = ready;
+            ready = continuations;
+            continuations = previous;
+            resuming = true;
+        }
+        Registration r = ready.removeFirst();
+        r.queued = false;
+        // A callback may have replaced an unfinished scan with a fresh request.
+        if (resuming && r.scan == null) {
+            if (r.missing == null) enqueue(r);
+            return null;
         }
         return r;
     }

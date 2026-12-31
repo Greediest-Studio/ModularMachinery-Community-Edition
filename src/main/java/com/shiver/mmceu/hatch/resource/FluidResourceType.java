@@ -34,6 +34,16 @@ public final class FluidResourceType extends BaseResourceType<Fluid, FluidRequir
     }
 
     @Override
+    public boolean reusableInputSnapshots() {
+        return true;
+    }
+
+    @Override
+    public boolean tracksInputRevision(IFluidHandler handler) {
+        return handler instanceof FlatFluidStorage;
+    }
+
+    @Override
     public void collectIndexKeys(FluidRequirementStack stack, Consumer<Fluid> sink) {
         sink.accept(stack.fluid());
     }

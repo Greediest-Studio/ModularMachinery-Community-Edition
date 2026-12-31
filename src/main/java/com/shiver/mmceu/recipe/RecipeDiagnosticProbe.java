@@ -191,7 +191,7 @@ public final class RecipeDiagnosticProbe {
         for (int i = 0; i < book.size(); i++) {
             CompiledRecipe recipe = book.at(i);
             Candidate gates = gates(recipe, query);
-            for (int g = inventory.firstScope(true); g < inventory.scopes.length; g++) {
+            for (int g = 0; g < inventory.scopes.length; g++) {
                 Candidate candidate = new Candidate(gates);
                 evaluate(candidate, recipe, query, inventory.scopes[g]);
                 if (candidate.betterThan(best)) {

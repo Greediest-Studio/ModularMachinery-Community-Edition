@@ -156,11 +156,11 @@ public final class StructureEventHook implements IWorldEventListener {
         WorldServer server = (WorldServer) world;
         if (!server.isCallingFromMinecraftThread()) {
             server.addScheduledTask(() -> {
-                if (WORLDS.get(world) == this) {
+                if (WORLDS.get(world) == this && (stateChanged || index.watchesTileNbt())) {
                     validator.onBlockChanged(access, x, y, z, stateChanged);
                 }
             });
-        } else {
+        } else if (stateChanged || index.watchesTileNbt()) {
             validator.onBlockChanged(access, x, y, z, stateChanged);
         }
     }
