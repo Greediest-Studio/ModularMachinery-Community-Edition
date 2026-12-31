@@ -2,6 +2,7 @@ package com.shiver.mmceu.client.preview.world;
 
 import static org.junit.Assert.*;
 
+import com.shiver.mmceu.LoadedChunkWorld;
 import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.api.structure.FunctionalSlotKind;
 import com.shiver.mmceu.client.preview.data.PreviewStructureBuilder;
@@ -164,6 +165,17 @@ public class WorldPreviewPipelineTest {
                 WorldSectionCompiler.classifyBlock(
                         nbtInfo, null, Blocks.CHEST.getDefaultState(), null, null, false, null, EnumFacing.NORTH));
 
+        BlockMatcher lockedStairs = stairInfo.withNbt(required);
+        BlockMatcher facingMismatch = BlockMatcher.of(southStairs);
+        for (var alternatives : java.util.Arrays.asList(
+                java.util.Arrays.asList(lockedStairs, facingMismatch),
+                java.util.Arrays.asList(facingMismatch, lockedStairs))) {
+            assertEquals(
+                    WorldSectionCompiler.BlockMatchStatus.WRONG_NBT,
+                    WorldSectionCompiler.classifyBlock(
+                            goldModifier, alternatives, northStairs, wrongTag, null, false, null, EnumFacing.NORTH));
+        }
+
         NBTTagCompound goodTag = new NBTTagCompound();
         goodTag.setString("Lock", "MMCE");
         goodTag.setInteger("Extra", 42);
@@ -221,8 +233,7 @@ public class WorldPreviewPipelineTest {
         assertEquals(EnumFacing.UP, WorldPreviewPlacement.getLookDominantAxis(35.0f, -70.0f));
         assertEquals(EnumFacing.DOWN, WorldPreviewPlacement.getLookDominantAxis(35.0f, 70.0f));
 
-        PreviewVoxelGrid grid =
-                new PreviewVoxelGrid(new BlockPos(-2, -3, -4), new BlockPos(2, 5, 4), 3, null, null, null);
+        PreviewVoxelGrid grid = new PreviewVoxelGrid(new BlockPos(-2, -3, -4), new BlockPos(2, 5, 4), 3, null, null);
         BlockPos origin = WorldPreviewPlacement.computeBottomCenterOrigin(new BlockPos(10, 64, 20), grid);
         assertEquals(new BlockPos(10, 67, 20), origin);
         assertEquals(64, origin.getY() + grid.getPatternMin().getY());
@@ -231,7 +242,7 @@ public class WorldPreviewPipelineTest {
     @Test
     public void dirtySectionMappingAndLowestIncompleteLayerOn160CubedMeetSLA() {
         PreviewVoxelGrid grid =
-                new PreviewVoxelGrid(new BlockPos(0, -16, 0), new BlockPos(159, 143, 159), 16, null, null, null);
+                new PreviewVoxelGrid(new BlockPos(0, -16, 0), new BlockPos(159, 143, 159), 16, null, null);
         IBlockState stone = Blocks.STONE.getDefaultState();
         for (int sy = 0; sy < 10; sy++) {
             for (int sz = 0; sz < 10; sz++) {
@@ -281,7 +292,7 @@ public class WorldPreviewPipelineTest {
 
     @Test
     public void clampedTopAndBottomViewsExposeCutPlaneFaces() {
-        PreviewVoxelGrid grid = new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(2, 4, 2), 0, null, null, null);
+        PreviewVoxelGrid grid = new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(2, 4, 2), 0, null, null);
         IBlockState stone = Blocks.STONE.getDefaultState();
         for (int y = 0; y <= 4; y++) {
             grid.setBlockWorld(1, y, 1, stone);
@@ -353,8 +364,7 @@ public class WorldPreviewPipelineTest {
     public void rotatedBottomCenterOriginMatchesRotatedGridForNonSquareStructures() {
         BlockPos pMin = new BlockPos(-1, -2, -4);
         BlockPos pMax = new BlockPos(5, 3, 1);
-        PreviewVoxelGrid northGrid =
-                new PreviewVoxelGrid(pMin, pMax, 2, null, null, null, null, null, EnumFacing.NORTH);
+        PreviewVoxelGrid northGrid = new PreviewVoxelGrid(pMin, pMax, 2, null, null, EnumFacing.NORTH);
         BlockPos targetBase = new BlockPos(100, 64, 200);
 
         for (EnumFacing target : EnumFacing.HORIZONTALS) {
@@ -364,8 +374,7 @@ public class WorldPreviewPipelineTest {
                     Math.min(c1.getX(), c2.getX()), Math.min(c1.getY(), c2.getY()), Math.min(c1.getZ(), c2.getZ()));
             BlockPos rotMax = new BlockPos(
                     Math.max(c1.getX(), c2.getX()), Math.max(c1.getY(), c2.getY()), Math.max(c1.getZ(), c2.getZ()));
-            PreviewVoxelGrid actualRotatedGrid =
-                    new PreviewVoxelGrid(rotMin, rotMax, 2, null, null, null, null, null, target);
+            PreviewVoxelGrid actualRotatedGrid = new PreviewVoxelGrid(rotMin, rotMax, 2, null, null, target);
 
             BlockPos predicted = WorldPreviewPlacement.computeBottomCenterOrigin(targetBase, northGrid, target);
             BlockPos expected = WorldPreviewPlacement.computeBottomCenterOrigin(targetBase, actualRotatedGrid);
@@ -632,5 +641,65 @@ public class WorldPreviewPipelineTest {
                 core,
                 new MachineBehaviorSpec(16, MachineBehaviorSpec.FailurePolicy.STILL, Collections.emptyList(), false),
                 new MachineVisualSpec(null, false, null, 0));
+    }
+
+    @Test
+    public void snapshotsUseSectionIndicesForPrimaryAndColumnKeysForNeighbors() {
+        var world = new LoadedChunkWorld();
+        var chest = Blocks.CHEST.getDefaultState();
+        Map<BlockPos, BlockMatcher> pattern = new HashMap<>();
+        for (int y = 15; y <= 16; y++) {
+            BlockPos pos = new BlockPos(3, y, 7);
+            pattern.put(
+                    pos,
+                    BlockMatcher.of(chest)
+                            .withPredicate("lower", (state, tag) -> tag != null && tag.getInteger("y") == 47));
+            world.put(3, y + 32, 7, chest);
+            world.getChunkProvider()
+                    .getLoadedChunk(0, 0)
+                    .addTileEntity(pos.up(32), new net.minecraft.tileentity.TileEntityChest());
+        }
+        var grid =
+                PreviewStructureBuilder.buildFromBlockMap(pattern, new BlockPos(3, 15, 7), new BlockPos(3, 16, 7), 0L);
+        for (int sy = 0; sy <= 1; sy++) {
+            var section = grid.getSection(0, sy, 0);
+            int ly = sy == 0 ? 15 : 0;
+            int idx = PreviewSubChunk.localIndex(3, ly, 7);
+            var full = WorldChunkSnapshot.capture(world, grid, section, 0, 32, 0);
+            var slice = WorldChunkSnapshot.captureSingleLayer(world, grid, section, ly, sy == 1, sy == 0, 0, 32, 0);
+            assertEquals(47 + sy, full.getTileNbt(idx).getInteger("y"));
+            assertEquals(Boolean.valueOf(sy == 0), full.getAdvancedCheckResult(idx));
+            assertEquals(full.getTileNbt(idx), slice.getTileNbt(idx));
+            assertEquals(full.getAdvancedCheckResult(idx), slice.getAdvancedCheckResult(idx));
+            assertEquals(48 - sy, slice.getNeighborTileNbt(3, 7).getInteger("y"));
+            assertEquals(Boolean.valueOf(sy == 1), slice.getNeighborAdvancedCheckResult(3, 7));
+            assertNull(slice.getNeighborTileNbt(7, 3));
+            assertNull(full.getNeighborTileNbt(3, 7));
+            assertNull(full.getState(-1, ly, 7));
+            assertFalse(full.hasUnloadedInnerBlocks());
+        }
+    }
+
+    @Test
+    public void outOfHeightAndEmptyStorageAreAirButMissingChunksStayUnknown() {
+        var world = new LoadedChunkWorld();
+        var stone = Blocks.STONE.getDefaultState();
+        world.put(1, 0, 1, stone);
+        world.put(1, 255, 1, stone);
+        var grid = PreviewStructureBuilder.buildFromBlockMap(
+                Collections.singletonMap(new BlockPos(1, 0, 1), BlockMatcher.of(stone)),
+                BlockPos.ORIGIN,
+                new BlockPos(15, 15, 15),
+                0);
+        var section = grid.getSection(0, 0, 0);
+        var lower = WorldChunkSnapshot.capture(world, grid, section, 0, 0, 0);
+        var upper = WorldChunkSnapshot.capture(world, grid, section, 0, 240, 0);
+        assertSame(stone, lower.getState(1, 0, 1));
+        assertSame(stone, upper.getState(1, 15, 1));
+        assertSame(Blocks.AIR, lower.getState(1, -1, 1).getBlock());
+        assertSame(Blocks.AIR, lower.getState(1, 16, 1).getBlock());
+        assertSame(Blocks.AIR, upper.getState(1, 16, 1).getBlock());
+        assertNull(upper.getState(16, 16, 1));
+        assertTrue(WorldChunkSnapshot.capture(world, grid, section, 16, 0, 0).hasUnloadedInnerBlocks());
     }
 }

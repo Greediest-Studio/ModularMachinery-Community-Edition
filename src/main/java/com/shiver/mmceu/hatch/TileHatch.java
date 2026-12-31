@@ -40,6 +40,22 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     private HatchSpec spec;
     private HatchRole ioOverride;
     private NBTTagCompound filters;
+    private SlotFilter[] filterCache;
+
+    // The original entry remains authoritative for target updates, settings transfer and saves.
+    private static final class SlotFilter {
+        final NBTTagCompound entry;
+        final ItemStack template;
+
+        SlotFilter(NBTTagCompound entry) {
+            this.entry = entry;
+            template = new ItemStack(entry);
+        }
+
+        boolean matches(ItemStack stack) {
+            return ItemStack.areItemsEqual(template, stack) && ItemStack.areItemStackTagsEqual(template, stack);
+        }
+    }
 
     @Override
     public HatchRole ioRole() {
@@ -102,6 +118,7 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
             entry.setInteger("Target", amount);
             filters.setTag(key, entry);
         }
+        if (filterCache != null) filterCache[slot] = readFilter(slot);
         batchChanges(() -> {
             for (HatchBehavior behavior : behaviors) {
                 behavior.onFilterChanged(slot, ghost, amount);
@@ -110,22 +127,32 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         });
     }
 
+    @Nullable
+    private SlotFilter readFilter(int slot) {
+        String key = Integer.toString(slot);
+        return filters.hasKey(key) ? new SlotFilter(filters.getCompoundTag(key)) : null;
+    }
+
+    @Nullable
+    private SlotFilter filter(int slot) {
+        if (filters == null) return null;
+        if (filterCache == null) {
+            filterCache = new SlotFilter[spec().guiSchema().filterCount()];
+            for (int i = 0; i < filterCache.length; i++) filterCache[i] = readFilter(i);
+        }
+        return slot >= 0 && slot < filterCache.length ? filterCache[slot] : readFilter(slot);
+    }
+
     @Override
     public int filterLimit(int slot, ItemStack stack) {
-        if (filters == null || !filters.hasKey(Integer.toString(slot))) {
-            return Integer.MAX_VALUE;
-        }
-        return acceptsFilter(slot, stack)
-                ? filters.getCompoundTag(Integer.toString(slot)).getInteger("Target")
-                : 0;
+        SlotFilter filter = filter(slot);
+        if (filter == null) return Integer.MAX_VALUE;
+        return filter.matches(stack) ? filter.entry.getInteger("Target") : 0;
     }
 
     public boolean acceptsFilter(int slot, ItemStack stack) {
-        if (filters == null || !filters.hasKey(Integer.toString(slot))) {
-            return true;
-        }
-        ItemStack ghost = new ItemStack(filters.getCompoundTag(Integer.toString(slot)));
-        return ItemStack.areItemsEqual(ghost, stack) && ItemStack.areItemStackTagsEqual(ghost, stack);
+        SlotFilter filter = filter(slot);
+        return filter == null || filter.matches(stack);
     }
 
     private HatchBehavior[] behaviors = EMPTY;
@@ -551,6 +578,7 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     @Override
     public void readFromNBT(NBTTagCompound tag) {
         super.readFromNBT(tag);
+        filterCache = null;
         filters = tag.hasKey("Filters") ? tag.getCompoundTag("Filters").copy() : null;
         String io = tag.getString("IoRole");
         ioOverride = "INPUT".equals(io) ? HatchRole.INPUT : "OUTPUT".equals(io) ? HatchRole.OUTPUT : null;

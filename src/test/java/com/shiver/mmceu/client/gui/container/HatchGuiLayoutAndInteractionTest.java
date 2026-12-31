@@ -568,4 +568,38 @@ public class HatchGuiLayoutAndInteractionTest {
         assertEquals(1000L, fluidStatus.getLong("Amount0"));
         assertEquals(1000L, fluidStatus.getLong("Capacity0"));
     }
+
+    @Test
+    public void filterChangesAndReloadInvalidateCachedTemplatesAndLimits() {
+        var tile = new TileHatchStatic(HatchSpec.builder("filter_cache")
+                .role(HatchRole.INPUT)
+                .guiSchema(HatchGuiSchema.itemSlots(9))
+                .build());
+        var item = new ItemStack(Items.IRON_INGOT);
+        var tag = new NBTTagCompound();
+        tag.setString("kind", "a");
+        item.setTagCompound(tag);
+        var expected = item.copy();
+        tile.setFilter(8, item, 7);
+        tag.setString("kind", "b");
+        assertEquals(7, tile.filterLimit(8, expected));
+        assertFalse(tile.acceptsFilter(8, item));
+        tile.updateFilterTarget(8, 12);
+        var saved = tile.writeToNBT(new NBTTagCompound());
+        assertEquals(12, tile.filterLimit(8, expected));
+        assertEquals(12, saved.getCompoundTag("Filters").getCompoundTag("8").getInteger("Target"));
+        tile.setFilter(8, item, 3);
+        assertEquals(0, tile.filterLimit(8, expected));
+        assertEquals(3, tile.filterLimit(8, item));
+        tile.readFromNBT(saved);
+        assertEquals(12, tile.filterLimit(8, expected));
+        assertFalse(tile.acceptsFilter(8, item));
+        tile.setFilter(8, ItemStack.EMPTY, 0);
+        assertEquals(Integer.MAX_VALUE, tile.filterLimit(8, item));
+        tile.readFromNBT(saved);
+        assertEquals(12, tile.filterLimit(8, expected));
+        saved.removeTag("Filters");
+        tile.readFromNBT(saved);
+        assertEquals(Integer.MAX_VALUE, tile.filterLimit(8, item));
+    }
 }

@@ -71,6 +71,8 @@ public class MEHatchTransferBehaviorTest {
     private static final class Network implements MEGridBridge, MENetworkTransferEndpoint {
         int queries, patterns, itemsSent, fluidSent, gasSent, limit = Integer.MAX_VALUE;
         Runnable listener;
+        boolean substituteFluid;
+        Gas substituteGas;
 
         @Override
         public boolean powered() {
@@ -110,6 +112,7 @@ public class MEHatchTransferBehaviorTest {
         @Override
         public FluidStack pullFluid(FluidStack request) {
             queries++;
+            if (substituteFluid) return new FluidStack(LAVA, request.amount);
             return new FluidStack(request, Math.min(request.amount, limit));
         }
 
@@ -125,6 +128,7 @@ public class MEHatchTransferBehaviorTest {
         public Object pullGas(Object request) {
             queries++;
             mekanism.api.gas.GasStack gs = (mekanism.api.gas.GasStack) request;
+            if (substituteGas != null) return new GasStack(substituteGas, gs.amount);
             return new mekanism.api.gas.GasStack(gs.getGas(), Math.min(gs.amount, limit));
         }
 
@@ -790,5 +794,31 @@ public class MEHatchTransferBehaviorTest {
         tile.update();
         assertEquals(256000, network.fluidSent);
         assertEquals(Integer.MAX_VALUE, (long) tanks.getTankDirect(0).amount + tanks.getTankDirect(1).amount);
+    }
+
+    @Test
+    public void mismatchedTankDeliveriesAreReturnedAndRefusedRemaindersTriggerRetry() {
+        TileHatchTickable fluid = bus("fluid_input");
+        fluid.behavior(MEHatchTransferBehavior.class).setFluidFilter(0, new FluidStack(WATER, 50));
+        network.substituteFluid = true;
+        fluid.update();
+        assertEquals(50, network.fluidSent);
+        assertNull(fluid.findStorageHandler(FlatFluidStorage.class).getTankDirect(0));
+
+        Gas wanted = GasRegistry.register(new Gas("mmceu_wanted", 0xFFFFFF));
+        network.substituteGas = GasRegistry.register(new Gas("mmceu_substitute", 0xFAFAFA));
+        TileHatchTickable gas = bus("gas_input");
+        gas.behavior(MEGasTransferBehavior.class).setGasFilter(0, new GasStack(wanted, 50));
+        gas.update();
+        assertEquals(50, network.gasSent);
+        assertEquals(0, gas.findStorageHandler(FlatGasStorage.class).amount());
+
+        network.limit = 0;
+        network.listener.run();
+        assertThrows(IllegalStateException.class, gas::update);
+        network.limit = 50;
+        network.substituteGas = null;
+        gas.update();
+        assertEquals(50, gas.findStorageHandler(FlatGasStorage.class).stored(wanted));
     }
 }

@@ -11,6 +11,7 @@ import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.hatch.*;
 import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.machine.BlockControllerBase;
+import com.shiver.mmceu.recipe.loader.ParallelJsonDefinitionLoader;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -20,7 +21,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -138,14 +138,7 @@ public final class ModContent {
         try (Stream<Path> stream = Files.walk(machineryDir)) {
             files = stream.filter(Files::isRegularFile)
                     .filter(p -> p.toString().endsWith(".json"))
-                    .filter(p ->
-                            !p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".var.json"))
-                    .filter(p -> !machineryDir
-                            .relativize(p)
-                            .toString()
-                            .replace('\\', '/')
-                            .toLowerCase(Locale.ROOT)
-                            .startsWith("variables/"))
+                    .filter(p -> !ParallelJsonDefinitionLoader.isVariableFile(machineryDir, p))
                     .sorted()
                     .collect(Collectors.toList());
         } catch (IOException ignored) {

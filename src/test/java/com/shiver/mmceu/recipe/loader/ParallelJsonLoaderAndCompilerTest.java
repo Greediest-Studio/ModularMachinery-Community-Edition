@@ -9,6 +9,7 @@ import com.shiver.mmceu.api.recipe.RecipeCallbacks;
 import com.shiver.mmceu.api.recipe.RecipeCondition;
 import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.structure.StructureState;
+import com.shiver.mmceu.core.block.ModContent;
 import com.shiver.mmceu.core.registry.*;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
@@ -438,5 +439,69 @@ public class ParallelJsonLoaderAndCompilerTest {
         scripts.add(convertRecipe("valid", "press"));
         assertFalse(reload.reload().valid());
         assertSame(live, holder.current());
+    }
+
+    @Test
+    public void controllerScanAndLoaderAgreeOnNestedVariableFiles() throws IOException {
+        Path root = folder.newFolder("machinery").toPath();
+        Path nested = Files.createDirectories(root.resolve("pack/Variables/sub"));
+        Files.writeString(nested.resolve("aliases.json"), "{\"registryName\":\"not_a_machine\"}");
+        Files.writeString(root.resolve("skip.var.json"), "{\"registryName\":\"skip\"}");
+        Files.writeString(root.resolve("pack/press.json"), PRESS.replace('\'', '"'));
+        var bundle = new ParallelJsonDefinitionLoader(types, 1).loadMachinery(root);
+        assertTrue(bundle.report.diagnostics.toString(), bundle.report.valid());
+        assertEquals(1, bundle.machines.size());
+        assertEquals(ID, bundle.machines.get(0).meta.id);
+        var controllers = ModContent.scanDedicatedControllers(root);
+        assertEquals(2, controllers.size());
+        for (var controller : controllers) assertEquals(ID, controller.boundMachineId());
+    }
+
+    @Test
+    public void changingTheModeMaskPreservesExecutionAndDisplaySettings() {
+        var ir = new RecipeDefinitionIR(
+                "test",
+                "mode_copy",
+                "press",
+                12,
+                -3,
+                true,
+                4,
+                7,
+                13,
+                2,
+                1,
+                Collections.singletonList(new RecipeRequirement<>(
+                        BuiltinResources.ITEM, HatchRole.INPUT, new ItemRequirementStack(Items.DIAMOND, 0, 1))),
+                Collections.emptyList(),
+                Collections.emptyList(),
+                true,
+                false,
+                "category",
+                RecipeCallbacks.EMPTY,
+                false,
+                " thread ",
+                Arrays.asList("tip", "more"),
+                null,
+                Collections.singletonMap("dial", 2),
+                Collections.emptyList());
+        assertSame(ir, ir.withModeMask(1));
+        var changed = ir.withModeMask(8);
+        var recipe = changed.compile(types);
+        assertEquals(1, ir.requiredModeMask);
+        assertEquals(8, recipe.requiredModeMask);
+        assertEquals(ir.modeSelections, recipe.modeSelections);
+        assertEquals(4, recipe.multipleParallelism);
+        assertEquals(7, recipe.maxParallelismModifier);
+        assertEquals(13, recipe.recipeMaxParallelism);
+        assertEquals(2, recipe.maxThreads);
+        assertEquals(-3, recipe.priority);
+        assertTrue(recipe.recipeTick);
+        assertFalse(recipe.factoryTick);
+        assertFalse(recipe.visibleInJei);
+        assertEquals("thread", recipe.threadName);
+        assertEquals("category", recipe.jeiCategory);
+        assertEquals(ir.tooltips, recipe.tooltips);
+        assertEquals(1, recipe.inputCount());
     }
 }

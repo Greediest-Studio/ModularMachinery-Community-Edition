@@ -1096,4 +1096,33 @@ public class CraftTweakerRuntimeFacadeTest {
         @Override
         public void markChunkDirty(net.minecraft.util.math.BlockPos pos, net.minecraft.tileentity.TileEntity tile) {}
     }
+
+    @Test
+    public void bothUpgradeBuildersKeepPhaseFiltersAndHandlerOrder() {
+        var simple = new SimpleMachineUpgrade(new UpgradeType("simple", "Simple", 1, 1));
+        var dynamic = new SimpleDynamicMachineUpgrade(new UpgradeType("dynamic", "Dynamic", 1, 1));
+        List<String> seen = new ArrayList<>();
+        UpgradeEventHandlerCT before = (event, upgrade) -> seen.add("before");
+        UpgradeEventHandlerCT after = (event, upgrade) -> seen.add("after");
+        new MachineUpgradeBuilder(simple)
+                .addPreRecipeCheckHandler(before)
+                .addPostRecipeCheckHandler(after)
+                .addMachinePreTickHandler(before)
+                .addMachinePostTickHandler(after);
+        new DynamicMachineUpgradeBuilder(dynamic)
+                .addPreRecipeCheckHandler(before)
+                .addPostRecipeCheckHandler(after)
+                .addMachinePreTickHandler(before)
+                .addMachinePostTickHandler(after);
+        for (MachineUpgrade upgrade : Arrays.asList(simple, dynamic)) {
+            for (MachineEvent event : Arrays.asList(
+                    new MachineTickEvent(null, Phase.END), new MachineTickEvent(null, Phase.START),
+                    new RecipeCheckEvent(null, null, null, Phase.START),
+                            new RecipeCheckEvent(null, null, null, Phase.END))) {
+                for (var handler : upgrade.getEventHandlers(event.getClass())) handler.handle(event, upgrade);
+            }
+            assertEquals(Arrays.asList("after", "before", "before", "after"), seen);
+            seen.clear();
+        }
+    }
 }

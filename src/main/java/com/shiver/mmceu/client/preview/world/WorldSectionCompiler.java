@@ -1,6 +1,7 @@
 package com.shiver.mmceu.client.preview.world;
 
 import com.shiver.mmceu.api.structure.BlockMatcher;
+import com.shiver.mmceu.api.structure.MatchFailure;
 import com.shiver.mmceu.client.preview.data.PreviewBlockAccess;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
@@ -196,47 +197,25 @@ public final class WorldSectionCompiler {
             return BlockMatchStatus.CORRECT;
         }
 
-        boolean anyBlockTypeMatched = false;
-        boolean anyBlockAndMetaMatched = false;
-
-        if (primaryInfo != null) {
-            CandidateResult res = checkCandidate(primaryInfo, worldState, worldTileNbt, advancedCheckResult);
-            if (res == CandidateResult.EXACT_MATCH) {
-                return BlockMatchStatus.CORRECT;
-            }
-            if (res == CandidateResult.FAILED_NBT) {
-                anyBlockAndMetaMatched = true;
-                anyBlockTypeMatched = true;
-            } else if (res == CandidateResult.FAILED_STATE) {
-                anyBlockTypeMatched = true;
-            }
-        }
-
+        MatchFailure failure = primaryInfo == null
+                ? MatchFailure.WRONG_BLOCK
+                : checkCandidate(primaryInfo, worldState, worldTileNbt, advancedCheckResult);
+        if (failure == null) return BlockMatchStatus.CORRECT;
         if (modifierInfos != null) {
-            for (int i = 0, n = modifierInfos.size(); i < n; i++) {
-                BlockMatcher mod = modifierInfos.get(i);
-                if (mod == null) {
-                    continue;
-                }
-                CandidateResult res = checkCandidate(mod, worldState, worldTileNbt, advancedCheckResult);
-                if (res == CandidateResult.EXACT_MATCH) {
-                    return BlockMatchStatus.CORRECT;
-                }
-                if (res == CandidateResult.FAILED_NBT) {
-                    anyBlockAndMetaMatched = true;
-                    anyBlockTypeMatched = true;
-                } else if (res == CandidateResult.FAILED_STATE) {
-                    anyBlockTypeMatched = true;
+            for (int i = 0; i < modifierInfos.size(); i++) {
+                BlockMatcher modifier = modifierInfos.get(i);
+                if (modifier == null) continue;
+                MatchFailure other = checkCandidate(modifier, worldState, worldTileNbt, advancedCheckResult);
+                if (other == null) return BlockMatchStatus.CORRECT;
+                // Report the closest match, even when a later alternative fails earlier.
+                if (other == MatchFailure.WRONG_NBT
+                        || (other == MatchFailure.WRONG_STATE && failure != MatchFailure.WRONG_NBT)) {
+                    failure = other;
                 }
             }
         }
-
-        if (anyBlockAndMetaMatched) {
-            return BlockMatchStatus.WRONG_NBT;
-        }
-        if (anyBlockTypeMatched) {
-            return BlockMatchStatus.WRONG_STATE;
-        }
+        if (failure == MatchFailure.WRONG_NBT) return BlockMatchStatus.WRONG_NBT;
+        if (failure == MatchFailure.WRONG_STATE) return BlockMatchStatus.WRONG_STATE;
         if (WorldChunkSnapshot.isBlockStateConsideredEmpty(worldState)) {
             return BlockMatchStatus.MISSING;
         }
@@ -252,30 +231,11 @@ public final class WorldSectionCompiler {
         };
     }
 
-    private enum CandidateResult {
-        NO_MATCH,
-        FAILED_STATE,
-        FAILED_NBT,
-        EXACT_MATCH
-    }
-
-    private static CandidateResult checkCandidate(
+    @Nullable
+    private static MatchFailure checkCandidate(
             BlockMatcher info, IBlockState state, NBTTagCompound tag, Boolean advanced) {
-        if (info.hasPredicate()) {
-            return Boolean.TRUE.equals(advanced) ? CandidateResult.EXACT_MATCH : CandidateResult.FAILED_NBT;
-        }
-        com.shiver.mmceu.api.structure.MatchFailure failure = info.match(state, tag);
-        if (failure == null) {
-            return CandidateResult.EXACT_MATCH;
-        }
-        switch (failure) {
-            case WRONG_NBT:
-                return CandidateResult.FAILED_NBT;
-            case WRONG_STATE:
-                return CandidateResult.FAILED_STATE;
-            default:
-                return CandidateResult.NO_MATCH;
-        }
+        if (info.hasPredicate()) return Boolean.TRUE.equals(advanced) ? null : MatchFailure.WRONG_NBT;
+        return info.match(state, tag);
     }
 
     @Nullable
@@ -363,13 +323,12 @@ public final class WorldSectionCompiler {
                             hasUnloaded = true;
                         } else {
                             BlockMatcher primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
-                            List<BlockMatcher> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
                             boolean isCtrl = (gx == ctrlWorldPos.getX()
                                     && gy == ctrlWorldPos.getY()
                                     && gz == ctrlWorldPos.getZ());
                             status = classifyBlock(
                                     primary,
-                                    modifiers,
+                                    null,
                                     worldState,
                                     snapshot.getTileNbt(idx),
                                     snapshot.getAdvancedCheckResult(idx),
@@ -570,14 +529,12 @@ public final class WorldSectionCompiler {
                         } else {
                             BlockMatcher primary =
                                     grid.getPrimaryBlockInformationAtGridPos(gx, targetGridY, gz, lookupPos);
-                            List<BlockMatcher> modifiers =
-                                    grid.getModifierReplacementsAtGridPos(gx, targetGridY, gz, lookupPos);
                             boolean isCtrl = (gx == ctrlWorldPos.getX()
                                     && targetGridY == ctrlWorldPos.getY()
                                     && gz == ctrlWorldPos.getZ());
                             status = classifyBlock(
                                     primary,
-                                    modifiers,
+                                    null,
                                     worldState,
                                     snapshot.getTileNbt(idx),
                                     snapshot.getAdvancedCheckResult(idx),
@@ -756,12 +713,11 @@ public final class WorldSectionCompiler {
                 int gx = originX + lx;
                 int gz = originZ + lz;
                 BlockMatcher primary = grid.getPrimaryBlockInformationAtGridPos(gx, adjGridY, gz, lookupPos);
-                List<BlockMatcher> modifiers = grid.getModifierReplacementsAtGridPos(gx, adjGridY, gz, lookupPos);
                 boolean isCtrl =
                         (gx == ctrlWorldPos.getX() && adjGridY == ctrlWorldPos.getY() && gz == ctrlWorldPos.getZ());
                 BlockMatchStatus st = classifyBlock(
                         primary,
-                        modifiers,
+                        null,
                         worldState,
                         snapshot.getNeighborTileNbt(lx, lz),
                         snapshot.getNeighborAdvancedCheckResult(lx, lz),

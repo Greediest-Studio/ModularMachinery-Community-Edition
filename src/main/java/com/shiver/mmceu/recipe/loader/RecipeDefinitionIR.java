@@ -244,35 +244,36 @@ public final class RecipeDefinitionIR {
         this.commands = commands == null ? RecipeCommandContainer.EMPTY : commands;
     }
 
+    // Mode resolution changes only the mask. All collections have already been frozen.
+    private RecipeDefinitionIR(RecipeDefinitionIR source, int mask) {
+        sourceLocation = source.sourceLocation;
+        id = source.id;
+        machineId = source.machineId;
+        durationTicks = source.durationTicks;
+        priority = source.priority;
+        parallelized = source.parallelized;
+        multipleParallelism = source.multipleParallelism;
+        maxParallelismModifier = source.maxParallelismModifier;
+        recipeMaxParallelism = source.recipeMaxParallelism;
+        maxThreads = source.maxThreads;
+        requiredModeMask = mask;
+        requirements = source.requirements;
+        conditions = source.conditions;
+        preChecks = source.preChecks;
+        recipeTick = source.recipeTick;
+        factoryTick = source.factoryTick;
+        jeiCategory = source.jeiCategory;
+        callbacks = source.callbacks;
+        visibleInJei = source.visibleInJei;
+        threadName = source.threadName;
+        tooltips = source.tooltips;
+        commands = source.commands;
+        modeSelections = source.modeSelections;
+        smartInterfaces = source.smartInterfaces;
+    }
+
     public RecipeDefinitionIR withModeMask(int mask) {
-        if (mask == requiredModeMask) {
-            return this;
-        }
-        return new RecipeDefinitionIR(
-                sourceLocation,
-                id.toString(),
-                machineId.toString(),
-                durationTicks,
-                priority,
-                parallelized,
-                multipleParallelism,
-                maxParallelismModifier,
-                recipeMaxParallelism,
-                maxThreads,
-                mask,
-                requirements,
-                conditions,
-                preChecks,
-                recipeTick,
-                factoryTick,
-                jeiCategory,
-                callbacks,
-                visibleInJei,
-                threadName,
-                tooltips,
-                commands,
-                modeSelections,
-                smartInterfaces);
+        return mask == requiredModeMask ? this : new RecipeDefinitionIR(this, mask);
     }
 
     public CompiledRecipe compile(ResourceTypeRegistry types) {

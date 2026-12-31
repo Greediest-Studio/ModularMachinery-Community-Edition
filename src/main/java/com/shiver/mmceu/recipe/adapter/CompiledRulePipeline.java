@@ -36,23 +36,19 @@ public final class CompiledRulePipeline {
                 return null;
             }
         }
-        CompiledRecipe.Builder out = new CompiledRecipe.Builder(
-                binding.machine,
-                p.sourceRecipe == null
-                        ? p.adaptedId
-                        : new net.minecraft.util.ResourceLocation(
+        CompiledRecipe inherited = p.sourceRecipe;
+        CompiledRecipe.Builder out = inherited == null
+                ? new CompiledRecipe.Builder(binding.machine, p.adaptedId).initialData(p.initializer)
+                : inherited.derive(
+                        binding.machine,
+                        new net.minecraft.util.ResourceLocation(
                                 "mmceu",
                                 p.recipeId.getPath() + ".copy." + binding.machine.getNamespace() + "."
                                         + binding.machine.getPath() + "_" + copyIndex));
         Modifiers mods = new Modifiers(out);
-        CompiledRecipe inherited = p.sourceRecipe;
-        out.initialData(p.initializer);
         if (inherited != null) {
-            inherited.copyInitialDataTo(out);
-            mods.priority = inherited.priority;
-            mods.modes = inherited.requiredModeMask;
+            // Accumulate fields that rules can extend instead of replacing.
             mods.controls(inherited.modeSelections, inherited.smartInterfaces);
-            mods.category = inherited.jeiCategory;
             mods.recipeTick = inherited.recipeTick;
             mods.factoryTick = inherited.factoryTick;
             if (inherited.callbacks != RecipeCallbacks.EMPTY) {
@@ -63,17 +59,11 @@ public final class CompiledRulePipeline {
                 mods.checks = new ArrayList<>();
                 mods.checks.add(inherited.preCheck);
             }
-            for (int c = 0; c < inherited.conditionCount(); c++) {
-                out.when(inherited.condition(c));
-            }
             mods.parallelized = inherited.parallelized;
             mods.multiple = inherited.multipleParallelism;
             mods.bonus = inherited.maxParallelismModifier;
             mods.limit = inherited.recipeMaxParallelism;
             mods.append(inherited.tooltips, inherited.commands);
-            out.visibleInJei(inherited.visibleInJei)
-                    .threadName(inherited.threadName)
-                    .maxThreads(inherited.maxThreads);
         }
         mods.apply(binding.global);
         for (AdapterRuleSpec r : changes) {
@@ -105,11 +95,7 @@ public final class CompiledRulePipeline {
         if (mods.selections != null) {
             out.controls(mods.selections, mods.interfaces);
         }
-        out.events(mods.recipeTick, mods.factoryTick)
-                .duration(mods.duration(p.baseDuration))
-                .priority(mods.priority)
-                .modes(mods.modes)
-                .jeiCategory(mods.category);
+        out.events(mods.recipeTick, mods.factoryTick).duration(mods.duration(p.baseDuration));
         for (int i = 0; i < p.size(); i++) {
             RecipeRequirement<?, ?, ?> r = mods.rewrite(p.get(i), out, p.secondary.get(i));
             if (r != null) {
@@ -126,7 +112,6 @@ public final class CompiledRulePipeline {
 
     private static final class Modifiers {
         double input = 1, output = 1, duration = 1, energy = 1;
-        int priority, modes = ~0;
         java.util.Map<String, Integer> selections;
         List<SmartInterfaceRequirement> interfaces;
 
@@ -162,7 +147,6 @@ public final class CompiledRulePipeline {
             }
         }
 
-        String category = "";
         final CompiledRecipe.Builder out;
         RecipeCallbacks.Builder callbacks;
         List<PreCheckHook> checks;
@@ -226,17 +210,17 @@ public final class CompiledRulePipeline {
             duration *= r.duration;
             energy *= r.energy;
             if (r.priority != null) {
-                priority = r.priority;
+                out.priority(r.priority);
             }
             if (r.modes != null) {
-                modes = r.modes;
+                out.modes(r.modes);
                 if (r.modeSelections.isEmpty() && selections != null) {
                     selections.clear();
                 }
             }
             controls(r.modeSelections, r.smartInterfaces);
             if (r.category != null) {
-                category = r.category;
+                out.jeiCategory(r.category);
             }
             if (r.parallelized != null) {
                 parallelized = r.parallelized;
@@ -366,38 +350,14 @@ public final class CompiledRulePipeline {
 
     private static RecipeRequirement<?, ?, ?> itemLine(
             RecipeRequirement<?, ?, ?> r, ItemRequirementStack item, float chance) {
-        return new RecipeRequirement<>(
-                ITEM,
-                r.io,
-                item,
-                r.perTick,
-                chance,
-                r.selectorTag,
-                r.indexable,
-                false,
-                r.fixedAmount,
-                r.triggerTime,
-                r.triggerRepeatable,
-                r.ignoreOutputCheck);
+        return r.remap(ITEM, item, chance, false);
     }
 
     @SuppressWarnings("unchecked")
     private static <K, S, H> RecipeRequirement<K, S, H> resize(
             RecipeRequirement<K, S, H> r, long amount, float chance) {
         S stack = ((RecipeStack<S>) r.stack).withAmount(amount);
-        return new RecipeRequirement<>(
-                r.type,
-                r.io,
-                stack,
-                r.perTick,
-                chance,
-                r.selectorTag,
-                r.indexable,
-                r.zeroable,
-                r.fixedAmount,
-                r.triggerTime,
-                r.triggerRepeatable,
-                r.ignoreOutputCheck);
+        return r.remap(r.type, stack, chance, r.zeroable);
     }
 
     private static RecipeRequirement<?, ?, ?> replace(RecipeRequirement<?, ?, ?> r, Replacement change) {

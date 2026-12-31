@@ -73,8 +73,7 @@ public class PreviewRenderMathTest {
 
     @Test
     public void twoLevelDdaRaycasterHitsTargetBlocksAccuratelyAndFast() {
-        PreviewVoxelGrid grid =
-                new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(159, 159, 159), 0, null, null, null);
+        PreviewVoxelGrid grid = new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(159, 159, 159), 0, null, null);
         IBlockState stone = Blocks.STONE.getDefaultState();
         IBlockState slab = Blocks.STONE_SLAB.getDefaultState();
         for (int y = 10; y <= 20; y++) {
@@ -122,7 +121,7 @@ public class PreviewRenderMathTest {
 
     @Test
     public void materialHighlightEmitsOnlyExposedFaces() {
-        PreviewVoxelGrid grid = new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(2, 2, 2), 0, null, null, null);
+        PreviewVoxelGrid grid = new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(2, 2, 2), 0, null, null);
         IBlockState stone = Blocks.STONE.getDefaultState();
         for (int x = 0; x < 3; x++) {
             for (int y = 0; y < 3; y++) {

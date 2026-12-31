@@ -71,7 +71,7 @@ public final class ParallelJsonDefinitionLoader {
         }
     }
 
-    private static boolean isVariableFile(Path machineryRoot, Path file) {
+    public static boolean isVariableFile(Path machineryRoot, Path file) {
         String fileName = file.getFileName().toString();
         if (fileName.endsWith(".var.json")) {
             return true;

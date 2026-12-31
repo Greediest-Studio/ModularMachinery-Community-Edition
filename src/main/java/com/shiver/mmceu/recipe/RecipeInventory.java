@@ -31,7 +31,7 @@ public final class RecipeInventory {
         Source(int ordinal, HatchRole role, String tag, int group, boolean shared, Object handler) {
             this.ordinal = ordinal;
             this.role = role;
-            this.tag = tag;
+            this.tag = tag == null ? "" : tag;
             this.group = group;
             this.shared = shared;
             this.handler = handler;
@@ -56,13 +56,12 @@ public final class RecipeInventory {
             if (ordinal < 0 || !type.handlerClass().isInstance(handler)) {
                 throw new IllegalArgumentException("Invalid handler");
             }
-            String selector = tag == null ? "" : tag;
             if (type instanceof ItemResourceType && handler instanceof FlatItemStorage.Composite composite) {
                 for (FlatItemStorage storage : composite.storages()) {
-                    sources.add(new Source(ordinal, role, selector, group, shared, storage));
+                    sources.add(new Source(ordinal, role, tag, group, shared, storage));
                 }
             } else {
-                sources.add(new Source(ordinal, role, selector, group, shared, handler));
+                sources.add(new Source(ordinal, role, tag, group, shared, handler));
             }
             return this;
         }
@@ -110,6 +109,7 @@ public final class RecipeInventory {
         final ResourceLedgerView[] balances;
         final List<Source> sources;
         private final List<Object>[] inputs, outputs;
+        private final Map<String, List<Object>>[] tagged;
         private final long[][] inputRevisions;
         private final ResourceLedgerView[] frozen;
         private final Scope shared;
@@ -135,7 +135,9 @@ public final class RecipeInventory {
             this.group = group;
             this.sources = sources;
             int mask = 0;
+            boolean hasTags = false;
             for (Source source : sources) {
+                hasTags |= !source.tag.isEmpty();
                 if (!source.shared && (source.role == HatchRole.INPUT || source.role == HatchRole.HYBRID)) {
                     mask |= 1 << source.ordinal;
                 }
@@ -143,12 +145,13 @@ public final class RecipeInventory {
             localInputTypes = mask;
             inputs = new List[registry.size()];
             outputs = new List[inputs.length];
+            tagged = hasTags ? new Map[inputs.length * 2] : null;
             balances = new ResourceLedgerView[inputs.length];
             frozen = new ResourceLedgerView[balances.length];
             inputRevisions = new long[balances.length][];
             for (int i = 0; i < inputs.length; i++) {
-                inputs[i] = select(i, true, "");
-                outputs[i] = select(i, false, "");
+                inputs[i] = indexHandlers(i, true);
+                outputs[i] = indexHandlers(i, false);
                 ResourceType type = registry.getByOrdinal(i);
                 int count = inputs[i].size();
                 if (shared != null) {
@@ -169,28 +172,41 @@ public final class RecipeInventory {
             }
         }
 
-        private List<Object> select(int ordinal, boolean input, String tag) {
-            List<Object> result = new ArrayList<>();
-            next:
+        // Scopes are replaced when routing changes. Build the tag views before publishing a scope
+        // so reads during parallel search never mutate a cache or retain unknown recipe tags.
+        private List<Object> indexHandlers(int ordinal, boolean input) {
+            List<Object> all = null;
+            Map<String, List<Object>> byTag = null;
+            HatchRole role = input ? HatchRole.INPUT : HatchRole.OUTPUT;
             for (Source source : sources) {
-                if (source.ordinal != ordinal || (!tag.isEmpty() && !tag.equals(source.tag))) {
+                if (source.ordinal != ordinal || (source.role != HatchRole.HYBRID && source.role != role)) {
                     continue;
                 }
-                if (source.role != HatchRole.HYBRID && source.role != (input ? HatchRole.INPUT : HatchRole.OUTPUT)) {
-                    continue;
+                if (all == null) all = new ArrayList<>();
+                addUnique(all, source.handler);
+                if (!source.tag.isEmpty()) {
+                    if (byTag == null) byTag = new HashMap<>(4);
+                    addUnique(byTag.computeIfAbsent(source.tag, ignored -> new ArrayList<>()), source.handler);
                 }
-                for (Object handler : result) {
-                    if (handler == source.handler) {
-                        continue next;
-                    }
-                }
-                result.add(source.handler);
             }
-            return Collections.unmodifiableList(result);
+            if (byTag != null) {
+                byTag.replaceAll((tag, handlers) -> Collections.unmodifiableList(handlers));
+                tagged[ordinal * 2 + (input ? 0 : 1)] = byTag;
+            }
+            return all == null ? Collections.emptyList() : Collections.unmodifiableList(all);
+        }
+
+        private static void addUnique(List<Object> handlers, Object handler) {
+            for (int i = 0; i < handlers.size(); i++) {
+                if (handlers.get(i) == handler) return;
+            }
+            handlers.add(handler);
         }
 
         List<Object> handlers(int ordinal, boolean input, String tag) {
-            return tag.isEmpty() ? (input ? inputs : outputs)[ordinal] : select(ordinal, input, tag);
+            if (tag.isEmpty()) return (input ? inputs : outputs)[ordinal];
+            Map<String, List<Object>> byTag = tagged == null ? null : tagged[ordinal * 2 + (input ? 0 : 1)];
+            return byTag == null ? Collections.emptyList() : byTag.getOrDefault(tag, Collections.emptyList());
         }
 
         private static boolean tracksInputs(ResourceType type, List<Object> handlers, int count) {

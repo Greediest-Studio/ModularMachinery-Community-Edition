@@ -297,8 +297,7 @@ public final class PreviewStructureBuilder {
                 buildControllerInfo(machine, rotation, request.factory, ModContent.DEDICATED_CONTROLLER_MAP::get);
         BlockPos[] bounds = pattern.bounds();
         int yOffset = -bounds[0].getY();
-        PreviewVoxelGrid grid =
-                new PreviewVoxelGrid(bounds[0], bounds[1], yOffset, controllerInfo, null, null, null, null, rotation);
+        PreviewVoxelGrid grid = new PreviewVoxelGrid(bounds[0], bounds[1], yOffset, controllerInfo, null, rotation);
         grid.attachPattern(pattern);
         PreviewBlockAccess access = new PreviewBlockAccess(grid);
         Reference2IntOpenHashMap<BlockMatcher> materialCounts = new Reference2IntOpenHashMap<>();
@@ -394,7 +393,7 @@ public final class PreviewStructureBuilder {
     public static PreviewVoxelGrid buildFromBlockMap(
             @Nonnull Map<BlockPos, BlockMatcher> pattern, @Nonnull BlockPos min, @Nonnull BlockPos max, long tickSnap) {
         int yOffset = min.getY() < 0 ? -min.getY() : 0;
-        PreviewVoxelGrid grid = new PreviewVoxelGrid(min, max, yOffset, null, null, pattern);
+        PreviewVoxelGrid grid = new PreviewVoxelGrid(min, max, yOffset, null, pattern);
         for (Map.Entry<BlockPos, BlockMatcher> entry : pattern.entrySet()) {
             BlockPos pos = entry.getKey();
             BlockMatcher info = entry.getValue();

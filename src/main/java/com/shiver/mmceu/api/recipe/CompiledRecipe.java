@@ -302,9 +302,9 @@ public final class CompiledRecipe {
         return result.toArray(new Bucket[0]);
     }
 
-    public CompiledRecipe withAdditional(
-            List<RecipeRequirement<?, ?, ?>> extra, ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
-        Builder builder = new Builder(machineId, id)
+    /** Start a derived recipe with its own identity and no resource lines. */
+    public Builder derive(ResourceLocation machine, ResourceLocation recipeId) {
+        Builder builder = new Builder(machine, recipeId)
                 .priority(priority)
                 .duration(durationTicks)
                 .parallelism(parallelized, multipleParallelism, maxParallelismModifier, recipeMaxParallelism)
@@ -320,19 +320,20 @@ public final class CompiledRecipe {
                 .preCheck(preCheck)
                 .initialData(initializer)
                 .callbacks(callbacks);
-        for (RecipeCondition condition : conditions) {
-            builder.when(condition);
-        }
-        for (Bucket bucket : inputs) {
-            for (RecipeRequirement<?, ?, ?> line : bucket.entries) {
-                builder.add(line);
-            }
-        }
-        for (Bucket bucket : outputs) {
-            for (RecipeRequirement<?, ?, ?> line : bucket.entries) {
-                builder.add(line);
-            }
-        }
+        java.util.Collections.addAll(builder.conditions, conditions);
+        return builder;
+    }
+
+    public Builder toBuilder() {
+        Builder builder = derive(machineId, id);
+        for (Bucket bucket : inputs) java.util.Collections.addAll(builder.lines, bucket.entries);
+        for (Bucket bucket : outputs) java.util.Collections.addAll(builder.lines, bucket.entries);
+        return builder;
+    }
+
+    public CompiledRecipe withAdditional(
+            List<RecipeRequirement<?, ?, ?>> extra, ToIntFunction<ResourceType<?, ?, ?>> ordinal) {
+        Builder builder = toBuilder();
         extra.forEach(builder::add);
         return builder.build(ordinal);
     }

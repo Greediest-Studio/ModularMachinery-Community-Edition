@@ -300,65 +300,7 @@ public final class MEHatchTransferBehavior implements MEFlushable {
                 }
             }
         }
-        if (fluids != null) {
-            for (int i = 0; i < fluids.getTankCount(); i++) {
-                FluidStack stack = fluids.getTankDirect(i);
-                if (stack == null) {
-                    continue;
-                }
-                long excess = storedFluid(stack) - fluidTarget(stack);
-                if (excess <= 0) {
-                    continue;
-                }
-                int offer = (int) Math.min(stack.amount, excess);
-                int moved = endpoint.pushFluid(new FluidStack(stack, offer));
-                checkAmount(moved, offer);
-                if (moved > 0) {
-                    fluids.drain(new FluidStack(stack, moved), true);
-                    if (moved < offer) {
-                        dirty = true;
-                    }
-                }
-            }
-            for (int i = 0; i < fluids.getTankCount(); i++) {
-                FluidStack filter = fluidFilters.getTankDirect(i);
-                if (filter == null) {
-                    continue;
-                }
-                boolean earlier = false;
-                for (int j = 0; j < i; j++) {
-                    if (filter.isFluidEqual(fluidFilters.getTankDirect(j))) {
-                        earlier = true;
-                        break;
-                    }
-                }
-                if (earlier) {
-                    continue;
-                }
-                long target = fluidTarget(filter);
-                long stored = storedFluid(filter);
-                if (stored >= target) {
-                    continue;
-                }
-                int space =
-                        fluids.fill(new FluidStack(filter, (int) Math.min(Integer.MAX_VALUE, target - stored)), false);
-                if (space == 0) {
-                    continue;
-                }
-                FluidStack received = endpoint.pullFluid(new FluidStack(filter, space));
-                if (received == null || received.amount <= 0) {
-                    continue;
-                }
-                int accepted = received.isFluidEqual(filter) ? fluids.fill(received, true) : 0;
-                if (accepted == Integer.MAX_VALUE && target - stored > accepted) {
-                    dirty = true;
-                }
-                int rest = received.amount - accepted;
-                if (rest > 0) {
-                    checkReturned(endpoint.pushFluid(new FluidStack(received, rest)), rest);
-                }
-            }
-        }
+        if (fluids != null && FLUID.pull(endpoint, fluids, fluidFilters)) dirty = true;
     }
 
     private static void checkReturned(int returned, int expected) {
@@ -376,27 +318,63 @@ public final class MEHatchTransferBehavior implements MEFlushable {
         return false;
     }
 
-    private long storedFluid(FluidStack stack) {
-        long stored = 0;
-        for (int i = 0; i < fluids.getTankCount(); i++) {
-            FluidStack content = fluids.getTankDirect(i);
-            if (stack.isFluidEqual(content)) {
-                stored += content.amount;
-            }
-        }
-        return stored;
-    }
+    private static final METankTransfer<FlatFluidStorage, FlatFluidStorage, FluidStack> FLUID =
+            new METankTransfer<FlatFluidStorage, FlatFluidStorage, FluidStack>("ME") {
+                @Override
+                int size(FlatFluidStorage tanks) {
+                    return tanks.getTankCount();
+                }
 
-    private long fluidTarget(FluidStack stack) {
-        long target = 0;
-        for (int i = 0; i < fluidFilters.getTankCount(); i++) {
-            FluidStack filter = fluidFilters.getTankDirect(i);
-            if (stack.isFluidEqual(filter)) {
-                target += filter.amount;
-            }
-        }
-        return target;
-    }
+                @Override
+                FluidStack content(FlatFluidStorage tanks, int slot) {
+                    return tanks.getTankDirect(slot);
+                }
+
+                @Override
+                FluidStack filter(FlatFluidStorage filters, int slot) {
+                    return filters.getTankDirect(slot);
+                }
+
+                @Override
+                int amount(FluidStack stack) {
+                    return stack.amount;
+                }
+
+                @Override
+                boolean same(FluidStack a, FluidStack b) {
+                    return a.isFluidEqual(b);
+                }
+
+                @Override
+                long stored(FlatFluidStorage tanks, FluidStack stack) {
+                    long stored = 0;
+                    for (int i = 0; i < tanks.getTankCount(); i++) {
+                        FluidStack content = tanks.getTankDirect(i);
+                        if (stack.isFluidEqual(content)) stored += content.amount;
+                    }
+                    return stored;
+                }
+
+                @Override
+                int fill(FlatFluidStorage tanks, FluidStack stack, int amount, boolean execute) {
+                    return tanks.fill(stack.amount == amount ? stack : new FluidStack(stack, amount), execute);
+                }
+
+                @Override
+                void drain(FlatFluidStorage tanks, FluidStack stack, int amount) {
+                    tanks.drain(new FluidStack(stack, amount), true);
+                }
+
+                @Override
+                FluidStack request(MENetworkTransferEndpoint endpoint, FluidStack filter, int amount) {
+                    return endpoint.pullFluid(new FluidStack(filter, amount));
+                }
+
+                @Override
+                int offer(MENetworkTransferEndpoint endpoint, FluidStack stack, int amount) {
+                    return endpoint.pushFluid(new FluidStack(stack, amount));
+                }
+            };
 
     private void push(
             MENetworkTransferEndpoint endpoint, FlatItemStorage inventory, FlatFluidStorage tanks, boolean filtered) {
@@ -413,19 +391,7 @@ public final class MEHatchTransferBehavior implements MEFlushable {
                 }
             }
         }
-        if (tanks != null) {
-            for (int i = 0; i < tanks.getTankCount(); i++) {
-                FluidStack stack = tanks.getTankDirect(i);
-                if (stack == null || (filtered && fluidTarget(stack) == 0)) {
-                    continue;
-                }
-                int moved = endpoint.pushFluid(stack.copy());
-                checkAmount(moved, stack.amount);
-                if (moved > 0) {
-                    tanks.drain(new FluidStack(stack, moved), true);
-                }
-            }
-        }
+        if (tanks != null) FLUID.push(endpoint, tanks, filtered ? fluidFilters : null);
     }
 
     private static void checkAmount(int moved, int offered) {

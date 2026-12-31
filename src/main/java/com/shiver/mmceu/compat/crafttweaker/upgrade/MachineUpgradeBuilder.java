@@ -5,17 +5,12 @@ import com.shiver.mmceu.compat.crafttweaker.event.ControllerGUIRenderEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.FactoryRecipeFailureEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.FactoryRecipeFinishEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.FactoryRecipeStartEvent;
-import com.shiver.mmceu.compat.crafttweaker.event.FactoryRecipeTickEvent;
-import com.shiver.mmceu.compat.crafttweaker.event.MachineEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.MachineStructureFormedEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.MachineStructureUpdateEvent;
-import com.shiver.mmceu.compat.crafttweaker.event.MachineTickEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.Phase;
-import com.shiver.mmceu.compat.crafttweaker.event.RecipeCheckEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.RecipeFailureEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.RecipeFinishEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.RecipeStartEvent;
-import com.shiver.mmceu.compat.crafttweaker.event.RecipeTickEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.SmartInterfaceUpdateEvent;
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import crafttweaker.CraftTweakerAPI;
@@ -25,11 +20,14 @@ import stanhebben.zenscript.annotations.ZenMethod;
 
 @ZenRegister
 @ZenClass("mods.modularmachinery.MachineUpgradeBuilder")
-public class MachineUpgradeBuilder {
-    private final SimpleMachineUpgrade machineUpgrade;
-
+public class MachineUpgradeBuilder extends UpgradeBuilder<SimpleMachineUpgrade, MachineUpgradeBuilder> {
     public MachineUpgradeBuilder(final SimpleMachineUpgrade machineUpgrade) {
-        this.machineUpgrade = machineUpgrade;
+        super(machineUpgrade);
+    }
+
+    @Override
+    MachineUpgradeBuilder self() {
+        return this;
     }
 
     @ZenMethod
@@ -58,18 +56,12 @@ public class MachineUpgradeBuilder {
 
     @ZenMethod
     public MachineUpgradeBuilder addCompatibleMachines(String... machineNames) {
-        for (String id : machineNames) {
-            machineUpgrade.getType().addCompatibleMachine(id);
-        }
-        return this;
+        return compatible(machineNames);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addIncompatibleMachines(String... machineNames) {
-        for (String id : machineNames) {
-            machineUpgrade.getType().addIncompatibleMachine(id);
-        }
-        return this;
+        return incompatible(machineNames);
     }
 
     @ZenMethod
@@ -81,168 +73,107 @@ public class MachineUpgradeBuilder {
     @Deprecated
     @ZenMethod
     public MachineUpgradeBuilder addRecipeCheckHandler(UpgradeEventHandlerCT handler) {
-        CraftTweakerAPI.logWarning(
-                "[ModularMachinery] Deprecated method addRecipeCheckHandler()! Consider using addPostRecipeCheckHandler()");
-        addEventHandler(RecipeCheckEvent.class, handler);
-        return this;
+        return legacyCheck(handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addPreRecipeCheckHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(RecipeCheckEvent.class, (event, upgrade) -> {
-            if (((RecipeCheckEvent) event).phase != Phase.START) {
-                return;
-            }
-            handler.handle(event, upgrade);
-        });
-        return this;
+        return recipeCheck(Phase.START, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addPostRecipeCheckHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(RecipeCheckEvent.class, (event, upgrade) -> {
-            if (((RecipeCheckEvent) event).phase != Phase.END) {
-                return;
-            }
-            handler.handle(event, upgrade);
-        });
-        return this;
+        return recipeCheck(Phase.END, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addRecipeStartHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(RecipeStartEvent.class, handler);
-        return this;
+        return on(RecipeStartEvent.class, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addRecipePreTickHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(RecipeTickEvent.class, (event, upgrade) -> {
-            if (((RecipeTickEvent) event).phase == Phase.START) {
-                handler.handle(event, upgrade);
-            }
-        });
-        return this;
+        return recipeTick(Phase.START, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addRecipePostTickHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(RecipeTickEvent.class, (event, upgrade) -> {
-            if (((RecipeTickEvent) event).phase == Phase.END) {
-                handler.handle(event, upgrade);
-            }
-        });
-        return this;
+        return recipeTick(Phase.END, handler);
     }
 
     @ZenMethod
     @Deprecated
     public MachineUpgradeBuilder addRecipeTickHandler(UpgradeEventHandlerCT handler) {
-        CraftTweakerAPI.logWarning(
-                "[ModularMachinery] Deprecated method addTickHandler()! Consider using addPostTickHandler()");
-        return addRecipePostTickHandler(handler);
+        return legacyTick(handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addRecipeFailureHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(RecipeFailureEvent.class, handler);
-        return this;
+        return on(RecipeFailureEvent.class, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addRecipeFinishHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(RecipeFinishEvent.class, handler);
-        return this;
+        return on(RecipeFinishEvent.class, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addFactoryRecipeStartHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(FactoryRecipeStartEvent.class, handler);
-        return this;
+        return on(FactoryRecipeStartEvent.class, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addFactoryRecipePreTickHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(FactoryRecipeTickEvent.class, (event, upgrade) -> {
-            if (((FactoryRecipeTickEvent) event).phase == Phase.START) {
-                handler.handle(event, upgrade);
-            }
-        });
-        return this;
+        return factoryTick(Phase.START, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addFactoryRecipePostTickHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(FactoryRecipeTickEvent.class, (event, upgrade) -> {
-            if (((FactoryRecipeTickEvent) event).phase == Phase.END) {
-                handler.handle(event, upgrade);
-            }
-        });
-        return this;
+        return factoryTick(Phase.END, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addFactoryRecipeFailureHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(FactoryRecipeFailureEvent.class, handler);
-        return this;
+        return on(FactoryRecipeFailureEvent.class, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addFactoryRecipeFinishHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(FactoryRecipeFinishEvent.class, handler);
-        return this;
+        return on(FactoryRecipeFinishEvent.class, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addMachinePreTickHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(MachineTickEvent.class, (event, upgrade) -> {
-            if (((MachineTickEvent) event).phase == Phase.START) {
-                handler.handle(event, upgrade);
-            }
-        });
-        return this;
+        return machineTick(Phase.START, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addMachinePostTickHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(MachineTickEvent.class, (event, upgrade) -> {
-            if (((MachineTickEvent) event).phase == Phase.END) {
-                handler.handle(event, upgrade);
-            }
-        });
-        return this;
+        return machineTick(Phase.END, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addStructureFormedHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(MachineStructureFormedEvent.class, handler);
-        return this;
+        return on(MachineStructureFormedEvent.class, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addStructureUpdateHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(MachineStructureUpdateEvent.class, handler);
-        return this;
+        return on(MachineStructureUpdateEvent.class, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addControllerGUIRenderHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(ControllerGUIRenderEvent.class, handler);
-        return this;
+        return on(ControllerGUIRenderEvent.class, handler);
     }
 
     @ZenMethod
     public MachineUpgradeBuilder addSmartInterfaceUpdateHandler(UpgradeEventHandlerCT handler) {
-        addEventHandler(SmartInterfaceUpdateEvent.class, handler);
-        return this;
+        return on(SmartInterfaceUpdateEvent.class, handler);
     }
 
     @ZenMethod
     public void buildAndRegister() {
-        RegistryUpgrade.registerUpgrade(machineUpgrade.getType().getName(), machineUpgrade);
-    }
-
-    private <E extends MachineEvent> void addEventHandler(Class<E> eventClass, UpgradeEventHandlerCT handler) {
-        machineUpgrade.addEventHandler(eventClass, handler);
+        register();
     }
 }

@@ -2007,4 +2007,69 @@ public class ParallelSolverTransactionTest {
         assertSame(both, found.recipe);
         assertEquals(2, found.parallel);
     }
+
+    @Test
+    public void selectorsPreserveLocalOrderIdentityAndDirectionWithinEachScope() {
+        FlatItemStorage shared = iron(1), local = iron(2), other = iron(3);
+        var inv = inventory()
+                .add(ITEM, HYBRID, "feed", 0, shared)
+                .add(ITEM, INPUT, "feed", 1, local)
+                .add(ITEM, INPUT, "feed", 1, local)
+                .add(ITEM, INPUT, "alias", 1, local)
+                .add(ITEM, INPUT, "feed", 2, other)
+                .build();
+        int ordinal = TYPES.ordinalOf(ITEM);
+        var scope = inv.group(1);
+        var selected = scope.handlers(ordinal, true, "feed");
+        assertEquals(Arrays.asList(local, shared), selected);
+        assertEquals(selected, scope.handlers(ordinal, true, ""));
+        assertEquals(Collections.singletonList(shared), scope.handlers(ordinal, false, "feed"));
+        assertEquals(Collections.singletonList(local), scope.handlers(ordinal, true, "alias"));
+        assertEquals(Arrays.asList(other, shared), inv.group(2).handlers(ordinal, true, "feed"));
+        assertTrue(scope.handlers(ordinal, true, "unknown").isEmpty());
+        assertTrue(scope.handlers(TYPES.ordinalOf(FLUID), true, "feed").isEmpty());
+        assertThrows(UnsupportedOperationException.class, selected::clear);
+        assertSame(selected, scope.handlers(ordinal, true, new String("feed")));
+    }
+
+    @Test
+    public void derivedRecipeKeepsControlsInitialDataAndExecutionFlagsWithoutSharingBuilderState() {
+        var line = new RecipeRequirement<>(
+                        ITEM, OUTPUT, new ItemRequirementStack(Items.DIAMOND, 0, 2), false, .5f, "main", false, false)
+                .withExecutionOptions(true, 5, true, true);
+        var source = recipe("base")
+                .duration(10)
+                .priority(2)
+                .parallelism(false, 4, 5, 6)
+                .maxThreads(3)
+                .modes(7)
+                .events(false, true)
+                .controls(Collections.singletonMap("dial", 1), Collections.emptyList())
+                .threadName("worker")
+                .visibleInJei(false)
+                .tooltips(Collections.singletonList("base"))
+                .initialData(data -> data.setInteger("level", 4))
+                .add(line)
+                .build(TYPES::ordinalOf);
+        var changed = source.toBuilder().priority(8).add(item(Items.APPLE, 1)).build(TYPES::ordinalOf);
+        assertEquals(0, source.inputCount());
+        assertEquals(1, changed.inputCount());
+        assertEquals(2, source.priority);
+        assertEquals(8, changed.priority);
+        assertEquals(7, changed.requiredModeMask);
+        assertEquals(source.modeSelections, changed.modeSelections);
+        assertEquals(1, changed.maxParallel);
+        assertEquals(6, changed.recipeMaxParallelism);
+        assertEquals(3, changed.maxThreads);
+        assertTrue(changed.factoryTick);
+        assertFalse(changed.visibleInJei);
+        assertEquals(source.tooltips, changed.tooltips);
+        assertEquals(4, changed.initialData().getInteger("level"));
+        var mapped =
+                changed.output(0).get(0).remap(FLUID, new FluidRequirementStack(FluidRegistry.WATER, 4), .75f, false);
+        assertEquals(.75f, mapped.chance, 0);
+        assertEquals("main", mapped.selectorTag);
+        assertTrue(mapped.fixedAmount && mapped.triggerRepeatable && mapped.ignoreOutputCheck);
+        assertEquals(5, mapped.triggerTime);
+    }
 }

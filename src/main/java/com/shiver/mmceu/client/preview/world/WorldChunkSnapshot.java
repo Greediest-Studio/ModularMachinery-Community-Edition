@@ -3,10 +3,10 @@ package com.shiver.mmceu.client.preview.world;
 import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.client.preview.data.PreviewSubChunk;
 import com.shiver.mmceu.client.preview.data.PreviewVoxelGrid;
+import com.shiver.mmceu.structure.validation.WorldStructureAccess;
 import it.unimi.dsi.fastutil.ints.Int2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.util.Arrays;
-import java.util.List;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.minecraft.block.Block;
@@ -26,6 +26,7 @@ public final class WorldChunkSnapshot {
     public static final int PADDED_SLICE = PADDED_DIM * PADDED_DIM;
     public static final int PADDED_VOLUME = PADDED_DIM * PADDED_DIM * PADDED_DIM;
 
+    private static final int ALL_LAYERS = -1;
     private static final IBlockState AIR = Blocks.AIR.getDefaultState();
 
     private final int worldOriginX;
@@ -38,40 +39,70 @@ public final class WorldChunkSnapshot {
     private final boolean hasUnloadedInnerBlocks;
 
     @Nullable
-    private final Int2ObjectOpenHashMap<NBTTagCompound> tileNbtByLocalIdx;
+    private final TileChecks primaryChecks;
 
     @Nullable
-    private final Int2BooleanOpenHashMap advancedCheckResults;
+    private final TileChecks neighborChecks;
 
-    @Nullable
-    private final Int2ObjectOpenHashMap<NBTTagCompound> neighborTileNbtBy2D;
+    private static final class TileChecks {
+        Int2ObjectOpenHashMap<NBTTagCompound> nbt;
+        Int2BooleanOpenHashMap advanced;
 
-    @Nullable
-    private final Int2BooleanOpenHashMap neighborAdvCheckBy2D;
+        @Nullable
+        Boolean result(int key) {
+            return advanced != null && advanced.containsKey(key) ? advanced.get(key) : null;
+        }
+    }
 
-    private WorldChunkSnapshot(
-            int worldOriginX,
-            int worldOriginY,
-            int worldOriginZ,
-            int minLocalY,
-            int yCount,
-            @Nonnull IBlockState[] paddedStates,
-            boolean hasUnloadedInnerBlocks,
-            @Nullable Int2ObjectOpenHashMap<NBTTagCompound> tileNbtByLocalIdx,
-            @Nullable Int2BooleanOpenHashMap advancedCheckResults,
-            @Nullable Int2ObjectOpenHashMap<NBTTagCompound> neighborTileNbtBy2D,
-            @Nullable Int2BooleanOpenHashMap neighborAdvCheckBy2D) {
-        this.worldOriginX = worldOriginX;
-        this.worldOriginY = worldOriginY;
-        this.worldOriginZ = worldOriginZ;
+    private WorldChunkSnapshot(int x, int y, int z, int minLocalY, int yCount) {
+        worldOriginX = x;
+        worldOriginY = y;
+        worldOriginZ = z;
         this.minLocalY = minLocalY;
         this.yCount = yCount;
-        this.paddedStates = paddedStates;
-        this.hasUnloadedInnerBlocks = hasUnloadedInnerBlocks;
-        this.tileNbtByLocalIdx = tileNbtByLocalIdx;
-        this.advancedCheckResults = advancedCheckResults;
-        this.neighborTileNbtBy2D = neighborTileNbtBy2D;
-        this.neighborAdvCheckBy2D = neighborAdvCheckBy2D;
+        paddedStates = new IBlockState[yCount * PADDED_SLICE];
+        Arrays.fill(paddedStates, AIR);
+        hasUnloadedInnerBlocks = false;
+        primaryChecks = neighborChecks = null;
+    }
+
+    private WorldChunkSnapshot(
+            World world,
+            PreviewVoxelGrid grid,
+            PreviewSubChunk section,
+            int renderOriginX,
+            int renderOriginY,
+            int renderOriginZ,
+            int layer,
+            int minLy,
+            int maxLy) {
+        worldOriginX = renderOriginX + section.originX;
+        worldOriginY = renderOriginY + section.originY;
+        worldOriginZ = renderOriginZ + section.originZ;
+        minLocalY = minLy;
+        yCount = maxLy - minLy + 1;
+        paddedStates = new IBlockState[yCount * PADDED_SLICE];
+        hasUnloadedInnerBlocks =
+                captureBlockStatesYRange(world, paddedStates, worldOriginX, worldOriginY, worldOriginZ, minLy, maxLy);
+        primaryChecks = captureTileChecks(world, grid, section, layer, 0, false);
+
+        // Only a one-sided slice needs a second set of checks for vertical face culling.
+        if (yCount == 2) {
+            int adjacentY = section.originY + (layer == minLy ? maxLy : minLy);
+            PreviewSubChunk adjacent =
+                    grid.getSection(section.secX, adjacentY >> PreviewSubChunk.SECTION_SHIFT, section.secZ);
+            neighborChecks = adjacent == null
+                    ? null
+                    : captureTileChecks(
+                            world,
+                            grid,
+                            adjacent,
+                            adjacentY & PreviewSubChunk.SECTION_MASK,
+                            adjacent.originY - section.originY,
+                            true);
+        } else {
+            neighborChecks = null;
+        }
     }
 
     public static int paddedIndex(int lx, int ly, int lz) {
@@ -90,108 +121,8 @@ public final class WorldChunkSnapshot {
             int renderOriginX,
             int renderOriginY,
             int renderOriginZ) {
-        final int worldOriginX = renderOriginX + section.originX;
-        final int worldOriginY = renderOriginY + section.originY;
-        final int worldOriginZ = renderOriginZ + section.originZ;
-
-        IBlockState[] states = new IBlockState[PADDED_VOLUME];
-        boolean anyUnloadedInner =
-                captureBlockStatesYRange(world, states, worldOriginX, worldOriginY, worldOriginZ, -1, 16);
-
-        if (!section.hasNbtOrAdvancedCheck()) {
-            return new WorldChunkSnapshot(
-                    worldOriginX,
-                    worldOriginY,
-                    worldOriginZ,
-                    -1,
-                    PADDED_DIM,
-                    states,
-                    anyUnloadedInner,
-                    null,
-                    null,
-                    null,
-                    null);
-        }
-
-        Int2ObjectOpenHashMap<NBTTagCompound> nbtMap = null;
-        Int2BooleanOpenHashMap advMap = null;
-        BlockPos.MutableBlockPos worldPos = null;
-        BlockPos.MutableBlockPos lookupPos = new BlockPos.MutableBlockPos();
-
-        for (int wordIdx = 0; wordIdx < 64; wordIdx++) {
-            long mask = section.getNonEmptyMaskWord(wordIdx);
-            if (mask == 0L) {
-                continue;
-            }
-            int baseIdx = wordIdx << 6;
-            while (mask != 0L) {
-                int bit = Long.numberOfTrailingZeros(mask);
-                mask &= (mask - 1L);
-
-                int localIdx = baseIdx + bit;
-                int lx = PreviewSubChunk.localX(localIdx);
-                int ly = PreviewSubChunk.localY(localIdx);
-                int lz = PreviewSubChunk.localZ(localIdx);
-
-                IBlockState worldState = states[paddedIndex(lx, ly, lz)];
-                if (worldState == null || worldState.getBlock() == Blocks.AIR) {
-                    continue;
-                }
-
-                int gx = section.originX + lx;
-                int gy = section.originY + ly;
-                int gz = section.originZ + lz;
-                BlockMatcher primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
-                List<BlockMatcher> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
-                if (!requiresNbtOrAdvancedCheck(primary, modifiers)) {
-                    continue;
-                }
-
-                int rx = worldOriginX + lx;
-                int ry = worldOriginY + ly;
-                int rz = worldOriginZ + lz;
-                if (ry < 0 || ry >= 256) {
-                    continue;
-                }
-                Chunk chunk = world.getChunkProvider().getLoadedChunk(rx >> 4, rz >> 4);
-                if (chunk == null) {
-                    continue;
-                }
-                if (worldPos == null) {
-                    worldPos = new BlockPos.MutableBlockPos();
-                }
-                worldPos.setPos(rx, ry, rz);
-                NBTTagCompound teTag = readTileEntityNbtSafe(chunk, worldPos);
-                if (teTag != null) {
-                    if (nbtMap == null) {
-                        nbtMap = new Int2ObjectOpenHashMap<>(8);
-                    }
-                    nbtMap.put(localIdx, teTag);
-                }
-
-                Boolean advOk =
-                        evaluateAdvancedCheckersMainThread(world, worldPos, worldState, teTag, primary, modifiers);
-                if (advOk != null) {
-                    if (advMap == null) {
-                        advMap = new Int2BooleanOpenHashMap(4);
-                    }
-                    advMap.put(localIdx, advOk.booleanValue());
-                }
-            }
-        }
-
         return new WorldChunkSnapshot(
-                worldOriginX,
-                worldOriginY,
-                worldOriginZ,
-                -1,
-                PADDED_DIM,
-                states,
-                anyUnloadedInner,
-                nbtMap,
-                advMap,
-                null,
-                null);
+                world, grid, section, renderOriginX, renderOriginY, renderOriginZ, ALL_LAYERS, -1, 16);
     }
 
     @Nonnull
@@ -205,188 +136,72 @@ public final class WorldChunkSnapshot {
             int renderOriginX,
             int renderOriginY,
             int renderOriginZ) {
-        final int worldOriginX = renderOriginX + section.originX;
-        final int worldOriginY = renderOriginY + section.originY;
-        final int worldOriginZ = renderOriginZ + section.originZ;
-
-        final int minLy = includeBelowY ? (ly - 1) : ly;
-        final int maxLy = includeAboveY ? (ly + 1) : ly;
-        final int yCount = maxLy - minLy + 1;
-
-        IBlockState[] states = new IBlockState[yCount * PADDED_SLICE];
-        boolean anyUnloadedInner =
-                captureBlockStatesYRange(world, states, worldOriginX, worldOriginY, worldOriginZ, minLy, maxLy);
-
-        Int2ObjectOpenHashMap<NBTTagCompound> nbtMap = null;
-        Int2BooleanOpenHashMap advMap = null;
-        BlockPos.MutableBlockPos worldPos = null;
-        BlockPos.MutableBlockPos lookupPos = null;
-
-        if (section.hasNbtOrAdvancedCheck()) {
-            lookupPos = new BlockPos.MutableBlockPos();
-            int startWord = ly << 2;
-            int endWord = startWord + 4;
-            int ySliceOffset = (ly - minLy) * PADDED_SLICE;
-
-            for (int wordIdx = startWord; wordIdx < endWord; wordIdx++) {
-                long mask = section.getNonEmptyMaskWord(wordIdx);
-                if (mask == 0L) {
-                    continue;
-                }
-                int baseIdx = wordIdx << 6;
-                while (mask != 0L) {
-                    int bit = Long.numberOfTrailingZeros(mask);
-                    mask &= (mask - 1L);
-
-                    int localIdx = baseIdx + bit;
-                    int lx = PreviewSubChunk.localX(localIdx);
-                    int lz = PreviewSubChunk.localZ(localIdx);
-                    IBlockState worldState = states[ySliceOffset + (lz + 1) * PADDED_DIM + (lx + 1)];
-                    if (worldState == null || worldState.getBlock() == Blocks.AIR) {
-                        continue;
-                    }
-
-                    int gx = section.originX + lx;
-                    int gy = section.originY + ly;
-                    int gz = section.originZ + lz;
-                    BlockMatcher primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
-                    List<BlockMatcher> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
-                    if (!requiresNbtOrAdvancedCheck(primary, modifiers)) {
-                        continue;
-                    }
-
-                    int rx = worldOriginX + lx;
-                    int ry = worldOriginY + ly;
-                    int rz = worldOriginZ + lz;
-                    if (ry < 0 || ry >= 256) {
-                        continue;
-                    }
-                    Chunk chunk = world.getChunkProvider().getLoadedChunk(rx >> 4, rz >> 4);
-                    if (chunk == null) {
-                        continue;
-                    }
-                    if (worldPos == null) {
-                        worldPos = new BlockPos.MutableBlockPos();
-                    }
-                    worldPos.setPos(rx, ry, rz);
-                    NBTTagCompound teTag = readTileEntityNbtSafe(chunk, worldPos);
-                    if (teTag != null) {
-                        if (nbtMap == null) {
-                            nbtMap = new Int2ObjectOpenHashMap<>(4);
-                        }
-                        nbtMap.put(localIdx, teTag);
-                    }
-                    Boolean advOk =
-                            evaluateAdvancedCheckersMainThread(world, worldPos, worldState, teTag, primary, modifiers);
-                    if (advOk != null) {
-                        if (advMap == null) {
-                            advMap = new Int2BooleanOpenHashMap(4);
-                        }
-                        advMap.put(localIdx, advOk.booleanValue());
-                    }
-                }
-            }
-        }
-
-        Int2ObjectOpenHashMap<NBTTagCompound> neighborNbtMap = null;
-        Int2BooleanOpenHashMap neighborAdvMap = null;
-        if (includeBelowY != includeAboveY) {
-            int adjLyInCurrent = includeBelowY ? (ly - 1) : (ly + 1);
-            PreviewSubChunk adjSec;
-            int adjSecLy;
-            if (adjLyInCurrent < 0) {
-                adjSec = grid.getSection(section.secX, section.secY - 1, section.secZ);
-                adjSecLy = 15;
-            } else if (adjLyInCurrent > 15) {
-                adjSec = grid.getSection(section.secX, section.secY + 1, section.secZ);
-                adjSecLy = 0;
-            } else {
-                adjSec = section;
-                adjSecLy = adjLyInCurrent;
-            }
-
-            if (adjSec != null && adjSec.hasNbtOrAdvancedCheck()) {
-                if (lookupPos == null) {
-                    lookupPos = new BlockPos.MutableBlockPos();
-                }
-                int startWord = adjSecLy << 2;
-                int endWord = startWord + 4;
-                int ySliceOffset = (adjLyInCurrent - minLy) * PADDED_SLICE;
-
-                for (int wordIdx = startWord; wordIdx < endWord; wordIdx++) {
-                    long mask = adjSec.getNonEmptyMaskWord(wordIdx);
-                    if (mask == 0L) {
-                        continue;
-                    }
-                    int baseIdx = wordIdx << 6;
-                    while (mask != 0L) {
-                        int bit = Long.numberOfTrailingZeros(mask);
-                        mask &= (mask - 1L);
-
-                        int localIdx = baseIdx + bit;
-                        int lx = PreviewSubChunk.localX(localIdx);
-                        int lz = PreviewSubChunk.localZ(localIdx);
-                        IBlockState worldState = states[ySliceOffset + (lz + 1) * PADDED_DIM + (lx + 1)];
-                        if (worldState == null || worldState.getBlock() == Blocks.AIR) {
-                            continue;
-                        }
-
-                        int gx = adjSec.originX + lx;
-                        int gy = adjSec.originY + adjSecLy;
-                        int gz = adjSec.originZ + lz;
-                        int key2D = (lz << 4) | lx;
-                        BlockMatcher primary = grid.getPrimaryBlockInformationAtGridPos(gx, gy, gz, lookupPos);
-                        List<BlockMatcher> modifiers = grid.getModifierReplacementsAtGridPos(gx, gy, gz, lookupPos);
-                        if (!requiresNbtOrAdvancedCheck(primary, modifiers)) {
-                            continue;
-                        }
-
-                        int rx = worldOriginX + lx;
-                        int ry = worldOriginY + adjLyInCurrent;
-                        int rz = worldOriginZ + lz;
-                        if (ry < 0 || ry >= 256) {
-                            continue;
-                        }
-                        Chunk chunk = world.getChunkProvider().getLoadedChunk(rx >> 4, rz >> 4);
-                        if (chunk == null) {
-                            continue;
-                        }
-                        if (worldPos == null) {
-                            worldPos = new BlockPos.MutableBlockPos();
-                        }
-                        worldPos.setPos(rx, ry, rz);
-                        NBTTagCompound teTag = readTileEntityNbtSafe(chunk, worldPos);
-                        if (teTag != null) {
-                            if (neighborNbtMap == null) {
-                                neighborNbtMap = new Int2ObjectOpenHashMap<>(4);
-                            }
-                            neighborNbtMap.put(key2D, teTag);
-                        }
-                        Boolean advOk = evaluateAdvancedCheckersMainThread(
-                                world, worldPos, worldState, teTag, primary, modifiers);
-                        if (advOk != null) {
-                            if (neighborAdvMap == null) {
-                                neighborAdvMap = new Int2BooleanOpenHashMap(4);
-                            }
-                            neighborAdvMap.put(key2D, advOk.booleanValue());
-                        }
-                    }
-                }
-            }
-        }
-
         return new WorldChunkSnapshot(
-                worldOriginX,
-                worldOriginY,
-                worldOriginZ,
-                minLy,
-                yCount,
-                states,
-                anyUnloadedInner,
-                nbtMap,
-                advMap,
-                neighborNbtMap,
-                neighborAdvMap);
+                world,
+                grid,
+                section,
+                renderOriginX,
+                renderOriginY,
+                renderOriginZ,
+                ly,
+                includeBelowY ? ly - 1 : ly,
+                includeAboveY ? ly + 1 : ly);
+    }
+
+    @Nullable
+    private TileChecks captureTileChecks(
+            World world,
+            PreviewVoxelGrid grid,
+            PreviewSubChunk section,
+            int layer,
+            int sectionOffsetY,
+            boolean neighbor) {
+        if (!section.hasNbtOrAdvancedCheck()) return null;
+        TileChecks checks = new TileChecks();
+        WorldStructureAccess access = null;
+        BlockPos.MutableBlockPos lookupPos = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos worldPos = new BlockPos.MutableBlockPos();
+        int firstWord = layer == ALL_LAYERS ? 0 : layer << 2;
+        int endWord = layer == ALL_LAYERS ? 64 : firstWord + 4;
+        for (int word = firstWord; word < endWord; word++) {
+            long mask = section.getNonEmptyMaskWord(word);
+            while (mask != 0L) {
+                int idx = (word << 6) + Long.numberOfTrailingZeros(mask);
+                mask &= mask - 1L;
+                int lx = PreviewSubChunk.localX(idx);
+                int ly = PreviewSubChunk.localY(idx);
+                int lz = PreviewSubChunk.localZ(idx);
+                // Grid lookups use the source section. Snapshot coordinates stay relative to the primary section.
+                int snapshotY = ly + sectionOffsetY;
+                IBlockState state = paddedStates[indexFor(lx, snapshotY, lz)];
+                if (state == null || state.getBlock() == Blocks.AIR) continue;
+
+                BlockMatcher matcher = grid.getPrimaryBlockInformationAtGridPos(
+                        section.originX + lx, section.originY + ly, section.originZ + lz, lookupPos);
+                if (matcher == null || !(matcher.requiresTileNbt() || matcher.hasPredicate())) continue;
+                int x = worldOriginX + lx;
+                int y = worldOriginY + snapshotY;
+                int z = worldOriginZ + lz;
+                if (y < 0 || y >= 256) continue;
+                Chunk chunk = world.getChunkProvider().getLoadedChunk(x >> 4, z >> 4);
+                if (chunk == null) continue;
+
+                int key = neighbor ? (lz << 4) | lx : idx;
+                worldPos.setPos(x, y, z);
+                NBTTagCompound tag = readTileEntityNbtSafe(chunk, worldPos);
+                if (tag != null) {
+                    if (checks.nbt == null) checks.nbt = new Int2ObjectOpenHashMap<>(layer == ALL_LAYERS ? 8 : 4);
+                    checks.nbt.put(key, tag);
+                }
+                if (matcher.hasPredicate()) {
+                    if (checks.advanced == null) checks.advanced = new Int2BooleanOpenHashMap(4);
+                    if (access == null) access = new WorldStructureAccess(world);
+                    boolean ok = matcher.match(access, x, y, z, state, tag) == null;
+                    checks.advanced.put(key, ok);
+                }
+            }
+        }
+        return checks;
     }
 
     private static boolean captureBlockStatesYRange(
@@ -432,22 +247,12 @@ public final class WorldChunkSnapshot {
                 ExtendedBlockStorage[] storages = chunk.getBlockStorageArray();
                 int curWy = minWy;
                 while (curWy <= maxWy) {
-                    if (curWy < 0 || curWy >= 256) {
-                        int yBase = (curWy - worldOriginY - minLocalY) * PADDED_SLICE;
-                        for (int wz = chunkMinZ; wz <= chunkMaxZ; wz++) {
-                            int zBase = yBase + (wz - worldOriginZ + 1) * PADDED_DIM;
-                            for (int wx = chunkMinX; wx <= chunkMaxX; wx++) {
-                                states[zBase + (wx - worldOriginX + 1)] = AIR;
-                            }
-                        }
-                        curWy++;
-                        continue;
-                    }
-
+                    // Treat out-of-height segments as empty, but leave unloaded chunks null.
                     int storageIdx = curWy >> 4;
                     int segMaxWy = Math.min(maxWy, (storageIdx << 4) + 15);
-                    ExtendedBlockStorage ebs =
-                            (storageIdx >= 0 && storageIdx < storages.length) ? storages[storageIdx] : null;
+                    ExtendedBlockStorage ebs = (storageIdx >= 0 && storageIdx < 16 && storageIdx < storages.length)
+                            ? storages[storageIdx]
+                            : null;
                     boolean emptyStorage = (ebs == null || ebs == Chunk.NULL_BLOCK_STORAGE || ebs.isEmpty());
 
                     if (emptyStorage) {
@@ -455,9 +260,11 @@ public final class WorldChunkSnapshot {
                             int yBase = (wy - worldOriginY - minLocalY) * PADDED_SLICE;
                             for (int wz = chunkMinZ; wz <= chunkMaxZ; wz++) {
                                 int zBase = yBase + (wz - worldOriginZ + 1) * PADDED_DIM;
-                                for (int wx = chunkMinX; wx <= chunkMaxX; wx++) {
-                                    states[zBase + (wx - worldOriginX + 1)] = AIR;
-                                }
+                                Arrays.fill(
+                                        states,
+                                        zBase + chunkMinX - worldOriginX + 1,
+                                        zBase + chunkMaxX - worldOriginX + 2,
+                                        AIR);
                             }
                         }
                     } else {
@@ -497,10 +304,7 @@ public final class WorldChunkSnapshot {
 
     @Nonnull
     public static WorldChunkSnapshot createAllAir(int worldOriginX, int worldOriginY, int worldOriginZ) {
-        IBlockState[] states = new IBlockState[PADDED_VOLUME];
-        Arrays.fill(states, AIR);
-        return new WorldChunkSnapshot(
-                worldOriginX, worldOriginY, worldOriginZ, -1, PADDED_DIM, states, false, null, null, null, null);
+        return new WorldChunkSnapshot(worldOriginX, worldOriginY, worldOriginZ, -1, PADDED_DIM);
     }
 
     @Nonnull
@@ -514,50 +318,7 @@ public final class WorldChunkSnapshot {
         int minLy = includeBelowY ? (ly - 1) : ly;
         int maxLy = includeAboveY ? (ly + 1) : ly;
         int yCount = maxLy - minLy + 1;
-        IBlockState[] states = new IBlockState[yCount * PADDED_SLICE];
-        Arrays.fill(states, AIR);
-        return new WorldChunkSnapshot(
-                worldOriginX, worldOriginY, worldOriginZ, minLy, yCount, states, false, null, null, null, null);
-    }
-
-    private static boolean requiresNbtOrAdvancedCheck(
-            @Nullable BlockMatcher primary, @Nullable List<BlockMatcher> modifiers) {
-        if (infoNeedsNbt(primary)) {
-            return true;
-        }
-        if (modifiers != null) {
-            for (int i = 0, n = modifiers.size(); i < n; i++) {
-                if (infoNeedsNbt(modifiers.get(i))) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private static boolean infoNeedsNbt(@Nullable BlockMatcher info) {
-        return info != null && (info.requiresTileNbt() || info.hasPredicate());
-    }
-
-    @Nullable
-    private static Boolean evaluateAdvancedCheckersMainThread(
-            World world,
-            BlockPos.MutableBlockPos pos,
-            IBlockState state,
-            NBTTagCompound tag,
-            BlockMatcher primary,
-            List<BlockMatcher> modifiers) {
-        if (primary == null || !primary.hasPredicate()) {
-            return null;
-        }
-        return primary.match(
-                        new com.shiver.mmceu.structure.validation.WorldStructureAccess(world),
-                        pos.getX(),
-                        pos.getY(),
-                        pos.getZ(),
-                        state,
-                        tag)
-                == null;
+        return new WorldChunkSnapshot(worldOriginX, worldOriginY, worldOriginZ, minLy, yCount);
     }
 
     public int getWorldOriginX() {
@@ -627,28 +388,21 @@ public final class WorldChunkSnapshot {
 
     @Nullable
     public NBTTagCompound getTileNbt(int localIdx) {
-        return tileNbtByLocalIdx == null ? null : tileNbtByLocalIdx.get(localIdx);
+        return primaryChecks == null || primaryChecks.nbt == null ? null : primaryChecks.nbt.get(localIdx);
     }
 
     @Nullable
     public Boolean getAdvancedCheckResult(int localIdx) {
-        if (advancedCheckResults == null || !advancedCheckResults.containsKey(localIdx)) {
-            return null;
-        }
-        return advancedCheckResults.get(localIdx);
+        return primaryChecks == null ? null : primaryChecks.result(localIdx);
     }
 
     @Nullable
     public NBTTagCompound getNeighborTileNbt(int lx, int lz) {
-        return neighborTileNbtBy2D == null ? null : neighborTileNbtBy2D.get((lz << 4) | lx);
+        return neighborChecks == null || neighborChecks.nbt == null ? null : neighborChecks.nbt.get((lz << 4) | lx);
     }
 
     @Nullable
     public Boolean getNeighborAdvancedCheckResult(int lx, int lz) {
-        if (neighborAdvCheckBy2D == null) {
-            return null;
-        }
-        int key = (lz << 4) | lx;
-        return neighborAdvCheckBy2D.containsKey(key) ? neighborAdvCheckBy2D.get(key) : null;
+        return neighborChecks == null ? null : neighborChecks.result((lz << 4) | lx);
     }
 }

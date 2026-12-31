@@ -111,6 +111,24 @@ public final class RecipeRequirement<K, S, H> {
         this.ignoreOutputCheck = io == HatchRole.OUTPUT && ignoreOutputCheck;
     }
 
+    /** Replace the base resource during adaptation, before any runtime amount adjustments. */
+    public <K2, S2, H2> RecipeRequirement<K2, S2, H2> remap(
+            ResourceType<K2, S2, H2> newType, S2 newStack, float probability, boolean allowZero) {
+        return new RecipeRequirement<>(
+                newType,
+                io,
+                newStack,
+                perTick,
+                probability,
+                selectorTag,
+                indexable,
+                allowZero,
+                fixedAmount,
+                triggerTime,
+                triggerRepeatable,
+                ignoreOutputCheck);
+    }
+
     public boolean advanced() {
         return stack instanceof RecipeStack<?> s && s.advanced();
     }

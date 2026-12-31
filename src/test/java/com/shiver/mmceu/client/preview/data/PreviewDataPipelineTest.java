@@ -146,8 +146,7 @@ public class PreviewDataPipelineTest {
 
     @Test
     public void voxelGridSectionOcclusionAndIncrementalCyclingWorkCorrectly() {
-        PreviewVoxelGrid grid =
-                new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(47, 47, 47), 0, null, null, null);
+        PreviewVoxelGrid grid = new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(47, 47, 47), 0, null, null);
         IBlockState stone = Blocks.STONE.getDefaultState();
         for (int x = 0; x < 48; x++) {
             for (int y = 0; y < 48; y++) {
@@ -176,7 +175,7 @@ public class PreviewDataPipelineTest {
 
     @Test
     public void blockAccessSliceAndClampedViewsFilterYWithoutCopying() {
-        PreviewVoxelGrid grid = new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(3, 5, 3), 0, null, null, null);
+        PreviewVoxelGrid grid = new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(3, 5, 3), 0, null, null);
         IBlockState stone = Blocks.STONE.getDefaultState();
         for (int y = 0; y <= 5; y++) {
             grid.setBlockWorld(1, y, 1, stone);
@@ -267,8 +266,7 @@ public class PreviewDataPipelineTest {
         IBlockState glass = Blocks.GLASS.getDefaultState();
         BlockMatcher opaqueToGlass = BlockMatcher.of(stone, glass);
 
-        PreviewVoxelGrid grid =
-                new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(31, 0, 0), 0, null, null, null);
+        PreviewVoxelGrid grid = new PreviewVoxelGrid(new BlockPos(0, 0, 0), new BlockPos(31, 0, 0), 0, null, null);
         grid.setBlockWorld(15, 0, 0, stone);
         grid.markDynamicWorld(15, 0, 0, opaqueToGlass);
         grid.setBlockWorld(16, 0, 0, stone);

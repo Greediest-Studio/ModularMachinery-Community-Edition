@@ -4,7 +4,6 @@ import com.shiver.mmceu.api.structure.BlockMatcher;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
-import java.util.List;
 import java.util.Map;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -44,16 +43,7 @@ public final class PreviewVoxelGrid {
     private final BlockMatcher controllerInfo;
 
     @Nullable
-    private final Map<BlockPos, BlockMatcher> overrideInfos;
-
-    @Nullable
     private final Map<BlockPos, BlockMatcher> basePatternRef;
-
-    @Nullable
-    private final Map<BlockPos, BlockMatcher> dynamicPatternInfos;
-
-    @Nullable
-    private final Map<BlockPos, List<BlockMatcher>> modifierReplacements;
 
     private final EnumFacing rotation;
 
@@ -62,18 +52,8 @@ public final class PreviewVoxelGrid {
             @Nonnull BlockPos patternMax,
             int yOffset,
             @Nullable BlockMatcher controllerInfo,
-            @Nullable Map<BlockPos, BlockMatcher> overrideInfos,
             @Nullable Map<BlockPos, BlockMatcher> basePatternRef) {
-        this(
-                patternMin,
-                patternMax,
-                yOffset,
-                controllerInfo,
-                overrideInfos,
-                basePatternRef,
-                null,
-                null,
-                EnumFacing.NORTH);
+        this(patternMin, patternMax, yOffset, controllerInfo, basePatternRef, EnumFacing.NORTH);
     }
 
     public PreviewVoxelGrid(
@@ -81,10 +61,7 @@ public final class PreviewVoxelGrid {
             @Nonnull BlockPos patternMax,
             int yOffset,
             @Nullable BlockMatcher controllerInfo,
-            @Nullable Map<BlockPos, BlockMatcher> overrideInfos,
             @Nullable Map<BlockPos, BlockMatcher> basePatternRef,
-            @Nullable Map<BlockPos, BlockMatcher> dynamicPatternInfos,
-            @Nullable Map<BlockPos, List<BlockMatcher>> modifierReplacements,
             @Nonnull EnumFacing rotation) {
         this.patternMin = patternMin;
         this.patternMax = patternMax;
@@ -110,10 +87,7 @@ public final class PreviewVoxelGrid {
         this.sections = new PreviewSubChunk[secSizeX * secSizeY * secSizeZ];
 
         this.controllerInfo = controllerInfo;
-        this.overrideInfos = overrideInfos;
         this.basePatternRef = basePatternRef;
-        this.dynamicPatternInfos = dynamicPatternInfos;
-        this.modifierReplacements = modifierReplacements;
         this.rotation = rotation.getAxis().isHorizontal() ? rotation : EnumFacing.NORTH;
     }
 
@@ -343,30 +317,9 @@ public final class PreviewVoxelGrid {
         if (pattern != null) {
             return pattern.at(wx, py, wz);
         }
+        if (basePatternRef == null) return null;
         reusablePos.setPos(wx, py, wz);
-        if (dynamicPatternInfos != null) {
-            BlockMatcher dyn = dynamicPatternInfos.get(reusablePos);
-            if (dyn != null) {
-                return dyn;
-            }
-        }
-        if (basePatternRef != null) {
-            BlockMatcher base = basePatternRef.get(reusablePos);
-            if (base != null) {
-                return base;
-            }
-        }
-        return overrideInfos == null ? null : overrideInfos.get(reusablePos);
-    }
-
-    @Nullable
-    public List<BlockMatcher> getModifierReplacementsAtGridPos(
-            int wx, int wy, int wz, @Nonnull BlockPos.MutableBlockPos reusablePos) {
-        if (modifierReplacements == null || modifierReplacements.isEmpty()) {
-            return null;
-        }
-        reusablePos.setPos(wx, wy - yOffset, wz);
-        return modifierReplacements.get(reusablePos);
+        return basePatternRef.get(reusablePos);
     }
 
     @Nonnull
