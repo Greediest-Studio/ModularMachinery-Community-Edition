@@ -78,7 +78,7 @@ public final class SharedRecipePrototype {
             if (r.stack instanceof ItemRequirementStack) {
                 if (r.io == INPUT) {
                     ItemRequirementStack input = (ItemRequirementStack) r.stack;
-                    if (!input.optional() && !input.isFuel()) inputs++;
+                    if (!input.optional()) inputs++;
                 } else {
                     products++;
                 }
@@ -98,9 +98,6 @@ public final class SharedRecipePrototype {
     private static int collect(
             Object stack, HatchRole side, Set<Key> items, Set<Key> ores, Set<Key> fluids, Set<Key> outputs) {
         if (stack instanceof ItemRequirementStack) {
-            if (((ItemRequirementStack) stack).isFuel()) {
-                return 0;
-            }
             List<ItemRequirementStack> alternatives = ((ItemRequirementStack) stack).alternatives();
             if (!alternatives.isEmpty()) {
                 int mask = 0;

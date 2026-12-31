@@ -24,11 +24,6 @@ final class ItemAllocation {
         }
         int flexible = 0;
         for (int i = 0; i < b.size(); i++) {
-            if (((ItemRequirementStack) b.get(i).stack).isFuel()) {
-                return false;
-            }
-        }
-        for (int i = 0; i < b.size(); i++) {
             if (!b.get(i).selectorTag.isEmpty()) {
                 return true;
             }

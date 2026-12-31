@@ -5,9 +5,6 @@ import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import java.util.Collections;
 import java.util.List;
 import javax.annotation.Nullable;
-import net.minecraft.item.ItemStack;
-import net.minecraft.tileentity.TileEntityFurnace;
-import net.minecraft.util.text.TextFormatting;
 
 public abstract class RecipeJeiEntry<T> {
     public final RecipeRequirement<?, ?, ?> requirement;
@@ -47,14 +44,6 @@ public abstract class RecipeJeiEntry<T> {
 
     public static RecipeJeiEntry<Void> marker(RecipeRequirement<?, ?, ?> req, JeiResourceAdapter<Void> adapter) {
         return simple(req, adapter, Collections.emptyList());
-    }
-
-    public static void addFuelTooltip(final ItemStack ingredient, final List<String> tooltip) {
-        int burn = TileEntityFurnace.getItemBurnTime(ingredient);
-        if (burn > 0) {
-            tooltip.add(TextFormatting.GRAY + JeiNumberFormat.translate("tooltip.machinery.fuel.item", burn));
-        }
-        tooltip.add(JeiNumberFormat.translate("tooltip.machinery.fuel"));
     }
 
     public static void addChanceTooltip(final boolean input, final List<String> tooltip, final float chance) {

@@ -23,7 +23,6 @@ import com.shiver.mmceu.compat.crafttweaker.CraftTweakerDriver;
 import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
 import com.shiver.mmceu.compat.crafttweaker.GeckoModelEventBridge;
 import com.shiver.mmceu.compat.crafttweaker.builder.MachineBuilder;
-import com.shiver.mmceu.compat.crafttweaker.builder.RecipeBuilder;
 import com.shiver.mmceu.compat.crafttweaker.builder.ScriptBuilders;
 import com.shiver.mmceu.compat.crafttweaker.builder.StatedMachineComponentBuilder;
 import com.shiver.mmceu.compat.crafttweaker.controller.MachineController;
@@ -51,7 +50,6 @@ import com.shiver.mmceu.hatch.builtin.BuiltinHatches;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
 import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
-import com.shiver.mmceu.hatch.resource.ItemLedger;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
@@ -765,7 +763,7 @@ public class MaintenanceCompletionTest {
     }
 
     @Test
-    public void task7AdvancedNbtMatcherAndCumulativeFuelWithParallelAndRollback() {
+    public void task7AdvancedNbtMatcher() {
         NBTTagCompound actual = new NBTTagCompound();
         actual.setInteger("tier", 3);
         actual.setDouble("temp", 1250.5);
@@ -804,56 +802,6 @@ public class MaintenanceCompletionTest {
         assertTrue(BuiltinResources.FLUID.reserveInput(fluidReq, 1, Collections.singletonList(fluidStorage), fluidTx));
         fluidTx.commit();
         assertEquals(300, fluidStorage.getTankDirect(0).amount);
-
-        FlatItemStorage fuelBus = new FlatItemStorage(4, 64);
-        fuelBus.setStackInSlot(0, new ItemStack(Items.STICK, 2));
-        fuelBus.setStackInSlot(1, new ItemStack(Blocks.PLANKS, 1));
-        RecipeDefinitionIR fuelRecipe = RecipeBuilder.newBuilder("fuel_test", "fuel_machine", 20)
-                .addFuelItemInput(350)
-                .definition();
-        ItemRequirementStack fuelReq = (ItemRequirementStack) fuelRecipe.requirements.get(0).stack;
-        assertTrue(fuelReq.isFuel());
-        assertEquals(350L, fuelReq.amount());
-
-        ItemLedger ledger = BuiltinResources.ITEM.createLedgerView();
-        BuiltinResources.ITEM.accumulateIntoLedger(fuelBus, ledger);
-        assertEquals(500L, ledger.available(fuelReq));
-        assertEquals(1, BuiltinResources.ITEM.computeMaxInputParallel(fuelReq, 8, ledger));
-
-        TransactionLog tx = new TransactionLog();
-        assertTrue(BuiltinResources.ITEM.reserveInput(fuelReq, 1, Collections.singletonList(fuelBus), tx));
-        tx.commit();
-        assertTrue("2 sticks (200) must be consumed", fuelBus.getSlotDirect(0).isEmpty());
-        assertTrue(
-                "1 plank (300) must be consumed to cover remaining 150 burn",
-                fuelBus.getSlotDirect(1).isEmpty());
-
-        fuelBus.setStackInSlot(0, new ItemStack(Items.STICK, 10));
-        ledger.clear();
-        BuiltinResources.ITEM.accumulateIntoLedger(fuelBus, ledger);
-        ItemRequirementStack fuel300 = ItemRequirementStack.fuel(300);
-        assertEquals(3, BuiltinResources.ITEM.computeMaxInputParallel(fuel300, 4, ledger));
-        tx.clear();
-        assertTrue(BuiltinResources.ITEM.reserveInput(fuel300, 3, Collections.singletonList(fuelBus), tx));
-        tx.commit();
-        assertEquals(1, fuelBus.getSlotDirect(0).getCount());
-
-        fuelBus.setStackInSlot(0, new ItemStack(Items.STICK, 2));
-        fuelBus.setStackInSlot(1, new ItemStack(Blocks.PLANKS, 2));
-        tx.clear();
-        assertTrue(BuiltinResources.ITEM.reserveInput(fuelReq, 1, Collections.singletonList(fuelBus), tx));
-        tx.record(new TransactionLog.Action() {
-            @Override
-            public void commit() {
-                throw new IllegalStateException("forced rollback");
-            }
-
-            @Override
-            public void rollback() {}
-        });
-        assertThrows(IllegalStateException.class, tx::commit);
-        assertEquals(2, fuelBus.getSlotDirect(0).getCount());
-        assertEquals(2, fuelBus.getSlotDirect(1).getCount());
     }
 
     @Test

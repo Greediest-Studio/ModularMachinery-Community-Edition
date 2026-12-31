@@ -6,7 +6,6 @@ import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.recipe.SmartInterfaceRequirement;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
-import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
 import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import java.math.BigInteger;
@@ -36,11 +35,6 @@ public final class RecipeRequirementTips {
         List<String> energyOut = buildEnergyTooltip(recipe, false);
         if (!energyOut.isEmpty()) {
             groups.add(energyOut);
-        }
-
-        List<String> fuelIn = buildFuelTooltip(recipe);
-        if (!fuelIn.isEmpty()) {
-            groups.add(fuelIn);
         }
 
         List<String> smartTips = buildSmartInterfaceTooltip(recipe, definition);
@@ -126,26 +120,6 @@ public final class RecipeRequirementTips {
                     + JeiNumberFormat.translate(
                             "tooltip.machinery.energy.total", JeiNumberFormat.formatNumber(displayTotal), energyType));
         }
-        return tooltip;
-    }
-
-    private static List<String> buildFuelTooltip(CompiledRecipe recipe) {
-        long totalFuelIn = 0L;
-        for (int i = 0; i < recipe.inputCount(); i++) {
-            CompiledRecipe.Bucket bucket = recipe.input(i);
-            for (int j = 0; j < bucket.size(); j++) {
-                RecipeRequirement<?, ?, ?> req = bucket.get(j);
-                if (req.stack instanceof ItemRequirementStack item && item.isFuel()) {
-                    totalFuelIn = saturatedAdd(totalFuelIn, item.amount());
-                }
-            }
-        }
-        if (totalFuelIn <= 0L) {
-            return Collections.emptyList();
-        }
-        List<String> tooltip = new ArrayList<>(2);
-        tooltip.add(JeiNumberFormat.translate("tooltip.machinery.fuel.in"));
-        tooltip.add(JeiNumberFormat.translate("tooltip.machinery.fuel.in.total", totalFuelIn));
         return tooltip;
     }
 

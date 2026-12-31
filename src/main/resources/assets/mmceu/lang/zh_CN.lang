@@ -227,12 +227,6 @@ tooltip.machinery.ingredient_array_output.weight=权重：%s
 tooltip.machinery.catalyst=§a作为催化剂输入（可选输入）。
 tooltip.machinery.catalyst.effect=催化剂效果：
 
-tooltip.machinery.fuel=接受任意燃料。
-tooltip.machinery.fuel.item=燃烧时间：%s
-tooltip.machinery.fuel.in=合计需要的燃料燃烧时间：
-tooltip.machinery.fuel.in.total=%s tick。
-
-
 tooltip.machinery.duration.seconds=加工时间：%.1f 秒
 tooltip.machinery.duration.tick=（%s Tick）
 
@@ -500,7 +494,6 @@ jei.mmceu.threads=最大线程数 %s
 jei.mmceu.serial=不可并行
 jei.mmceu.chance=概率 %s
 jei.mmceu.bounds=每仓剩余量 %s～%s
-jei.mmceu.burn=累计燃烧时间 %s ticks
 jei.mmceu.wear=消耗 %s 点耐久
 jei.mmceu.catalyst=可选催化剂
 jei.mmceu.reuse=可复用（消耗概率 0%%）

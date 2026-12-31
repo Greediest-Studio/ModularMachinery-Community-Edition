@@ -48,13 +48,10 @@ final class AdvancedInputs {
             damage = original.getItemDamage();
         }
 
-        long capacity(int wear, boolean fuel, boolean reusable) {
+        long capacity(int wear, boolean reusable) {
             int count = reusable ? available : this.count;
             if (count == 0) {
                 return 0;
-            }
-            if (fuel) {
-                return (long) count * ItemRequirementStack.burnTime(original);
             }
             if (wear == 0) {
                 return count;
@@ -64,12 +61,9 @@ final class AdvancedInputs {
             return Math.max(1, (max - damage + wear - 1) / wear) + (count - 1L) * ((max + wear - 1) / wear);
         }
 
-        int spend(long amount, int wear, boolean fuel) {
+        int spend(long amount, int wear) {
             int before = count;
-            if (fuel) {
-                int burn = ItemRequirementStack.burnTime(original);
-                count -= (int) ((amount + burn - 1) / burn);
-            } else if (wear == 0) {
+            if (wear == 0) {
                 count -= (int) amount;
             } else {
                 while (amount > 0) {
@@ -220,11 +214,11 @@ final class AdvancedInputs {
                 long target = (long) Math.ceil(remaining * unit - 1e-9);
                 long left = target;
                 for (Slot slot : choice.matches) {
-                    long take = Math.min(left, slot.capacity(choice.wear, cost.isFuel(), reusable));
+                    long take = Math.min(left, slot.capacity(choice.wear, reusable));
                     if (take == 0) {
                         continue;
                     }
-                    int count = reusable ? 0 : slot.spend(take, choice.wear, cost.isFuel());
+                    int count = reusable ? 0 : slot.spend(take, choice.wear);
                     if (tx != null) {
                         ItemStack actual = slot.handler.getStackInSlot(slot.index);
                         if (!ItemStack.areItemStacksEqual(actual, slot.original)) {

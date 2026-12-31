@@ -667,24 +667,6 @@ public class RecipePrimer {
     }
 
     @ZenMethod
-    public RecipePrimer addFuelItemInput(int requiredTotalBurnTime) {
-        if (requiredTotalBurnTime < 0) {
-            throw new IllegalArgumentException("Negative fuel burn time");
-        }
-        requirements.add(new RecipeRequirement<>(
-                ITEM,
-                INPUT,
-                ItemRequirementStack.fuel(requiredTotalBurnTime),
-                false,
-                1,
-                "",
-                false,
-                requiredTotalBurnTime == 0));
-        options.add(new RecipeOptions());
-        return this;
-    }
-
-    @ZenMethod
     public RecipePrimer addIngredientArrayInput(IngredientArrayPrimer ingredientArrayPrimer) {
         return item(ingredientArrayPrimer.input(), INPUT);
     }

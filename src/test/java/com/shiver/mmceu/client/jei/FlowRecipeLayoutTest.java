@@ -226,7 +226,6 @@ public class FlowRecipeLayoutTest {
                         "",
                         true,
                         false))
-                .add(new RecipeRequirement<>(BuiltinResources.ITEM, HatchRole.INPUT, ItemRequirementStack.fuel(7200)))
                 .controls(
                         Collections.emptyMap(),
                         Arrays.asList(
@@ -236,10 +235,9 @@ public class FlowRecipeLayoutTest {
                 .build(types::ordinalOf);
 
         List<List<String>> groups = RecipeRequirementTips.buildRequirementTipGroups(recipe, def);
-        assertEquals(3, groups.size());
+        assertEquals(2, groups.size());
         assertEquals(2, groups.get(0).size()); // Energy in (tick + total)
-        assertEquals(2, groups.get(1).size()); // Fuel in (header + total)
-        assertEquals(Arrays.asList("Heat: 100 - 500 K", "Mode: 3"), groups.get(2));
+        assertEquals(Arrays.asList("Heat: 100 - 500 K", "Mode: 3"), groups.get(1));
         assertEquals(Collections.singletonList("custom.tip"), RecipeRequirementTips.formatRecipeTooltips(recipe));
     }
 

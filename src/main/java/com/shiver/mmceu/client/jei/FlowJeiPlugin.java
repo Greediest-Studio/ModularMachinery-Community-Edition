@@ -114,7 +114,6 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
         jeiHelpers = registry.getJeiHelpers();
         IGuiHelper gui = jeiHelpers.getGuiHelper();
         RecipeLayoutHelper.init(gui);
-        JeiNumberFormat.initializeFuels();
 
         IDrawable previewBackground = gui.createBlankDrawable(184, 220);
         IDrawable previewTabIcon = createPreviewTabIcon(gui);

@@ -227,12 +227,6 @@ tooltip.machinery.ingredient_array_output.weight=Weights: %s
 tooltip.machinery.catalyst=§aAs catalyst input. (optional input)
 tooltip.machinery.catalyst.effect=Catalytic effect:
 
-tooltip.machinery.fuel=Accepts any fuel.
-tooltip.machinery.fuel.item=BurnTime: %s
-tooltip.machinery.fuel.in=Required total Fuel Burntime:
-tooltip.machinery.fuel.in.total=%s ticks.
-
-
 tooltip.machinery.duration.seconds=Processing Time：%.1f Seconds
 tooltip.machinery.duration.tick=(%s Tick)
 
@@ -497,7 +491,6 @@ jei.mmceu.threads=Thread limit %s
 jei.mmceu.serial=No parallel processing
 jei.mmceu.chance=Chance %s
 jei.mmceu.bounds=Remaining per hatch %s–%s
-jei.mmceu.burn=Total burn time %s ticks
 jei.mmceu.wear=Uses %s durability
 jei.mmceu.catalyst=Optional catalyst
 jei.mmceu.reuse=Reusable (0%% consumed)

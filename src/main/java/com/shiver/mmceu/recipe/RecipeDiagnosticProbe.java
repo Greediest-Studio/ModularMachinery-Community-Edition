@@ -322,9 +322,6 @@ public final class RecipeDiagnosticProbe {
 
     private static String describe(RecipeRequirement<?, ?, ?> line) {
         if (line.stack instanceof ItemRequirementStack s) {
-            if (s.isFuel()) {
-                return s.amount() + "t";
-            }
             if (s.item() != null) {
                 return itemStack(s).getTranslationKey() + ".name";
             }

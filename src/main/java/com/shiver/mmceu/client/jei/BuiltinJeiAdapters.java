@@ -207,16 +207,6 @@ public final class BuiltinJeiAdapters {
 
         private static List<IngredientItemStack> buildItemOverlays(
                 RecipeRequirement<?, ?, ?> req, ItemRequirementStack stack) {
-            if (stack.isFuel()) {
-                List<ItemStack> fuels = JeiNumberFormat.getFuelItems();
-                List<IngredientItemStack> out = new ArrayList<>(fuels.size());
-                for (ItemStack fuel : fuels) {
-                    ItemStack copy = fuel.copy();
-                    out.add(new IngredientItemStack(copy, copy.getCount(), copy.getCount(), 1.0F));
-                }
-                return Collections.unmodifiableList(out);
-            }
-
             if (stack.spec != null && stack.spec.ingredientArray) {
                 List<IngredientItemStack> out = new ArrayList<>();
                 for (ItemRequirementStack member : stack.alternatives()) {
@@ -295,9 +285,6 @@ public final class BuiltinJeiAdapters {
             if (isArray) {
                 appendIngredientArrayTooltip(input, tooltip);
             } else {
-                if (stack.isFuel()) {
-                    addFuelTooltip(ingredient, tooltip);
-                }
                 addChanceTooltip(input, tooltip, requirement.chance);
                 if (stack.minAmount() != stack.maxAmount()) {
                     String key = input

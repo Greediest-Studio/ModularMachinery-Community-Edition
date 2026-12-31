@@ -10,7 +10,6 @@ import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
 import com.shiver.mmceu.hatch.resource.FluidLedger;
 import com.shiver.mmceu.hatch.resource.ItemLedger;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
-import com.shiver.mmceu.hatch.resource.ItemResourceType;
 import com.shiver.mmceu.hatch.resource.OreMembership;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers;
@@ -38,30 +37,18 @@ public final class CompiledRecipeBook {
     private final int words;
     private int dynamicModes;
     private int inputTypes;
-    private boolean fuelInputs;
 
     private final boolean[] reusableInputs;
-
-    boolean hasFuelInputs() {
-        return fuelInputs;
-    }
 
     int inputTypes() {
         return inputTypes;
     }
 
-    // Third-party ledgers may be stateful. Fuel checks can invoke mod hooks.
+    // Third-party ledgers may be stateful.
     private static boolean canReuseInputs(CompiledRecipe recipe) {
         if (recipe.hasAdvancedInputs || recipe.hasPreCheckMutator) return false;
         for (int i = 0; i < recipe.inputCount(); i++) {
-            var bucket = recipe.input(i);
-            if (!bucket.type.reusableInputSnapshots()) return false;
-            if (bucket.type instanceof ItemResourceType) {
-                for (int j = 0; j < bucket.size(); j++) {
-                    ItemRequirementStack item = (ItemRequirementStack) bucket.get(j).stack;
-                    if (item.isFuel() && !bucket.get(j).isTriggered()) return false;
-                }
-            }
+            if (!recipe.input(i).type.reusableInputSnapshots()) return false;
         }
         return true;
     }
@@ -224,17 +211,6 @@ public final class CompiledRecipeBook {
                     RecipeRequirement line = b.get(j);
                     if (line.stack instanceof ItemRequirementStack stack) {
                         stack.prepareOreMembership();
-                        if (stack.isFuel()) {
-                            // Fuel has no item key. Only a worker that will actually probe
-                            // it needs burn times frozen on the server thread.
-                            if (!line.optional()
-                                    && !line.isTriggered()
-                                    && !r.hasAdvancedInputs
-                                    && !r.hasPreCheckMutator) {
-                                fuelInputs = true;
-                            }
-                            continue;
-                        }
                     }
                     if (line.optional() || line.isTriggered()) continue;
                     if (!line.indexable || line.zeroable) {
@@ -369,8 +345,6 @@ public final class CompiledRecipeBook {
             });
             if (!indexed[0]) return;
         }
-        // A fuel-only bucket has no searchable key. Other buckets (and other
-        // mandatory items in the same bucket) must still pass their own index.
         set(resourceRequiredMask[ordinal], rank);
         idx.used = true;
     }

@@ -15,8 +15,6 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     private int sourceCount;
     private long[] amounts = new long[4];
     private NBTTagCompound[] tags = new NBTTagCompound[4];
-    private int[] burnTimes = new int[4];
-    private boolean fuelCached;
     private int size;
     private ItemLedger shared;
 
@@ -40,7 +38,6 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         slots = Arrays.copyOf(slots, capacity);
         amounts = Arrays.copyOf(amounts, capacity);
         tags = Arrays.copyOf(tags, capacity);
-        burnTimes = Arrays.copyOf(burnTimes, capacity);
     }
 
     void beginSource() {
@@ -57,44 +54,8 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         slots[size] = slot;
         sourceIds[size] = sourceCount - 1;
         amounts[size] = stack.getCount();
-        fuelCached = false;
-        burnTimes[size] = -1;
         tags[size++] = StackTags.copy(stack.getTagCompound());
         totals.addTo(key, stack.getCount());
-    }
-
-    // Forge may dispatch mod events. Resolve even non-fuels before sharing the snapshot with workers.
-    public void freezeFuelCache() {
-        if (shared != null) shared.freezeFuelCache();
-        if (!fuelCached) {
-            for (int i = 0; i < size; i++) {
-                burnTimeAt(i);
-            }
-            fuelCached = true;
-        }
-    }
-
-    public boolean hasFuelCache() {
-        return fuelCached && (shared == null || shared.hasFuelCache());
-    }
-
-    private int burnTimeAt(int index) {
-        int cached = burnTimes[index];
-        if (cached >= 0) {
-            return cached;
-        }
-        net.minecraft.item.Item item = net.minecraft.item.Item.getItemById(keys[index] >>> 16);
-        if (item == null) {
-            burnTimes[index] = 0;
-            return 0;
-        }
-        ItemStack probe = new ItemStack(item, 1, keys[index] & 0xffff);
-        if (tags[index] != null) {
-            probe.setTagCompound(tags[index].copy());
-        }
-        int computed = ItemRequirementStack.burnTime(probe);
-        burnTimes[index] = computed;
-        return computed;
     }
 
     @Override
@@ -138,7 +99,7 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
 
     public boolean accepts(int index, ItemRequirementStack cost) {
         if (index >= size) return shared.accepts(index - size, cost);
-        return cost.isFuel() ? burnTimeAt(index) > 0 : cost.matches(keys[index], tags[index]);
+        return cost.matches(keys[index], tags[index]);
     }
 
     @Override
@@ -169,21 +130,6 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     }
 
     private long localAmount(ItemRequirementStack cost) {
-        if (cost.isFuel()) {
-            long totalBurn = 0;
-            for (int i = 0; i < size; i++) {
-                if (amounts[i] == 0) {
-                    continue;
-                }
-                int burn = burnTimeAt(i);
-                if (burn <= 0) {
-                    continue;
-                }
-                long add = amounts[i] > Long.MAX_VALUE / burn ? Long.MAX_VALUE : amounts[i] * burn;
-                totalBurn = ResourceAmounts.add(totalBurn, add);
-            }
-            return totalBurn;
-        }
         if (cost.isExact() && !cost.hasTag()) {
             return totals.get(FlatItemStorage.key(cost.item(), cost.meta()));
         }
@@ -210,7 +156,6 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     public void copyLocalTo(ItemLedger other) {
         if (other == this) return;
         copySourcesTo(other);
-        other.fuelCached = fuelCached;
         other.append(this);
     }
 
@@ -221,7 +166,6 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         System.arraycopy(source.keys, 0, keys, size, count);
         System.arraycopy(source.tags, 0, tags, size, count);
         System.arraycopy(source.amounts, 0, amounts, size, count);
-        System.arraycopy(source.burnTimes, 0, burnTimes, size, count);
         if (sourceCount == 0) {
             System.arraycopy(source.sourceIds, 0, sourceIds, size, count);
         } else {
@@ -233,7 +177,6 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         }
         size += count;
         sourceCount += source.sourceCount;
-        fuelCached &= source.fuelCached;
     }
 
     /** Undo a failed or successful probe against the same source, keeping the slot layout and tags. */
@@ -252,33 +195,6 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         if (shared != null) {
             append(shared);
             shared = null;
-        }
-        if (cost.isFuel()) {
-            long neededBurn = ResourceAmounts.required(cost.amount(), parallel);
-            if (neededBurn < 0 || neededBurn > available(cost)) {
-                return false;
-            }
-            for (int i = 0; i < size && neededBurn > 0; i++) {
-                if (amounts[i] == 0) {
-                    continue;
-                }
-                int burn = burnTimeAt(i);
-                if (burn <= 0) {
-                    continue;
-                }
-                long maxItems = neededBurn / burn + (neededBurn % burn == 0 ? 0 : 1);
-                long used = Math.min(amounts[i], maxItems);
-                amounts[i] -= used;
-                long provided = used > Long.MAX_VALUE / burn ? Long.MAX_VALUE : used * burn;
-                neededBurn = Math.max(0L, neededBurn - provided);
-                long left = totals.get(keys[i]) - used;
-                if (left == 0) {
-                    totals.remove(keys[i]);
-                } else {
-                    totals.put(keys[i], left);
-                }
-            }
-            return neededBurn <= 0;
         }
         long needed = ResourceAmounts.required(cost.amount(), parallel);
         if (needed < 0 || needed > available(cost)) {

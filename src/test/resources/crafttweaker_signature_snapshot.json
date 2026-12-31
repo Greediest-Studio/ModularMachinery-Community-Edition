@@ -554,7 +554,6 @@
       "@ZenMethod instance addFluidOutput(crafttweaker.api.liquid.ILiquidStack) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addFluidPerTickInput(crafttweaker.api.liquid.ILiquidStack) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addFluidPerTickOutput(crafttweaker.api.liquid.ILiquidStack) -> mods.modularmachinery.RecipePrimer",
-      "@ZenMethod instance addFuelItemInput(int) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addGasInput(java.lang.String, int) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addGasInput(mekanism.common.integration.crafttweaker.gas.IGasStack) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addGasOutput(java.lang.String, int) -> mods.modularmachinery.RecipePrimer",

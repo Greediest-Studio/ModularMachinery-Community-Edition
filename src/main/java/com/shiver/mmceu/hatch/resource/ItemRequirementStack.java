@@ -11,7 +11,6 @@ import javax.annotation.Nullable;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.tileentity.TileEntityFurnace;
 import net.minecraftforge.oredict.OreDictionary;
 
 public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.RecipeStack<ItemRequirementStack> {
@@ -21,7 +20,6 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
     private final String oreName;
     private volatile OreMembership membership;
     private final List<ItemRequirementStack> alternatives;
-    private final boolean fuel;
     private final long amount;
 
     @Nullable
@@ -33,7 +31,6 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
         tag = source.tag;
         oreName = source.oreName;
         membership = source.membership;
-        fuel = source.fuel;
         alternatives = source.alternatives;
         this.amount = ResourceAmounts.nonNegative(amount);
         this.spec = spec;
@@ -103,7 +100,6 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
         this.tag = StackTags.copy(tag);
         this.amount = ResourceAmounts.nonNegative(amount);
         this.oreName = null;
-        this.fuel = false;
         spec = null;
         alternatives = Collections.emptyList();
     }
@@ -115,7 +111,6 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
         this.oreName = oreName;
         alternatives = Collections.emptyList();
         this.amount = ResourceAmounts.nonNegative(amount);
-        this.fuel = false;
         spec = null;
         item = null;
         meta = OreDictionary.WILDCARD_VALUE;
@@ -127,41 +122,17 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
             throw new IllegalArgumentException("Missing ingredient choices");
         }
         for (ItemRequirementStack choice : choices) {
-            if (!choice.alternatives.isEmpty() || choice.fuel) {
-                throw new IllegalArgumentException("Nested or fuel choices");
+            if (!choice.alternatives.isEmpty()) {
+                throw new IllegalArgumentException("Nested choices");
             }
         }
         alternatives = Collections.unmodifiableList(new ArrayList<>(choices));
         this.amount = ResourceAmounts.nonNegative(amount);
-        this.fuel = false;
         spec = null;
         item = null;
         meta = OreDictionary.WILDCARD_VALUE;
         tag = null;
         oreName = null;
-    }
-
-    private ItemRequirementStack(long requiredTotalBurnTime, boolean fuelMarker) {
-        this.amount = ResourceAmounts.nonNegative(requiredTotalBurnTime);
-        this.fuel = fuelMarker;
-        spec = null;
-        this.item = null;
-        this.meta = OreDictionary.WILDCARD_VALUE;
-        this.tag = null;
-        this.oreName = null;
-        this.alternatives = Collections.emptyList();
-    }
-
-    public static ItemRequirementStack fuel(long requiredTotalBurnTime) {
-        return new ItemRequirementStack(requiredTotalBurnTime, true);
-    }
-
-    public static int burnTime(ItemStack stack) {
-        return stack == null || stack.isEmpty() ? 0 : Math.max(0, TileEntityFurnace.getItemBurnTime(stack));
-    }
-
-    public boolean isFuel() {
-        return fuel;
     }
 
     public List<ItemRequirementStack> alternatives() {
@@ -192,19 +163,16 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
     }
 
     public boolean isExact() {
-        return !fuel && item != null && meta != OreDictionary.WILDCARD_VALUE;
+        return item != null && meta != OreDictionary.WILDCARD_VALUE;
     }
 
     @Override
     public int specificity() {
-        return fuel || item == null ? 0 : !isExact() ? 1 : tag == null ? 2 : 3;
+        return item == null ? 0 : !isExact() ? 1 : tag == null ? 2 : 3;
     }
 
     @Override
     public boolean sameKey(ItemRequirementStack other) {
-        if (fuel || other.fuel) {
-            return fuel && other.fuel;
-        }
         return isExact() && item == other.item && meta == other.meta && Objects.equals(tag, other.tag);
     }
 
@@ -239,24 +207,10 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
         if (stack.isEmpty()) {
             return false;
         }
-        if (fuel) {
-            return burnTime(stack) > 0;
-        }
         return matches(FlatItemStorage.key(stack.getItem(), stack.getMetadata()), stack.getTagCompound());
     }
 
     boolean matches(int key, NBTTagCompound actualTag) {
-        if (fuel) {
-            Item candidate = Item.getItemById(key >>> 16);
-            if (candidate == null) {
-                return false;
-            }
-            ItemStack probe = new ItemStack(candidate, 1, key & 0xffff);
-            if (actualTag != null) {
-                probe.setTagCompound(actualTag);
-            }
-            return burnTime(probe) > 0;
-        }
         if (!alternatives.isEmpty()) {
             for (int i = 0; i < alternatives.size(); i++) {
                 if (alternatives.get(i).matches(key, actualTag)) {

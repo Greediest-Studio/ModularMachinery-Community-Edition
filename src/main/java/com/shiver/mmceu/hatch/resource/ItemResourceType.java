@@ -48,9 +48,6 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
 
     @Override
     public void collectIndexKeys(ItemRequirementStack stack, Consumer<Integer> sink) {
-        if (stack.isFuel()) {
-            return;
-        }
         if (!stack.alternatives().isEmpty()) {
             for (ItemRequirementStack option : stack.alternatives()) {
                 collectIndexKeys(option, sink);
@@ -109,33 +106,6 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
         if (action == null) {
             action = new ItemAction(handler);
             tx.record(action);
-        }
-        if (!output && cost.isFuel()) {
-            long leftBurn = requested;
-            for (int i = 0; i < action.slots.length && leftBurn > 0; i++) {
-                Slot slot = action.slots[i];
-                ItemStack current = slot == null ? peek(handler, i) : slot.kind;
-                int count = slot == null ? current.getCount() : slot.remainingInput;
-                if (count <= 0 || current.isEmpty()) {
-                    continue;
-                }
-                int burn = ItemRequirementStack.burnTime(current);
-                if (burn <= 0) {
-                    continue;
-                }
-                if (slot == null) {
-                    slot = new Slot(handler, i, current);
-                    action.slots[i] = slot;
-                    tx.record(slot);
-                }
-                long itemsNeeded = leftBurn / burn + (leftBurn % burn == 0 ? 0 : 1);
-                int stagedItems = slot.stage(ItemStack.EMPTY, ResourceAmounts.narrow(itemsNeeded), false);
-                if (stagedItems > 0) {
-                    long produced = (long) stagedItems * burn;
-                    leftBurn = Math.max(0L, leftBurn - produced);
-                }
-            }
-            return requested - leftBurn;
         }
         ItemStack product = output ? cost.output(1) : ItemStack.EMPTY;
         long left = requested;
@@ -391,10 +361,6 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
     @Override
     public void writeStack(ByteBuf buf, ItemRequirementStack stack) {
         PacketBufUtil.writeVarLong(buf, stack.amount());
-        if (stack.isFuel()) {
-            buf.writeByte(3);
-            return;
-        }
         if (!stack.alternatives().isEmpty()) {
             buf.writeByte(2);
             PacketBufUtil.writeVarLong(buf, stack.alternatives().size());
@@ -421,9 +387,6 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
     private ItemRequirementStack readStack(ByteBuf buf, boolean allowChoices) {
         long amount = PacketBufUtil.readVarLong(buf);
         int kind = buf.readUnsignedByte();
-        if (kind == 3) {
-            return ItemRequirementStack.fuel(amount);
-        }
         if (kind == 2 && allowChoices) {
             long n = PacketBufUtil.readVarLong(buf);
             if (n < 1 || n > buf.readableBytes() / 2) {

@@ -266,17 +266,14 @@ public final class RecipeInventory {
             else ((FluidLedger) ledger).shareInputs((FluidLedger) suffix);
         }
 
-        private ResourceLedgerView freeze(int i, boolean fuel) {
+        private ResourceLedgerView freeze(int i) {
             int local = shared == null ? -1 : localCounts[i];
-            ResourceLedgerView suffix = local < 0 ? null : shared.freeze(i, fuel);
+            ResourceLedgerView suffix = local < 0 ? null : shared.freeze(i);
             if (local == 0) return suffix;
             ResourceLedgerView copy = frozen[i];
-            if (copy != null
-                    && (local < 0 || frozenShared[i] == suffix)
-                    && !(fuel && copy instanceof ItemLedger items && !items.hasFuelCache())) {
+            if (copy != null && (local < 0 || frozenShared[i] == suffix)) {
                 return copy;
             }
-            if (fuel && balances[i] instanceof ItemLedger items) items.freezeFuelCache();
             ResourceType type = registry.getByOrdinal(i);
             copy = type.createLedgerView();
             if (local > 0) {
@@ -292,10 +289,10 @@ public final class RecipeInventory {
             return copy;
         }
 
-        ResourceLedgerView[] snapshot(int used, boolean fuel) {
+        ResourceLedgerView[] snapshot(int used) {
             ResourceLedgerView[] result = new ResourceLedgerView[balances.length];
             for (int i = 0; i < balances.length; i++) {
-                if ((used & (1 << i)) != 0) result[i] = freeze(i, fuel);
+                if ((used & (1 << i)) != 0) result[i] = freeze(i);
             }
             return result;
         }
@@ -562,13 +559,9 @@ public final class RecipeInventory {
     }
 
     ResourceLedgerView[][] snapshot(int used) {
-        return snapshot(used, true);
-    }
-
-    ResourceLedgerView[][] snapshot(int used, boolean fuel) {
         ResourceLedgerView[][] result = new ResourceLedgerView[scopes.length][];
         for (int g = 0; g < scopes.length; g++) {
-            result[g] = scopes[g].snapshot(used, fuel);
+            result[g] = scopes[g].snapshot(used);
         }
         return result;
     }

@@ -292,7 +292,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
                 int slot,
                 CompiledRecipe cached,
                 long[] extra,
-                CompiledRecipeBook book) {
+                int inputTypes) {
             super(versions);
             this.slot = slot;
             mode = q.mode;
@@ -305,7 +305,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
             ceiling = q.machineLimit;
             revision = q.inventory.revision();
             inventoryKey = q.inventory.identity;
-            groups = cached == null ? q.inventory.snapshot(book.inputTypes(), book.hasFuelInputs()) : null;
+            groups = cached == null ? q.inventory.snapshot(inputTypes) : null;
         }
 
         @Override
@@ -375,13 +375,13 @@ public class CompiledRecipeDriver implements RecipeDriver {
         }
         CompiledRecipeBook.Cache cache = caches.computeIfAbsent(slot, i -> new CompiledRecipeBook.Cache());
         if (extra != null || hasPostChecks()) {
-            return new Input(versions, q, slot, null, extra, book);
+            return new Input(versions, q, slot, null, extra, book.inputTypes());
         }
         CompiledRecipe cached = book.cached(q, cache);
         if (cached == null && !book.dynamic(q.mode) && cache.valid(book, q)) {
             return null;
         }
-        return new Input(versions, q, slot, cached, null, book);
+        return new Input(versions, q, slot, cached, null, book.inputTypes());
     }
 
     @Override

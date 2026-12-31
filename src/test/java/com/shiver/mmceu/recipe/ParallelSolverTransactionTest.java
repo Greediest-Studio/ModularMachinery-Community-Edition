@@ -97,7 +97,7 @@ public class ParallelSolverTransactionTest {
         var book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(r));
         var inv = inventory().add(ITEM, INPUT, "", 0, iron(2)).build();
         var q = query(inv);
-        var snapshot = inv.snapshot(book.inputTypes(), book.hasFuelInputs());
+        var snapshot = inv.snapshot(book.inputTypes());
         var ledger = (ItemLedger) snapshot[0][TYPES.ordinalOf(ITEM)];
         var iron = new ItemStack(Items.IRON_INGOT);
         // Headless Forge does not deliver subscriber events. A lazy worker lookup would see this prematurely.
@@ -585,39 +585,6 @@ public class ParallelSolverTransactionTest {
         table.singleItems().shrinkSlot(0, 1);
         stock.refresh();
         assertNotSame(first, stock.snapshot()[0][item]);
-    }
-
-    @Test
-    public void detachedFuelIsPreparedOnceAndOrdinaryBooksSkipFuelProbes() throws Exception {
-        var input = new FlatItemStorage(2);
-        input.setStackInSlot(0, new ItemStack(Items.STICK, 3));
-        input.setStackInSlot(1, new ItemStack(Items.IRON_INGOT, 7));
-        var inv = inventory().add(ITEM, INPUT, "", 0, input).build();
-        var fuel = ItemRequirementStack.fuel(150);
-        var r = recipe("fuel_snapshot")
-                .add(new RecipeRequirement<>(ITEM, INPUT, fuel))
-                .build(TYPES::ordinalOf);
-        var book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(r));
-        int item = TYPES.ordinalOf(ITEM);
-        var plain = (ItemLedger) inv.snapshot(book.inputTypes(), false)[0][item];
-        assertFalse(plain.hasFuelCache());
-        var snapshot = inv.snapshot(book.inputTypes(), book.hasFuelInputs());
-        var ledger = (ItemLedger) snapshot[0][item];
-        assertNotSame(plain, ledger);
-        assertTrue(ledger.hasFuelCache());
-        assertFalse(plain.hasFuelCache());
-        assertSame(ledger, inv.snapshot()[0][item]);
-        var q = query(inv);
-        var worker = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
-            assertTrue(ledger.accepts(0, fuel));
-            assertFalse(ledger.accepts(1, fuel));
-            assertEquals(300, ledger.available(fuel));
-            return book.shortlist(snapshot, 0, q.modifiers, 8)[0][0];
-        });
-        input.shrinkSlot(0, 2);
-        inv.refresh();
-        assertEquals(1L, worker.get(10, TimeUnit.SECONDS).longValue());
-        assertEquals(0, book.shortlist(inv.snapshot(), 0, q.modifiers, 8)[0][0]);
     }
 
     @Test
@@ -1659,52 +1626,6 @@ public class ParallelSolverTransactionTest {
         checks[0] = 0;
         assertEquals(4, solver.solve(simple, query(onlyLocal)).parallel);
         assertEquals(1, checks[0]);
-    }
-
-    @Test
-    public void fuelDoesNotBypassOtherRequiredKeysOrPreheatDeferredCosts() {
-        var fuel = new RecipeRequirement<>(ITEM, INPUT, ItemRequirementStack.fuel(100), false, 1, "", false, false);
-        var spec = new ItemSpec(null, 1, 1, 0, 1, null, Collections.emptyList(), null, false, false);
-        var diamond =
-                new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Items.DIAMOND, 0, 1).withSpec(spec));
-        var exact = recipe("a_exact").add(fuel).add(diamond).build(TYPES::ordinalOf);
-        var alone = recipe("b_fuel").add(fuel).build(TYPES::ordinalOf);
-        var wet = recipe("c_wet")
-                .add(fuel)
-                .add(water(50))
-                .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Items.STICK, 0, 1).withSpec(spec)))
-                .build(TYPES::ordinalOf);
-        var book = new CompiledRecipeBook(TYPES, MACHINE, Arrays.asList(exact, alone, wet));
-        var items = new FlatItemStorage(2);
-        items.setStackInSlot(0, new ItemStack(Items.STICK, 5));
-        var fluids = tank(0);
-        var inv = inventory()
-                .add(ITEM, INPUT, "", 0, items)
-                .add(FLUID, INPUT, "", 0, fluids)
-                .build();
-        assertTrue(book.hasFuelInputs());
-        assertEquals(2L, book.shortlist(inv.snapshot(), 0, modifiers.resolved(), 1)[0][0]);
-        assertSame(alone, book.find(query(inv), null).recipe);
-        items.setStackInSlot(1, new ItemStack(Items.DIAMOND));
-        fluids.fill(new FluidStack(FluidRegistry.WATER, 50), true);
-        inv.refresh();
-        assertEquals(7L, book.shortlist(inv.snapshot(), 0, modifiers.resolved(), 1)[0][0]);
-
-        var catalyst = new ItemSpec.Catalyst(false, Collections.emptyList(), Collections.emptyList());
-        var optional = new ItemSpec(null, 1, 1, 0, 1, null, Collections.emptyList(), catalyst, false, false);
-        var deferred = recipe("later")
-                .add(fuel.withExecutionOptions(false, 5, false, false))
-                .add(diamond)
-                .build(TYPES::ordinalOf);
-        var extra = recipe("extra")
-                .add(new RecipeRequirement<>(ITEM, INPUT, fuel.stack.withSpec(optional)))
-                .add(diamond)
-                .build(TYPES::ordinalOf);
-        var later = new CompiledRecipeBook(TYPES, MACHINE, Arrays.asList(deferred, extra));
-        assertFalse(later.hasFuelInputs());
-        items.setStackInSlot(1, ItemStack.EMPTY);
-        inv.refresh();
-        assertEquals(0L, later.shortlist(inv.snapshot(later.inputTypes(), false), 0, modifiers.resolved(), 1)[0][0]);
     }
 
     @Test
