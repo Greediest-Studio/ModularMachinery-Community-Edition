@@ -221,4 +221,66 @@ public class PackedStructureScanTest {
         assertTrue(scan.complete());
         assertFalse(scan.failed());
     }
+
+    private static final class BenignChunkSubclass extends Chunk {
+        BenignChunkSubclass(net.minecraft.world.World world, int x, int z) {
+            super(world, x, z);
+        }
+    }
+
+    private static final class OverridingChunkSubclass extends Chunk {
+        OverridingChunkSubclass(net.minecraft.world.World world, int x, int z) {
+            super(world, x, z);
+        }
+
+        @Override
+        public IBlockState getBlockState(int x, int y, int z) {
+            return Blocks.DIAMOND_BLOCK.getDefaultState();
+        }
+    }
+
+    @Test
+    public void packedSectionSupportsBenignChunkSubclassesAndRejectsOverridingOnes() {
+        BenignChunkSubclass benign = new BenignChunkSubclass(world, 0, 0);
+        benign.setBlockState(new net.minecraft.util.math.BlockPos(1, 16, 1), stone);
+        assertNotNull(com.shiver.mmceu.core.PackedBlockSection.open(benign, 1));
+
+        OverridingChunkSubclass overriding = new OverridingChunkSubclass(world, 0, 0);
+        overriding.setBlockState(new net.minecraft.util.math.BlockPos(1, 16, 1), stone);
+        assertNull(com.shiver.mmceu.core.PackedBlockSection.open(overriding, 1));
+
+        com.shiver.mmceu.core.PackedBlockSection reusable = new com.shiver.mmceu.core.PackedBlockSection();
+        assertTrue(reusable.bind(benign, 1));
+        assertSame(
+                stone,
+                reusable.state(
+                        reusable.idAt(com.shiver.mmceu.structure.compiled.StructureSection.localIndex(1, 16, 1))));
+        assertFalse(reusable.bind(overriding, 1));
+    }
+
+    @Test
+    public void sectionViewCachesMultipleMatchersAlternatingOnSameBlockId() {
+        LoadedChunkWorld loaded = new LoadedChunkWorld();
+        int n = 0;
+        for (net.minecraft.block.Block block : net.minecraft.block.Block.REGISTRY) {
+            for (IBlockState state : block.getBlockState().getValidStates()) {
+                loaded.put(n & 15, 24 + (n >> 8), (n >> 4) & 15, state);
+                if (++n >= 20) break;
+            }
+            if (n >= 20) break;
+        }
+        BlockMatcher m1 = BlockMatcher.of(stone).or(BlockMatcher.of(Blocks.GOLD_BLOCK.getDefaultState()));
+        BlockMatcher m2 = BlockMatcher.of(stone).or(BlockMatcher.of(Blocks.IRON_BLOCK.getDefaultState()));
+        StructureBlueprint.Builder b = StructureBlueprint.builder();
+        for (int x = 1; x <= 14; x++) {
+            b.place(x, 0, 0, (x & 1) == 0 ? m1 : m2);
+            loaded.put(x, 16, 0, stone);
+        }
+        CompiledStructure layout = CompiledStructure.compile(b.build(), EnumFacing.NORTH);
+        SlicedScanSession scan = new SlicedScanSession(
+                new WorldStructureIndexAndValidatorTest.Host(layout, 0, 16, 0, StructureState.UNFORMED), false);
+        scan.advance(new WorldStructureAccess(loaded), new ScanBudget(64, () -> 0L));
+        assertTrue(scan.complete());
+        assertFalse(scan.failed());
+    }
 }

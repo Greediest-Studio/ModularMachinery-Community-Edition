@@ -250,4 +250,60 @@ public class GasResourceTypeTest {
         storage.drain(b, 40, true);
         assertFalse(storage.canDrawGas(null, b));
     }
+
+    @Test
+    public void sharedGasLedgerComposesAcrossIsolatedScopesAndIndexesByPresentKeys() {
+        ResourceTypeRegistry types = new ResourceTypeRegistry();
+        com.shiver.mmceu.hatch.resource.BuiltinResources.registerAll(types);
+        types.register(TYPE);
+        FlatGasStorage shared = new FlatGasStorage(2, 1000);
+        shared.fill(a, 500, true);
+        FlatGasStorage local1 = new FlatGasStorage(1, 1000);
+        local1.fill(b, 100, true);
+        FlatGasStorage local2 = new FlatGasStorage(1, 1000);
+        local2.fill(a, 200, true);
+        GasLedger sharedLedger = TYPE.createLedgerView();
+        TYPE.accumulateIntoLedger(shared, sharedLedger);
+        GasLedger localLedger = TYPE.createLedgerView();
+        TYPE.accumulateIntoLedger(local2, localLedger);
+        localLedger.shareInputs(sharedLedger);
+        assertSame(sharedLedger, localLedger.sharedInputs());
+        assertEquals(700, localLedger.available(a));
+        assertEquals(1, localLedger.localKeyCount());
+        assertSame(a, localLedger.localKey(0));
+        GasLedger scratch = TYPE.createLedgerView();
+        localLedger.copyResidualsTo(scratch);
+        assertTrue(scratch.tryDeduct(new GasRequirementStack(a, 600), 1));
+        assertEquals(100, scratch.available(a));
+        assertEquals(500, sharedLedger.available(a));
+
+        com.shiver.mmceu.recipe.RecipeInventory inv = new com.shiver.mmceu.recipe.RecipeInventory.Builder(types)
+                .add(TYPE, HatchRole.INPUT, "", 0, shared)
+                .add(TYPE, HatchRole.INPUT, "", 1, local1)
+                .add(TYPE, HatchRole.INPUT, "", 2, local2)
+                .build();
+
+        ResourceLocation machine = new ResourceLocation("mmceu:gas_test");
+        var recipeA = new com.shiver.mmceu.api.recipe.CompiledRecipe.Builder(
+                        machine, new ResourceLocation("mmceu:need_a"))
+                .add(new com.shiver.mmceu.api.recipe.RecipeRequirement<>(
+                        TYPE, HatchRole.INPUT, new GasRequirementStack(a, 600)))
+                .build(types::ordinalOf);
+        var recipeB = new com.shiver.mmceu.api.recipe.CompiledRecipe.Builder(
+                        machine, new ResourceLocation("mmceu:need_b"))
+                .add(new com.shiver.mmceu.api.recipe.RecipeRequirement<>(
+                        TYPE, HatchRole.INPUT, new GasRequirementStack(b, 50)))
+                .build(types::ordinalOf);
+        var book = new com.shiver.mmceu.recipe.CompiledRecipeBook(types, machine, Arrays.asList(recipeA, recipeB));
+        var modifiers = new com.shiver.mmceu.machine.component.ModifierLedger(types.size(), () -> {});
+        var q = new com.shiver.mmceu.recipe.RecipeQuery(
+                inv, 0, 0, modifiers.resolved(), 10, false, com.shiver.mmceu.api.recipe.ConditionContext.EMPTY);
+        var match = book.find(q, null);
+        assertNotNull(match);
+        assertEquals(new ResourceLocation("mmceu:need_a"), match.recipe.id);
+        assertEquals(2, match.group);
+        assertTrue(match.execution().start());
+        assertEquals(0, local2.stored(a));
+        assertEquals(100, shared.stored(a));
+    }
 }

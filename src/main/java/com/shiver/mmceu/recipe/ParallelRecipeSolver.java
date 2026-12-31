@@ -11,6 +11,7 @@ import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.resource.EnergyLedger;
 import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
 import com.shiver.mmceu.hatch.resource.EnergyResourceType;
+import com.shiver.mmceu.hatch.resource.FluidLedger;
 import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
 import com.shiver.mmceu.hatch.resource.FluidResourceType;
 import com.shiver.mmceu.hatch.resource.ItemLedger;
@@ -146,7 +147,7 @@ public final class ParallelRecipeSolver {
     }
 
     // Match the initial input probe, including truncation of per-tick energy before duration scaling.
-    private static boolean requiresEnergy(Bucket bucket, ResolvedModifiers modifiers) {
+    private static boolean requiresInput(Bucket bucket, ResolvedModifiers modifiers) {
         double factor = modifiers.input(bucket.ordinal);
         if (factor <= 0) return false;
         double add = 0;
@@ -156,7 +157,12 @@ public final class ParallelRecipeSolver {
         }
         for (int i = 0; i < bucket.size(); i++) {
             var line = bucket.get(i);
-            if (!line.isTriggered() && amount(line, factor, 1, line.amountAdd + add) > 0) return true;
+            if (line.optional() || line.isTriggered()) continue;
+            if (!(line.stack instanceof RecipeStack)) {
+                if (!line.zeroable) return true;
+                continue;
+            }
+            if (amount(line, factor, 1, line.amountAdd + add) > 0) return true;
         }
         return false;
     }
@@ -177,10 +183,13 @@ public final class ParallelRecipeSolver {
             for (int i = 0; i < recipe.inputCount(); i++) {
                 Bucket bucket = recipe.input(i);
                 int mask = 1 << bucket.ordinal;
-                if ((shared & mask) != 0) localFirst = true;
-                if (bucket.type instanceof EnergyResourceType) {
-                    required = requiresEnergy(bucket, query.modifiers) ? required | mask : required & ~mask;
-                }
+                boolean needed = (query.modifiers.potentiallyFreeInputMask & mask) != 0
+                                || bucket.type instanceof EnergyResourceType
+                                || !query.modifiers.adjustments.isEmpty()
+                        ? requiresInput(bucket, query.modifiers)
+                        : (required & mask) != 0;
+                required = needed ? required | mask : required & ~mask;
+                if (needed && (shared & mask) != 0) localFirst = true;
             }
         }
         // One candidate mask per group. Keep the global local-before-shared tie break.
@@ -478,6 +487,8 @@ public final class ParallelRecipeSolver {
                     int mid = low + ((high - low + 1) >>> 1);
                     if (remaining instanceof ItemLedger items) {
                         items.restoreAmounts((ItemLedger) ledger);
+                    } else if (remaining instanceof FluidLedger fluids) {
+                        fluids.restoreAmounts((FluidLedger) ledger);
                     } else {
                         ledger.copyResidualsTo(remaining);
                     }

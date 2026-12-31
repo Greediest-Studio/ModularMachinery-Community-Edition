@@ -6,6 +6,40 @@ import java.util.IdentityHashMap;
 public abstract class BaseLedger<K, S> implements ResourceLedgerView<K, S> {
     private Object first;
     private IdentityHashMap<Object, Boolean> others;
+    private boolean sharedSource;
+
+    public final boolean isSharedSource() {
+        return sharedSource;
+    }
+
+    public final void markSharedSource() {
+        sharedSource = true;
+    }
+
+    public boolean supportsSharedInputs() {
+        return false;
+    }
+
+    public BaseLedger<K, S> sharedInputs() {
+        return null;
+    }
+
+    public void shareInputs(BaseLedger<K, S> suffix) {
+        throw new UnsupportedOperationException(getClass().getName() + " does not support shared inputs");
+    }
+
+    public void copyLocalTo(BaseLedger<K, S> target) {
+        throw new UnsupportedOperationException(getClass().getName() + " does not support local copy");
+    }
+
+    /** Number of distinct positive local keys (excluding shared suffix), or -1 if not supported. */
+    public int localKeyCount() {
+        return -1;
+    }
+
+    public K localKey(int index) {
+        throw new UnsupportedOperationException(getClass().getName() + " does not expose indexed local keys");
+    }
 
     protected final boolean include(Object handler) {
         if (first == handler) return false;

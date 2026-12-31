@@ -9,6 +9,7 @@ import com.shiver.mmceu.structure.compiled.StructureVisualUpdates;
 import com.shiver.mmceu.structure.spec.StructureOffset;
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntIterator;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayDeque;
@@ -28,10 +29,14 @@ public final class WorldStructureIndex {
     private ArrayDeque<Registration> ready = new ArrayDeque<>();
     private ArrayDeque<Registration> continuations = new ArrayDeque<>();
     private boolean resuming;
-    private int nbtUsers;
+    private final Long2IntOpenHashMap nbtSections = new Long2IntOpenHashMap();
 
     boolean watchesTileNbt() {
-        return nbtUsers != 0;
+        return !nbtSections.isEmpty();
+    }
+
+    boolean watchesTileNbt(int x, int y, int z) {
+        return !nbtSections.isEmpty() && nbtSections.containsKey(packSection(x >> 4, y >> 4, z >> 4));
     }
 
     public static long packSection(int cx, int cy, int cz) {
@@ -114,6 +119,13 @@ public final class WorldStructureIndex {
         int ox = host.originX(), oy = host.originY(), oz = host.originZ();
         LongOpenHashSet keys = new LongOpenHashSet(c.relativeSectionCount());
         LongOpenHashSet chunks = new LongOpenHashSet();
+        LongOpenHashSet nbtKeys = c.requiresTileNbt ? new LongOpenHashSet() : null;
+        if (nbtKeys != null) {
+            for (int i = 0; i < c.nbtCellCount(); i++) {
+                net.minecraft.util.math.BlockPos p = c.nbtCell(i);
+                nbtKeys.add(packSection((ox + p.getX()) >> 4, (oy + p.getY()) >> 4, (oz + p.getZ()) >> 4));
+            }
+        }
         for (int i = 0; i < c.sectionCount(); i++) {
             StructureSection s = c.section(i);
             int x = ox + s.offsetX, y = oy + s.offsetY, z = oz + s.offsetZ;
@@ -151,6 +163,15 @@ public final class WorldStructureIndex {
                         (oy + StructureOffset.y(key)) >> 4,
                         (oz + StructureOffset.z(key)) >> 4));
             }
+            if (nbtKeys != null && lookup.nbtCells != null) {
+                for (IntIterator it = lookup.nbtCells.iterator(); it.hasNext(); ) {
+                    int key = it.nextInt();
+                    nbtKeys.add(packSection(
+                            (ox + StructureOffset.x(key)) >> 4,
+                            (oy + StructureOffset.y(key)) >> 4,
+                            (oz + StructureOffset.z(key)) >> 4));
+                }
+            }
         }
         for (it.unimi.dsi.fastutil.longs.LongIterator it = keys.iterator(); it.hasNext(); ) {
             long key = it.nextLong();
@@ -158,22 +179,32 @@ public final class WorldStructureIndex {
         }
         long[] required = chunks.toLongArray();
         for (int i = 0; i < c.modifierCount(); i++) {
-            for (net.minecraft.util.math.BlockPos p : c.modifier(i).cells.keySet()) {
-                int cx = (ox + p.getX()) >> 4, cz = (oz + p.getZ()) >> 4;
-                keys.add(packSection(cx, (oy + p.getY()) >> 4, cz));
+            for (var entry : c.modifier(i).cells.entrySet()) {
+                net.minecraft.util.math.BlockPos p = entry.getKey();
+                int cx = (ox + p.getX()) >> 4, cy = (oy + p.getY()) >> 4, cz = (oz + p.getZ()) >> 4;
+                long sectionKey = packSection(cx, cy, cz);
+                keys.add(sectionKey);
                 chunks.add(packChunk(cx, cz));
+                if (nbtKeys != null && entry.getValue().requiresTileNbt()) {
+                    nbtKeys.add(sectionKey);
+                }
             }
         }
         Registration r = new Registration(host, keys.toLongArray(), required, lookup);
         r.watchedChunks = c.modifierCount() == 0 ? required : chunks.toLongArray();
+        r.nbtSections = nbtKeys == null || nbtKeys.isEmpty() ? null : nbtKeys.toLongArray();
         for (long key : r.sections) {
             add(sections, key, host);
         }
         for (long key : r.watchedChunks) {
             add(columns, key, host);
         }
+        if (r.nbtSections != null) {
+            for (long key : r.nbtSections) {
+                nbtSections.addTo(key, 1);
+            }
+        }
         registrations.put(host, r);
-        if (c.requiresTileNbt) nbtUsers++;
         if (host.structureState() == StructureState.UNFORMED) {
             enqueue(r);
         }
@@ -184,7 +215,13 @@ public final class WorldStructureIndex {
         if (r == null) {
             return;
         }
-        if (r.structure.requiresTileNbt) nbtUsers--;
+        if (r.nbtSections != null) {
+            for (long key : r.nbtSections) {
+                if (nbtSections.addTo(key, -1) == 1) {
+                    nbtSections.remove(key);
+                }
+            }
+        }
         if (r.queued && !pending.remove(r) && !ready.remove(r)) continuations.remove(r);
         for (long key : r.sections) {
             remove(sections, key, host);
@@ -206,7 +243,7 @@ public final class WorldStructureIndex {
         columns.clear();
         lookups.clear();
         registrations.clear();
-        nbtUsers = 0;
+        nbtSections.clear();
     }
 
     @SuppressWarnings("unchecked")
@@ -260,8 +297,8 @@ public final class WorldStructureIndex {
         }
         Registration r = ready.removeFirst();
         r.queued = false;
-        // A callback may have replaced an unfinished scan with a fresh request.
-        if (resuming && r.scan == null) {
+        // A callback may have replaced an unfinished scan or retry with a fresh request.
+        if (resuming && r.scan == null && r.retryCell == null) {
             if (r.missing == null) enqueue(r);
             return null;
         }
@@ -272,7 +309,7 @@ public final class WorldStructureIndex {
         final StructureControllerHost<CompiledStructure> host;
         final CompiledStructure structure;
         final long[] sections, chunks;
-        long[] watchedChunks;
+        long[] watchedChunks, nbtSections;
 
         boolean required(long chunk) {
             if (chunks == watchedChunks) {
@@ -289,7 +326,8 @@ public final class WorldStructureIndex {
         final DynamicLookup lookup;
         LongOpenHashSet missing;
         SlicedScanSession scan;
-        FailedCell failedCell;
+        FailedCell failedCell, retryCell;
+        com.shiver.mmceu.api.structure.MatchFailure retryHeadFailure;
         int[] directions;
         java.util.Map<java.util.UUID, java.util.function.Consumer<com.shiver.mmceu.api.structure.StructureDiagnostic>>
                 requests;

@@ -48,6 +48,7 @@ public final class CompiledStructure {
     private final StructureSection[] sections, occupied;
     private final int[] covered;
     final BlockPos[] stated, colorable;
+    private final BlockPos[] nbtCells;
 
     public int colorableCount() {
         return colorable.length;
@@ -55,6 +56,14 @@ public final class CompiledStructure {
 
     public BlockPos colorable(int i) {
         return colorable[i];
+    }
+
+    public int nbtCellCount() {
+        return nbtCells.length;
+    }
+
+    public BlockPos nbtCell(int i) {
+        return nbtCells[i];
     }
 
     private final boolean statedSlices, colorableSlices;
@@ -149,11 +158,13 @@ public final class CompiledStructure {
         Bounds bounds = new Bounds();
         boolean[] stateOnly = new boolean[palette.length];
         boolean[] component = new boolean[palette.length];
+        boolean[] needsNbt = new boolean[palette.length];
         boolean onlyStates = source.patterns.isEmpty();
         for (int i = 0; i < palette.length; i++) {
-            nbt |= palette[i].requiresTileNbt();
+            needsNbt[i] = palette[i].requiresTileNbt();
+            nbt |= needsNbt[i];
             component[i] = palette[i].acceptsStatedComponent();
-            stateOnly[i] = !palette[i].hasPredicate() && !palette[i].requiresTileNbt() && !component[i];
+            stateOnly[i] = !palette[i].hasPredicate() && !needsNbt[i] && !component[i];
             onlyStates &= stateOnly[i];
         }
         requiresTileNbt = nbt;
@@ -162,21 +173,26 @@ public final class CompiledStructure {
         for (int i = 0; i < palette.length; i++) {
             canColor[i] = palette[i].acceptsColorable();
         }
-        List<BlockPos> offsets = new ArrayList<>(), colors = new ArrayList<>();
+        List<BlockPos> offsets = new ArrayList<>(), colors = new ArrayList<>(), nbtOffsets = new ArrayList<>();
         for (int i = 0; i < core.size(); i++) {
             int x = core.x(i), z = core.z(i);
-            bounds.include(rotation.x(x, z), core.y(i), rotation.z(x, z));
+            int rx = rotation.x(x, z), ry = core.y(i), rz = rotation.z(x, z);
+            bounds.include(rx, ry, rz);
             int id = remap[0][core.paletteIndex(i)];
             if (canColor[id]) {
-                colors.add(new BlockPos(rotation.x(x, z), core.y(i), rotation.z(x, z)));
+                colors.add(new BlockPos(rx, ry, rz));
             }
             if (component[id]) {
-                offsets.add(new BlockPos(rotation.x(x, z), core.y(i), rotation.z(x, z)));
+                offsets.add(new BlockPos(rx, ry, rz));
+            }
+            if (needsNbt[id]) {
+                nbtOffsets.add(new BlockPos(rx, ry, rz));
             }
         }
         dynamicPatterns = new CompiledDynamicPattern[source.patterns.size()];
         stated = offsets.toArray(new BlockPos[0]);
         colorable = colors.toArray(new BlockPos[0]);
+        nbtCells = nbtOffsets.toArray(new BlockPos[0]);
         boolean dynamicComponents = false, dynamicColors = false;
         int count = totalBlockCount;
         for (int i = 0; i < dynamicPatterns.length; i++) {

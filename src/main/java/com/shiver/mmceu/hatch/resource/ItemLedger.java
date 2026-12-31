@@ -10,6 +10,8 @@ import net.minecraftforge.oredict.OreDictionary;
 
 public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> {
     private final Int2LongOpenHashMap totals = new Int2LongOpenHashMap(4);
+    private int[] uniqueKeys = new int[4];
+    private int uniqueCount;
     private int[] keys = new int[4];
     private int[] sourceIds = new int[4], slots = new int[4];
     private int sourceCount;
@@ -18,14 +20,37 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     private int size;
     private ItemLedger shared;
 
+    @Override
+    public boolean supportsSharedInputs() {
+        return true;
+    }
+
     /** Local handlers precede the disjoint shared handlers. Never mutate the shared balance on a debit. */
     public void shareInputs(ItemLedger inputs) {
         if (inputs == this || inputs.shared != null) throw new IllegalArgumentException("Nested shared ledger");
         shared = inputs;
     }
 
+    @Override
+    public void shareInputs(BaseLedger<Integer, ItemRequirementStack> suffix) {
+        shareInputs((ItemLedger) suffix);
+    }
+
+    @Override
     public ItemLedger sharedInputs() {
         return shared;
+    }
+
+    @Override
+    public void copyLocalTo(BaseLedger<Integer, ItemRequirementStack> target) {
+        copyLocalTo((ItemLedger) target);
+    }
+
+    private void recordKey(int key) {
+        if (uniqueCount == uniqueKeys.length) {
+            uniqueKeys = Arrays.copyOf(uniqueKeys, uniqueKeys.length * 2);
+        }
+        uniqueKeys[uniqueCount++] = key;
     }
 
     private void ensure(int length) {
@@ -55,13 +80,16 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         sourceIds[size] = sourceCount - 1;
         amounts[size] = stack.getCount();
         tags[size++] = StackTags.copy(stack.getTagCompound());
-        totals.addTo(key, stack.getCount());
+        if (totals.addTo(key, stack.getCount()) == 0) {
+            recordKey(key);
+        }
     }
 
     @Override
     public void clear() {
         super.clear();
         totals.clear();
+        uniqueCount = 0;
         Arrays.fill(tags, 0, size, null);
         size = 0;
         sourceCount = 0;
@@ -75,6 +103,14 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
 
     public it.unimi.dsi.fastutil.ints.IntIterator localKeys() {
         return totals.keySet().iterator();
+    }
+
+    public int localKeyCount() {
+        return uniqueCount;
+    }
+
+    public int localKeyAt(int index) {
+        return uniqueKeys[index];
     }
 
     public int entryCount() {
@@ -148,18 +184,19 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
             return;
         }
         ItemLedger other = (ItemLedger) scratch;
-        copyLocalTo(other);
-        if (shared != null) other.append(shared);
+        copySourcesTo(other);
+        other.append(this, false);
+        if (shared != null) other.append(shared, false);
     }
 
     /** Copies only the local entries. The inventory attaches the same frozen shared ledger to every group. */
     public void copyLocalTo(ItemLedger other) {
         if (other == this) return;
         copySourcesTo(other);
-        other.append(this);
+        other.append(this, true);
     }
 
-    private void append(ItemLedger source) {
+    private void append(ItemLedger source, boolean copyKeys) {
         int count = source.size;
         ensure(size + count);
         System.arraycopy(source.slots, 0, slots, size, count);
@@ -171,9 +208,26 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         } else {
             for (int i = 0; i < count; i++) sourceIds[size + i] = sourceCount + source.sourceIds[i];
         }
-        for (var entries = source.totals.int2LongEntrySet().fastIterator(); entries.hasNext(); ) {
-            var entry = entries.next();
-            totals.addTo(entry.getIntKey(), entry.getLongValue());
+        if (totals.isEmpty()) {
+            if (copyKeys && source.uniqueCount > 0) {
+                if (uniqueKeys.length < source.uniqueCount) {
+                    uniqueKeys = new int[source.uniqueCount];
+                }
+                System.arraycopy(source.uniqueKeys, 0, uniqueKeys, 0, source.uniqueCount);
+                uniqueCount = source.uniqueCount;
+            }
+            for (var entries = source.totals.int2LongEntrySet().fastIterator(); entries.hasNext(); ) {
+                var entry = entries.next();
+                totals.put(entry.getIntKey(), entry.getLongValue());
+            }
+        } else {
+            for (var entries = source.totals.int2LongEntrySet().fastIterator(); entries.hasNext(); ) {
+                var entry = entries.next();
+                int key = entry.getIntKey();
+                if (totals.addTo(key, entry.getLongValue()) == 0 && copyKeys) {
+                    recordKey(key);
+                }
+            }
         }
         size += count;
         sourceCount += source.sourceCount;
@@ -193,7 +247,7 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     @Override
     public boolean tryDeduct(ItemRequirementStack cost, int parallel) {
         if (shared != null) {
-            append(shared);
+            append(shared, false);
             shared = null;
         }
         long needed = ResourceAmounts.required(cost.amount(), parallel);

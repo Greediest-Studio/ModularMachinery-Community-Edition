@@ -61,7 +61,7 @@ public final class StructureVisualUpdates {
         submit(structure, world, origin, repeats, directions, components, reset, false, action);
     }
 
-    void submit(
+    public void submit(
             CompiledStructure structure,
             StructureAccess world,
             BlockPos origin,
@@ -85,11 +85,22 @@ public final class StructureVisualUpdates {
                     || !Arrays.equals(job.repeats, repeats)
                     || !Arrays.equals(job.directions, directions)) continue;
             if (transition && job.reset != reset && job.world == world) {
-                next.limit = Math.max(job.visited, job.reverseLimit);
+                // Re-applying casing colors after re-formation cannot skip cells beyond job.visited
+                // because casings may have been replaced while unformed, but preserve job.limit
+                // as reverseLimit so an immediate re-break still clears any previously dyed tail.
+                if (components || reset) {
+                    next.limit = Math.max(job.visited, job.reverseLimit);
+                }
                 next.reverseLimit = job.limit;
             }
             it.remove();
         }
+        if (next.limit == 0) {
+            if (queue.isEmpty()) pending.remove(key);
+            return;
+        }
+        int batch = components ? 8 : 16;
+        next.checkStride = next.estimateCells() <= batch ? batch + 1 : 1;
         queue.addLast(next);
         if (standalone && !draining) {
             while (!pending.isEmpty()) tick();
@@ -172,8 +183,9 @@ public final class StructureVisualUpdates {
     }
 
     private int drain(int limit) {
-        long start = clock.getAsLong(), previous = start;
-        int used = 0, nextCheck = 1;
+        long start = clock.getAsLong(), previous = start, lastTime = start;
+        int used = 0, nextCheck = Integer.MAX_VALUE;
+        boolean sampled = false;
         draining = true;
         try {
             while (!pending.isEmpty() && used < limit) {
@@ -192,17 +204,22 @@ public final class StructureVisualUpdates {
                         queue.removeFirst();
                         continue;
                     }
+                    sampled = false;
+                    nextCheck = Math.min(nextCheck, used + job.checkStride);
                     spentWork += cost;
                     used++;
-                    // Check the first cell immediately. Batch cheap reads, but shorten the
-                    // next batch when a chunk lookup or a state change proves expensive.
+                    // Probe new or slow jobs immediately, and keep the learned batch size across ticks.
                     if (used >= nextCheck) {
                         long now = clock.getAsLong();
+                        lastTime = now;
+                        sampled = true;
+                        int stride = now - previous >= 250_000L ? 1 : job.components ? 8 : 16;
+                        job.checkStride = stride;
                         if (spentNanos + (now - start) >= NANOS_PER_TICK) {
                             limit = used;
                             break;
                         }
-                        nextCheck = used + (now - previous >= 250_000L ? 1 : job.components ? 8 : 16);
+                        nextCheck = used + stride;
                         previous = now;
                     }
                 }
@@ -210,7 +227,9 @@ public final class StructureVisualUpdates {
                 if (pending.remove(origin, queue) && !queue.isEmpty()) pending.put(origin, queue);
             }
         } finally {
-            spentNanos += clock.getAsLong() - start;
+            if (used != 0) {
+                spentNanos += (sampled ? lastTime : clock.getAsLong()) - start;
+            }
             draining = false;
         }
         return used;
@@ -227,6 +246,7 @@ public final class StructureVisualUpdates {
         // Keeping both bounds preserves outstanding work through ON -> OFF -> ON.
         private long limit = Long.MAX_VALUE, reverseLimit = Long.MAX_VALUE, visited;
         private int fixed, pattern, segment, cell;
+        private int checkStride = 1;
 
         Update(
                 CompiledStructure structure,
@@ -245,6 +265,24 @@ public final class StructureVisualUpdates {
             this.components = components;
             this.reset = reset;
             this.action = action;
+        }
+
+        private long estimateCells() {
+            long total = (components ? structure.stated : structure.colorable).length;
+            if (total >= limit) return limit;
+            int patterns = Math.min(repeats.length, structure.dynamicPatternCount());
+            for (int p = 0; p < patterns; p++) {
+                CompiledDynamicPattern path =
+                        structure.dynamicPattern(p).direction(directions == null ? 0 : directions[p]);
+                int count = repeats[p];
+                int body = components ? path.slice.stated.length : path.slice.colorableCount();
+                total += (long) count * body;
+                if (path.end != null) {
+                    total += components ? path.end.stated.length : path.end.colorableCount();
+                }
+                if (total >= limit) return limit;
+            }
+            return total;
         }
 
         boolean step() {

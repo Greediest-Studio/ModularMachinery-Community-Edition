@@ -13,6 +13,7 @@ import io.netty.buffer.ByteBuf;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -353,25 +354,89 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
     private static final class Ledger extends BaseLedger<String, Cost> {
         private final Map<String, LongArrayList> balances = new HashMap<>();
         private final Map<String, LongArrayList> floors = new HashMap<>();
-        private final boolean detector, threshold;
+        private final boolean detector, threshold, composable;
         private final Set<Object> sampled = new HashSet<>();
+        private String[] uniqueKeys = new String[4];
+        private int uniqueCount;
+        private Ledger shared;
 
-        Ledger(boolean detector, boolean threshold) {
+        Ledger(boolean detector, boolean threshold, boolean composable) {
             this.threshold = threshold;
             this.detector = detector;
+            this.composable = composable;
+        }
+
+        @Override
+        public boolean supportsSharedInputs() {
+            return composable;
+        }
+
+        @Override
+        public Ledger sharedInputs() {
+            return shared;
+        }
+
+        @Override
+        public void shareInputs(BaseLedger<String, Cost> suffix) {
+            if (!composable) {
+                throw new UnsupportedOperationException("Shared world magic ledger is not composable");
+            }
+            Ledger inputs = (Ledger) suffix;
+            if (inputs == this || inputs.shared != null) {
+                throw new IllegalArgumentException("Nested shared ledger");
+            }
+            shared = inputs;
+        }
+
+        @Override
+        public void copyLocalTo(BaseLedger<String, Cost> target) {
+            Ledger copy = (Ledger) target;
+            if (copy == this) return;
+            copySourcesTo(copy);
+            copy.append(this, true);
+        }
+
+        private void recordKey(String key) {
+            if (uniqueCount == uniqueKeys.length) {
+                uniqueKeys = Arrays.copyOf(uniqueKeys, uniqueKeys.length * 2);
+            }
+            uniqueKeys[uniqueCount++] = key;
+        }
+
+        private void recordKeyUnique(String key) {
+            for (int i = 0; i < uniqueCount; i++) {
+                if (uniqueKeys[i].equals(key)) return;
+            }
+            recordKey(key);
+        }
+
+        @Override
+        public int localKeyCount() {
+            return uniqueCount;
+        }
+
+        @Override
+        public String localKey(int index) {
+            return uniqueKeys[index];
         }
 
         void add(MagicBuffer handler) {
-            Object shared = handler.sharedLocation();
-            if (include(handler) && (shared == null || sampled.add(shared))) {
+            Object sharedLoc = handler.sharedLocation();
+            if (include(handler) && (sharedLoc == null || sampled.add(sharedLoc))) {
+                boolean live = handler.isLive();
+                long floor = live ? handler.minimumBalance() : 0L;
                 handler.balances().forEach((key, n) -> {
                     LongArrayList slots = balances.computeIfAbsent(key, ignored -> new LongArrayList(1));
-                    if (handler.isLive()) {
+                    long value = n.longValue();
+                    if (detector || (live ? value > floor : value > 0)) {
+                        recordKeyUnique(key);
+                    }
+                    if (live) {
                         LongArrayList bounds = floors.computeIfAbsent(key, ignored -> new LongArrayList(1));
                         bounds.size(slots.size());
-                        bounds.add(handler.minimumBalance());
+                        bounds.add(floor);
                     }
-                    slots.add(n.longValue());
+                    slots.add(value);
                 });
             }
         }
@@ -382,20 +447,38 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
             balances.clear();
             floors.clear();
             sampled.clear();
+            Arrays.fill(uniqueKeys, 0, uniqueCount, null);
+            uniqueCount = 0;
+            shared = null;
         }
 
         @Override
         public boolean isEmpty() {
-            return balances.isEmpty();
+            return balances.isEmpty() && (shared == null || shared.isEmpty());
         }
 
         @Override
         public long available(String key) {
+            long total = localAvailable(key);
+            return shared == null ? total : ResourceAmounts.add(total, shared.available(key));
+        }
+
+        private static long aboveFloor(long have, long floor) {
+            if (have <= floor) return 0;
+            long diff = have - floor;
+            return diff < 0 ? Long.MAX_VALUE : diff;
+        }
+
+        private long localAvailable(String key) {
             LongArrayList slots = balances.get(key);
             long total = 0;
             if (slots != null) {
+                LongArrayList bounds = floors.get(key);
                 for (int i = 0; i < slots.size(); i++) {
-                    total = ResourceAmounts.add(total, Math.max(0, slots.getLong(i)));
+                    long have = slots.getLong(i);
+                    long floor = bounds != null && i < bounds.size() ? bounds.getLong(i) : 0;
+                    long usable = floor < 0 ? aboveFloor(have, floor) : Math.max(0, have);
+                    total = ResourceAmounts.add(total, usable);
                 }
             }
             return total;
@@ -403,13 +486,69 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
 
         @Override
         public void copyResidualsTo(ResourceLedgerView<String, Cost> target) {
+            if (target == this) return;
             Ledger copy = (Ledger) target;
             copySourcesTo(copy);
-            balances.forEach((key, slots) -> copy.balances.put(key, slots.clone()));
-            floors.forEach((key, bounds) -> copy.floors.put(key, bounds.clone()));
+            copy.append(this, false);
+            if (shared != null) {
+                copy.append(shared, false);
+            }
+        }
+
+        private void append(Ledger source, boolean copyKeys) {
+            source.balances.forEach((key, srcSlots) -> {
+                LongArrayList dstSlots = balances.get(key);
+                int offset = dstSlots == null ? 0 : dstSlots.size();
+                if (dstSlots == null) {
+                    balances.put(key, srcSlots.clone());
+                } else {
+                    dstSlots.addAll(srcSlots);
+                }
+                LongArrayList srcBounds = source.floors.get(key);
+                if (srcBounds != null) {
+                    LongArrayList dstBounds =
+                            floors.computeIfAbsent(key, ignored -> new LongArrayList(offset + srcBounds.size()));
+                    dstBounds.size(offset);
+                    dstBounds.addAll(srcBounds);
+                }
+            });
+            if (!copyKeys) return;
+            if (uniqueCount == 0 && source.uniqueCount > 0) {
+                if (uniqueKeys.length < source.uniqueCount) {
+                    uniqueKeys = new String[source.uniqueCount];
+                }
+                System.arraycopy(source.uniqueKeys, 0, uniqueKeys, 0, source.uniqueCount);
+                uniqueCount = source.uniqueCount;
+            } else {
+                for (int i = 0; i < source.uniqueCount; i++) {
+                    recordKeyUnique(source.uniqueKeys[i]);
+                }
+            }
         }
 
         long spend(Cost cost, long requested, boolean apply) {
+            if (shared != null) {
+                if (apply) {
+                    append(shared, false);
+                    shared = null;
+                } else {
+                    if (threshold) {
+                        long own = localSpend(cost, requested, false);
+                        return own >= requested ? requested : Math.max(own, shared.localSpend(cost, requested, false));
+                    }
+                    if (detector) {
+                        return balances.containsKey(cost.variant) || shared.balances.containsKey(cost.variant)
+                                ? requested
+                                : 0;
+                    }
+                    long own = localSpend(cost, requested, false);
+                    return own >= requested ? requested : own + shared.localSpend(cost, requested - own, false);
+                }
+            }
+            return localSpend(cost, requested, apply);
+        }
+
+        private long localSpend(Cost cost, long requested, boolean apply) {
             LongArrayList slots = balances.get(cost.variant);
             if (slots == null) {
                 return 0;
@@ -441,11 +580,15 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
 
         @Override
         public boolean tryDeduct(Cost cost, int parallel) {
+            if (shared != null) {
+                append(shared, false);
+                shared = null;
+            }
             long n = ResourceAmounts.required(cost.units, parallel);
-            if (n < 0 || spend(cost, n, false) != n) {
+            if (n < 0 || localSpend(cost, n, false) != n) {
                 return false;
             }
-            spend(cost, n, true);
+            localSpend(cost, n, true);
             return true;
         }
     }
@@ -471,7 +614,7 @@ public final class MagicResourceType extends BaseResourceType<String, MagicResou
 
     @Override
     public ResourceLedgerView<String, Cost> createLedgerView() {
-        return new Ledger(detector, spec.mode == Mode.PULSE);
+        return new Ledger(detector, spec.mode == Mode.PULSE, spec.mode != Mode.SHARED_WORLD);
     }
 
     @Override

@@ -7,8 +7,6 @@ import com.shiver.mmceu.api.resource.ResourceLedgerView;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.BaseLedger;
-import com.shiver.mmceu.hatch.resource.FluidLedger;
-import com.shiver.mmceu.hatch.resource.ItemLedger;
 import com.shiver.mmceu.hatch.resource.ItemResourceType;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.machine.component.HatchBusIndex;
@@ -115,17 +113,23 @@ public final class RecipeInventory {
         private final long[][] inputRevisions;
         private final ResourceLedgerView[] frozen;
         private final Scope shared;
+        private final boolean sharedOwner;
         private final int[] localCounts;
         private final ResourceLedgerView[] frozenShared;
         private boolean initialized;
 
         Scope(ResourceTypeRegistry registry, int group, List<Source> sources) {
-            this(registry, group, sources, null);
+            this(registry, group, sources, null, false);
         }
 
         Scope(ResourceTypeRegistry registry, int group, List<Source> sources, Scope shared) {
+            this(registry, group, sources, shared, false);
+        }
+
+        Scope(ResourceTypeRegistry registry, int group, List<Source> sources, Scope shared, boolean sharedOwner) {
             this.registry = registry;
             this.shared = shared;
+            this.sharedOwner = sharedOwner;
             localCounts = shared == null ? null : new int[registry.size()];
             frozenShared = shared == null ? null : new ResourceLedgerView[registry.size()];
             this.group = group;
@@ -156,6 +160,9 @@ public final class RecipeInventory {
                     if (local > 0) count = local;
                 }
                 balances[i] = type.createLedgerView();
+                if (sharedOwner && balances[i] instanceof BaseLedger base) {
+                    base.markSharedSource();
+                }
                 if (count > 0 && tracksInputs(type, inputs[i], count)) {
                     inputRevisions[i] = new long[count];
                 }
@@ -197,12 +204,11 @@ public final class RecipeInventory {
         // Shared handlers form a suffix unless a local alias names the same physical handler.
         // Keep the ordinary, identity-deduplicated path for overlaps and non-composable ledgers.
         private int localPrefix(int i) {
-            if (shared.inputRevisions[i] == null) return -1;
             List<Object> common = shared.inputs[i];
             int prefix = inputs[i].size() - common.size();
             if (prefix < 0) return -1;
-            if (prefix > 0
-                    && !(shared.balances[i] instanceof ItemLedger || shared.balances[i] instanceof FluidLedger)) {
+            if (common.isEmpty()) return prefix == 0 ? 0 : -1;
+            if (prefix > 0 && !(shared.balances[i] instanceof BaseLedger base && base.supportsSharedInputs())) {
                 return -1;
             }
             for (int j = 0; j < common.size(); j++) {
@@ -255,15 +261,15 @@ public final class RecipeInventory {
         private boolean copyLocalTo(int i, int count, ResourceLedgerView target) {
             int prefix = localCounts == null ? -1 : localCounts[i];
             if (count != (prefix > 0 ? prefix : inputs[i].size())) return false;
-            if (balances[i] instanceof ItemLedger items) items.copyLocalTo((ItemLedger) target);
-            else if (balances[i] instanceof FluidLedger fluids) fluids.copyLocalTo((FluidLedger) target);
-            else return false;
-            return true;
+            if (balances[i] instanceof BaseLedger base && base.supportsSharedInputs()) {
+                base.copyLocalTo((BaseLedger) target);
+                return true;
+            }
+            return false;
         }
 
         private static void attach(ResourceLedgerView ledger, ResourceLedgerView suffix) {
-            if (ledger instanceof ItemLedger items) items.shareInputs((ItemLedger) suffix);
-            else ((FluidLedger) ledger).shareInputs((FluidLedger) suffix);
+            ((BaseLedger) ledger).shareInputs((BaseLedger) suffix);
         }
 
         private ResourceLedgerView freeze(int i) {
@@ -277,14 +283,18 @@ public final class RecipeInventory {
             ResourceType type = registry.getByOrdinal(i);
             copy = type.createLedgerView();
             if (local > 0) {
-                if (balances[i] instanceof ItemLedger items) items.copyLocalTo((ItemLedger) copy);
-                else ((FluidLedger) balances[i]).copyLocalTo((FluidLedger) copy);
+                ((BaseLedger) balances[i]).copyLocalTo((BaseLedger) copy);
                 attach(copy, suffix);
                 frozenShared[i] = suffix;
+            } else if (balances[i] instanceof BaseLedger base && base.localKeyCount() >= 0) {
+                base.copyLocalTo((BaseLedger) copy);
             } else {
                 balances[i].copyResidualsTo(copy);
             }
-            if (copy instanceof BaseLedger ledger) ledger.detachSources();
+            if (copy instanceof BaseLedger ledger) {
+                ledger.detachSources();
+                if (sharedOwner) ledger.markSharedSource();
+            }
             if (type.reusableInputSnapshots()) frozen[i] = copy;
             return copy;
         }
@@ -434,7 +444,7 @@ public final class RecipeInventory {
             }
             for (var entry : controls.isolatedProviders()) isolatedProviders.add(entry.provider);
         }
-        sharedScope = new Scope(registry, 0, shared);
+        sharedScope = new Scope(registry, 0, shared, null, true);
         sharedInputTypes = sharedMask;
         fixed.forEach((id, sources) -> groups.put(id, new Group(id, sources, false)));
         refresh();

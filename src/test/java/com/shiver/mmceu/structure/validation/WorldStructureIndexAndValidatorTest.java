@@ -871,4 +871,112 @@ public class WorldStructureIndexAndValidatorTest {
         assertEquals(70, timed.tick(world));
         assertEquals(0, index.pendingCount());
     }
+
+    @Test
+    public void dynamicFailedCellSkipsFixedCoreOnBackoffRetry() {
+        var layout = StructureBlueprint.builder();
+        for (int i = 1; i <= 20; i++) layout.place(i, 0, 0, stone);
+        var arm = DynamicPatternSpec.builder("arm")
+                .start(21, 0, 0)
+                .step(1, 0, 0)
+                .repeats(1, 3)
+                .place(0, 0, 0, stone);
+        arm.end().place(0, 1, 0, stone);
+        layout.dynamic(arm.build());
+        Host host = register(layout, UNFORMED);
+        var full = new IncrementalStructureValidator(index, 100);
+        // Case 1: mandatory dynamic repeat 0 missing.
+        world.remove(28, 13, -5);
+        assertEquals(21, full.tick(world));
+        assertEquals(21, world.reads);
+        for (int i = 1; i < 20; i++) assertEquals(0, full.tick(world));
+        assertEquals(1, full.tick(world));
+        assertEquals(22, world.reads);
+
+        // Case 2: repeat 0 valid, repeat 1 missing both slice and end cap.
+        world.air.clear();
+        world.remove(29, 13, -5);
+        world.remove(29, 14, -5);
+        full.onBlockChanged(world, 28, 13, -5);
+        world.reads = 0;
+        full.tick(world);
+        assertEquals(UNFORMED, host.structureState());
+        int readsAfterScan = world.reads;
+        assertTrue(readsAfterScan >= 23);
+        for (int i = 1; i < 20; i++) assertEquals(0, full.tick(world));
+        full.tick(world);
+        assertEquals(readsAfterScan + 2, world.reads);
+
+        // Repairing only the end cap forms with repeats = 1.
+        world.air.remove(new BlockPos(29, 14, -5).toLong());
+        full.onBlockChanged(world, 29, 14, -5);
+        full.tick(world);
+        assertEquals(FORMED, host.structureState());
+        assertArrayEquals(new int[] {1}, host.active);
+    }
+
+    @Test
+    public void watchesTileNbtIsScopedToSectionsContainingNbtCells() {
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setInteger("type", 1);
+        Host watched = register(
+                StructureBlueprint.builder().place(1, 0, 0, stone.withNbt(tag)).place(20, 0, 0, stone), FORMED);
+        assertTrue(index.watchesTileNbt());
+        assertTrue(index.watchesTileNbt(8, 13, -5));
+        assertFalse(index.watchesTileNbt(27, 13, -5));
+        assertFalse(index.watchesTileNbt(1000, 64, 1000));
+        index.unregister(watched);
+        assertFalse(index.watchesTileNbt());
+        assertFalse(index.watchesTileNbt(8, 13, -5));
+    }
+
+    @Test
+    public void compiledStructurePrecomputesOnlyNbtCoreCells() {
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setInteger("type", 1);
+        var layout = StructureBlueprint.builder().place(1, 0, 0, stone.withNbt(tag));
+        for (int i = 2; i <= 30; i++) {
+            layout.place(i, 0, 0, stone.withPredicate("plain", (s, n) -> true));
+        }
+        CompiledStructure compiled = CompiledStructure.compile(layout.build(), EnumFacing.NORTH);
+        assertEquals(1, compiled.nbtCellCount());
+        assertEquals(new BlockPos(1, 0, 0), compiled.nbtCell(0));
+    }
+
+    @Test
+    public void dynamicMaxRepeatsFallbackSkipsCoreAndBudgetedMultiWitnessRetryResumes() {
+        var layout = StructureBlueprint.builder();
+        for (int i = 1; i <= 20; i++) layout.place(i, 0, 0, stone);
+        var arm = DynamicPatternSpec.builder("arm")
+                .start(21, 0, 0)
+                .step(1, 0, 0)
+                .repeats(0, 2)
+                .place(0, 0, 0, stone);
+        arm.end().place(0, 1, 0, stone);
+        layout.dynamic(arm.build());
+        Host host = register(layout, UNFORMED);
+        var full = new IncrementalStructureValidator(index, 100);
+        // Repeats 0 and 1 match (reaching maxRepeats = 2), but end is missing at offsets 2 and 1.
+        world.remove(30, 14, -5);
+        world.remove(29, 14, -5);
+        full.tick(world);
+        assertEquals(UNFORMED, host.structureState());
+        int afterScan = world.reads;
+        assertTrue(afterScan >= 24);
+        // With a 1-cell budget, the 2-witness retry spans two ticks (1 cell each) without rescanning core.
+        var single = new IncrementalStructureValidator(index, 1);
+        for (int i = 1; i < 20; i++) assertEquals(0, single.tick(world));
+        assertEquals(1, single.tick(world));
+        assertEquals(afterScan + 1, world.reads);
+        assertEquals(1, single.tick(world));
+        assertEquals(afterScan + 2, world.reads);
+        assertEquals(UNFORMED, host.structureState());
+
+        // Breaking slice 0 lets the structure shorten to repeats = 0 where end at offset 0 (28, 14, -5) is present.
+        world.remove(28, 13, -5);
+        full.onBlockChanged(world, 28, 13, -5);
+        full.tick(world);
+        assertEquals(FORMED, host.structureState());
+        assertArrayEquals(new int[] {0}, host.active);
+    }
 }

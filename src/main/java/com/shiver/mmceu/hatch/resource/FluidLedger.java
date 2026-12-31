@@ -1,21 +1,67 @@
 package com.shiver.mmceu.hatch.resource;
 
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import java.util.Arrays;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidStack;
 
 public final class FluidLedger extends BaseLedger<Fluid, FluidRequirementStack> {
+    private static final int LINEAR_KEY_LIMIT = 8;
     private Fluid[] fluids = new Fluid[8];
     private NBTTagCompound[] tags = new NBTTagCompound[8];
     private long[] amounts = new long[8];
     private int size;
+    private Fluid[] uniqueKeys = new Fluid[4];
+    private int uniqueCount;
+    private ReferenceOpenHashSet<Fluid> uniqueSet;
     private FluidLedger shared;
+
+    @Override
+    public boolean supportsSharedInputs() {
+        return true;
+    }
 
     public void shareInputs(FluidLedger inputs) {
         if (inputs == this || inputs.shared != null) throw new IllegalArgumentException("Nested shared ledger");
         shared = inputs;
+    }
+
+    @Override
+    public void shareInputs(BaseLedger<Fluid, FluidRequirementStack> suffix) {
+        shareInputs((FluidLedger) suffix);
+    }
+
+    @Override
+    public FluidLedger sharedInputs() {
+        return shared;
+    }
+
+    @Override
+    public void copyLocalTo(BaseLedger<Fluid, FluidRequirementStack> target) {
+        copyLocalTo((FluidLedger) target);
+    }
+
+    private void recordKey(Fluid fluid) {
+        if (uniqueSet != null) {
+            if (!uniqueSet.add(fluid)) return;
+        } else {
+            for (int i = 0; i < uniqueCount; i++) {
+                if (uniqueKeys[i] == fluid) return;
+            }
+            if (uniqueCount == LINEAR_KEY_LIMIT) {
+                uniqueSet = new ReferenceOpenHashSet<>(LINEAR_KEY_LIMIT * 2);
+                for (int i = 0; i < uniqueCount; i++) {
+                    uniqueSet.add(uniqueKeys[i]);
+                }
+                uniqueSet.add(fluid);
+            }
+        }
+        if (uniqueCount == uniqueKeys.length) {
+            uniqueKeys = Arrays.copyOf(uniqueKeys, uniqueKeys.length * 2);
+        }
+        uniqueKeys[uniqueCount++] = fluid;
     }
 
     private void ensure(int length) {
@@ -33,9 +79,11 @@ public final class FluidLedger extends BaseLedger<Fluid, FluidRequirementStack> 
             return;
         }
         ensure(size + 1);
-        fluids[size] = stack.getFluid();
+        Fluid fluid = stack.getFluid();
+        fluids[size] = fluid;
         tags[size] = StackTags.copy(stack.tag);
         amounts[size++] = stack.amount;
+        recordKey(fluid);
     }
 
     @Override
@@ -43,7 +91,10 @@ public final class FluidLedger extends BaseLedger<Fluid, FluidRequirementStack> 
         super.clear();
         Arrays.fill(fluids, 0, size, null);
         Arrays.fill(tags, 0, size, null);
+        Arrays.fill(uniqueKeys, 0, uniqueCount, null);
+        if (uniqueSet != null) uniqueSet.clear();
         size = 0;
+        uniqueCount = 0;
         shared = null;
     }
 
@@ -55,6 +106,20 @@ public final class FluidLedger extends BaseLedger<Fluid, FluidRequirementStack> 
             }
         }
         return shared == null || shared.isEmpty();
+    }
+
+    @Override
+    public int localKeyCount() {
+        return uniqueCount;
+    }
+
+    @Override
+    public Fluid localKey(int index) {
+        return uniqueKeys[index];
+    }
+
+    public Fluid localKeyAt(int index) {
+        return uniqueKeys[index];
     }
 
     public int entryCount() {
@@ -92,28 +157,58 @@ public final class FluidLedger extends BaseLedger<Fluid, FluidRequirementStack> 
             return;
         }
         FluidLedger other = (FluidLedger) scratch;
-        copyLocalTo(other);
-        if (shared != null) other.append(shared);
+        copySourcesTo(other);
+        other.append(this, false);
+        if (shared != null) other.append(shared, false);
     }
 
     public void copyLocalTo(FluidLedger other) {
         if (other == this) return;
         copySourcesTo(other);
-        other.append(this);
+        other.append(this, true);
     }
 
-    private void append(FluidLedger source) {
+    private void append(FluidLedger source, boolean copyKeys) {
         ensure(size + source.size);
         System.arraycopy(source.fluids, 0, fluids, size, source.size);
         System.arraycopy(source.tags, 0, tags, size, source.size);
         System.arraycopy(source.amounts, 0, amounts, size, source.size);
         size += source.size;
+        if (!copyKeys) return;
+        if (uniqueCount == 0 && source.uniqueCount > 0) {
+            if (uniqueKeys.length < source.uniqueCount) {
+                uniqueKeys = new Fluid[source.uniqueCount];
+            }
+            System.arraycopy(source.uniqueKeys, 0, uniqueKeys, 0, source.uniqueCount);
+            uniqueCount = source.uniqueCount;
+            if (uniqueCount > LINEAR_KEY_LIMIT) {
+                if (uniqueSet == null) {
+                    uniqueSet = new ReferenceOpenHashSet<>(uniqueCount * 2);
+                }
+                for (int i = 0; i < uniqueCount; i++) {
+                    uniqueSet.add(uniqueKeys[i]);
+                }
+            }
+        } else {
+            for (int i = 0; i < source.uniqueCount; i++) {
+                recordKey(source.uniqueKeys[i]);
+            }
+        }
+    }
+
+    /** Undo a failed or successful probe against the same source, keeping the tank layout and tags. */
+    public void restoreAmounts(FluidLedger source) {
+        int local = source.size;
+        System.arraycopy(source.amounts, 0, amounts, 0, local);
+        if (source.shared != null) {
+            System.arraycopy(source.shared.amounts, 0, amounts, local, source.shared.size);
+        }
     }
 
     @Override
     public boolean tryDeduct(FluidRequirementStack cost, int parallel) {
         if (shared != null) {
-            append(shared);
+            append(shared, false);
             shared = null;
         }
         long needed = ResourceAmounts.required(cost.amount(), parallel);

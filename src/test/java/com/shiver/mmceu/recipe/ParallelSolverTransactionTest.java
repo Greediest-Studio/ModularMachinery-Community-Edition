@@ -1659,4 +1659,352 @@ public class ParallelSolverTransactionTest {
             tile.detach();
         }
     }
+
+    @Test
+    public void unindexableOrZeroableLineDoesNotDisableOtherRequiredBucketIndices() throws Exception {
+        CompiledRecipe mixed = recipe("mixed_zeroable")
+                .add(new RecipeRequirement<>(
+                        ITEM, INPUT, new ItemRequirementStack(Items.IRON_INGOT, 0, 0), false, 1, "", true, true))
+                .add(water(100))
+                .build(TYPES::ordinalOf);
+        CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(mixed));
+        var alwaysField = CompiledRecipeBook.class.getDeclaredField("alwaysEvaluateMask");
+        alwaysField.setAccessible(true);
+        assertEquals(0L, ((long[]) alwaysField.get(book))[0] & 1L);
+
+        RecipeInventory empty = inventory().build();
+        long[][] emptyShortlist = book.shortlist(empty.snapshot(), 0, modifiers.resolved(), 1);
+        assertEquals(0L, emptyShortlist[0][0]);
+
+        RecipeInventory onlyWater =
+                inventory().add(FLUID, INPUT, "", 0, tank(100)).build();
+        long[][] waterShortlist = book.shortlist(onlyWater.snapshot(), 0, modifiers.resolved(), 1);
+        assertEquals(1L, waterShortlist[0][0]);
+        assertNotNull(book.find(query(onlyWater), null));
+    }
+
+    @Test
+    public void fluidLedgerDeduplicatesLocalKeysAndOverlappingOresMergeCleanly() {
+        FlatFluidStorage multiTank = new FlatFluidStorage(32, 1000);
+        for (int i = 0; i < 32; i++) {
+            multiTank.fill(new FluidStack(FluidRegistry.WATER, 1000), true);
+        }
+        FluidLedger ledger = FLUID.createLedgerView();
+        FLUID.accumulateIntoLedger(multiTank, ledger);
+        assertEquals(32, ledger.entryCount());
+        assertEquals(1, ledger.localKeyCount());
+        assertSame(FluidRegistry.WATER, ledger.localKeyAt(0));
+
+        String oreA = "mmceuOverlapA", oreB = "mmceuOverlapB", oreC = "mmceuOverlapC";
+        ItemStack ironStack = new ItemStack(Items.IRON_INGOT);
+        OreDictionary.registerOre(oreA, ironStack);
+        OreDictionary.registerOre(oreB, ironStack);
+        OreDictionary.registerOre(oreC, ironStack);
+        CompiledRecipe rA = recipe("ore_a")
+                .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(oreA, 1)))
+                .build(TYPES::ordinalOf);
+        CompiledRecipe rB = recipe("ore_b")
+                .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(oreB, 1)))
+                .build(TYPES::ordinalOf);
+        CompiledRecipe rC = recipe("ore_c")
+                .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(oreC, 1)))
+                .build(TYPES::ordinalOf);
+        CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Arrays.asList(rA, rB, rC));
+        RecipeInventory inv = inventory().add(ITEM, INPUT, "", 0, iron(1)).build();
+        long[][] hits = book.shortlist(inv.snapshot(), 0, modifiers.resolved(), 1);
+        assertEquals(0b111L, hits[0][0]);
+    }
+
+    @Test
+    public void untrackedExternalSharedHandlerAccumulatesOnceAcrossIsolatedGroups() {
+        int[] externalReads = {0};
+        net.minecraftforge.fluids.FluidTank external = new net.minecraftforge.fluids.FluidTank(1000) {
+            @Override
+            public net.minecraftforge.fluids.capability.IFluidTankProperties[] getTankProperties() {
+                externalReads[0]++;
+                return super.getTankProperties();
+            }
+        };
+        external.fill(new FluidStack(FluidRegistry.WATER, 200), true);
+        FlatFluidStorage trackedShared = tank(300);
+        RecipeInventory.Builder b =
+                inventory().add(FLUID, INPUT, "", 0, trackedShared).add(FLUID, INPUT, "", 0, external);
+        for (int g = 1; g <= 4; g++) {
+            b.add(FLUID, INPUT, "", g, tank(50 * g));
+            b.add(ITEM, INPUT, "", g, iron(1));
+        }
+        RecipeInventory inv = b.build();
+        assertEquals(1, externalReads[0]);
+        int fluidOrdinal = TYPES.ordinalOf(FLUID);
+        for (int g = 0; g < 4; g++) {
+            FluidLedger scopeLedger = (FluidLedger) inv.scopes[g].balances[fluidOrdinal];
+            assertNotNull(scopeLedger.sharedInputs());
+            assertEquals(500 + 50 * (g + 1), scopeLedger.available(FluidRegistry.WATER));
+        }
+        external.fill(new FluidStack(FluidRegistry.WATER, 100), true);
+        inv.refresh();
+        assertEquals(2, externalReads[0]);
+        for (int g = 0; g < 4; g++) {
+            FluidLedger scopeLedger = (FluidLedger) inv.scopes[g].balances[fluidOrdinal];
+            assertEquals(600 + 50 * (g + 1), scopeLedger.available(FluidRegistry.WATER));
+        }
+
+        ResourceTypeRegistry gasTypes = new ResourceTypeRegistry();
+        BuiltinResources.registerAll(gasTypes);
+        var gasType = com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin.GAS;
+        gasTypes.register(gasType);
+        mekanism.api.gas.Gas gas = mekanism.api.gas.GasRegistry.getGas("mmceu_shared_gas_test");
+        if (gas == null) {
+            gas = mekanism.api.gas.GasRegistry.register(new mekanism.api.gas.Gas("mmceu_shared_gas_test", 0x336699));
+        }
+        var sharedGas = new com.shiver.mmceu.compat.mekanism.FlatGasStorage(1, 1000);
+        sharedGas.fill(gas, 400, true);
+        var localGas = new com.shiver.mmceu.compat.mekanism.FlatGasStorage(1, 1000);
+        localGas.fill(gas, 150, true);
+        RecipeInventory gasInv = new RecipeInventory.Builder(gasTypes)
+                .add(gasType, INPUT, "", 0, sharedGas)
+                .add(gasType, INPUT, "", 1, localGas)
+                .add(ITEM, INPUT, "", 2, iron(1))
+                .build();
+        int gasOrd = gasTypes.ordinalOf(gasType);
+        var g1 = (com.shiver.mmceu.compat.mekanism.GasLedger) gasInv.scopes[0].balances[gasOrd];
+        var g2 = (com.shiver.mmceu.compat.mekanism.GasLedger) gasInv.scopes[1].balances[gasOrd];
+        assertSame(g2, g1.sharedInputs());
+        assertEquals(550, g1.available(gas));
+        assertEquals(400, g2.available(gas));
+    }
+
+    @Test
+    public void nonEnergyDiscountStillRestoresRequiredMaskAndSkipsLocalScopePass() {
+        int[] checks = {0};
+        RecipeCondition probe = new RecipeCondition() {
+            @Override
+            public boolean test(ConditionContext context) {
+                checks[0]++;
+                return true;
+            }
+
+            @Override
+            public String failureKey() {
+                return "probe";
+            }
+        };
+        FlatFluidStorage sharedWater = tank(1000);
+        RecipeInventory inv = inventory()
+                .add(FLUID, INPUT, "", 0, sharedWater)
+                .add(ITEM, INPUT, "", 1, iron(4))
+                .add(ITEM, INPUT, "", 2, iron(2))
+                .build();
+        modifiers.set(ModifierLedger.Layer.UPGRADE, 99, new ModifierLedger.Factor(TYPES.ordinalOf(FLUID), 0.4, 1, 1));
+        try {
+            CompiledRecipe stillCostsFluid = recipe("fluid_discounted")
+                    .parallel(4)
+                    .add(item(Items.IRON_INGOT, 1))
+                    .add(water(100))
+                    .when(probe)
+                    .build(TYPES::ordinalOf);
+            checks[0] = 0;
+            Match match = solver.solve(stillCostsFluid, query(inv));
+            assertEquals(1, match.group);
+            assertEquals(4, match.parallel);
+            // Group 1 reaches parallelLimit on pass 1 without running pass 0 localScope.
+            assertEquals(1, checks[0]);
+
+            CompiledRecipe roundedToFree = recipe("fluid_free")
+                    .parallel(4)
+                    .add(item(Items.IRON_INGOT, 1))
+                    .add(water(1))
+                    .when(probe)
+                    .build(TYPES::ordinalOf);
+            checks[0] = 0;
+            Match freeMatch = solver.solve(roundedToFree, query(inv));
+            assertEquals(1, freeMatch.group);
+            assertEquals(4, freeMatch.parallel);
+            assertEquals(1, checks[0]);
+        } finally {
+            modifiers.set(ModifierLedger.Layer.UPGRADE, 99, null);
+        }
+    }
+
+    @Test
+    public void sharedSourceMarkingAndMagicAspectSharedSuffixesComposeCorrectly() {
+        FlatFluidStorage sharedA = tank(300), sharedB = tank(200);
+        // Group 1 aliases sharedB ahead of sharedA so its localPrefix falls back (-1); groups 2..3 reuse sharedScope.
+        RecipeInventory inv = inventory()
+                .add(FLUID, INPUT, "", 0, sharedA)
+                .add(FLUID, INPUT, "", 0, sharedB)
+                .add(FLUID, INPUT, "", 1, sharedB)
+                .add(ITEM, INPUT, "", 1, iron(1))
+                .add(ITEM, INPUT, "", 2, iron(2))
+                .add(ITEM, INPUT, "", 3, iron(3))
+                .build();
+        int fluidOrd = TYPES.ordinalOf(FLUID);
+        assertFalse(((BaseLedger<?, ?>) inv.scopes[0].balances[fluidOrd]).isSharedSource());
+        assertTrue(((BaseLedger<?, ?>) inv.scopes[1].balances[fluidOrd]).isSharedSource());
+        assertSame(inv.scopes[1].balances[fluidOrd], inv.scopes[2].balances[fluidOrd]);
+        CompiledRecipe needBoth = recipe("shared_after_alias")
+                .add(item(Items.IRON_INGOT, 3))
+                .add(water(500))
+                .build(TYPES::ordinalOf);
+        CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(needBoth));
+        assertEquals(3, book.find(query(inv), null).group);
+
+        // Magic (STORED) and Aspect compose shared suffixes with zero-alloc localKeyCount; SHARED_WORLD stays unshared.
+        ResourceTypeRegistry ext = new ResourceTypeRegistry();
+        BuiltinResources.registerAll(ext);
+        var mana = com.shiver.mmceu.compat.magic.MagicResourceType.of("mana");
+        var will = com.shiver.mmceu.compat.magic.MagicResourceType.of("will");
+        var aspect = com.shiver.mmceu.compat.magic.thaumcraft.AspectResourceType.INSTANCE;
+        ext.register(mana);
+        ext.register(will);
+        ext.register(aspect);
+        var sharedMana = (com.shiver.mmceu.compat.magic.StoredMagicBuffer) mana.createBuffer(1000);
+        sharedMana.fill("", 400, false);
+        var localMana = (com.shiver.mmceu.compat.magic.StoredMagicBuffer) mana.createBuffer(1000);
+        localMana.fill("", 250, false);
+        var sharedAspect = new thaumcraft.api.aspects.AspectList();
+        sharedAspect.add(thaumcraft.api.aspects.Aspect.FIRE, 30);
+        var localAspect = new thaumcraft.api.aspects.AspectList();
+        localAspect.add(thaumcraft.api.aspects.Aspect.WATER, 10);
+        RecipeInventory extInv = new RecipeInventory.Builder(ext)
+                .add(mana, INPUT, "", 0, sharedMana)
+                .add(mana, INPUT, "", 1, localMana)
+                .add(aspect, INPUT, "", 0, sharedAspect)
+                .add(aspect, INPUT, "", 1, localAspect)
+                .build();
+        BaseLedger<?, ?> manaLedger = (BaseLedger<?, ?>) extInv.scopes[0].balances[ext.ordinalOf(mana)];
+        assertNotNull(manaLedger.sharedInputs());
+        assertTrue(manaLedger.sharedInputs().isSharedSource());
+        assertEquals(1, manaLedger.localKeyCount());
+        assertEquals(650L, ((com.shiver.mmceu.api.resource.ResourceLedgerView) manaLedger).available(""));
+
+        BaseLedger<?, ?> aspectLedger = (BaseLedger<?, ?>) extInv.scopes[0].balances[ext.ordinalOf(aspect)];
+        assertNotNull(aspectLedger.sharedInputs());
+        assertEquals(1, aspectLedger.localKeyCount());
+        assertEquals(
+                30L,
+                ((com.shiver.mmceu.api.resource.ResourceLedgerView) aspectLedger)
+                        .available(thaumcraft.api.aspects.Aspect.FIRE));
+        assertEquals(
+                10L,
+                ((com.shiver.mmceu.api.resource.ResourceLedgerView) aspectLedger)
+                        .available(thaumcraft.api.aspects.Aspect.WATER));
+
+        BaseLedger<?, ?> willLedger = (BaseLedger<?, ?>) will.createLedgerView();
+        assertFalse(willLedger.supportsSharedInputs());
+    }
+
+    @Test
+    public void negativeFloorLiveAuraMatchesAtZeroAndNegativeBalanceInInvertedIndex() {
+        ResourceTypeRegistry ext = new ResourceTypeRegistry();
+        BuiltinResources.registerAll(ext);
+        var aura = com.shiver.mmceu.compat.magic.MagicResourceType.of("aura");
+        int ord = ext.register(aura);
+        long[] current = {0};
+        var buffer = (com.shiver.mmceu.compat.magic.LiveMagicBuffer) aura.createBuffer(1000);
+        buffer.attach(new com.shiver.mmceu.compat.magic.LiveMagicBuffer.LiveBackend() {
+            @Override
+            public String variant() {
+                return "overworld";
+            }
+
+            @Override
+            public long balance() {
+                return current[0];
+            }
+
+            @Override
+            public void change(long delta) {
+                current[0] += delta;
+            }
+        });
+        buffer.sample();
+        RecipeInventory inv =
+                new RecipeInventory.Builder(ext).add(aura, INPUT, "", 0, buffer).build();
+        CompiledRecipe recipe = recipe("negative_aura")
+                .add(new RecipeRequirement<>(aura, INPUT, aura.cost("overworld", 100, -10000, Integer.MAX_VALUE)))
+                .build(ext::ordinalOf);
+        CompiledRecipeBook book = new CompiledRecipeBook(ext, MACHINE, Collections.singletonList(recipe));
+        ModifierLedger mods = new ModifierLedger(ext.size(), () -> {});
+        RecipeQuery q = new RecipeQuery(inv, 0, 0, mods.resolved(), 4, false, ConditionContext.EMPTY);
+
+        assertTrue(inv.scopes[0].balances[ord].available("overworld") > 0);
+        assertNotNull(book.find(q, null));
+        current[0] = -500;
+        buffer.sample();
+        inv.refresh();
+        assertTrue(inv.scopes[0].balances[ord].available("overworld") > 0);
+        Match match = book.find(q, null);
+        assertNotNull(match);
+        assertTrue(match.execution().start());
+        assertEquals(-900, current[0]);
+    }
+
+    @Test
+    public void fluidRestoreAmountsAndRarestOreAnchorWorkCorrectly() throws Exception {
+        FlatFluidStorage sharedTank = tank(300), localTank = tank(200);
+        FluidLedger sharedLedger = FLUID.createLedgerView();
+        FLUID.accumulateIntoLedger(sharedTank, sharedLedger);
+        FluidLedger localLedger = FLUID.createLedgerView();
+        FLUID.accumulateIntoLedger(localTank, localLedger);
+        localLedger.shareInputs(sharedLedger);
+        FluidLedger scratch = FLUID.createLedgerView();
+        localLedger.copyResidualsTo(scratch);
+        assertEquals(0, scratch.localKeyCount());
+        assertTrue(scratch.tryDeduct(new FluidRequirementStack(FluidRegistry.WATER, 400), 1));
+        assertEquals(100, scratch.available(FluidRegistry.WATER));
+        scratch.restoreAmounts(localLedger);
+        assertEquals(500, scratch.available(FluidRegistry.WATER));
+
+        // Multi-fluid overlapping binary search using FluidLedger.restoreAmounts.
+        RecipeInventory inv = inventory()
+                .add(FLUID, INPUT, "", 0, sharedTank)
+                .add(FLUID, INPUT, "", 1, localTank)
+                .build();
+        CompiledRecipe overlappingFluid = recipe("overlap_fluid")
+                .parallel(10)
+                .add(water(100))
+                .add(new RecipeRequirement<>(
+                        FLUID, INPUT, new FluidRequirementStack(FluidRegistry.WATER, 100), false, 1, "", false, false))
+                .build(TYPES::ordinalOf);
+        assertEquals(2, solver.solve(overlappingFluid, query(inv)).parallel);
+
+        // Multi-ore recipe with no exact item anchors to rarest ore instead of unioning all ores.
+        String common = "mmceuAnchorCommon", rare = "mmceuAnchorRare";
+        OreDictionary.registerOre(common, new ItemStack(Items.IRON_INGOT));
+        OreDictionary.registerOre(rare, new ItemStack(Items.EMERALD));
+        CompiledRecipe c1 = recipe("c1")
+                .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(common, 1)))
+                .build(TYPES::ordinalOf);
+        CompiledRecipe c2 = recipe("c2")
+                .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(common, 1)))
+                .build(TYPES::ordinalOf);
+        CompiledRecipe both = recipe("both_ores")
+                .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(common, 1)))
+                .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(rare, 1)))
+                .build(TYPES::ordinalOf);
+        CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Arrays.asList(c1, c2, both));
+        // Inspect the compiled item index directly: iron should NOT point to 'both_ores' (rank 0 alphabetically).
+        var indicesField = CompiledRecipeBook.class.getDeclaredField("indices");
+        indicesField.setAccessible(true);
+        Object itemIndex = ((Object[]) indicesField.get(book))[TYPES.ordinalOf(ITEM)];
+        var itemTableMethod = itemIndex.getClass().getDeclaredMethod("itemTable");
+        itemTableMethod.setAccessible(true);
+        Object table = itemTableMethod.invoke(itemIndex);
+        var byItemField = table.getClass().getDeclaredField("byItem");
+        byItemField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        var byItem = (it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<long[]>) byItemField.get(table);
+        int ironKey = FlatItemStorage.key(Items.IRON_INGOT, 0);
+        int emeraldKey = FlatItemStorage.key(Items.EMERALD, 0);
+        assertEquals(0L, byItem.get(ironKey)[0] & 1L);
+        assertEquals(1L, byItem.get(emeraldKey)[0] & 1L);
+
+        FlatItemStorage bag = new FlatItemStorage(2);
+        bag.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 2));
+        bag.setStackInSlot(1, new ItemStack(Items.EMERALD, 2));
+        Match found = book.find(query(inventory().add(ITEM, INPUT, "", 0, bag).build()), null);
+        assertSame(both, found.recipe);
+        assertEquals(2, found.parallel);
+    }
 }

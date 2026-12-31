@@ -8,6 +8,7 @@ import com.shiver.mmceu.hatch.resource.BaseLedger;
 import com.shiver.mmceu.hatch.resource.BaseResourceType;
 import com.shiver.mmceu.hatch.resource.ResourceAmounts;
 import io.netty.buffer.ByteBuf;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -59,12 +60,65 @@ public final class AspectResourceType extends BaseResourceType<Aspect, AspectRes
 
     private static final class Ledger extends BaseLedger<Aspect, Cost> {
         final Map<Aspect, Long> totals = new HashMap<>();
+        private Aspect[] uniqueKeys = new Aspect[4];
+        private int uniqueCount;
+        private Ledger shared;
+
+        @Override
+        public boolean supportsSharedInputs() {
+            return true;
+        }
+
+        @Override
+        public Ledger sharedInputs() {
+            return shared;
+        }
+
+        @Override
+        public void shareInputs(BaseLedger<Aspect, Cost> suffix) {
+            Ledger inputs = (Ledger) suffix;
+            if (inputs == this || inputs.shared != null) {
+                throw new IllegalArgumentException("Nested shared ledger");
+            }
+            shared = inputs;
+        }
+
+        @Override
+        public void copyLocalTo(BaseLedger<Aspect, Cost> target) {
+            Ledger copy = (Ledger) target;
+            if (copy == this) return;
+            copySourcesTo(copy);
+            copy.append(this, true);
+        }
+
+        private void recordKey(Aspect aspect) {
+            if (uniqueCount == uniqueKeys.length) {
+                uniqueKeys = Arrays.copyOf(uniqueKeys, uniqueKeys.length * 2);
+            }
+            uniqueKeys[uniqueCount++] = aspect;
+        }
+
+        @Override
+        public int localKeyCount() {
+            return uniqueCount;
+        }
+
+        @Override
+        public Aspect localKey(int index) {
+            return uniqueKeys[index];
+        }
 
         void add(AspectList list) {
             if (include(list)) {
                 list.aspects.forEach((key, n) -> {
                     if (n > 0) {
-                        totals.merge(key, n.longValue(), ResourceAmounts::add);
+                        Long previous = totals.get(key);
+                        if (previous == null) {
+                            totals.put(key, n.longValue());
+                            recordKey(key);
+                        } else {
+                            totals.put(key, ResourceAmounts.add(previous, n.longValue()));
+                        }
                     }
                 });
             }
@@ -74,28 +128,66 @@ public final class AspectResourceType extends BaseResourceType<Aspect, AspectRes
         public void clear() {
             super.clear();
             totals.clear();
+            Arrays.fill(uniqueKeys, 0, uniqueCount, null);
+            uniqueCount = 0;
+            shared = null;
         }
 
         @Override
         public boolean isEmpty() {
-            return totals.isEmpty();
+            return totals.isEmpty() && (shared == null || shared.isEmpty());
         }
 
         @Override
         public long available(Aspect key) {
-            return totals.getOrDefault(key, 0L);
+            long local = totals.getOrDefault(key, 0L);
+            return shared == null ? local : ResourceAmounts.add(local, shared.available(key));
         }
 
         @Override
         public void copyResidualsTo(ResourceLedgerView<Aspect, Cost> view) {
+            if (view == this) return;
             Ledger copy = (Ledger) view;
             copySourcesTo(copy);
-            copy.totals.putAll(totals);
+            copy.append(this, false);
+            if (shared != null) {
+                copy.append(shared, false);
+            }
+        }
+
+        private void append(Ledger source, boolean copyKeys) {
+            if (totals.isEmpty()) {
+                totals.putAll(source.totals);
+                if (copyKeys && source.uniqueCount > 0) {
+                    if (uniqueKeys.length < source.uniqueCount) {
+                        uniqueKeys = new Aspect[source.uniqueCount];
+                    }
+                    System.arraycopy(source.uniqueKeys, 0, uniqueKeys, 0, source.uniqueCount);
+                    uniqueCount = source.uniqueCount;
+                }
+            } else {
+                for (Map.Entry<Aspect, Long> entry : source.totals.entrySet()) {
+                    Aspect key = entry.getKey();
+                    long value = entry.getValue();
+                    Long previous = totals.get(key);
+                    if (previous == null) {
+                        totals.put(key, value);
+                        if (copyKeys && value > 0) recordKey(key);
+                    } else {
+                        if (copyKeys && previous == 0 && value > 0) recordKey(key);
+                        totals.put(key, ResourceAmounts.add(previous, value));
+                    }
+                }
+            }
         }
 
         @Override
         public boolean tryDeduct(Cost cost, int parallel) {
-            long n = ResourceAmounts.required(cost.amount, parallel), have = available(cost.aspect);
+            if (shared != null) {
+                append(shared, false);
+                shared = null;
+            }
+            long n = ResourceAmounts.required(cost.amount, parallel), have = totals.getOrDefault(cost.aspect, 0L);
             if (n < 0 || n > have) {
                 return false;
             }

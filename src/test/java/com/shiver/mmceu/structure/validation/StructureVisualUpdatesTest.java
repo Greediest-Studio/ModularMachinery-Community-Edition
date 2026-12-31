@@ -301,4 +301,124 @@ public class StructureVisualUpdatesTest {
             tile.detach();
         }
     }
+
+    @Test
+    public void breakingFreshlyFormedGiantStructureClearsOnlyTheDyedPrefix() {
+        World world = new World();
+        var layout = StructureBlueprint.builder();
+        var casing = BlockMatcher.of(world.casing);
+        for (int x = 1; x <= SIZE; x++) layout.place(x, 0, 0, casing);
+        boolean reset = MMCEUConfig.current.server.resetCasingColorOnUnform;
+        try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
+            MMCEUConfig.current.server.resetCasingColorOnUnform = true;
+            var def = new MachineDefinition(
+                    f.definition.meta, layout.build(), f.definition.behavior, f.definition.visual);
+            var tile = new TileController(def, EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
+            tile.attach(f.scheduler, f.index, world);
+            // Form directly so only the initial immediate slice (32 cells) is dyed before breaking.
+            tile.structure().onStructureFormed(new int[0]);
+            assertEquals(StructureState.FORMED, tile.structure().structureState());
+            int dyedInitially = world.tiles;
+            assertEquals(32, dyedInitially);
+
+            tile.structure().resetCasingColorsIfFormed();
+            tile.detach();
+            world.finish(f);
+            assertEquals(dyedInitially * 2, world.tiles);
+            for (TileCasing cell : world.casings) assertEquals(TileCasing.UNDYED, cell.machineColor());
+        } finally {
+            MMCEUConfig.current.server.resetCasingColorOnUnform = reset;
+        }
+    }
+
+    @Test
+    public void steadyStateDrainDoesNotSampleClockOnFirstCellOfSubsequentTicks() {
+        var world = new World();
+        var layout = StructureBlueprint.builder();
+        var casing = BlockMatcher.of(world.casing);
+        for (int x = 1; x <= SIZE; x++) layout.place(x, 0, 0, casing);
+        var compiled = CompiledStructure.compile(layout.build(), EnumFacing.NORTH);
+        int[] samples = {0};
+        var updates = new StructureVisualUpdates(() -> {
+            samples[0]++;
+            return 0L;
+        });
+        int[] visited = {0};
+        updates.submit(compiled, world, BlockPos.ORIGIN, new int[0], null, false, false, (w, x, y, z) -> visited[0]++);
+        assertEquals(32, visited[0]);
+        samples[0] = 0;
+        assertEquals(SIZE - 32, updates.tick());
+        // Warmed-up 16-cell stride: 1 start + floor((700-32)/16) + 1 final = 43 (no extra cell-1 sample).
+        assertTrue("samples=" + samples[0], samples[0] <= 44);
+    }
+
+    @Test
+    public void shortVisualSubmitDoesNotProbeClockAfterFirstCell() {
+        var world = new World();
+        var layout = StructureBlueprint.builder();
+        var casing = BlockMatcher.of(world.casing);
+        var rotor = BlockMatcher.of(world.rotor.getDefaultState());
+        for (int x = 1; x <= 6; x++) layout.place(x, 0, 0, casing);
+        for (int x = 1; x <= 4; x++) layout.place(x, 1, 0, rotor);
+        var compiled = CompiledStructure.compile(layout.build(), EnumFacing.NORTH);
+        int[] samples = {0};
+        var updates = new StructureVisualUpdates(() -> {
+            samples[0]++;
+            return 0L;
+        });
+        int[] visited = {0};
+        updates.submit(compiled, world, BlockPos.ORIGIN, new int[0], null, false, false, (w, x, y, z) -> visited[0]++);
+        assertEquals(6, visited[0]);
+        assertEquals(2, samples[0]);
+
+        samples[0] = 0;
+        visited[0] = 0;
+        updates.submit(compiled, world, BlockPos.ORIGIN, new int[0], null, true, false, (w, x, y, z) -> visited[0]++);
+        assertEquals(4, visited[0]);
+        assertEquals(2, samples[0]);
+    }
+
+    @Test
+    public void reformingMidResetDyesReplacedTailCasingAndReBreakingClearsAll() {
+        World world = new World();
+        var layout = StructureBlueprint.builder();
+        var casing = BlockMatcher.of(world.casing);
+        for (int x = 1; x <= SIZE; x++) layout.place(x, 0, 0, casing);
+        boolean reset = MMCEUConfig.current.server.resetCasingColorOnUnform;
+        try (ControllerFixture f = new ControllerFixture(1, 1, 6)) {
+            MMCEUConfig.current.server.resetCasingColorOnUnform = true;
+            var def = new MachineDefinition(
+                    f.definition.meta, layout.build(), f.definition.behavior, f.definition.visual);
+            var tile = new TileController(def, EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
+            tile.attach(f.scheduler, f.index, world);
+            tile.structure().onStructureFormed(new int[0]);
+            world.finish(f);
+            for (TileCasing cell : world.casings) assertEquals(def.visual.displayColor, cell.machineColor());
+
+            // Break structure: immediate reset clears only prefix (0..31), leaving 32..699 dyed.
+            tile.structure()
+                    .onStructureBroken(new com.shiver.mmceu.api.structure.StructureDiagnostic.Builder().build());
+            assertEquals(TileCasing.UNDYED, world.casings[0].machineColor());
+            assertEquals(def.visual.displayColor, world.casings[SIZE - 1].machineColor());
+
+            // Player replaces the last casing with a fresh undyed casing while unformed, then re-forms.
+            world.casings[SIZE - 1] = new TileCasing();
+            tile.structure().onStructureFormed(new int[0]);
+            world.finish(f);
+            assertEquals(def.visual.displayColor, world.casings[SIZE - 1].machineColor());
+            for (TileCasing cell : world.casings) assertEquals(def.visual.displayColor, cell.machineColor());
+
+            // Break -> re-form (only 32 cells dyed in immediate slice) -> break again must still clear the full tail.
+            tile.structure()
+                    .onStructureBroken(new com.shiver.mmceu.api.structure.StructureDiagnostic.Builder().build());
+            tile.structure().onStructureFormed(new int[0]);
+            tile.structure()
+                    .onStructureBroken(new com.shiver.mmceu.api.structure.StructureDiagnostic.Builder().build());
+            world.finish(f);
+            for (TileCasing cell : world.casings) assertEquals(TileCasing.UNDYED, cell.machineColor());
+            tile.detach();
+        } finally {
+            MMCEUConfig.current.server.resetCasingColorOnUnform = reset;
+        }
+    }
 }

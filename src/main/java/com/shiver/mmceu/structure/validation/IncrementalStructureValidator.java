@@ -75,10 +75,22 @@ public final class IncrementalStructureValidator {
                         || optional != null
                         || fixed != null && fixed.requiresTileNbt()
                         || r.lookup != null && r.lookup.needsNbt(x, y, z)) {
-                    // A repair event at the scan's first cell needs no separate probe.
+                    // A repair event at the scan's first cell needs no separate probe, and
+                    // breaking an earlier dynamic slice can make a shorter repeat valid.
                     FailedCell fault = r.failedCell;
-                    if (fault != null && fault.x == wx && fault.y == wy && fault.z == wz && fault.firstIn(c, x, y, z)) {
+                    if (fault != null
+                            && ((fault.next == null
+                                            && fault.x == wx
+                                            && fault.y == wy
+                                            && fault.z == wz
+                                            && fault.firstIn(c, x, y, z))
+                                    || (fault.clearOnDynamicChange
+                                            && r.lookup != null
+                                            && r.lookup.cells.containsKey(
+                                                    WorldStructureIndex.DynamicLookup.key(x, y, z))))) {
                         r.failedCell = null;
+                        r.retryCell = null;
+                        r.retryHeadFailure = null;
                     }
                     refresh(r, r.diagnostic);
                 }
@@ -177,7 +189,10 @@ public final class IncrementalStructureValidator {
                         continue;
                     }
                 }
-                broken(r, StructureDiagnostic.single(wx, wy, wz, failure, matcher), dynamicIndex < 0 ? matcher : null);
+                broken(
+                        r,
+                        StructureDiagnostic.single(wx, wy, wz, failure, matcher),
+                        dynamicIndex < 0 ? new FailedCell(wx, wy, wz, matcher, null) : null);
                 if (dynamicIndex >= 0) {
                     refresh(r, r.diagnostic);
                 }
@@ -206,6 +221,8 @@ public final class IncrementalStructureValidator {
         Registration r = index.registration(host);
         if (r != null) {
             r.failedCell = null;
+            r.retryCell = null;
+            r.retryHeadFailure = null;
             refresh(r, diagnostic);
         }
     }
@@ -230,6 +247,8 @@ public final class IncrementalStructureValidator {
 
     private void refresh(Registration r, boolean diagnostic) {
         r.scan = null;
+        r.retryCell = null;
+        r.retryHeadFailure = null;
         r.delay = 1;
         r.backoff = 20;
         r.diagnostic = diagnostic || r.requests != null;
@@ -272,10 +291,12 @@ public final class IncrementalStructureValidator {
             r.missing = new LongOpenHashSet();
         }
         r.missing.add(chunk);
-        if (r.scan != null || r.queued) {
+        if (r.scan != null || r.retryCell != null || r.queued) {
             r.dirtyWhileSuspended = true;
         }
         r.scan = null;
+        r.retryCell = null;
+        r.retryHeadFailure = null;
         if (first && r.host.structureState() != StructureState.PARTIAL_UNLOADED) {
             r.host.onPartialUnloaded();
         }
@@ -348,6 +369,8 @@ public final class IncrementalStructureValidator {
             }
             if (!resuming) {
                 r.failedCell = null;
+                r.retryCell = null;
+                r.retryHeadFailure = null;
                 r.scan = new SlicedScanSession(r.host, r.diagnostic);
             }
             SlicedScanSession scan = r.scan;
@@ -371,7 +394,7 @@ public final class IncrementalStructureValidator {
             java.util.Map<java.util.UUID, java.util.function.Consumer<StructureDiagnostic>> requests = r.requests;
             r.requests = null;
             if (scan.failed()) {
-                broken(r, scan.diagnostic(), null);
+                broken(r, scan.diagnostic(), scan.failedCell());
             } else {
                 r.backoff = 20;
                 r.directions = scan.directions();
@@ -386,33 +409,59 @@ public final class IncrementalStructureValidator {
     }
 
     private boolean retry(StructureAccess world, Registration r, ScanBudget budget) {
-        FailedCell cell = r.failedCell;
-        int x = cell.x, y = cell.y, z = cell.z;
-        if (!world.isChunkLoaded(x >> 4, z >> 4)) {
-            suspend(r, WorldStructureIndex.packChunk(x >> 4, z >> 4));
-            return false;
+        FailedCell head = r.failedCell;
+        FailedCell cell = r.retryCell != null ? r.retryCell : head;
+        while (cell != null) {
+            int x = cell.x, y = cell.y, z = cell.z;
+            if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+                r.retryCell = null;
+                r.retryHeadFailure = null;
+                suspend(r, WorldStructureIndex.packChunk(x >> 4, z >> 4));
+                return false;
+            }
+            // Every witness in the chain must remain broken to rule out formation. Once any
+            // witness passes, the regular scan checks everything in order, including earlier predicates and tile data.
+            BlockMatcher matcher = cell.matcher;
+            if (!budget.takeCell(matcher.hasPredicate() || matcher.requiresTileNbt())) {
+                r.retryCell = cell;
+                index.resumeLater(r);
+                return false;
+            }
+            MatchFailure failure = matcher.match(
+                    world,
+                    x,
+                    y,
+                    z,
+                    world.getBlockState(x, y, z),
+                    matcher.requiresTileNbt() ? world.getTileNbt(x, y, z) : null);
+            if (index.registration(r.host) != r
+                    || r.failedCell != head
+                    || r.diagnostic
+                    || r.queued
+                    || r.missing != null) {
+                r.retryCell = null;
+                r.retryHeadFailure = null;
+                return false;
+            }
+            if (failure == null) {
+                r.retryCell = null;
+                r.retryHeadFailure = null;
+                return true;
+            }
+            if (cell == head) r.retryHeadFailure = failure;
+            cell = cell.next;
         }
-        // A broken mandatory cell alone rules out formation. Once it passes, the regular
-        // scan checks everything in order, including earlier predicates and tile data.
-        BlockMatcher matcher = cell.matcher;
-        budget.consume(1);
-        MatchFailure failure = matcher.match(
-                world,
-                x,
-                y,
-                z,
-                world.getBlockState(x, y, z),
-                matcher.requiresTileNbt() ? world.getTileNbt(x, y, z) : null);
-        if (index.registration(r.host) != r || r.failedCell != cell || r.diagnostic || r.queued || r.missing != null) {
-            return false;
-        }
-        if (failure == null) return true;
-        broken(r, StructureDiagnostic.single(x, y, z, failure, matcher), matcher);
+        MatchFailure headFailure = r.retryHeadFailure;
+        r.retryCell = null;
+        r.retryHeadFailure = null;
+        broken(r, StructureDiagnostic.single(head.x, head.y, head.z, headFailure, head.matcher), head);
         return false;
     }
 
-    private void broken(Registration r, StructureDiagnostic diagnostic, BlockMatcher fixed) {
+    private void broken(Registration r, StructureDiagnostic diagnostic, FailedCell known) {
         r.scan = null;
+        r.retryCell = null;
+        r.retryHeadFailure = null;
         r.diagnostic = r.requests != null;
         retryLater(r);
         if (r.host.structureState() == StructureState.FORMED) {
@@ -421,11 +470,9 @@ public final class IncrementalStructureValidator {
         if (index.registration(r.host) != r) {
             return;
         }
-        // A single known core fault already has its matcher. Scans and dynamic failures still
-        // have to prove that the first fault is mandatory for every repeat count.
-        r.failedCell = fixed == null
-                ? FailedCell.from(r.structure, r.host.originX(), r.host.originY(), r.host.originZ(), diagnostic)
-                : new FailedCell(diagnostic.faults.get(0), fixed);
+        r.failedCell = known != null
+                ? known
+                : FailedCell.from(r.structure, r.host.originX(), r.host.originY(), r.host.originZ(), diagnostic);
         r.host.onDiagnosticUpdated(diagnostic);
         index.enqueue(r);
     }

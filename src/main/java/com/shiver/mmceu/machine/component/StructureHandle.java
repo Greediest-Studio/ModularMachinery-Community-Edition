@@ -281,10 +281,10 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     private void resetVisuals(boolean clearColor) {
         if (visuals == null) return;
         updateComponents(false);
-        visuals.cancelApplications(origin);
         if (clearColor && MMCEUConfig.current.server.resetCasingColorOnUnform) {
-            syncCasingColors(false, TileCasing.UNDYED);
+            syncCasingColors(false, TileCasing.UNDYED, true);
         }
+        visuals.cancelApplications(origin);
     }
 
     @Override
@@ -466,6 +466,10 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     }
 
     private void syncCasingColors(boolean apply, int rgb) {
+        syncCasingColors(apply, rgb, false);
+    }
+
+    private void syncCasingColors(boolean apply, int rgb, boolean transition) {
         if (world == null || compiled == null || !compiled.hasColorableCells()) {
             return;
         }
@@ -477,6 +481,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
                 directions,
                 false,
                 !apply,
+                transition,
                 (access, x, y, z) -> updateCasingAt(access, x, y, z, apply, rgb));
     }
 
@@ -513,7 +518,8 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         for (int i = 0; i < counts.length; i++) {
             compiled.dynamicPattern(i).direction(selected[i]).checkRepeats(counts[i]);
         }
-        if (state == StructureState.FORMED
+        boolean wasFormed = state == StructureState.FORMED;
+        if (wasFormed
                 && (!java.util.Arrays.equals(repeats, counts) || !java.util.Arrays.equals(directions, selected))) {
             resetVisuals(true);
         }
@@ -524,7 +530,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         state = StructureState.FORMED;
         rebuild();
         if (definition != null) {
-            syncCasingColors(true, definition.visual.displayColor);
+            syncCasingColors(true, definition.visual.displayColor, !wasFormed);
         }
         listener.topologyChanged(false);
     }

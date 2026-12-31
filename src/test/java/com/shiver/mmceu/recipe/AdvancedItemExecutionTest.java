@@ -81,6 +81,13 @@ public class AdvancedItemExecutionTest {
         return (((long[]) field.get(book))[0] & 1) != 0;
     }
 
+    private static boolean indexedByItem(CompiledRecipe recipe) throws Exception {
+        CompiledRecipeBook book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(recipe));
+        java.lang.reflect.Field required = CompiledRecipeBook.class.getDeclaredField("resourceRequiredMask");
+        required.setAccessible(true);
+        return (((long[][]) required.get(book))[TYPES.ordinalOf(ITEM)][0] & 1) != 0;
+    }
+
     @Test
     public void inPlaceDamageSpansToolsAndRollsBackAfterCommitFailure() throws Exception {
         Item tool = Items.IRON_PICKAXE;
@@ -144,7 +151,8 @@ public class AdvancedItemExecutionTest {
                     assertEquals(Items.IRON_INGOT, ((ItemStack) s.getInternal()).getItem());
                     return new MCItemStack(target.copy());
                 }));
-        assertTrue(always(recipe));
+        assertFalse(always(recipe));
+        assertFalse(indexedByItem(recipe));
         in.setStackInSlot(0, new ItemStack(Items.GOLD_INGOT, 6));
         assertNull(find(recipe, 2));
         in.setStackInSlot(1, target);
@@ -196,7 +204,8 @@ public class AdvancedItemExecutionTest {
         assertTrue(out.getSlotDirect(0).getCount() >= 3 && out.getSlotDirect(0).getCount() <= 6);
         CompiledRecipe free =
                 compile(recipe().item(item(Items.IRON_INGOT, 1), INPUT).setMinMaxAmount(0, 0));
-        assertTrue(always(free));
+        assertFalse(always(free));
+        assertFalse(indexedByItem(free));
         in.setStackInSlot(0, ItemStack.EMPTY);
         assertNotNull(find(free, 1));
     }
