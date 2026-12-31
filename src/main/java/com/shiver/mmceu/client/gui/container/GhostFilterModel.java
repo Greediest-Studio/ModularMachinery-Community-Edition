@@ -72,10 +72,6 @@ public final class GhostFilterModel<T> {
         return (int) Math.min((long) Integer.MAX_VALUE, Math.max(1L, next));
     }
 
-    static int adjustMillibuckets(int current, int delta, boolean shift) {
-        return com.shiver.mmceu.api.hatch.HatchGuiAction.adjustMillibuckets(current, delta, shift);
-    }
-
     public boolean matches(int index, String query) {
         return query.isEmpty() || labels[index] != null && labels[index].contains(query.toLowerCase(Locale.ROOT));
     }

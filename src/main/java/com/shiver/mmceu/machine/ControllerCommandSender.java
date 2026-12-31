@@ -80,10 +80,6 @@ public final class ControllerCommandSender implements ICommandSender {
                 .replace("{owner}", owner);
     }
 
-    public TileController controller() {
-        return controller;
-    }
-
     @Override
     public String getName() {
         return senderName;

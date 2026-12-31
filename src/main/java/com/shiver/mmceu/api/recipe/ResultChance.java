@@ -8,11 +8,6 @@ public class ResultChance {
         public boolean canWork(float chance) {
             return true;
         }
-
-        @Override
-        public boolean canProduce(float chance) {
-            return true;
-        }
     };
     private final Random random;
 
@@ -22,10 +17,5 @@ public class ResultChance {
 
     public boolean canWork(float chance) {
         return chance >= 1 || (chance > 0 && random.nextFloat() < chance);
-    }
-
-    @Deprecated
-    public boolean canProduce(float chance) {
-        return !canWork(chance);
     }
 }

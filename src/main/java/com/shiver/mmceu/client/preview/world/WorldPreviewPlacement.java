@@ -68,11 +68,6 @@ public final class WorldPreviewPlacement {
         return machine;
     }
 
-    @Nonnull
-    public State getState() {
-        return state;
-    }
-
     public void setState(@Nonnull State state) {
         this.state = state;
     }

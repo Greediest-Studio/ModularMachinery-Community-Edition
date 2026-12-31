@@ -88,10 +88,6 @@ public final class AssemblySession {
         return status;
     }
 
-    public int processed() {
-        return processed;
-    }
-
     public int changed() {
         return changed;
     }

@@ -37,7 +37,6 @@ public final class PreviewVoxelGrid {
     private int[] nonEmptySectionIndices = new int[0];
     private int[] dynamicSectionIndices = new int[0];
     private int totalNonEmptyBlocks = 0;
-    private int totalTileEntities = 0;
 
     @Nullable
     private final BlockMatcher controllerInfo;
@@ -189,7 +188,6 @@ public final class PreviewVoxelGrid {
         IntArrayList nonEmpty = new IntArrayList();
         IntArrayList dynamic = new IntArrayList();
         int blocks = 0;
-        int tiles = 0;
 
         for (int i = 0; i < sections.length; i++) {
             PreviewSubChunk section = sections[i];
@@ -202,7 +200,6 @@ public final class PreviewVoxelGrid {
             }
             nonEmpty.add(i);
             blocks += section.getNonEmptyCount();
-            tiles += section.getTileRecordCount();
             if (section.hasDynamicSlots()) {
                 dynamic.add(i);
             }
@@ -211,7 +208,6 @@ public final class PreviewVoxelGrid {
         this.nonEmptySectionIndices = nonEmpty.toIntArray();
         this.dynamicSectionIndices = dynamic.toIntArray();
         this.totalNonEmptyBlocks = blocks;
-        this.totalTileEntities = tiles;
     }
 
     @Nonnull
@@ -398,17 +394,8 @@ public final class PreviewVoxelGrid {
         return nonEmptySectionIndices;
     }
 
-    @Nonnull
-    public int[] getDynamicSectionIndices() {
-        return dynamicSectionIndices;
-    }
-
     public int getTotalNonEmptyBlocks() {
         return totalNonEmptyBlocks;
-    }
-
-    public int getTotalTileEntities() {
-        return totalTileEntities;
     }
 
     public int getNonEmptySectionCount() {
@@ -471,18 +458,5 @@ public final class PreviewVoxelGrid {
 
     public int getSecSizeZ() {
         return secSizeZ;
-    }
-
-    public long estimateHeapBytes() {
-        long bytes = 192L + (long) sections.length * 4L;
-        bytes += (long) nonEmptySectionIndices.length * 4L;
-        bytes += (long) dynamicSectionIndices.length * 4L;
-        for (int idx : nonEmptySectionIndices) {
-            PreviewSubChunk section = sections[idx];
-            if (section != null) {
-                bytes += section.estimateHeapBytes();
-            }
-        }
-        return bytes;
     }
 }

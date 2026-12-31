@@ -19,10 +19,6 @@ public final class MMCEUCommands extends CommandBase {
         }
     }
 
-    public static void register(FMLServerStartingEvent event, CommandReload reload) {
-        register(event, reload, new CommandSyntax());
-    }
-
     public static void register(FMLServerStartingEvent event, CommandReload reload, CommandSyntax syntax) {
         MMCEUCommands tree = new MMCEUCommands(reload, syntax);
         event.registerServerCommand(tree);

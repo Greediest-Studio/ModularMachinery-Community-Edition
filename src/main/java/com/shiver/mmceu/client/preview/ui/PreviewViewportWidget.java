@@ -220,10 +220,6 @@ public final class PreviewViewportWidget {
         return true;
     }
 
-    public boolean isDragging() {
-        return pressPending && dragStarted;
-    }
-
     public void cancelDrag() {
         pressPending = false;
         dragStarted = false;
@@ -290,21 +286,5 @@ public final class PreviewViewportWidget {
             controller.getCamera().panByPixels(dxGui, dyGui, Math.max(1, height - 2));
             controller.getEngine().markDirty();
         }
-    }
-
-    public int getX() {
-        return x;
-    }
-
-    public int getY() {
-        return y;
-    }
-
-    public int getWidth() {
-        return width;
-    }
-
-    public int getHeight() {
-        return height;
     }
 }

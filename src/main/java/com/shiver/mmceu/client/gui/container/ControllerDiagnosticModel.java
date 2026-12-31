@@ -84,17 +84,6 @@ public final class ControllerDiagnosticModel {
                 int parallelism,
                 long elapsedTicks,
                 long durationTicks,
-                @Nullable ResourceLocation recipeId) {
-            this(slotIndex, state, active, parallelism, elapsedTicks, durationTicks, recipeId, "");
-        }
-
-        public SlotEntry(
-                int slotIndex,
-                ExecutionSlotPool.SlotState state,
-                boolean active,
-                int parallelism,
-                long elapsedTicks,
-                long durationTicks,
                 @Nullable ResourceLocation recipeId,
                 String threadName) {
             this.threadName = Objects.requireNonNull(threadName);

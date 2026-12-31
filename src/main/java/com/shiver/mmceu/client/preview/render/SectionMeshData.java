@@ -97,10 +97,6 @@ public final class SectionMeshData {
         return layerBytes[layerIndex];
     }
 
-    public int getLayerVertexCount(int layerIndex) {
-        return layerVertexCounts[layerIndex];
-    }
-
     public long getTotalBytes() {
         return totalBytes;
     }
@@ -127,20 +123,6 @@ public final class SectionMeshData {
         private final int highlightedBlockCount;
         private final boolean truncated;
         private final int generation;
-
-        public HighlightMeshData(@Nonnull byte[] data, int vertexCount, int highlightedBlockCount, boolean truncated) {
-            this(data, vertexCount, new byte[0], 0, highlightedBlockCount, truncated, 0);
-        }
-
-        public HighlightMeshData(
-                @Nonnull byte[] data,
-                int vertexCount,
-                @Nonnull byte[] lineData,
-                int lineVertexCount,
-                int highlightedBlockCount,
-                boolean truncated) {
-            this(data, vertexCount, lineData, lineVertexCount, highlightedBlockCount, truncated, 0);
-        }
 
         public HighlightMeshData(
                 @Nonnull byte[] data,

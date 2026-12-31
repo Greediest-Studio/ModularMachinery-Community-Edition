@@ -11,14 +11,6 @@ public interface TopLineSink {
         return this;
     }
 
-    default void item(ItemStack stack) {
-        item(stack, Integer.toString(stack.getCount()));
-    }
-
-    default void progress(long elapsed, long total) {
-        line(elapsed + "/" + total);
-    }
-
     default void item(ItemStack icon, String amount) {
         line(icon.getDisplayName() + " ×" + amount);
     }

@@ -42,10 +42,6 @@ public final class SharedWorldMagicBuffer extends MagicBuffer {
         clearSample();
     }
 
-    public boolean hasBackend() {
-        return backend != null;
-    }
-
     @Override
     @Nullable
     Object sharedLocation() {

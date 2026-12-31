@@ -330,10 +330,6 @@ public final class WorldPreviewManager {
         }
     }
 
-    public void clear() {
-        clearInternal(true);
-    }
-
     public void onWorldUnload() {
         clearInternal(true);
     }
@@ -1201,7 +1197,7 @@ public final class WorldPreviewManager {
                         init.getWx(),
                         init.getWy(),
                         init.getWz(),
-                        new PreviewSubChunk.TileRecord(te, init.getPreviewTag(), init.isController()));
+                        new PreviewSubChunk.TileRecord(te, init.isController()));
                 if (!(te instanceof TileController) && hasTesrMainThread(te)) {
                     int secIdx = grid.sectionGridIndex(
                             init.getWx() >> PreviewSubChunk.SECTION_SHIFT,

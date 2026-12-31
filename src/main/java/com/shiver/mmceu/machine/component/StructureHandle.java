@@ -248,10 +248,6 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         }
     }
 
-    public void attach(BlockPos origin, StructureAccess world) {
-        attach(origin, world, StructureVisualUpdates.forAccess(world));
-    }
-
     public void attach(BlockPos origin, StructureAccess world, StructureVisualUpdates visuals) {
         this.visuals = visuals;
         wasDisabled = false;

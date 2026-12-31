@@ -41,10 +41,6 @@ public final class CompiledRecipe {
         return data;
     }
 
-    public void copyInitialDataTo(Builder builder) {
-        builder.initialData(initializer);
-    }
-
     public static final class Bucket {
         public final int ordinal;
         public final ResourceType<?, ?, ?> type;

@@ -110,10 +110,6 @@ public final class ExecutionSlotPool {
             skipProgress = true;
         }
 
-        public boolean isProgressPrevented() {
-            return skipProgress;
-        }
-
         public void stall(BlockingReason reason) {
             skipProgress = true;
             if (reason != null && reason != BlockingReason.NONE) {
@@ -301,10 +297,6 @@ public final class ExecutionSlotPool {
 
     public static int equalizedParallelCap(List<Slot> slots, int totalCap) {
         return availableParallelism(slots, totalCap, 0, true);
-    }
-
-    public int equalizedParallelCap(int totalCap) {
-        return equalizedParallelCap(view, totalCap);
     }
 
     public int freeSlot() {

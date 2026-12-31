@@ -199,8 +199,6 @@ public final class SectionGpuMesh {
         private VertexBuffer lineVbo;
 
         private int lineByteSize;
-        private int blockCount;
-        private boolean truncated;
         private boolean disposed;
 
         public void upload(@Nonnull SectionMeshData.HighlightMeshData data, @Nonnull StagingBuffer staging) {
@@ -247,8 +245,6 @@ public final class SectionGpuMesh {
                 this.lineByteSize = 0;
             }
 
-            this.blockCount = data.getHighlightedBlockCount();
-            this.truncated = data.isTruncated();
             TOTAL_GPU_BYTES.addAndGet((long) (this.byteSize + this.lineByteSize) - prevTotal);
         }
 
@@ -352,14 +348,6 @@ public final class SectionGpuMesh {
             return byteSize + lineByteSize;
         }
 
-        public int getBlockCount() {
-            return blockCount;
-        }
-
-        public boolean isTruncated() {
-            return truncated;
-        }
-
         public void clear() {
             int freed = byteSize + lineByteSize;
             if (vbo != null) {
@@ -375,8 +363,6 @@ public final class SectionGpuMesh {
             TOTAL_GPU_BYTES.addAndGet(-freed);
             byteSize = 0;
             lineByteSize = 0;
-            blockCount = 0;
-            truncated = false;
         }
 
         public void dispose() {

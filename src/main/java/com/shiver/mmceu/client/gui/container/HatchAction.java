@@ -49,10 +49,6 @@ public final class HatchAction implements IMessage, IMessageHandler<HatchAction,
         return new HatchAction(window, Kind.TEMPLATE, index, amount, template == null ? ItemStack.EMPTY : template, "");
     }
 
-    public static HatchAction setMode(int window, boolean output) {
-        return new HatchAction(window, Kind.MODE, 0, output ? 1 : 0, ItemStack.EMPTY);
-    }
-
     public static HatchAction setText(int window, int index, String text) {
         return new HatchAction(window, Kind.TEXT, index, 0, ItemStack.EMPTY, text);
     }

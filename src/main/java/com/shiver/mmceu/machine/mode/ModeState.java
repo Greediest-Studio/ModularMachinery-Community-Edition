@@ -116,12 +116,6 @@ public final class ModeState {
                 && select(value);
     }
 
-    public int next(int group) {
-        String name = names[group % names.length];
-        List<Integer> options = groups.get(name);
-        return options.get((options.indexOf(selected.get(name)) + 1) % options.size());
-    }
-
     public boolean select(int next) {
         if (next < 0 || next >= modes.length) {
             throw new IllegalArgumentException("Unknown mode");

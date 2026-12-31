@@ -40,10 +40,6 @@ public abstract class MagicBuffer implements ResourceHandler, ResourceHandler.Ga
         this.limit = capacity;
     }
 
-    public static MagicBuffer create(MagicResourceType type, long capacity) {
-        return type.createBuffer(capacity);
-    }
-
     public void setCapacityProvider(@Nullable LongSupplier provider) {
         capacityProvider = provider;
     }

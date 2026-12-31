@@ -298,14 +298,6 @@ public final class PreviewCamera {
         return centerX;
     }
 
-    public float getCenterY() {
-        return centerY;
-    }
-
-    public float getCenterZ() {
-        return centerZ;
-    }
-
     public float getDistance() {
         return distance;
     }
@@ -314,20 +306,8 @@ public final class PreviewCamera {
         return targetDistance;
     }
 
-    public float getDefaultDistance() {
-        return defaultDistance;
-    }
-
     public float getBoundingRadius() {
         return boundingRadius;
-    }
-
-    public float getAzimuthDeg() {
-        return azimuthDeg;
-    }
-
-    public float getElevationDeg() {
-        return elevationDeg;
     }
 
     public float getRightX() {

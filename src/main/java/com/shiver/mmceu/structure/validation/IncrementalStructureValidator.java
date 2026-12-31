@@ -20,10 +20,6 @@ public final class IncrementalStructureValidator {
     private final int maxCellsPerTick;
     private final LongSupplier clock;
 
-    public IncrementalStructureValidator(WorldStructureIndex index) {
-        this(index, DEFAULT_MAX_CELLS_PER_TICK);
-    }
-
     public IncrementalStructureValidator(WorldStructureIndex index, int maxCellsPerTick) {
         this(index, maxCellsPerTick, System::nanoTime);
     }
@@ -256,13 +252,6 @@ public final class IncrementalStructureValidator {
             index.enqueue(r);
         } else {
             r.dirtyWhileSuspended = true;
-        }
-    }
-
-    void checkAvailability(StructureAccess world, StructureControllerHost<CompiledStructure> host) {
-        Registration r = index.registration(host);
-        if (r != null) {
-            available(world, r);
         }
     }
 

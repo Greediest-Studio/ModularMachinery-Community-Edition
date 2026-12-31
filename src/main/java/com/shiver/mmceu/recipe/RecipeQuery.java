@@ -39,11 +39,6 @@ public final class RecipeQuery {
         return failure;
     }
 
-    public RecipeQuery modes(java.util.Map<String, Integer> values) {
-        selections = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(values));
-        return this;
-    }
-
     public String threadName = "";
 
     public RecipeQuery(

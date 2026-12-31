@@ -120,8 +120,6 @@ public final class PreviewRenderEngine {
     private final List<BlockPos> visibleTesrScratch = new ArrayList<>(64);
     private int lastVisibleTesrTotal = 0;
     private int lastRenderedTesrCount = 0;
-    private int lastCulledSections = 0;
-    private int lastDrawnSections = 0;
     private long compileStartNanos = 0L;
     private boolean loggedCompileComplete = false;
 
@@ -566,7 +564,7 @@ public final class PreviewRenderEngine {
                             init.getWx(),
                             init.getWy(),
                             init.getWz(),
-                            new PreviewSubChunk.TileRecord(te, init.getPreviewTag(), init.isController()));
+                            new PreviewSubChunk.TileRecord(te, init.isController()));
                     if (!(te instanceof TileController) && PreviewMeshBuffers.hasTesrSafe(te)) {
                         BlockPos pos = new BlockPos(init.getWx(), init.getWy(), init.getWz());
                         int secIdx = grid.sectionGridIndex(
@@ -753,8 +751,6 @@ public final class PreviewRenderEngine {
         mc.renderEngine.bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
 
         visibleTesrScratch.clear();
-        lastCulledSections = 0;
-        lastDrawnSections = 0;
 
         if (grid != null) {
             if (viewMode == PreviewViewMode.SINGLE_SLICE) {
@@ -793,7 +789,6 @@ public final class PreviewRenderEngine {
             return;
         }
         visibleTesrScratch.addAll(sliceMesh.getTesrPositions());
-        lastDrawnSections = 1;
 
         for (int layerIdx = 0; layerIdx < SectionGpuMesh.LAYER_COUNT; layerIdx++) {
             int pass = layerIdx == BlockRenderLayer.TRANSLUCENT.ordinal() ? 1 : 0;
@@ -840,13 +835,11 @@ public final class PreviewRenderEngine {
             }
             if (buildUp) {
                 if (hasCap ? (mesh.getMinY() >= currentWorldY) : (mesh.getMinY() > currentWorldY)) {
-                    lastCulledSections++;
                     continue;
                 }
             }
             if (!frustum.intersectsAABB(
                     mesh.getMinX(), mesh.getMinY(), mesh.getMinZ(), mesh.getMaxX(), mesh.getMaxY(), mesh.getMaxZ())) {
-                lastCulledSections++;
                 continue;
             }
             if (buildUp && mesh.getMaxY() > clipThreshold) {
@@ -867,8 +860,6 @@ public final class PreviewRenderEngine {
         if (hasCap) {
             visibleTesrScratch.addAll(capMesh.getTesrPositions());
         }
-        lastDrawnSections =
-                fullVisible.size() + (clippedVisible == null ? 0 : clippedVisible.size()) + (hasCap ? 1 : 0);
 
         double clipY = hasCap ? (currentWorldY + 0.0002) : (currentWorldY + 1.001);
 
@@ -1271,17 +1262,5 @@ public final class PreviewRenderEngine {
 
     public int getTesrTruncatedCount() {
         return Math.max(0, lastVisibleTesrTotal - lastRenderedTesrCount);
-    }
-
-    public int getLastDrawnSections() {
-        return lastDrawnSections;
-    }
-
-    public int getLastCulledSections() {
-        return lastCulledSections;
-    }
-
-    public int getHighlightedMaterialBlockCount() {
-        return materialHighlightMesh.getBlockCount();
     }
 }

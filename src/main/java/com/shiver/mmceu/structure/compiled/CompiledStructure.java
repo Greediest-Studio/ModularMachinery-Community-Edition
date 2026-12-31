@@ -21,7 +21,6 @@ public final class CompiledStructure {
     public final EnumFacing facing;
     public final int minX, minY, minZ, maxX, maxY, maxZ;
     public final int totalBlockCount, maxBlockCount;
-    public final boolean staticStateOnly;
     public final FunctionalSlotTable functionalSlots;
     public final boolean requiresTileNbt;
     private final BlockMatcher[] palette;
@@ -50,14 +49,6 @@ public final class CompiledStructure {
     final BlockPos[] stated, colorable;
     private final BlockPos[] nbtCells;
 
-    public int colorableCount() {
-        return colorable.length;
-    }
-
-    public BlockPos colorable(int i) {
-        return colorable[i];
-    }
-
     public int nbtCellCount() {
         return nbtCells.length;
     }
@@ -74,10 +65,6 @@ public final class CompiledStructure {
 
     public boolean hasStatedComponents() {
         return stated.length != 0 || statedSlices;
-    }
-
-    public void updateStatedComponents(StructureAccess world, BlockPos origin, int[] repeats, boolean working) {
-        updateStatedComponents(world, origin, repeats, null, working);
     }
 
     public void updateStatedComponents(
@@ -159,16 +146,13 @@ public final class CompiledStructure {
         boolean[] stateOnly = new boolean[palette.length];
         boolean[] component = new boolean[palette.length];
         boolean[] needsNbt = new boolean[palette.length];
-        boolean onlyStates = source.patterns.isEmpty();
         for (int i = 0; i < palette.length; i++) {
             needsNbt[i] = palette[i].requiresTileNbt();
             nbt |= needsNbt[i];
             component[i] = palette[i].acceptsStatedComponent();
             stateOnly[i] = !palette[i].hasPredicate() && !needsNbt[i] && !component[i];
-            onlyStates &= stateOnly[i];
         }
         requiresTileNbt = nbt;
-        staticStateOnly = onlyStates;
         boolean[] canColor = new boolean[palette.length];
         for (int i = 0; i < palette.length; i++) {
             canColor[i] = palette[i].acceptsColorable();

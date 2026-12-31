@@ -43,13 +43,8 @@ public final class GeckoControllerPipeline {
     private final Map<TileController, Instance> active = new IdentityHashMap<>();
     private final List<ControllerLodRenderer.Controller> batch = new ArrayList<>();
     private long frame;
-    private ControllerLodRenderer.Stats stats;
 
     private GeckoControllerPipeline() {}
-
-    public ControllerLodRenderer.Stats stats() {
-        return stats;
-    }
 
     public void collect(TileController tile, GeoModelRegistry.Model model) {
         if (MinecraftForgeClient.getRenderPass() != 0) {
@@ -103,7 +98,7 @@ public final class GeckoControllerPipeline {
             begin();
         }
         try {
-            stats = renderer.render(
+            renderer.render(
                     batch,
                     camera::isBoundingBoxInFrustum,
                     TileEntityRendererDispatcher.staticPlayerX,
@@ -130,7 +125,6 @@ public final class GeckoControllerPipeline {
         }
         active.clear();
         cache.close();
-        stats = null;
     }
 
     private static float lightX, lightY;

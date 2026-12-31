@@ -62,10 +62,6 @@ public final class FlowRecipeWrapper implements IRecipeWrapper {
         reloadWrapper(recipe, definition);
     }
 
-    public CompiledRecipe recipe() {
-        return recipe;
-    }
-
     @Nullable
     private FlowRecipeCategory resolveCategory() {
         return recipeCategory != null ? recipeCategory : FlowJeiPlugin.getCategoryFor(recipe);

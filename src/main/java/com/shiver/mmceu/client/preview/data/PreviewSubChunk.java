@@ -225,10 +225,6 @@ public final class PreviewSubChunk {
         return nonEmptyMask[wordIdx];
     }
 
-    public long getOpaqueMaskWord(int wordIdx) {
-        return opaqueMask[wordIdx];
-    }
-
     public int getNonEmptyCount() {
         return nonEmptyCount;
     }
@@ -271,14 +267,6 @@ public final class PreviewSubChunk {
 
     public boolean hasDynamicSlots() {
         return dynamicLocalIndices != null && !dynamicLocalIndices.isEmpty();
-    }
-
-    public int getDynamicSlotCount() {
-        return dynamicLocalIndices == null ? 0 : dynamicLocalIndices.size();
-    }
-
-    public boolean updateCyclingTick(long tickSnap) {
-        return (updateCyclingTickDetailed(tickSnap, null, false, null) & 1) != 0;
     }
 
     public int updateCyclingTickDetailed(
@@ -372,13 +360,13 @@ public final class PreviewSubChunk {
                     machine,
                     isController);
             if (te != null || previewNbt != null || isController) {
-                putTileRecordByIndex(idx, new TileRecord(te, previewNbt, isController));
+                putTileRecordByIndex(idx, new TileRecord(te, isController));
             } else {
                 removeTileRecordByIndex(idx);
             }
         } else if (prevRec != null) {
             if (isController || previewNbt != null) {
-                putTileRecordByIndex(idx, new TileRecord(null, previewNbt, isController));
+                putTileRecordByIndex(idx, new TileRecord(null, isController));
             } else {
                 removeTileRecordByIndex(idx);
             }
@@ -430,48 +418,20 @@ public final class PreviewSubChunk {
                 != 0L;
     }
 
-    public long estimateHeapBytes() {
-        long bytes = 128L;
-        bytes += (shortData != null ? (long) shortData.length * 2L : (long) byteData.length);
-        bytes += (long) palette.length * 4L;
-        bytes += 64L * 8L * 2L;
-        bytes += (long) stateToId.size() * 24L;
-        if (dynamicLocalIndices != null) {
-            bytes += (long) dynamicLocalIndices.size() * 8L;
-        }
-        if (tileRecords != null) {
-            bytes += (long) tileRecords.size() * 64L;
-        }
-        return bytes;
-    }
-
     public static final class TileRecord {
         @Nullable
-        private TileEntity tileEntity;
-
-        @Nullable
-        private final NBTTagCompound previewTag;
+        private final TileEntity tileEntity;
 
         private final boolean controller;
 
-        public TileRecord(@Nullable TileEntity tileEntity, @Nullable NBTTagCompound previewTag, boolean controller) {
+        public TileRecord(@Nullable TileEntity tileEntity, boolean controller) {
             this.tileEntity = tileEntity;
-            this.previewTag = previewTag;
             this.controller = controller;
         }
 
         @Nullable
         public TileEntity getTileEntity() {
             return tileEntity;
-        }
-
-        public void setTileEntity(@Nullable TileEntity tileEntity) {
-            this.tileEntity = tileEntity;
-        }
-
-        @Nullable
-        public NBTTagCompound getPreviewTag() {
-            return previewTag;
         }
 
         public boolean isController() {

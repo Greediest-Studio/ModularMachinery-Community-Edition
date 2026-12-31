@@ -14,10 +14,6 @@ public final class PreviewUpgrade {
     public final Set<BlockPos> positions;
     private final String name;
 
-    PreviewUpgrade(BlockPos position, BlockMatcher matcher) {
-        this(position, matcher, "", Collections.singleton(position));
-    }
-
     PreviewUpgrade(BlockPos position, BlockMatcher matcher, String name, Set<BlockPos> positions) {
         this.position = position;
         this.matcher = matcher;

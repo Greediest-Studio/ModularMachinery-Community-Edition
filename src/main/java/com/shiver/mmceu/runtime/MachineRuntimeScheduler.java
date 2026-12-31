@@ -33,10 +33,6 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
         this(workerCount, 1024, MainThreadCommitBudget.DEFAULT_NANOS, System::nanoTime);
     }
 
-    public MachineRuntimeScheduler(int workerCount, long initialTick) {
-        this(workerCount, 1024, MainThreadCommitBudget.DEFAULT_NANOS, System::nanoTime, initialTick);
-    }
-
     public MachineRuntimeScheduler(int workerCount, int capacity, long budgetNanos, LongSupplier clock) {
         this(workerCount, capacity, budgetNanos, clock, 0);
     }

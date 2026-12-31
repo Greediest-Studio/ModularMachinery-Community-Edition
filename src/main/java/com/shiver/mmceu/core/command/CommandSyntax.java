@@ -29,10 +29,6 @@ public final class CommandSyntax extends CommandBase {
         this(Paths.get("config", MMCEUConstants.MODID, "machinery"), () -> new DefinitionIRBundle.Builder().build());
     }
 
-    public CommandSyntax(Path machineryDir) {
-        this(machineryDir, () -> new DefinitionIRBundle.Builder().build());
-    }
-
     public CommandSyntax(Path machineryDir, Supplier<DefinitionIRBundle> scriptSupplier) {
         this(machineryDir, scriptSupplier, new AdapterRegistry());
     }

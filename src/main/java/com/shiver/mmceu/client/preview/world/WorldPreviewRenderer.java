@@ -251,10 +251,6 @@ public final class WorldPreviewRenderer {
         return getLayerCache(kind).isTileFresh(gridY, sectionGridIndex);
     }
 
-    public boolean hasCompiledLayerTile(@Nonnull LayerCacheKind kind, int gridY, int sectionGridIndex) {
-        return getLayerCache(kind).hasTileCompiled(gridY, sectionGridIndex);
-    }
-
     public void markLayerCachesRangeStale(int minGridY, int maxGridY, @Nullable IntOpenHashSet affectedSections) {
         singleLayerCache.markRangeStale(minGridY, maxGridY, affectedSections);
         topCapCache.markRangeStale(minGridY, maxGridY, affectedSections);
@@ -320,11 +316,6 @@ public final class WorldPreviewRenderer {
         singleLayerCache.addDeferredTesr(sectionGridIndex, gridPos);
         topCapCache.addDeferredTesr(sectionGridIndex, gridPos);
         bottomCapCache.addDeferredTesr(sectionGridIndex, gridPos);
-    }
-
-    @Nonnull
-    public PreviewFrustum getFrustum() {
-        return frustum;
     }
 
     public void render(
@@ -1255,10 +1246,6 @@ public final class WorldPreviewRenderer {
         blockAccess = null;
     }
 
-    public long getSceneGpuBytes() {
-        return sceneGpuBytes;
-    }
-
     private static final class LayerCache {
         private final int capacity;
         private final LinkedHashMap<Integer, LayerEntry> entries = new LinkedHashMap<>(16, 0.75f, true);
@@ -1312,11 +1299,6 @@ public final class WorldPreviewRenderer {
         @Nullable
         LayerEntry getEntry(int gridY) {
             return entries.get(gridY);
-        }
-
-        boolean hasTileCompiled(int gridY, int secIdx) {
-            LayerEntry entry = entries.get(gridY);
-            return entry != null && entry.isCompiled(secIdx);
         }
 
         boolean isTileFresh(int gridY, int secIdx) {

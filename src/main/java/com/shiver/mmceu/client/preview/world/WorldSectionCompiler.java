@@ -66,11 +66,6 @@ public final class WorldSectionCompiler {
         private final SectionMeshData blockMesh;
         private final SectionMeshData.HighlightMeshData overlayMesh;
         private final int incompleteMaskByY;
-        private final int missingCount;
-        private final int wrongBlockCount;
-        private final int wrongStateCount;
-        private final int wrongNbtCount;
-        private final int correctCount;
         private final boolean hasUnloadedBlocks;
         private final int sectionGridIndex;
         private final int generation;
@@ -79,22 +74,12 @@ public final class WorldSectionCompiler {
                 @Nonnull SectionMeshData blockMesh,
                 @Nonnull SectionMeshData.HighlightMeshData overlayMesh,
                 int incompleteMaskByY,
-                int missingCount,
-                int wrongBlockCount,
-                int wrongStateCount,
-                int wrongNbtCount,
-                int correctCount,
                 boolean hasUnloadedBlocks,
                 int sectionGridIndex,
                 int generation) {
             this.blockMesh = blockMesh;
             this.overlayMesh = overlayMesh;
             this.incompleteMaskByY = incompleteMaskByY;
-            this.missingCount = missingCount;
-            this.wrongBlockCount = wrongBlockCount;
-            this.wrongStateCount = wrongStateCount;
-            this.wrongNbtCount = wrongNbtCount;
-            this.correctCount = correctCount;
             this.hasUnloadedBlocks = hasUnloadedBlocks;
             this.sectionGridIndex = sectionGridIndex;
             this.generation = generation;
@@ -104,11 +89,6 @@ public final class WorldSectionCompiler {
             return new WorldSectionMeshData(
                     SectionMeshData.empty(sectionGridIndex, generation),
                     SectionMeshData.HighlightMeshData.empty(generation),
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
                     0,
                     false,
                     sectionGridIndex,
@@ -129,26 +109,6 @@ public final class WorldSectionCompiler {
             return incompleteMaskByY;
         }
 
-        public int getMissingCount() {
-            return missingCount;
-        }
-
-        public int getWrongBlockCount() {
-            return wrongBlockCount;
-        }
-
-        public int getWrongStateCount() {
-            return wrongStateCount;
-        }
-
-        public int getWrongNbtCount() {
-            return wrongNbtCount;
-        }
-
-        public int getCorrectCount() {
-            return correctCount;
-        }
-
         public boolean hasUnloadedBlocks() {
             return hasUnloadedBlocks;
         }
@@ -159,10 +119,6 @@ public final class WorldSectionCompiler {
 
         public int getGeneration() {
             return generation;
-        }
-
-        public int getErrorCount() {
-            return wrongBlockCount + wrongStateCount + wrongNbtCount;
         }
     }
 
@@ -274,11 +230,6 @@ public final class WorldSectionCompiler {
 
         byte[] overlayGrid = null;
         int incompleteMaskByY = 0;
-        int missingCount = 0;
-        int wrongBlockCount = 0;
-        int wrongStateCount = 0;
-        int wrongNbtCount = 0;
-        int correctCount = 0;
         boolean hasUnloaded = snapshot.hasUnloadedInnerBlocks();
 
         final int originX = section.originX;
@@ -340,11 +291,9 @@ public final class WorldSectionCompiler {
 
                     switch (status) {
                         case CORRECT -> {
-                            correctCount++;
                             continue;
                         }
                         case WRONG_BLOCK -> {
-                            wrongBlockCount++;
                             incompleteMaskByY |= (1 << ly);
                             if (overlayGrid == null) {
                                 overlayGrid = new byte[PreviewSubChunk.VOLUME];
@@ -353,7 +302,6 @@ public final class WorldSectionCompiler {
                             continue;
                         }
                         case WRONG_STATE -> {
-                            wrongStateCount++;
                             incompleteMaskByY |= (1 << ly);
                             if (overlayGrid == null) {
                                 overlayGrid = new byte[PreviewSubChunk.VOLUME];
@@ -362,7 +310,6 @@ public final class WorldSectionCompiler {
                             continue;
                         }
                         case WRONG_NBT -> {
-                            wrongNbtCount++;
                             incompleteMaskByY |= (1 << ly);
                             if (overlayGrid == null) {
                                 overlayGrid = new byte[PreviewSubChunk.VOLUME];
@@ -370,13 +317,8 @@ public final class WorldSectionCompiler {
                             overlayGrid[idx] = OVERLAY_WRONG_NBT;
                             continue;
                         }
-                        case MISSING -> {
-                            missingCount++;
-                            incompleteMaskByY |= (1 << ly);
-                        }
-                        case UNLOADED -> {
-                            hasUnloaded = true;
-                        }
+                        case MISSING -> incompleteMaskByY |= (1 << ly);
+                        case UNLOADED -> hasUnloaded = true;
                     }
 
                     PreviewSubChunk.TileRecord tileRec = section.getTileRecordByIndex(idx);
@@ -434,17 +376,7 @@ public final class WorldSectionCompiler {
                 : compileErrorOverlayFromStatusGrid(overlayGrid, originX, originY, originZ, generation);
 
         return new WorldSectionMeshData(
-                blockMesh,
-                overlayMesh,
-                incompleteMaskByY,
-                missingCount,
-                wrongBlockCount,
-                wrongStateCount,
-                wrongNbtCount,
-                correctCount,
-                hasUnloaded,
-                sectionGridIndex,
-                generation);
+                blockMesh, overlayMesh, incompleteMaskByY, hasUnloaded, sectionGridIndex, generation);
     }
 
     @Nullable
@@ -482,11 +414,7 @@ public final class WorldSectionCompiler {
         BlockRenderLayer prevLayer = MinecraftForgeClient.getRenderLayer();
 
         byte[] sliceOverlay = null;
-        int missingCount = 0;
-        int wrongBlockCount = 0;
-        int wrongStateCount = 0;
-        int wrongNbtCount = 0;
-        int correctCount = 0;
+        boolean incomplete = false;
         boolean hasUnloaded = snapshot.hasUnloadedInnerBlocks();
 
         final int originX = section.originX;
@@ -546,11 +474,10 @@ public final class WorldSectionCompiler {
 
                     switch (status) {
                         case CORRECT -> {
-                            correctCount++;
                             continue;
                         }
                         case WRONG_BLOCK -> {
-                            wrongBlockCount++;
+                            incomplete = true;
                             if (sliceOverlay == null) {
                                 sliceOverlay = new byte[256];
                             }
@@ -558,7 +485,7 @@ public final class WorldSectionCompiler {
                             continue;
                         }
                         case WRONG_STATE -> {
-                            wrongStateCount++;
+                            incomplete = true;
                             if (sliceOverlay == null) {
                                 sliceOverlay = new byte[256];
                             }
@@ -566,14 +493,14 @@ public final class WorldSectionCompiler {
                             continue;
                         }
                         case WRONG_NBT -> {
-                            wrongNbtCount++;
+                            incomplete = true;
                             if (sliceOverlay == null) {
                                 sliceOverlay = new byte[256];
                             }
                             sliceOverlay[(lz << 4) | lx] = OVERLAY_WRONG_NBT;
                             continue;
                         }
-                        case MISSING -> missingCount++;
+                        case MISSING -> incomplete = true;
                         case UNLOADED -> hasUnloaded = true;
                     }
 
@@ -656,17 +583,7 @@ public final class WorldSectionCompiler {
         }
 
         return new WorldSectionMeshData(
-                blockMesh,
-                overlayMesh,
-                (missingCount + wrongBlockCount + wrongStateCount + wrongNbtCount) > 0 ? (1 << ly) : 0,
-                missingCount,
-                wrongBlockCount,
-                wrongStateCount,
-                wrongNbtCount,
-                correctCount,
-                hasUnloaded,
-                sectionGridIndex,
-                generation);
+                blockMesh, overlayMesh, incomplete ? (1 << ly) : 0, hasUnloaded, sectionGridIndex, generation);
     }
 
     @Nullable

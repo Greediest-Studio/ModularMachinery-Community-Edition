@@ -18,16 +18,8 @@ public final class TileCasing extends TileEntity {
         return manualColor != UNDYED ? manualColor : machineColor;
     }
 
-    public int manualColor() {
-        return manualColor;
-    }
-
     public int machineColor() {
         return machineColor;
-    }
-
-    public boolean isManuallyDyed() {
-        return manualColor != UNDYED;
     }
 
     public boolean setManualColor(int rgb) {

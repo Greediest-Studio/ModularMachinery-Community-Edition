@@ -220,10 +220,6 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         return machineColor == UNSET ? spec().color() : machineColor;
     }
 
-    public boolean isManuallyDyed() {
-        return manualColor != UNSET;
-    }
-
     public boolean setColor(int rgb) {
         if ((rgb & 0xff000000) != 0) {
             throw new IllegalArgumentException("Expected RGB color");

@@ -101,32 +101,6 @@ public final class PreviewStructureBuilder {
             this.generation = generation;
             this.rotation = (rotation != null && rotation.getAxis().isHorizontal()) ? rotation : EnumFacing.NORTH;
         }
-
-        @Nonnull
-        public MachineDefinition getMachine() {
-            return machine;
-        }
-
-        public int getDynamicPatternSize() {
-            return dynamicPatternSize;
-        }
-
-        public boolean isStructureFormed() {
-            return structureFormed;
-        }
-
-        public long getTickSnap() {
-            return tickSnap;
-        }
-
-        public int getGeneration() {
-            return generation;
-        }
-
-        @Nonnull
-        public EnumFacing getRotation() {
-            return rotation;
-        }
     }
 
     public static final class PendingTileInit {
@@ -193,8 +167,6 @@ public final class PreviewStructureBuilder {
         private final List<PendingTileInit> pendingMainThreadTiles;
         private final int resolvedDynamicPatternSize;
         private final int generation;
-        private final long buildTimeNanos;
-        private final boolean hideControllerBlock;
 
         public BuildResult(
                 @Nonnull PreviewVoxelGrid grid,
@@ -205,9 +177,7 @@ public final class PreviewStructureBuilder {
                 @Nonnull List<PreviewUpgrade> upgrades,
                 @Nonnull List<PendingTileInit> pendingMainThreadTiles,
                 int resolvedDynamicPatternSize,
-                int generation,
-                long buildTimeNanos,
-                boolean hideControllerBlock) {
+                int generation) {
             this.grid = grid;
             this.blockAccess = blockAccess;
             this.materials = materials;
@@ -217,8 +187,6 @@ public final class PreviewStructureBuilder {
             this.pendingMainThreadTiles = pendingMainThreadTiles;
             this.resolvedDynamicPatternSize = resolvedDynamicPatternSize;
             this.generation = generation;
-            this.buildTimeNanos = buildTimeNanos;
-            this.hideControllerBlock = hideControllerBlock;
         }
 
         @Nonnull
@@ -263,14 +231,6 @@ public final class PreviewStructureBuilder {
         public int getGeneration() {
             return generation;
         }
-
-        public long getBuildTimeNanos() {
-            return buildTimeNanos;
-        }
-
-        public boolean isHideControllerBlock() {
-            return hideControllerBlock;
-        }
     }
 
     @Nonnull
@@ -281,7 +241,6 @@ public final class PreviewStructureBuilder {
 
     @Nullable
     public static BuildResult build(@Nonnull BuildRequest request, @Nonnull AtomicInteger activeGeneration) {
-        long startNanos = System.nanoTime();
         if (isCancelled(request.generation, activeGeneration)) {
             return null;
         }
@@ -374,7 +333,6 @@ public final class PreviewStructureBuilder {
 
         List<PreviewUpgrade> upgrades = pattern.upgrades();
 
-        long elapsed = System.nanoTime() - startNanos;
         return new BuildResult(
                 grid,
                 access,
@@ -384,9 +342,7 @@ public final class PreviewStructureBuilder {
                 upgrades,
                 pendingTilesHolder[0] == null ? Collections.emptyList() : pendingTilesHolder[0],
                 resolvedDynSize,
-                request.generation,
-                elapsed,
-                hideComponents);
+                request.generation);
     }
 
     @Nonnull
@@ -478,7 +434,7 @@ public final class PreviewStructureBuilder {
                 pendingTilesHolder[0].add(new PendingTileInit(wx, wy, wz, state, previewNbt, isController));
             }
             if (te != null || previewNbt != null || teFailedFlag[0]) {
-                grid.putTileRecordWorld(wx, wy, wz, new PreviewSubChunk.TileRecord(te, previewNbt, isController));
+                grid.putTileRecordWorld(wx, wy, wz, new PreviewSubChunk.TileRecord(te, isController));
             }
         }
     }

@@ -7,10 +7,6 @@ public final class EnergyLedger extends BaseLedger<ResourceLocation, EnergyRequi
     private final ResourceLocation resourceId;
     private long balance;
 
-    public EnergyLedger() {
-        this(BuiltinResources.ENERGY.id());
-    }
-
     EnergyLedger(ResourceLocation resourceId) {
         this.resourceId = resourceId;
     }

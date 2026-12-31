@@ -117,10 +117,6 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         return size + (shared == null ? 0 : shared.size);
     }
 
-    public int keyAt(int index) {
-        return index < size ? keys[index] : shared.keys[index - size];
-    }
-
     public long amountAt(int index) {
         return index < size ? amounts[index] : shared.amounts[index - size];
     }

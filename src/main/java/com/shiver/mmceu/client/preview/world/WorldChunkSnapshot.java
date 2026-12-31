@@ -24,7 +24,6 @@ public final class WorldChunkSnapshot {
 
     public static final int PADDED_DIM = 18;
     public static final int PADDED_SLICE = PADDED_DIM * PADDED_DIM;
-    public static final int PADDED_VOLUME = PADDED_DIM * PADDED_DIM * PADDED_DIM;
 
     private static final int ALL_LAYERS = -1;
     private static final IBlockState AIR = Blocks.AIR.getDefaultState();
@@ -103,10 +102,6 @@ public final class WorldChunkSnapshot {
         } else {
             neighborChecks = null;
         }
-    }
-
-    public static int paddedIndex(int lx, int ly, int lz) {
-        return (ly + 1) * PADDED_SLICE + (lz + 1) * PADDED_DIM + (lx + 1);
     }
 
     private int indexFor(int lx, int ly, int lz) {
@@ -319,18 +314,6 @@ public final class WorldChunkSnapshot {
         int maxLy = includeAboveY ? (ly + 1) : ly;
         int yCount = maxLy - minLy + 1;
         return new WorldChunkSnapshot(worldOriginX, worldOriginY, worldOriginZ, minLy, yCount);
-    }
-
-    public int getWorldOriginX() {
-        return worldOriginX;
-    }
-
-    public int getWorldOriginY() {
-        return worldOriginY;
-    }
-
-    public int getWorldOriginZ() {
-        return worldOriginZ;
     }
 
     public int getMinLocalY() {

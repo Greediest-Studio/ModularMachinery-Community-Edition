@@ -38,19 +38,6 @@ public class PreviewBlockAccess implements IBlockAccess {
     }
 
     @Nonnull
-    public PreviewVoxelGrid getGrid() {
-        return grid;
-    }
-
-    public int getMinWorldY() {
-        return minWorldY;
-    }
-
-    public int getMaxWorldY() {
-        return maxWorldY;
-    }
-
-    @Nonnull
     public PreviewBlockAccess sliceView(int targetWorldY) {
         return new PreviewBlockAccess(grid, targetWorldY, targetWorldY);
     }
@@ -63,10 +50,6 @@ public class PreviewBlockAccess implements IBlockAccess {
     @Nonnull
     public PreviewBlockAccess clampedBottomView(int minVisibleWorldY) {
         return new PreviewBlockAccess(grid, minVisibleWorldY, Integer.MAX_VALUE);
-    }
-
-    public boolean isYVisible(int wy) {
-        return wy >= minWorldY && wy <= maxWorldY;
     }
 
     @Nullable

@@ -108,20 +108,12 @@ public final class BlockController extends BlockControllerBase {
                 blockState.getBaseState().withProperty(FACING, EnumFacing.NORTH).withProperty(FORMED, false));
     }
 
-    public MachineDefinition definition() {
-        return definition;
-    }
-
     public boolean isFactory() {
         return factory;
     }
 
     public ResourceLocation boundMachineId() {
         return boundMachineId;
-    }
-
-    public String displayName() {
-        return definition == null ? displayName : definition.meta.localizedName();
     }
 
     public int defaultColor() {
@@ -144,17 +136,6 @@ public final class BlockController extends BlockControllerBase {
                 ? machine.meta.localizedName()
                 : MachineMeta.localizedName(boundMachineId, "machine.mmceu." + boundMachineId.getPath(), displayName);
         return I18n.translateToLocalFormatted(getTranslationKey() + ".name", name);
-    }
-
-    public static TileController create(ResourceLocation id, EnumFacing facing) {
-        TileController tile = new TileController();
-        RegistrySnapshot snapshot = RegistryHolder.GLOBAL.current();
-        MachineDefinition target = snapshot == null ? null : snapshot.machines.get(NamespaceAliases.normalize(id));
-        if (target != null) tile.controllerKind(target.meta.factoryOnly);
-        if (!bind(tile, snapshot, id, facing)) {
-            throw new IllegalArgumentException("Unknown controller " + id);
-        }
-        return tile;
     }
 
     static boolean bind(TileController tile, ResourceLocation id, EnumFacing facing) {

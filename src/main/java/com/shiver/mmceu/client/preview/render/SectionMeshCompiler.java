@@ -39,10 +39,6 @@ public final class SectionMeshCompiler {
         PreviewMeshBuffers.clearStateCaches();
     }
 
-    public static byte getLayerMask(@Nonnull IBlockState state) {
-        return PreviewMeshBuffers.getLayerMask(state);
-    }
-
     @Nullable
     public static SectionMeshData compileSection(
             @Nonnull PreviewVoxelGrid grid,

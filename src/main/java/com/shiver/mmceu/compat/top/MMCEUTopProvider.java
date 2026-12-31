@@ -24,10 +24,6 @@ public final class MMCEUTopProvider implements IProbeInfoProvider, Function<IThe
         return null;
     }
 
-    public TopSectionChain sections() {
-        return sections;
-    }
-
     @Override
     public String getID() {
         return "mmceu:info_provider";
@@ -94,11 +90,6 @@ public final class MMCEUTopProvider implements IProbeInfoProvider, Function<IThe
                 line.element(new ElementOutputIcon(texture, tint));
             }
             line.text(label).text(" ×" + amount);
-        }
-
-        @Override
-        public void progress(long elapsed, long total) {
-            info.progress(elapsed, total);
         }
 
         @Override

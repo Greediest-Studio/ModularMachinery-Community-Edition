@@ -124,14 +124,6 @@ public final class PreviewFboTarget {
         fbo.unbindFramebufferTexture();
     }
 
-    public int getPixelWidth() {
-        return pixelWidth;
-    }
-
-    public int getPixelHeight() {
-        return pixelHeight;
-    }
-
     public void dispose() {
         if (fbo != null) {
             fbo.deleteFramebuffer();

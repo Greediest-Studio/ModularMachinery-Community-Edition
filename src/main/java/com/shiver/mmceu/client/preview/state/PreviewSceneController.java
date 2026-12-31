@@ -695,11 +695,6 @@ public final class PreviewSceneController {
     }
 
     @Nonnull
-    public MachineDefinition getMachine() {
-        return machine;
-    }
-
-    @Nonnull
     public PreviewCamera getCamera() {
         return camera;
     }
@@ -767,10 +762,6 @@ public final class PreviewSceneController {
 
     public long getEstimatedGpuBytes() {
         return engine.getSceneGpuBytes();
-    }
-
-    public long getTickSnap() {
-        return tickSnap;
     }
 
     @Nonnull

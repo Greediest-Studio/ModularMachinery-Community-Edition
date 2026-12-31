@@ -77,17 +77,6 @@ public final class MachineMeta {
             int color,
             List<String> modes,
             int maxExecutionSlots,
-            List<JeiCategorySpec> jeiCategories) {
-        this(id, translationKey, displayName, color, modes, maxExecutionSlots, jeiCategories, Collections.emptyList());
-    }
-
-    public MachineMeta(
-            ResourceLocation id,
-            String translationKey,
-            String displayName,
-            int color,
-            List<String> modes,
-            int maxExecutionSlots,
             List<JeiCategorySpec> jeiCategories,
             List<String> coreThreads) {
         this(

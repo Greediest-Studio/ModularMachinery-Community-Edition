@@ -17,10 +17,6 @@ public final class PktAssemblyReport implements IMessage, IMessageHandler<PktAss
 
     public PktAssemblyReport() {}
 
-    public PktAssemblyReport(String text) {
-        report = new TextComponentString(text);
-    }
-
     public PktAssemblyReport(AssemblySession session) {
         report = new TextComponentTranslation(
                 "message.mmceu.assembly.report",

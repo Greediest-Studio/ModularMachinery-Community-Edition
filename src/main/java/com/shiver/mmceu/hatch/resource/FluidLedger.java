@@ -126,10 +126,6 @@ public final class FluidLedger extends BaseLedger<Fluid, FluidRequirementStack> 
         return size + (shared == null ? 0 : shared.size);
     }
 
-    public Fluid keyAt(int index) {
-        return index < size ? fluids[index] : shared.fluids[index - size];
-    }
-
     @Override
     public long available(Fluid key) {
         long total = 0;

@@ -56,10 +56,6 @@ public final class HatchBusIndex {
 
     private final Runnable controlsChanged;
 
-    public HatchBusIndex(ResourceTypeRegistry registry, Runnable wakeup) {
-        this(registry, wakeup, null);
-    }
-
     public HatchBusIndex(ResourceTypeRegistry registry, Runnable wakeup, Runnable controlsChanged) {
         this.controlsChanged = controlsChanged;
         this.registry = registry;
@@ -143,10 +139,6 @@ public final class HatchBusIndex {
     boolean sameHatch(long position, Object tile) {
         Binding binding = bindings.get(position);
         return binding == null ? !(tile instanceof TileHatch) : binding.tile == tile;
-    }
-
-    void bind(long position, FunctionalSlot slot, Object value) {
-        bind(position, slot, value, null);
     }
 
     void bind(long position, FunctionalSlot slot, Object value, String suffix) {
@@ -302,10 +294,6 @@ public final class HatchBusIndex {
             total += parallelHatches.get(i).parallel();
         }
         return (int) Math.min(spec.maxParallelism, total);
-    }
-
-    public List<ParallelBehavior> parallelHatches() {
-        return parallelHatches;
     }
 
     public boolean hasParallelEqualizer() {

@@ -15,24 +15,10 @@ public final class DeltaSyncTracker {
     public static final int ALL = 127;
     private final SyncRateLimiter limiter = new SyncRateLimiter();
     private int dirty;
-    private long emitted, marks;
-
-    public int dirtyMask() {
-        return dirty;
-    }
-
-    public long emitted() {
-        return emitted;
-    }
-
-    public long marks() {
-        return marks;
-    }
 
     public void mark(int mask) {
         if (mask != 0) {
             dirty |= mask;
-            marks++;
         }
     }
 
@@ -45,7 +31,6 @@ public final class DeltaSyncTracker {
         if (!gui) {
             dirty = 0;
         }
-        emitted++;
         return delta;
     }
 
