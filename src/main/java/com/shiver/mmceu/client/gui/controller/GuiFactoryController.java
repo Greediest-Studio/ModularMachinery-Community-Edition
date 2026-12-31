@@ -22,7 +22,7 @@ public final class GuiFactoryController extends GuiMachineController {
     private static final ResourceLocation TEXTURES_TABS =
             new ResourceLocation("minecraft", "textures/gui/container/creative_inventory/tabs.png");
 
-    private static final float QUEUE_FONT_SCALE = 0.72F;
+    private static final float QUEUE_FONT_SCALE = (float) GuiScrollableTextPanel.FONT_SCALE;
     private static final int MAX_PAGE_ELEMENTS = 6;
     private static final int CARD_W = 86, CARD_H = 32;
     private static final int QUEUE_X = 8, QUEUE_Y = 8;
@@ -34,37 +34,50 @@ public final class GuiFactoryController extends GuiMachineController {
     private boolean draggingQueueBar;
 
     public GuiFactoryController(ControllerContainer container) {
-        super(container);
+        super(container, 111);
         this.xSize = 280;
         this.ySize = 213;
     }
 
     @Override
-    protected int statusPanelX() {
-        return 111;
+    protected boolean isFactoryPanel() {
+        return true;
     }
 
-    @Override
-    protected void addExecutionStatus(List<String> lines, ControllerDiagnosticModel diag) {
-        int running = 0, ordinary = 0;
-        long parallel = 0;
+    static List<ControllerDiagnosticModel.SlotEntry> visibleCards(ControllerDiagnosticModel diag) {
+        if (diag == null || diag.slotEntries.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<ControllerDiagnosticModel.SlotEntry> result = new ArrayList<>();
         for (ControllerDiagnosticModel.SlotEntry slot : diag.slotEntries) {
-            if (slot.threadName.isEmpty()) {
-                ordinary++;
-                if (slot.active) {
-                    running++;
-                }
-            }
-            if (slot.active) {
-                parallel += slot.parallelism;
+            if (!slot.threadName.isEmpty() || slot.active) {
+                result.add(slot);
             }
         }
-        lines.add(I18n.format("gui.factory.threads", running, ordinary));
-        addParallelism(lines, parallel, diag.maxParallelism);
+        result.sort(Comparator.comparingInt(s -> !s.threadName.isEmpty() ? 0 : 1));
+        return result;
+    }
+
+    static int maxScrollFor(List<ControllerDiagnosticModel.SlotEntry> slots) {
+        return Math.max(0, slots.size() - MAX_PAGE_ELEMENTS);
+    }
+
+    static boolean showsProgress(ControllerDiagnosticModel.SlotEntry slot) {
+        return slot.active && slot.durationTicks > 0;
+    }
+
+    private List<ControllerDiagnosticModel.SlotEntry> currentCards() {
+        ControllerDiagnosticModel diag = activeDiagnostic();
+        if (diag != displayed) {
+            displayed = diag;
+            cards = visibleCards(diag);
+        }
+        return cards;
     }
 
     @Override
     protected void drawPanelTooltip(int mouseX, int mouseY) {
+        List<ControllerDiagnosticModel.SlotEntry> slots = currentCards();
         int x = mouseX - guiLeft - QUEUE_X, y = mouseY - guiTop - QUEUE_Y;
         int row = y / (CARD_H + 1);
         if (x >= 0
@@ -72,8 +85,8 @@ public final class GuiFactoryController extends GuiMachineController {
                 && y >= 0
                 && y % (CARD_H + 1) < CARD_H
                 && row < MAX_PAGE_ELEMENTS
-                && threadScroll + row < cards.size()) {
-            ControllerDiagnosticModel.SlotEntry slot = cards.get(threadScroll + row);
+                && threadScroll + row < slots.size()) {
+            ControllerDiagnosticModel.SlotEntry slot = slots.get(threadScroll + row);
             if (slot.active && slot.recipeId != null) {
                 drawHoveringText(Collections.singletonList(slot.recipeId.toString()), mouseX, mouseY);
                 return;
@@ -83,9 +96,7 @@ public final class GuiFactoryController extends GuiMachineController {
     }
 
     private int maxThreadScroll() {
-        ControllerDiagnosticModel diag = activeDiagnostic();
-        List<ControllerDiagnosticModel.SlotEntry> slots = diag != null ? diag.slotEntries : Collections.emptyList();
-        return Math.max(0, slots.size() - MAX_PAGE_ELEMENTS);
+        return maxScrollFor(currentCards());
     }
 
     @Override
@@ -110,7 +121,10 @@ public final class GuiFactoryController extends GuiMachineController {
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
-        if (!selector.isOpen() && mouseButton == 0 && updateQueueScrollFromMouse(mouseX, mouseY)) {
+        if (!selector.isOpen()
+                && !statusPanel.isDragging()
+                && mouseButton == 0
+                && updateQueueScrollFromMouse(mouseX, mouseY)) {
             draggingQueueBar = true;
             return;
         }
@@ -119,7 +133,7 @@ public final class GuiFactoryController extends GuiMachineController {
 
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
-        if (draggingQueueBar && clickedMouseButton == 0) {
+        if (draggingQueueBar && !statusPanel.isDragging() && clickedMouseButton == 0) {
             updateQueueScrollFromMouse(mouseX, mouseY);
             return;
         }
@@ -154,14 +168,8 @@ public final class GuiFactoryController extends GuiMachineController {
     }
 
     private void drawRecipeQueue() {
-        ControllerDiagnosticModel diag = activeDiagnostic();
-        if (diag != displayed) {
-            displayed = diag;
-            cards = diag == null ? Collections.emptyList() : new ArrayList<>(diag.slotEntries);
-            cards.sort(Comparator.comparingInt(s -> !s.threadName.isEmpty() ? 0 : s.active ? 1 : 2));
-        }
-        List<ControllerDiagnosticModel.SlotEntry> slots = cards;
-        int max = Math.max(0, slots.size() - MAX_PAGE_ELEMENTS);
+        List<ControllerDiagnosticModel.SlotEntry> slots = currentCards();
+        int max = maxScrollFor(slots);
         threadScroll = Math.max(0, Math.min(threadScroll, max));
 
         int visible = Math.min(MAX_PAGE_ELEMENTS, slots.size() - threadScroll);
@@ -210,7 +218,9 @@ public final class GuiFactoryController extends GuiMachineController {
             GlStateManager.scale(QUEUE_FONT_SCALE, QUEUE_FONT_SCALE, 1);
             drawCardLine(name, 0);
             drawCardLine(I18n.format(ControllerDiagnosticModel.slotStateKey(slot.state)), 12);
-            drawCardLine(progressLine(slot), 24);
+            if (showsProgress(slot)) {
+                drawCardLine(progressLine(slot), 24);
+            }
             GlStateManager.popMatrix();
         }
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);

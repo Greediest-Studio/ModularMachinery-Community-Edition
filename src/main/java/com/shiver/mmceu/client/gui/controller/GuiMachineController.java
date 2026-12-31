@@ -10,10 +10,10 @@ import com.shiver.mmceu.client.gui.hatch.PreviewMachineBridge;
 import com.shiver.mmceu.client.preview.world.WorldPreviewManager;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason;
+import com.shiver.mmceu.machine.component.ExecutionSlotPool;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import java.awt.Rectangle;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -28,34 +28,29 @@ import net.minecraftforge.fml.common.Loader;
 import org.lwjgl.input.Mouse;
 
 public class GuiMachineController extends GuiContainerBase<ControllerContainer> {
+    interface StatusSink {
+        void addLine(String text);
+
+        void addParagraphSpacing();
+    }
+
     public static final ResourceLocation TEXTURES_CONTROLLER =
             new ResourceLocation("mmceu", "textures/gui/guicontroller_large.png");
-    private static final float FONT_SCALE = 0.72F;
     private static final int PANEL_X = 7, PANEL_Y = 7, PANEL_W = 136, PANEL_H = 116;
 
-    protected int scrollOffset;
-    protected int maxScroll;
-    private boolean draggingStatus;
-    private int dragOffset;
-
-    private int thumbHeight() {
-        int visible = (int) ((PANEL_H - 6) / (10 * FONT_SCALE));
-        return Math.max(10, (PANEL_H - 4) * visible / (visible + maxScroll));
-    }
-
-    private void dragStatus(int y) {
-        int travel = Math.max(1, PANEL_H - 4 - thumbHeight());
-        int offset = Math.min(travel, Math.max(0, y - guiTop - PANEL_Y - 2 - dragOffset));
-        scrollOffset = Math.round((float) offset * maxScroll / travel);
-    }
-
+    protected final GuiScrollableTextPanel statusPanel;
     protected boolean controllerScrollHandled;
     protected final GuiControllerModeSelector selector;
     private boolean selectorPressed;
 
     public GuiMachineController(ControllerContainer container) {
+        this(container, PANEL_X);
+    }
+
+    protected GuiMachineController(ControllerContainer container, int statusPanelX) {
         super(container);
         selector = new GuiControllerModeSelector(container, this::projectOrHighlight);
+        statusPanel = new GuiScrollableTextPanel(statusPanelX, PANEL_Y, PANEL_W, PANEL_H);
         this.xSize = 176;
         this.ySize = 213;
     }
@@ -64,6 +59,7 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
     public void initGui() {
         super.initGui();
         selector.close();
+        statusPanel.resetScroll();
         selectorPressed = false;
     }
 
@@ -74,21 +70,7 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
     @Override
     protected void mouseClicked(int x, int y, int button) throws IOException {
         selectorPressed = selector.mouseClicked(x, y, button);
-        int x0 = guiLeft + statusPanelX() + PANEL_W - 4;
-        int dy = y - guiTop - PANEL_Y - 2;
-        if (button == 0
-                && !selectorPressed
-                && !selector.isOpen()
-                && maxScroll > 0
-                && x >= x0 - 2
-                && x <= x0 + 3
-                && dy >= 0
-                && dy < PANEL_H - 4) {
-            int h = thumbHeight();
-            int top = (PANEL_H - 4 - h) * scrollOffset / maxScroll;
-            dragOffset = dy >= top && dy < top + h ? dy - top : h / 2;
-            draggingStatus = true;
-            dragStatus(y);
+        if (!selectorPressed && !selector.isOpen() && statusPanel.mouseClicked(x - guiLeft, y - guiTop, button)) {
             return;
         }
         if (!selectorPressed) {
@@ -98,19 +80,17 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
 
     @Override
     protected void mouseClickMove(int x, int y, int button, long elapsed) {
-        if (draggingStatus) {
-            dragStatus(y);
-            return;
-        }
         if (!selectorPressed && !selector.isOpen()) {
+            if (statusPanel.mouseDragged(y - guiTop, button)) {
+                return;
+            }
             super.mouseClickMove(x, y, button, elapsed);
         }
     }
 
     @Override
     protected void mouseReleased(int x, int y, int button) {
-        if (draggingStatus) {
-            draggingStatus = false;
+        if (statusPanel.mouseReleased(button)) {
             return;
         }
         if (!selectorPressed && !selector.isOpen()) {
@@ -156,24 +136,11 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
     @Override
     public void handleMouseInput() throws IOException {
         super.handleMouseInput();
-        controllerScrollHandled = false;
+        int rx = Mouse.getEventX() * this.width / this.mc.displayWidth - guiLeft;
+        int ry = this.height - Mouse.getEventY() * this.height / this.mc.displayHeight - 1 - guiTop;
         int wheel = Mouse.getEventDWheel();
-        if (wheel != 0) {
-            int rx = Mouse.getEventX() * this.width / this.mc.displayWidth - guiLeft;
-            int ry = this.height - Mouse.getEventY() * this.height / this.mc.displayHeight - 1 - guiTop;
-            if (selector.mouseScrolled(rx + guiLeft, ry + guiTop, wheel)) {
-                controllerScrollHandled = true;
-                return;
-            }
-            if (maxScroll > 0
-                    && rx >= statusPanelX()
-                    && rx < statusPanelX() + PANEL_W
-                    && ry >= PANEL_Y
-                    && ry < PANEL_Y + PANEL_H) {
-                scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset + (wheel > 0 ? -1 : 1)));
-                controllerScrollHandled = true;
-            }
-        }
+        controllerScrollHandled =
+                selector.mouseScrolled(rx + guiLeft, ry + guiTop, wheel) || statusPanel.mouseScrolled(rx, ry, wheel);
     }
 
     protected boolean drawCustomBackground(boolean factoryController) {
@@ -196,71 +163,209 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
         return true;
     }
 
-    protected int statusPanelX() {
-        return PANEL_X;
+    protected boolean isFactoryPanel() {
+        return false;
     }
 
-    protected List<String> buildStatusLines() {
-        List<String> lines = new ArrayList<>();
+    protected void populateStatusPanel(StatusSink sink) {
         TileController tile = container.controller();
         ControllerDiagnosticModel diag = activeDiagnostic();
-
-        MachineState state = diag == null ? tile.state() : diag.state;
-        if (state == MachineState.REDSTONE_DISABLED) {
-            return Collections.singletonList("§c" + localizeState(state));
-        }
         boolean formed = tile.structure() != null
                 && tile.structure().definition != null
                 && tile.structure().structureState() == StructureState.FORMED;
-        lines.add(I18n.format(
-                "gui.controller.structure",
-                formed
-                        ? tile.structure().definition.meta.localizedName()
-                        : I18n.format("gui.controller.structure.none")));
-        if (formed && Loader.isModLoaded("crafttweaker")) {
-            lines.addAll(CraftTweakerGuiHook.collectExtraInfo(tile));
-        }
-        lines.add("");
-        boolean explainIdle = diag != null
-                && state == MachineState.SLEEP
-                && (!diag.recipeFailure.isEmpty() || diag.reason != BlockingReason.NONE);
-        lines.add(I18n.format("gui.controller.status") + " "
-                + (explainIdle ? "§c" + diag.bottleneck(I18n::format) : localizeState(state)));
-        if (diag != null) {
-            addExecutionStatus(lines, diag);
-            if (diag.diagnostic.totalFaults > 0) {
-                lines.add(I18n.format("gui.diagnostic.faults", diag.diagnostic.totalFaults));
-            }
-            lines.add("");
-            lines.add(I18n.format(
-                    "gui.diagnostic.timing_short",
-                    String.format(Locale.ROOT, "%.1f", diag.avgMicros),
-                    String.format(Locale.ROOT, "%.1f", diag.p99Micros)));
-        }
-        return lines;
+        String machineName = formed ? tile.structure().definition.meta.localizedName() : "";
+        List<String> extraInfo = formed && Loader.isModLoaded("crafttweaker")
+                ? CraftTweakerGuiHook.collectExtraInfo(tile)
+                : Collections.emptyList();
+        populatePanel(sink, formed, machineName, extraInfo, tile.state(), diag, I18n::format, isFactoryPanel());
     }
 
-    protected void addExecutionStatus(List<String> lines, ControllerDiagnosticModel diag) {
+    static void populatePanel(
+            StatusSink sink,
+            boolean formed,
+            String machineName,
+            List<String> extraInfo,
+            MachineState fallbackState,
+            ControllerDiagnosticModel diag,
+            ControllerDiagnosticModel.Translator tr,
+            boolean factory) {
+        MachineState state = diag == null ? fallbackState : diag.state;
+        if (state == MachineState.REDSTONE_DISABLED) {
+            sink.addLine("§c" + tr.format(ControllerDiagnosticModel.stateKey(state)));
+            return;
+        }
+        if (formed) {
+            sink.addLine(tr.format("gui.controller.structure", ""));
+            sink.addLine(machineName);
+            if (extraInfo != null && !extraInfo.isEmpty()) {
+                sink.addParagraphSpacing();
+                for (String line : extraInfo) {
+                    sink.addLine(line);
+                }
+            }
+        } else {
+            sink.addLine(tr.format("gui.controller.structure", tr.format("gui.controller.structure.none")));
+        }
+        sink.addParagraphSpacing();
+        if (factory) {
+            populateFactoryStatus(sink, formed, state, diag, tr);
+        } else {
+            populateMachineStatus(sink, formed, state, diag, tr);
+        }
+    }
+
+    private static void populateMachineStatus(
+            StatusSink sink,
+            boolean formed,
+            MachineState state,
+            ControllerDiagnosticModel diag,
+            ControllerDiagnosticModel.Translator tr) {
+        sink.addLine(tr.format("gui.controller.status"));
+        sink.addLine(resolveStatusText(formed, state, diag, tr));
+        sink.addParagraphSpacing();
+        if (diag == null) {
+            return;
+        }
         for (ControllerDiagnosticModel.SlotEntry slot : diag.slotEntries) {
             if (!slot.active) {
                 continue;
             }
-            lines.add(progressLine(slot));
-            addParallelism(lines, slot.parallelism, diag.maxParallelism);
+            if (slot.durationTicks > 0) {
+                sink.addLine(progressLine(slot, tr));
+                sink.addParagraphSpacing();
+            }
+            if (slot.parallelism > 1) {
+                sink.addLine(tr.format("gui.controller.parallelism", slot.parallelism));
+                sink.addLine(tr.format("gui.controller.max_parallelism", diag.maxParallelism));
+                sink.addParagraphSpacing();
+            }
             break;
         }
+        if (diag.diagnostic.totalFaults > 0) {
+            sink.addLine(tr.format("gui.diagnostic.faults", diag.diagnostic.totalFaults));
+            sink.addParagraphSpacing();
+        }
+        sink.addLine(timingLine(diag, tr));
+    }
+
+    private static void populateFactoryStatus(
+            StatusSink sink,
+            boolean formed,
+            MachineState state,
+            ControllerDiagnosticModel diag,
+            ControllerDiagnosticModel.Translator tr) {
+        if (!formed) {
+            sink.addLine(tr.format("gui.controller.status"));
+            sink.addLine(resolveStatusText(false, state, diag, tr));
+            if (diag != null) {
+                if (diag.diagnostic.totalFaults > 0) {
+                    sink.addParagraphSpacing();
+                    sink.addLine(tr.format("gui.diagnostic.faults", diag.diagnostic.totalFaults));
+                }
+                sink.addParagraphSpacing();
+                sink.addLine(timingLine(diag, tr));
+            }
+            return;
+        }
+        if (diag == null) {
+            sink.addLine(tr.format("gui.controller.status"));
+            sink.addLine(resolveStatusText(true, state, null, tr));
+            return;
+        }
+        int running = 0, ordinary = 0;
+        long parallel = 0;
+        boolean anyActive = false;
+        for (ControllerDiagnosticModel.SlotEntry slot : diag.slotEntries) {
+            if (slot.threadName.isEmpty()) {
+                ordinary++;
+                if (slot.active) {
+                    running++;
+                }
+            }
+            if (slot.active) {
+                anyActive = true;
+                parallel += slot.parallelism;
+            }
+        }
+        boolean hasIdleThread = ordinary > 0 ? running < ordinary : !anyActive;
+        if (hasIdleThread) {
+            sink.addLine(tr.format("gui.controller.status"));
+            sink.addLine(resolveStatusText(true, state, diag, tr));
+            sink.addParagraphSpacing();
+        }
+        boolean addedStats = false;
+        if (ordinary > 0) {
+            sink.addLine(tr.format("gui.factory.threads", running, ordinary));
+            addedStats = true;
+        }
+        if (diag.maxParallelism > 1 && parallel > 1) {
+            sink.addLine(tr.format("gui.controller.parallelism", parallel));
+            sink.addLine(tr.format("gui.controller.max_parallelism", diag.maxParallelism));
+            addedStats = true;
+        }
+        if (diag.diagnostic.totalFaults > 0) {
+            sink.addLine(tr.format("gui.diagnostic.faults", diag.diagnostic.totalFaults));
+            addedStats = true;
+        }
+        if (addedStats) {
+            sink.addParagraphSpacing();
+        }
+        sink.addLine(timingLine(diag, tr));
+    }
+
+    static String resolveStatusText(
+            boolean formed,
+            MachineState state,
+            ControllerDiagnosticModel diag,
+            ControllerDiagnosticModel.Translator tr) {
+        if (state == MachineState.REDSTONE_DISABLED) {
+            return "§c" + tr.format("gui.controller.status.redstone_stopped");
+        }
+        if (state == MachineState.PARTIAL_UNLOADED) {
+            return tr.format("gui.controller.status.chunk_unloaded");
+        }
+        if (!formed || state == MachineState.UNFORMED) {
+            return tr.format("gui.controller.status.missing_structure");
+        }
+        if (diag == null) {
+            return tr.format(ControllerDiagnosticModel.stateKey(state));
+        }
+        boolean anyActive = false;
+        boolean anyOutputBlocked = state == MachineState.OUTPUT_BLOCKED;
+        for (ControllerDiagnosticModel.SlotEntry slot : diag.slotEntries) {
+            anyActive |= slot.active;
+            anyOutputBlocked |= slot.state == ExecutionSlotPool.SlotState.OUTPUT_BLOCKED;
+        }
+        if (anyOutputBlocked) {
+            return "§c" + tr.format("gui.diagnostic.state.output_blocked");
+        }
+        if (anyActive) {
+            if (diag.reason != BlockingReason.NONE) {
+                return "§c" + tr.format(ControllerDiagnosticModel.bottleneckKey(diag.reason));
+            }
+            return tr.format("gui.controller.status.crafting");
+        }
+        if (!diag.recipeFailure.isEmpty()) {
+            return "§c" + diag.bottleneck(tr);
+        }
+        return tr.format("gui.controller.status.no_recipe");
+    }
+
+    private static String timingLine(ControllerDiagnosticModel diag, ControllerDiagnosticModel.Translator tr) {
+        return tr.format(
+                "gui.diagnostic.timing_short",
+                String.format(Locale.ROOT, "%.1f", diag.avgMicros),
+                String.format(Locale.ROOT, "%.1f", diag.p99Micros));
     }
 
     protected static String progressLine(ControllerDiagnosticModel.SlotEntry slot) {
-        int percent = slot.durationTicks <= 0 ? 0 : (int) Math.min(100, slot.elapsedTicks * 100.0 / slot.durationTicks);
-        return I18n.format("gui.controller.status.crafting.progress", percent + "%");
+        return progressLine(slot, I18n::format);
     }
 
-    protected static void addParallelism(List<String> lines, long active, int maximum) {
-        if (active > 1) {
-            lines.add(I18n.format("gui.controller.parallelism", active));
-            lines.add(I18n.format("gui.controller.max_parallelism", maximum));
-        }
+    private static String progressLine(
+            ControllerDiagnosticModel.SlotEntry slot, ControllerDiagnosticModel.Translator tr) {
+        int percent = slot.durationTicks <= 0 ? 0 : (int) Math.min(100, slot.elapsedTicks * 100.0 / slot.durationTicks);
+        return tr.format("gui.controller.status.crafting.progress", percent + "%");
     }
 
     private static final class CraftTweakerGuiHook {
@@ -285,10 +390,6 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
         }
     }
 
-    protected static String localizeState(MachineState state) {
-        return I18n.format(ControllerDiagnosticModel.stateKey(state));
-    }
-
     @Override
     protected void renderHoveredToolTip(int mouseX, int mouseY) {
         selector.draw(guiLeft, guiTop, xSize, width, height, mouseX, mouseY);
@@ -304,40 +405,9 @@ public class GuiMachineController extends GuiContainerBase<ControllerContainer> 
     @Override
     protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
         super.drawGuiContainerForegroundLayer(mouseX, mouseY);
-        List<String> raw = buildStatusLines();
-        List<String> wrapped = new ArrayList<>();
-        int maxTextWidth = (int) ((PANEL_W - 8) / FONT_SCALE);
-        for (String line : raw) {
-            if (line.isEmpty()) {
-                wrapped.add("");
-            } else {
-                wrapped.addAll(fontRenderer.listFormattedStringToWidth(line, maxTextWidth));
-            }
-        }
-
-        int lineStep = 10;
-        int visibleLines = (int) ((PANEL_H - 6) / (lineStep * FONT_SCALE));
-        maxScroll = Math.max(0, wrapped.size() - visibleLines);
-        scrollOffset = Math.max(0, Math.min(scrollOffset, maxScroll));
-
-        GlStateManager.pushMatrix();
-        GlStateManager.scale(FONT_SCALE, FONT_SCALE, 1.0F);
-        float baseX = (statusPanelX() + 4) / FONT_SCALE;
-        float baseY = (PANEL_Y + 4) / FONT_SCALE;
-        for (int i = 0; i < visibleLines && (scrollOffset + i) < wrapped.size(); i++) {
-            fontRenderer.drawStringWithShadow(wrapped.get(scrollOffset + i), baseX, baseY + i * lineStep, 0xFFFFFF);
-        }
-        GlStateManager.popMatrix();
-
-        if (maxScroll > 0) {
-            int barX = statusPanelX() + PANEL_W - 4;
-            int barTop = PANEL_Y + 2;
-            int barH = PANEL_H - 4;
-            Gui.drawRect(barX, barTop, barX + 2, barTop + barH, 0x55000000);
-            int thumbH = thumbHeight();
-            int thumbY = barTop + (barH - thumbH) * scrollOffset / maxScroll;
-            Gui.drawRect(barX, thumbY, barX + 2, thumbY + thumbH, 0xCCFFFFFF);
-        }
+        statusPanel.begin(fontRenderer);
+        populateStatusPanel(statusPanel);
+        statusPanel.draw(mc, guiLeft, guiTop, mouseX - guiLeft, mouseY - guiTop);
     }
 
     @Override
