@@ -71,7 +71,7 @@ dependencies {
     implementation rfg.deobf('curse.maven:had-enough-items-557549:10362240')
     implementation rfg.deobf('curse.maven:zenutil-401178:8730027')
     implementation rfg.deobf('curse.maven:RedstoneFlux-270789:2920436')
-    implementation rfg.deobf('curse.maven:codechickenlib-1328922:8553938')
+    implementation rfg.deobf('curse.maven:CodeChickenLib-242818:2779848')
     implementation rfg.deobf('curse.maven:the-one-probe-community-edition-885670:10643088')
     implementation rfg.deobf('curse.maven:mekanism-ce-unofficial-840735:9339590')
     compileOnly rfg.deobf('curse.maven:industrialcraft-2-242638:3078604')
@@ -82,6 +82,7 @@ dependencies {
     compileOnly rfg.deobf('curse.maven:endercore-231868:4671384')
     compileOnly rfg.deobf('curse.maven:ender-io-64578:4674244')
     implementation rfg.deobf('curse.maven:cofh-core-69162:2920433')
+    implementation rfg.deobf('curse.maven:cofh-world-271384:2920434')
     implementation rfg.deobf('curse.maven:thermal-foundation-222880:2926428')
     implementation rfg.deobf('curse.maven:thermal-expansion-69163:2926431')
 
@@ -110,6 +111,9 @@ dependencies {
     testImplementation rfg.deobf('curse.maven:thaumic-augmentation-319441:6047659')
     testImplementation rfg.deobf('curse.maven:flux-networks-248020:3178199')
     testImplementation rfg.deobf('curse.maven:botania-225643:3330934')
+
+    // Runtime dependency required by ZenUtils 1.28+
+    runtimeOnly rfg.deobf('curse.maven:configanytime-870276:5212709')
 }
 
 // Need reobfJar to use uber jars, so dependencies that are shaded in are present
