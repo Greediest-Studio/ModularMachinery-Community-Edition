@@ -1,6 +1,7 @@
 package com.shiver.mmceu.compat.magic.thaumcraft;
 
 import com.shiver.mmceu.api.hatch.*;
+import com.shiver.mmceu.api.resource.ResourceHandler;
 import com.shiver.mmceu.compat.magic.MagicPlugin;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
@@ -207,8 +208,11 @@ public final class ThaumcraftPlugin extends MagicPlugin {
         return new ItemStack(ItemsTC.phial, 1, 0);
     }
 
-    private static final class Tank extends AspectList
-            implements ChangeSource, com.shiver.mmceu.api.resource.ResourceHandler.Gauge {
+    private static final class Tank extends AspectList implements ChangeSource, ResourceHandler, ResourceHandler.Gauge {
+        // AspectList exposes its map directly. Bulk replacement, NBT loads and transaction
+        // rollback can all bypass add/reduce. Compare the actual contents when polled.
+        private final java.util.Map<Aspect, Integer> observed = new java.util.HashMap<>();
+        private long revision;
         private final int capacity;
         private transient Runnable listener;
 
@@ -216,6 +220,17 @@ public final class ThaumcraftPlugin extends MagicPlugin {
             this.capacity = Math.max(1, capacity);
         }
 
+        @Override
+        public long getRevision() {
+            if (!observed.equals(aspects)) {
+                observed.clear();
+                observed.putAll(aspects);
+                revision++;
+            }
+            return revision;
+        }
+
+        @Override
         public void setChangeListener(Runnable sink) {
             listener = sink;
         }

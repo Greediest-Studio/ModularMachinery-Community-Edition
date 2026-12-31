@@ -232,14 +232,7 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
                 return true;
             }
         }
-        if (oreName != null) {
-            for (ItemStack ore : OreDictionary.getOres(oreName, false)) {
-                if (ore.getItem() == stack.getItem()) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return oreName != null && oreMembership().containsItem(Item.getIdFromItem(stack.getItem()));
     }
 
     public boolean matches(ItemStack stack) {
@@ -275,12 +268,26 @@ public final class ItemRequirementStack implements com.shiver.mmceu.api.recipe.R
         if (item != null) {
             return matches(key, item, meta) && (tag == null || NbtMatcher.match(tag, actualTag));
         }
-        OreMembership current = membership;
-        long generation = OreMembership.generation();
-        if (current == null || current.generation != generation) {
-            membership = current = new OreMembership(oreName, generation);
+        return oreMembership().matches(key);
+    }
+
+    /** Resolve Forge-backed inputs on the book construction thread, including unindexed choices. */
+    public void prepareOreMembership() {
+        if (oreName != null) {
+            oreMembership();
         }
-        return current.matches(key);
+        for (ItemRequirementStack choice : alternatives) {
+            choice.prepareOreMembership();
+        }
+    }
+
+    public OreMembership oreMembership() {
+        if (oreName == null) throw new IllegalStateException("Not an ore ingredient");
+        OreMembership current = membership;
+        if (current == null) {
+            membership = current = OreMembership.acquire(oreName);
+        }
+        return current;
     }
 
     private static boolean matches(int key, Item item, int meta) {

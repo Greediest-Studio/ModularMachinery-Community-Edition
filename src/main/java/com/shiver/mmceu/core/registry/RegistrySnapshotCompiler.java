@@ -175,28 +175,32 @@ public final class RegistrySnapshotCompiler {
 
             Set<ResourceLocation> compiledBooks = new HashSet<>();
             while (!wave.isEmpty()) {
-                Map<ResourceLocation, CompletableFuture<CompiledRecipeBook>> futures = new LinkedHashMap<>();
+                Map<ResourceLocation, CompletableFuture<Collection<CompiledRecipe>>> futures = new LinkedHashMap<>();
                 for (ResourceLocation id : wave) {
                     Plan plan = plans.get(id);
                     futures.put(
                             id,
                             CompletableFuture.supplyAsync(
-                                    () -> compileBook(plan, engine, frozen, machinePrototypes, true), pool));
+                                    () -> compileRecipes(plan, engine, frozen, machinePrototypes, true), pool));
                 }
                 List<ResourceLocation> nextWave = new ArrayList<>();
-                for (Map.Entry<ResourceLocation, CompletableFuture<CompiledRecipeBook>> entry : futures.entrySet()) {
+                for (Map.Entry<ResourceLocation, CompletableFuture<Collection<CompiledRecipe>>> entry :
+                        futures.entrySet()) {
                     ResourceLocation id = entry.getKey();
                     Plan plan = plans.get(id);
                     compiledBooks.add(id);
                     try {
-                        CompiledRecipeBook book = entry.getValue().join();
+                        // Compile and adapt recipes in parallel. Resolve Forge ore memberships and
+                        // build the searchable index on the registry thread before publication.
+                        CompiledRecipeBook book = new CompiledRecipeBook(
+                                frozen, id, entry.getValue().join());
                         books.put(id, book);
                         if (dependents.containsKey(id)) {
                             machinePrototypes.put(id, engine.prototypesFromMachine(id, book));
                         }
-                    } catch (CompletionException e) {
-                        report.error(
-                                plan.machine.sourceLocation, "$", e.getCause().toString());
+                    } catch (RuntimeException | LinkageError e) {
+                        Throwable cause = e instanceof CompletionException && e.getCause() != null ? e.getCause() : e;
+                        report.error(plan.machine.sourceLocation, "$", cause.toString());
                     }
                     for (ResourceLocation downstream : dependents.getOrDefault(id, Collections.emptyList())) {
                         int remaining = inDegree.get(downstream) - 1;
@@ -224,7 +228,10 @@ public final class RegistrySnapshotCompiler {
                         }
                     }
                     try {
-                        books.put(id, compileBook(plan, engine, frozen, machinePrototypes, false));
+                        books.put(
+                                id,
+                                new CompiledRecipeBook(
+                                        frozen, id, compileRecipes(plan, engine, frozen, machinePrototypes, false)));
                     } catch (RuntimeException e) {
                         report.error(plan.machine.sourceLocation, "$", e.toString());
                     }
@@ -326,7 +333,7 @@ public final class RegistrySnapshotCompiler {
         return plans;
     }
 
-    private static CompiledRecipeBook compileBook(
+    private static Collection<CompiledRecipe> compileRecipes(
             Plan plan,
             RecipeAdapterEngine engine,
             ResourceTypeRegistry types,
@@ -369,6 +376,6 @@ public final class RegistrySnapshotCompiler {
                 }
             }
         }
-        return new CompiledRecipeBook(types, plan.machine.meta.id, all.values());
+        return all.values();
     }
 }

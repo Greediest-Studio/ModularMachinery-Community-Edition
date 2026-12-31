@@ -86,6 +86,37 @@ public class ParallelSolverTransactionTest {
     }
 
     @Test
+    public void firstWorkerMatchUsesPublishedOreKeysUntilRegistrationIsDelivered() throws Exception {
+        String name = "mmceuPublishedOreTest";
+        OreDictionary.registerOre(name, new ItemStack(Items.GOLD_INGOT));
+        var ore = new ItemRequirementStack(name, 1);
+        var choices = new ItemRequirementStack(Arrays.asList(ore, new ItemRequirementStack(Items.DIAMOND, 0, 1)), 1);
+        var r = recipe("published_ore")
+                .add(new RecipeRequirement<>(ITEM, INPUT, choices))
+                .build(TYPES::ordinalOf);
+        var book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(r));
+        var inv = inventory().add(ITEM, INPUT, "", 0, iron(2)).build();
+        var q = query(inv);
+        var snapshot = inv.snapshot(book.inputTypes(), book.hasFuelInputs());
+        var ledger = (ItemLedger) snapshot[0][TYPES.ordinalOf(ITEM)];
+        var iron = new ItemStack(Items.IRON_INGOT);
+        // Headless Forge does not deliver subscriber events. A lazy worker lookup would see this prematurely.
+        OreDictionary.registerOre(name, iron);
+        assertEquals(
+                0L,
+                java.util.concurrent.CompletableFuture.supplyAsync(() -> ledger.available(choices.withAmount(2)))
+                        .get(10, TimeUnit.SECONDS)
+                        .longValue());
+        OreMembership.registered(new OreDictionary.OreRegisterEvent(name, iron));
+        assertEquals(
+                1L,
+                java.util.concurrent.CompletableFuture.supplyAsync(
+                                () -> book.shortlist(snapshot, 0, q.modifiers, 2)[0][0])
+                        .get(10, TimeUnit.SECONDS)
+                        .longValue());
+    }
+
+    @Test
     public void reusablePanelLimitsParallelismWithoutConsumptionUnlessFixed() {
         for (boolean fixed : new boolean[] {false, true}) {
             var panel = new RecipeRequirement<>(
@@ -529,6 +560,64 @@ public class ParallelSolverTransactionTest {
                     query(inventory().add(ENERGY, OUTPUT, "", 0, battery).build()));
             assertEquals("energy layout " + n, powerCap, match == null ? 0 : match.parallel);
         }
+    }
+
+    @Test
+    public void patternViewsExposeNativeHandlersAndKeepFrozenItemsAcrossEnergyChanges() {
+        var table = new com.shiver.mmceu.compat.ae2.pattern.PatternSlotTable();
+        table.sharedItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 3));
+        table.singleItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 2));
+        LongEnergyStorage energy = new LongEnergyStorage(100);
+        var stock = inventory()
+                .add(ITEM, HYBRID, "shared", 0, table.sharedItemHandler())
+                .add(ITEM, INPUT, "alias", 0, table.sharedItemHandler())
+                .add(ENERGY, INPUT, "", 0, energy)
+                .build();
+        int item = TYPES.ordinalOf(ITEM);
+        var expected = Arrays.asList(table.sharedItems(), table.singleItems());
+        assertEquals(expected, stock.scopes[0].handlers(item, true, ""));
+        assertEquals(expected, stock.scopes[0].handlers(item, false, "shared"));
+        var first = stock.snapshot()[0][item];
+        assertEquals(5, ((ItemLedger) first).available(new ItemRequirementStack(Items.IRON_INGOT, 0, 1)));
+        energy.setEnergyLong(3);
+        stock.refresh();
+        assertSame(first, stock.snapshot()[0][item]);
+        table.singleItems().shrinkSlot(0, 1);
+        stock.refresh();
+        assertNotSame(first, stock.snapshot()[0][item]);
+    }
+
+    @Test
+    public void detachedFuelIsPreparedOnceAndOrdinaryBooksSkipFuelProbes() throws Exception {
+        var input = new FlatItemStorage(2);
+        input.setStackInSlot(0, new ItemStack(Items.STICK, 3));
+        input.setStackInSlot(1, new ItemStack(Items.IRON_INGOT, 7));
+        var inv = inventory().add(ITEM, INPUT, "", 0, input).build();
+        var fuel = ItemRequirementStack.fuel(150);
+        var r = recipe("fuel_snapshot")
+                .add(new RecipeRequirement<>(ITEM, INPUT, fuel))
+                .build(TYPES::ordinalOf);
+        var book = new CompiledRecipeBook(TYPES, MACHINE, Collections.singletonList(r));
+        int item = TYPES.ordinalOf(ITEM);
+        var plain = (ItemLedger) inv.snapshot(book.inputTypes(), false)[0][item];
+        assertFalse(plain.hasFuelCache());
+        var snapshot = inv.snapshot(book.inputTypes(), book.hasFuelInputs());
+        var ledger = (ItemLedger) snapshot[0][item];
+        assertNotSame(plain, ledger);
+        assertTrue(ledger.hasFuelCache());
+        assertFalse(plain.hasFuelCache());
+        assertSame(ledger, inv.snapshot()[0][item]);
+        var q = query(inv);
+        var worker = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            assertTrue(ledger.accepts(0, fuel));
+            assertFalse(ledger.accepts(1, fuel));
+            assertEquals(300, ledger.available(fuel));
+            return book.shortlist(snapshot, 0, q.modifiers, 8)[0][0];
+        });
+        input.shrinkSlot(0, 2);
+        inv.refresh();
+        assertEquals(1L, worker.get(10, TimeUnit.SECONDS).longValue());
+        assertEquals(0, book.shortlist(inv.snapshot(), 0, q.modifiers, 8)[0][0]);
     }
 
     @Test

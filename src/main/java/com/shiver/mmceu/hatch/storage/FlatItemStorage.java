@@ -11,6 +11,11 @@ import net.minecraftforge.items.IItemHandlerModifiable;
 import net.minecraftforge.items.ItemHandlerHelper;
 
 public final class FlatItemStorage implements IItemHandlerModifiable, ResourceHandler, ChangeSource {
+    /** An ordered view over whole native storages, with no slot filters or remapping. */
+    public interface Composite {
+        java.util.List<FlatItemStorage> storages();
+    }
+
     private Runnable listener;
 
     @Override

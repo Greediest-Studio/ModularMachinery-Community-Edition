@@ -500,6 +500,38 @@ public class WorldStructureIndexAndValidatorTest {
     }
 
     @Test
+    public void mixedCoreRetrySkipsPlainCellsButRechecksLiveDataAndVerifiesRepair() {
+        var tag = new NBTTagCompound();
+        tag.setInteger("tier", 2);
+        world.tag = tag;
+        var layout = StructureBlueprint.builder().place(1, 0, 0, stone.withNbt(tag));
+        for (int i = 2; i <= 24; i++) layout.place(i, 0, 0, stone);
+        layout.dynamic(DynamicPatternSpec.builder("extension")
+                .start(25, 0, 0)
+                .step(1, 0, 0)
+                .repeats(1, 2)
+                .place(0, 0, 0, stone)
+                .build());
+        Host host = register(layout, UNFORMED);
+        world.remove(31, 13, -5);
+        for (int i = 0; i < 12; i++) assertEquals(2, validator.tick(world));
+        assertEquals(24, world.reads);
+        var one = new IncrementalStructureValidator(index, 1);
+        for (int i = 1; i < 20; i++) assertEquals(0, one.tick(world));
+        assertEquals(1, one.tick(world));
+        assertEquals(1, one.tick(world));
+        assertEquals(26, world.reads);
+        assertEquals(2, world.tags);
+        assertEquals(UNFORMED, host.structureState());
+        world.air.clear();
+        world.remove(12, 13, -5);
+        validator.onBlockChanged(world, 31, 13, -5);
+        for (int i = 0; i < 4; i++) validator.tick(world);
+        assertEquals(12, host.diagnostic.faults.get(0).x);
+        assertEquals(0, host.formed);
+    }
+
+    @Test
     public void changesWhileSuspendedAreRecheckedAfterLastLoad() {
         Host h = register(StructureBlueprint.builder().place(1, 0, 0, stone).place(12, 0, 0, stone), FORMED);
         world.unloaded.add(WorldStructureIndex.packChunk(1, -1));

@@ -13,7 +13,6 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.IItemHandlerModifiable;
 import net.minecraftforge.items.ItemHandlerHelper;
-import net.minecraftforge.oredict.OreDictionary;
 
 public final class ItemResourceType extends BaseResourceType<Integer, ItemRequirementStack, IItemHandler> {
     public ItemResourceType() {
@@ -49,11 +48,7 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
         } else if (stack.oreName() == null) {
             sink.accept(FlatItemStorage.key(stack.item(), stack.meta()));
         } else {
-            for (ItemStack ore : OreDictionary.getOres(stack.oreName(), false)) {
-                if (!ore.isEmpty()) {
-                    sink.accept(FlatItemStorage.key(ore.getItem(), ore.getMetadata()));
-                }
-            }
+            stack.oreMembership().forEachKey(sink::accept);
         }
     }
 

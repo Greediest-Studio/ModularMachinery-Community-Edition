@@ -10,6 +10,7 @@ import com.shiver.mmceu.hatch.resource.BaseLedger;
 import com.shiver.mmceu.hatch.resource.EnergyLedger;
 import com.shiver.mmceu.hatch.resource.FluidLedger;
 import com.shiver.mmceu.hatch.resource.ItemLedger;
+import com.shiver.mmceu.hatch.resource.ItemResourceType;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
@@ -20,7 +21,8 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeSet;
+import java.util.Objects;
+import java.util.TreeMap;
 
 @SuppressWarnings({"rawtypes", "unchecked"})
 public final class RecipeInventory {
@@ -59,12 +61,19 @@ public final class RecipeInventory {
             if (ordinal < 0 || !type.handlerClass().isInstance(handler)) {
                 throw new IllegalArgumentException("Invalid handler");
             }
-            sources.add(new Source(ordinal, role, tag == null ? "" : tag, group, shared, handler));
+            String selector = tag == null ? "" : tag;
+            if (type instanceof ItemResourceType && handler instanceof FlatItemStorage.Composite composite) {
+                for (FlatItemStorage storage : composite.storages()) {
+                    sources.add(new Source(ordinal, role, selector, group, shared, storage));
+                }
+            } else {
+                sources.add(new Source(ordinal, role, selector, group, shared, handler));
+            }
             return this;
         }
 
         public RecipeInventory build() {
-            return new RecipeInventory(registry, sources);
+            return new RecipeInventory(registry, sources, null);
         }
     }
 
@@ -97,55 +106,7 @@ public final class RecipeInventory {
                 }
             }
         }
-        List<HatchBusIndex.IsolatedProviderEntry> entries = bus.isolatedProviders();
-        Map<Integer, IsolatedSlotRef> isolatedMap = entries.isEmpty() ? Collections.emptyMap() : new HashMap<>();
-        List<IsolatedSlotProvider> providers =
-                entries.isEmpty() ? Collections.emptyList() : new ArrayList<>(entries.size());
-        List<Object> tmp = entries.isEmpty() ? null : new ArrayList<>(4);
-        for (int p = 0; p < entries.size(); p++) {
-            HatchBusIndex.IsolatedProviderEntry entry = entries.get(p);
-            providers.add(entry.provider);
-            if (!entry.provider.isIsolatedMode() || entry.role == HatchRole.CONTROL) {
-                continue;
-            }
-            int slotCount = entry.provider.isolatedSlotCount();
-            for (int slot = 0; slot < slotCount; slot++) {
-                if (!entry.provider.hasIsolatedSlotContent(slot)) {
-                    continue;
-                }
-                var pos = entry.provider.providerPosition();
-                int isolatedGroupId = pos == null
-                        ? -(p * 1024 + slot + 1)
-                        : (java.util.Objects.hash(pos.getX(), pos.getY(), pos.getZ(), slot) | Integer.MIN_VALUE);
-                while (isolatedMap.containsKey(isolatedGroupId)
-                        && (isolatedMap.get(isolatedGroupId).slot != slot
-                                || !java.util.Objects.equals(
-                                        pos,
-                                        isolatedMap
-                                                .get(isolatedGroupId)
-                                                .provider
-                                                .providerPosition()))) {
-                    isolatedGroupId = (isolatedGroupId + 1) | Integer.MIN_VALUE;
-                }
-                boolean addedAny = false;
-                for (int i = 0; i < registry.size(); i++) {
-                    tmp.clear();
-                    ResourceType type = registry.getByOrdinal(i);
-                    entry.provider.collectIsolatedSlotHandlers(slot, type, tmp);
-                    for (int k = 0; k < tmp.size(); k++) {
-                        builder.add(type, entry.role, entry.selector, isolatedGroupId, false, tmp.get(k));
-                        if (entry.alias != null) {
-                            builder.add(type, entry.role, entry.alias, isolatedGroupId, false, tmp.get(k));
-                        }
-                        addedAny = true;
-                    }
-                }
-                if (addedAny) {
-                    isolatedMap.put(isolatedGroupId, new IsolatedSlotRef(entry.provider, slot));
-                }
-            }
-        }
-        return new RecipeInventory(registry, builder.sources, isolatedMap, providers, bus);
+        return new RecipeInventory(registry, builder.sources, bus);
     }
 
     static final class Scope {
@@ -156,6 +117,7 @@ public final class RecipeInventory {
         private final List<Object>[] inputs, outputs;
         private final long[][] inputRevisions;
         private final ResourceLedgerView[] frozen;
+        private boolean initialized;
 
         Scope(ResourceTypeRegistry registry, int group, List<Source> sources) {
             this.registry = registry;
@@ -220,7 +182,7 @@ public final class RecipeInventory {
                 if (list.isEmpty()) continue;
                 long[] versions = inputRevisions[i];
                 if (versions != null) {
-                    boolean dirty = force;
+                    boolean dirty = force || !initialized;
                     for (int j = 0; j < versions.length; j++) {
                         long revision = ((ResourceHandler) list.get(j)).getRevision();
                         dirty |= versions[j] != revision;
@@ -236,19 +198,22 @@ public final class RecipeInventory {
                     type.accumulateIntoLedger(list.get(j), ledger);
                 }
             }
+            initialized = true;
         }
 
-        ResourceLedgerView[] snapshot(int used) {
+        ResourceLedgerView[] snapshot(int used, boolean fuel) {
             // Publish a new reference array. Previously published copies may still be in flight.
             ResourceLedgerView[] result = new ResourceLedgerView[balances.length];
             for (int i = 0; i < balances.length; i++) {
                 if ((used & (1 << i)) == 0) continue;
                 ResourceLedgerView copy = frozen[i];
-                if (copy == null) {
+                if (copy == null || fuel && copy instanceof ItemLedger items && !items.hasFuelCache()) {
+                    if (fuel && balances[i] instanceof ItemLedger items) {
+                        items.freezeFuelCache();
+                    }
                     copy = registry.getByOrdinal(i).createLedgerView();
                     balances[i].copyResidualsTo(copy);
                     if (copy instanceof BaseLedger) ((BaseLedger) copy).detachSources();
-                    if (copy instanceof ItemLedger items) items.freezeFuelCache();
                     if (copy instanceof ItemLedger || copy instanceof FluidLedger || copy instanceof EnergyLedger) {
                         frozen[i] = copy;
                     }
@@ -261,13 +226,76 @@ public final class RecipeInventory {
 
     // Opaque identity for detached results. A rebuilt inventory can start at the same revision.
     final Object identity = new Object();
-    final Scope[] scopes;
+    Scope[] scopes;
+    private final ResourceTypeRegistry registry;
     private final Scope sharedScope;
-    private final int localOnlyScopes;
-    private final ResourceHandler[] tracked;
-    private final boolean untracked;
-    private final long[] revisions;
+    private final List<Source> sharedOutputs = new ArrayList<>();
+    private final TreeMap<Integer, Group> groups = new TreeMap<>();
+    private int localOnlyScopes;
     private final HatchBusIndex controls;
+    private final Revisions base;
+
+    // Track ordinary handlers once. Adding a pattern must not reset any existing revision or frozen ledger.
+    private static final class Revisions {
+        final ResourceHandler[] tracked;
+        final long[] revisions;
+        final boolean untracked;
+
+        Revisions(List<Source> sources) {
+            IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
+            List<ResourceHandler> handlers = new ArrayList<>();
+            for (Source source : sources) {
+                if (seen.put(source.handler, Boolean.TRUE) == null
+                        && source.handler instanceof ResourceHandler handler) {
+                    handlers.add(handler);
+                }
+            }
+            tracked = handlers.toArray(new ResourceHandler[0]);
+            revisions = new long[tracked.length];
+            untracked = tracked.length != seen.size();
+        }
+
+        boolean changed() {
+            boolean dirty = untracked;
+            for (int i = 0; i < tracked.length; i++) {
+                long rev = tracked[i].getRevision();
+                if (revisions[i] != rev) {
+                    dirty = true;
+                    revisions[i] = rev;
+                }
+            }
+            return dirty;
+        }
+    }
+
+    private final class Group {
+        final Scope local, combined;
+        final Revisions revisions;
+
+        Group(int id, List<Source> sources, boolean pattern) {
+            revisions = pattern ? new Revisions(sources) : null;
+            local = scope(id, sources, sharedOutputs);
+            combined = sharedScope.sources.isEmpty() ? local : scope(id, sources, sharedScope.sources);
+        }
+
+        private Scope scope(int id, List<Source> sources, List<Source> extra) {
+            List<Source> all = new ArrayList<>(sources.size() + extra.size());
+            all.addAll(sources);
+            all.addAll(extra);
+            return new Scope(registry, id, all);
+        }
+
+        boolean sameSources(List<Source> sources) {
+            if (local.sources.size() != sources.size() + sharedOutputs.size()) return false;
+            for (int i = 0; i < sources.size(); i++) {
+                Source a = local.sources.get(i), b = sources.get(i);
+                if (a.handler != b.handler || a.ordinal != b.ordinal || a.role != b.role || !a.tag.equals(b.tag)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
 
     boolean accepts(int group, com.shiver.mmceu.api.recipe.SmartInterfaceRequirement requirement) {
         if (controls == null) {
@@ -286,103 +314,141 @@ public final class RecipeInventory {
         return false;
     }
 
-    private final Map<Integer, IsolatedSlotRef> isolatedGroups;
-    private final List<IsolatedSlotProvider> isolatedProviders;
-    private long version;
+    private final Map<Integer, IsolatedSlotRef> isolatedGroups = new HashMap<>();
+    private final List<IsolatedSlotProvider> isolatedProviders = new ArrayList<>();
+    private long version, isolatedVersion = -1;
 
-    private RecipeInventory(ResourceTypeRegistry registry, List<Source> all) {
-        this(registry, all, Collections.emptyMap(), Collections.emptyList(), null);
-    }
-
-    private RecipeInventory(
-            ResourceTypeRegistry registry,
-            List<Source> all,
-            Map<Integer, IsolatedSlotRef> isolatedGroups,
-            List<IsolatedSlotProvider> isolatedProviders,
-            HatchBusIndex controls) {
+    private RecipeInventory(ResourceTypeRegistry registry, List<Source> all, HatchBusIndex controls) {
+        this.registry = registry;
         this.controls = controls;
-        this.isolatedGroups = isolatedGroups;
-        this.isolatedProviders = isolatedProviders;
-        Source[] sources = all.toArray(new Source[0]);
-        IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
-        List<ResourceHandler> handlers = new ArrayList<>();
-        for (Source source : sources) {
-            if (seen.put(source.handler, Boolean.TRUE) == null && source.handler instanceof ResourceHandler handler) {
-                handlers.add(handler);
+        base = new Revisions(all);
+        List<Source> shared = new ArrayList<>();
+        Map<Integer, List<Source>> fixed = new HashMap<>();
+        for (Source source : all) {
+            if (!source.shared) {
+                fixed.computeIfAbsent(source.group, ignored -> new ArrayList<>())
+                        .add(source);
+                continue;
             }
-        }
-        tracked = handlers.toArray(new ResourceHandler[0]);
-        revisions = new long[tracked.length];
-        untracked = tracked.length != seen.size();
-        TreeSet<Integer> ids = new TreeSet<>();
-        boolean shared = false;
-        for (Source s : sources) {
-            if (!s.shared) {
-                ids.add(s.group);
-            } else {
-                shared = true;
+            shared.add(source);
+            if (source.role == HatchRole.OUTPUT) {
+                sharedOutputs.add(source);
+            } else if (source.role == HatchRole.HYBRID) {
+                sharedOutputs.add(new Source(source.ordinal, HatchRole.OUTPUT, source.tag, 0, true, source.handler));
             }
         }
         if (controls != null) {
             for (int i = 0; i < controls.smartInterfaces().size(); i++) {
-                if (controls.smartGroup(i) != 0) {
-                    ids.add(controls.smartGroup(i));
-                }
+                int id = controls.smartGroup(i);
+                if (id != 0) fixed.computeIfAbsent(id, ignored -> new ArrayList<>());
             }
+            for (var entry : controls.isolatedProviders()) isolatedProviders.add(entry.provider);
         }
-        boolean isolated = !ids.isEmpty();
-        localOnlyScopes = isolated && shared ? ids.size() : 0;
-        if (!isolated) {
-            ids.add(0);
-        }
-        List<Scope> built = new ArrayList<>();
-        for (int pass = 0; pass < (isolated && shared ? 2 : 1); pass++) {
-            for (int id : ids) {
-                List<Source> scope = new ArrayList<>();
-                for (Source s : sources) {
-                    if (!s.shared && s.group == id) {
-                        scope.add(s);
-                    }
-                }
-                for (Source s : sources) {
-                    if (!s.shared) {
-                        continue;
-                    }
-                    if (pass == 1 || !isolated || s.role == HatchRole.OUTPUT) {
-                        scope.add(s);
-                    } else if (s.role == HatchRole.HYBRID) {
-                        scope.add(new Source(s.ordinal, HatchRole.OUTPUT, s.tag, id, true, s.handler));
-                    }
-                }
-                built.add(new Scope(registry, id, scope));
-            }
-        }
-        scopes = built.toArray(new Scope[0]);
-        List<Source> sharedOnly = new ArrayList<>();
-        for (Source s : sources) {
-            if (s.shared) {
-                sharedOnly.add(s);
-            }
-        }
-        sharedScope = new Scope(registry, 0, sharedOnly);
+        sharedScope = new Scope(registry, 0, shared);
+        fixed.forEach((id, sources) -> groups.put(id, new Group(id, sources, false)));
         refresh();
     }
 
+    private void orderScopes() {
+        if (groups.isEmpty()) {
+            localOnlyScopes = 0;
+            scopes = new Scope[] {sharedScope};
+            return;
+        }
+        localOnlyScopes = sharedScope.sources.isEmpty() ? 0 : groups.size();
+        scopes = new Scope[groups.size() + localOnlyScopes];
+        int i = 0;
+        for (Group group : groups.values()) {
+            if (localOnlyScopes != 0) scopes[i] = group.local;
+            scopes[localOnlyScopes + i++] = group.combined;
+        }
+    }
+
+    // The same physical provider can be reachable through multiple mirrors and selector aliases.
+    private int isolatedId(IsolatedSlotProvider provider, int p, int slot) {
+        var pos = provider.providerPosition();
+        int id = pos == null
+                ? -(p * 1024 + slot + 1)
+                : Objects.hash(pos.getX(), pos.getY(), pos.getZ(), slot) | Integer.MIN_VALUE;
+        while (true) {
+            IsolatedSlotRef ref = isolatedGroups.get(id);
+            if (ref == null && !groups.containsKey(id)) return id;
+            if (ref != null
+                    && ref.slot == slot
+                    && (ref.provider == provider || pos != null && pos.equals(ref.provider.providerPosition()))) {
+                return id;
+            }
+            id = (id + 1) | Integer.MIN_VALUE;
+        }
+    }
+
+    private boolean syncIsolated() {
+        if (isolatedProviders.isEmpty() || isolatedVersion == controls.isolatedVersion()) return false;
+        isolatedVersion = controls.isolatedVersion();
+        Map<Integer, List<Source>> active = new HashMap<>();
+        List<Object> tmp = new ArrayList<>(4);
+        for (int p = 0; p < isolatedProviders.size(); p++) {
+            var entry = controls.isolatedProviders().get(p);
+            var provider = entry.provider;
+            if (!provider.isIsolatedMode() || entry.role == HatchRole.CONTROL) continue;
+            int slots = provider.isolatedSlotCount();
+            for (int slot = 0; slot < slots; slot++) {
+                if (!provider.hasIsolatedSlotContent(slot)) continue;
+                int id = isolatedId(provider, p, slot);
+                for (int i = 0; i < registry.size(); i++) {
+                    tmp.clear();
+                    ResourceType type = registry.getByOrdinal(i);
+                    provider.collectIsolatedSlotHandlers(slot, type, tmp);
+                    for (Object handler : tmp) {
+                        if (!type.handlerClass().isInstance(handler))
+                            throw new IllegalArgumentException("Invalid handler");
+                        List<Source> sources = active.computeIfAbsent(id, ignored -> new ArrayList<>());
+                        sources.add(new Source(i, entry.role, entry.selector, id, false, handler));
+                        if (entry.alias != null)
+                            sources.add(new Source(i, entry.role, entry.alias, id, false, handler));
+                        isolatedGroups.putIfAbsent(id, new IsolatedSlotRef(provider, slot));
+                    }
+                }
+            }
+        }
+        boolean changed = isolatedGroups.keySet().removeIf(id -> {
+            if (active.containsKey(id)) return false;
+            groups.remove(id);
+            return true;
+        });
+        for (var entry : active.entrySet()) {
+            int id = entry.getKey();
+            Group previous = groups.get(id);
+            if (previous == null || !previous.sameSources(entry.getValue())) {
+                groups.put(id, new Group(id, entry.getValue(), true));
+                changed = true;
+            }
+        }
+        if (changed) orderScopes();
+        return changed;
+    }
+
     public long refresh() {
-        boolean dirty = version == 0 || untracked;
-        for (int i = 0; i < tracked.length; i++) {
-            long rev = tracked[i].getRevision();
-            if (revisions[i] != rev) {
+        boolean layoutChanged = syncIsolated();
+        if (scopes == null) orderScopes();
+        boolean baseChanged = base.changed() || version == 0;
+        boolean dirty = layoutChanged || baseChanged;
+        if (baseChanged) {
+            for (Scope scope : scopes) scope.refresh(false);
+        } else if (layoutChanged && groups.isEmpty()) {
+            // Shared inputs may have changed while the shared-only scope was absent.
+            sharedScope.refresh(false);
+        }
+        for (Integer id : isolatedGroups.keySet()) {
+            Group group = groups.get(id);
+            boolean changed = group.revisions.changed();
+            if (!baseChanged && (changed || !group.local.initialized)) {
+                group.local.refresh(false);
+                if (group.combined != group.local) group.combined.refresh(false);
                 dirty = true;
-                revisions[i] = rev;
             }
         }
-        if (dirty) {
-            for (Scope scope : scopes) {
-                scope.refresh(version == 0);
-            }
-            version++;
-        }
+        if (dirty) version++;
         return version;
     }
 
@@ -399,9 +465,13 @@ public final class RecipeInventory {
     }
 
     ResourceLedgerView[][] snapshot(int used) {
+        return snapshot(used, true);
+    }
+
+    ResourceLedgerView[][] snapshot(int used, boolean fuel) {
         ResourceLedgerView[][] result = new ResourceLedgerView[scopes.length][];
         for (int g = 0; g < scopes.length; g++) {
-            result[g] = scopes[g].snapshot(used);
+            result[g] = scopes[g].snapshot(used, fuel);
         }
         return result;
     }
@@ -420,7 +490,14 @@ public final class RecipeInventory {
         return null;
     }
 
+    void refreshIsolatedIfNeeded() {
+        if (!isolatedProviders.isEmpty() && isolatedVersion != controls.isolatedVersion()) {
+            refresh();
+        }
+    }
+
     Scope resume(int group, net.minecraft.util.math.BlockPos position, int slot) {
+        refreshIsolatedIfNeeded();
         if (position == null) return group(group);
         for (var entry : isolatedGroups.entrySet()) {
             IsolatedSlotRef ref = entry.getValue();

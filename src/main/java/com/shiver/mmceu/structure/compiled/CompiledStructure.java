@@ -8,6 +8,7 @@ import com.shiver.mmceu.api.structure.StructureDiagnostic.FaultKind;
 import com.shiver.mmceu.structure.spec.StructureBlueprint;
 import com.shiver.mmceu.structure.spec.StructureModifierSpec;
 import com.shiver.mmceu.structure.spec.StructureOffset;
+import com.shiver.mmceu.structure.validation.WorldStructureAccess;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
@@ -45,7 +46,8 @@ public final class CompiledStructure {
     private final int width, depth;
     private final StructureSection[] sections, occupied;
     private final int[] covered;
-    private final BlockPos[] stated, colorable;
+    final BlockPos[] stated, colorable;
+    private final BlockPos[] liveChecks;
 
     public int colorableCount() {
         return colorable.length;
@@ -55,7 +57,24 @@ public final class CompiledStructure {
         return colorable[i];
     }
 
-    private final boolean statedSlices;
+    // Preserve the normal section/local scan order for scripts and NBT that can change
+    // without a block event. Ordinary cells before a known fault need no reads on retry.
+    @Nullable
+    public BlockPos liveCheckBefore(int i, int x, int y, int z) {
+        if (i >= liveChecks.length) return null;
+        BlockPos p = liveChecks[i];
+        return scanOrder(p.getX(), p.getY(), p.getZ()) < scanOrder(x, y, z) ? p : null;
+    }
+
+    private int scanOrder(int x, int y, int z) {
+        return (sectionIndex(x, y, z) << 12) | StructureSection.localIndex(x, y, z);
+    }
+
+    private final boolean statedSlices, colorableSlices;
+
+    public boolean hasColorableCells() {
+        return colorable.length != 0 || colorableSlices;
+    }
 
     public boolean hasStatedComponents() {
         return stated.length != 0 || statedSlices;
@@ -67,29 +86,26 @@ public final class CompiledStructure {
 
     public void updateStatedComponents(
             StructureAccess world, BlockPos origin, int[] repeats, int[] directions, boolean working) {
-        for (BlockPos offset : stated) {
-            updateComponent(
-                    world,
-                    origin.getX() + offset.getX(),
-                    origin.getY() + offset.getY(),
-                    origin.getZ() + offset.getZ(),
-                    working);
-        }
-        if (!statedSlices) {
-            return;
-        }
-        for (int i = 0; i < dynamicPatterns.length; i++) {
-            CompiledDynamicPattern pattern = dynamicPatterns[i].direction(directions == null ? 0 : directions[i]);
-            for (int r = 0; r < pattern.segmentCount(repeats[i]); r++) {
-                CompiledDynamicPattern.RepeatableSlice cells = pattern.segment(r, repeats[i]);
-                int x = origin.getX() + pattern.offsetX(r);
-                int y = origin.getY() + pattern.offsetY(r);
-                int z = origin.getZ() + pattern.offsetZ(r);
-                for (int cell : cells.stated) {
-                    updateComponent(world, x + cells.x(cell), y + cells.y(cell), z + cells.z(cell), working);
-                }
-            }
-        }
+        if (world instanceof WorldStructureAccess access && access.world().isRemote) return;
+        updateStatedComponents(StructureVisualUpdates.forAccess(world), world, origin, repeats, directions, working);
+    }
+
+    public void updateStatedComponents(
+            StructureVisualUpdates updates,
+            StructureAccess world,
+            BlockPos origin,
+            int[] repeats,
+            int[] directions,
+            boolean working) {
+        updates.submit(
+                this,
+                world,
+                origin,
+                repeats,
+                directions,
+                true,
+                !working,
+                (access, x, y, z) -> updateComponent(access, x, y, z, working));
     }
 
     private static void updateComponent(StructureAccess world, int x, int y, int z, boolean working) {
@@ -132,10 +148,12 @@ public final class CompiledStructure {
         Bounds bounds = new Bounds();
         boolean[] stateOnly = new boolean[palette.length];
         boolean[] component = new boolean[palette.length];
+        boolean[] live = new boolean[palette.length];
         boolean onlyStates = source.patterns.isEmpty();
         for (int i = 0; i < palette.length; i++) {
             component[i] = palette[i].acceptsStatedComponent();
-            stateOnly[i] = !palette[i].hasPredicate() && !palette[i].requiresTileNbt() && !component[i];
+            live[i] = palette[i].hasPredicate() || palette[i].requiresTileNbt();
+            stateOnly[i] = !live[i] && !component[i];
             onlyStates &= stateOnly[i];
         }
         staticStateOnly = onlyStates;
@@ -143,27 +161,33 @@ public final class CompiledStructure {
         for (int i = 0; i < palette.length; i++) {
             canColor[i] = palette[i].acceptsColorable();
         }
-        List<BlockPos> offsets = new ArrayList<>(), colors = new ArrayList<>();
+        List<BlockPos> offsets = new ArrayList<>(), colors = new ArrayList<>(), checks = new ArrayList<>();
         for (int i = 0; i < core.size(); i++) {
             int x = core.x(i), z = core.z(i);
             bounds.include(rotation.x(x, z), core.y(i), rotation.z(x, z));
-            if (canColor[remap[0][core.paletteIndex(i)]]) {
+            int id = remap[0][core.paletteIndex(i)];
+            if (live[id]) {
+                checks.add(new BlockPos(rotation.x(x, z), core.y(i), rotation.z(x, z)));
+            }
+            if (canColor[id]) {
                 colors.add(new BlockPos(rotation.x(x, z), core.y(i), rotation.z(x, z)));
             }
-            if (component[remap[0][core.paletteIndex(i)]]) {
+            if (component[id]) {
                 offsets.add(new BlockPos(rotation.x(x, z), core.y(i), rotation.z(x, z)));
             }
         }
         dynamicPatterns = new CompiledDynamicPattern[source.patterns.size()];
         stated = offsets.toArray(new BlockPos[0]);
         colorable = colors.toArray(new BlockPos[0]);
-        boolean dynamicComponents = false;
+        boolean dynamicComponents = false, dynamicColors = false;
         int count = totalBlockCount;
         for (int i = 0; i < dynamicPatterns.length; i++) {
             CompiledDynamicPattern pattern = CompiledDynamicPattern.compile(
                     source.patterns.get(i), rotation, remap[2 * i + 1], remap[2 * i + 2], palette);
             dynamicPatterns[i] = pattern;
             count += pattern.maxRepeats * pattern.slice.size() + (pattern.end == null ? 0 : pattern.end.size());
+            dynamicColors |=
+                    pattern.slice.colorableCount() != 0 || pattern.end != null && pattern.end.colorableCount() != 0;
             dynamicComponents |=
                     pattern.slice.stated.length != 0 || pattern.end != null && pattern.end.stated.length != 0;
             pattern.visitPossible((d, r, x, y, z, cells) -> {
@@ -173,6 +197,7 @@ public final class CompiledStructure {
             });
         }
         statedSlices = dynamicComponents;
+        colorableSlices = dynamicColors;
         maxBlockCount = count;
         minX = bounds.minX;
         minY = bounds.minY;
@@ -182,6 +207,8 @@ public final class CompiledStructure {
         maxZ = bounds.maxZ;
         width = (maxX >> 4) - (minX >> 4) + 1;
         depth = (maxZ >> 4) - (minZ >> 4) + 1;
+        checks.sort(java.util.Comparator.comparingInt(p -> scanOrder(p.getX(), p.getY(), p.getZ())));
+        liveChecks = checks.toArray(new BlockPos[0]);
         int height = (maxY >> 4) - (minY >> 4) + 1;
         sections = new StructureSection[width * height * depth];
         StructureSection.Builder[] builders = new StructureSection.Builder[sections.length];

@@ -24,6 +24,7 @@ public final class PatternSlotTable {
     private final Runnable patternsChanged;
     private final FlatItemStorage singleItems;
     private FlatItemStorage sharedItems;
+    private SharedWithSingleView sharedView;
     private FlatFluidStorage sharedFluids;
 
     @Nullable
@@ -31,6 +32,11 @@ public final class PatternSlotTable {
 
     private boolean loading;
     private int generation;
+    private long layoutVersion;
+
+    long layoutVersion() {
+        return layoutVersion;
+    }
 
     public PatternSlotTable() {
         this(DEFAULT_SLOTS, mask -> {}, () -> {});
@@ -56,12 +62,16 @@ public final class PatternSlotTable {
     }
 
     public net.minecraftforge.items.IItemHandlerModifiable sharedItemHandler() {
-        FlatItemStorage shared = sharedItems();
-        return new SharedWithSingleView(shared, singleItems);
+        if (sharedView == null) {
+            sharedView = new SharedWithSingleView(sharedItems(), singleItems);
+        }
+        return sharedView;
     }
 
     private static final class SharedWithSingleView
-            implements net.minecraftforge.items.IItemHandlerModifiable, com.shiver.mmceu.api.resource.ResourceHandler {
+            implements net.minecraftforge.items.IItemHandlerModifiable,
+                    com.shiver.mmceu.api.resource.ResourceHandler,
+                    FlatItemStorage.Composite {
         private final FlatItemStorage shared;
         private final FlatItemStorage single;
         private final int split;
@@ -70,6 +80,11 @@ public final class PatternSlotTable {
             this.shared = shared;
             this.single = single;
             this.split = shared.getSlots();
+        }
+
+        @Override
+        public List<FlatItemStorage> storages() {
+            return java.util.Arrays.asList(shared, single);
         }
 
         @Override
@@ -388,6 +403,7 @@ public final class PatternSlotTable {
             if (items == null) {
                 items = new FlatItemStorage(MATERIAL_SLOTS, Integer.MAX_VALUE);
                 items.setChangeListener(() -> onChanged(ResourceMask.ITEM));
+                layoutVersion++;
             }
             return items;
         }
@@ -396,6 +412,7 @@ public final class PatternSlotTable {
             if (fluids == null) {
                 fluids = new FlatFluidStorage(MATERIAL_SLOTS, Integer.MAX_VALUE);
                 fluids.setChangeListener(() -> onChanged(ResourceMask.FLUID));
+                layoutVersion++;
             }
             return fluids;
         }
@@ -404,6 +421,7 @@ public final class PatternSlotTable {
         private PatternGasBuffer gases() {
             if (gases == null) {
                 gases = PatternGasBuffer.create(() -> onChanged(ResourceMask.CUSTOM));
+                layoutVersion++;
             }
             return gases;
         }

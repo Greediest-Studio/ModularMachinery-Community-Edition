@@ -15,6 +15,7 @@ import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
 import com.shiver.mmceu.structure.compiled.CompiledDynamicPattern;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import com.shiver.mmceu.structure.compiled.FunctionalSlotTable;
+import com.shiver.mmceu.structure.compiled.StructureVisualUpdates;
 import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import com.shiver.mmceu.structure.spec.StructureModifierSpec;
@@ -59,6 +60,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     private int[] repeats, directions;
     private BlockPos origin = BlockPos.ORIGIN;
     private StructureAccess world;
+    private StructureVisualUpdates visuals;
     private boolean componentsSynced, componentsWorking;
     private final BitSet activeModifiers = new BitSet();
     private final Set<String> found = new LinkedHashSet<>();
@@ -144,7 +146,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
 
     @Override
     public void onColorableChanged(int x, int y, int z) {
-        updateCasingAt(x, y, z, true, definition.visual.displayColor);
+        updateCasingAt(world, x, y, z, true, definition.visual.displayColor);
     }
 
     public void syncComponents(ExecutionSlotPool pool, boolean disabled) {
@@ -162,7 +164,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
                 || (componentsSynced && componentsWorking == working)) {
             return;
         }
-        compiled.updateStatedComponents(world, origin, repeats, directions, working);
+        compiled.updateStatedComponents(visuals, world, origin, repeats, directions, working);
         componentsWorking = working;
         componentsSynced = true;
     }
@@ -206,10 +208,9 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
             index.unregister(this);
         }
         if (!keep && state != StructureState.UNFORMED) {
-            updateComponents(false);
-            if (MMCEUConfig.current.server.resetCasingColorOnUnform) {
-                syncCasingColors(repeats, false, TileCasing.UNDYED);
-            }
+            resetVisuals(true);
+        } else if (visuals != null) {
+            visuals.cancelApplications(origin);
         }
         componentsSynced = false;
         definition = replacement;
@@ -224,7 +225,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
             onDiagnosticUpdated(new StructureDiagnostic.Builder().build());
         } else if (replacement != null) {
             initializeSmartInterfaces();
-            syncCasingColors(repeats, true, replacement.visual.displayColor);
+            syncCasingColors(true, replacement.visual.displayColor);
         }
         if (index != null && compiled != null) {
             index.register(this);
@@ -232,12 +233,19 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     }
 
     public void attach(BlockPos origin, StructureAccess world) {
+        attach(origin, world, StructureVisualUpdates.forAccess(world));
+    }
+
+    public void attach(BlockPos origin, StructureAccess world, StructureVisualUpdates visuals) {
+        this.visuals = visuals;
         this.origin = origin.toImmutable();
         this.world = world;
         state = StructureState.UNFORMED;
     }
 
     public void detach() {
+        if (visuals != null) visuals.cancelApplications(origin);
+        visuals = null;
         hatches.clear();
         componentsSynced = false;
         world = null;
@@ -245,10 +253,16 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
 
     public void resetCasingColorsIfFormed() {
         if (state != StructureState.UNFORMED) {
-            updateComponents(false);
+            resetVisuals(state == StructureState.FORMED);
         }
-        if (state == StructureState.FORMED && MMCEUConfig.current.server.resetCasingColorOnUnform) {
-            syncCasingColors(repeats, false, TileCasing.UNDYED);
+    }
+
+    private void resetVisuals(boolean clearColor) {
+        if (visuals == null) return;
+        visuals.cancelApplications(origin);
+        updateComponents(false);
+        if (clearColor && MMCEUConfig.current.server.resetCasingColorOnUnform) {
+            syncCasingColors(false, TileCasing.UNDYED);
         }
     }
 
@@ -430,31 +444,22 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         publishModifiers();
     }
 
-    private void syncCasingColors(int[] activeRepeats, boolean apply, int rgb) {
-        if (world == null || compiled == null) {
+    private void syncCasingColors(boolean apply, int rgb) {
+        if (world == null || compiled == null || !compiled.hasColorableCells()) {
             return;
         }
-        for (int i = 0; i < compiled.colorableCount(); i++) {
-            BlockPos p = compiled.colorable(i);
-            updateCasingAt(originX() + p.getX(), originY() + p.getY(), originZ() + p.getZ(), apply, rgb);
-        }
-        int limit = Math.min(activeRepeats.length, compiled.dynamicPatternCount());
-        for (int i = 0; i < limit; i++) {
-            CompiledDynamicPattern p = activePattern(i);
-            for (int r = 0; r < p.segmentCount(activeRepeats[i]); r++) {
-                CompiledDynamicPattern.RepeatableSlice slice = p.segment(r, activeRepeats[i]);
-                int ox = originX() + p.offsetX(r);
-                int oy = originY() + p.offsetY(r);
-                int oz = originZ() + p.offsetZ(r);
-                for (int k = 0; k < slice.colorableCount(); k++) {
-                    int j = slice.colorable(k);
-                    updateCasingAt(ox + slice.x(j), oy + slice.y(j), oz + slice.z(j), apply, rgb);
-                }
-            }
-        }
+        visuals.submit(
+                compiled,
+                world,
+                origin,
+                repeats,
+                directions,
+                false,
+                !apply,
+                (access, x, y, z) -> updateCasingAt(access, x, y, z, apply, rgb));
     }
 
-    private void updateCasingAt(int x, int y, int z, boolean apply, int rgb) {
+    private static void updateCasingAt(StructureAccess world, int x, int y, int z, boolean apply, int rgb) {
         if (!world.isChunkLoaded(x >> 4, z >> 4)) {
             return;
         }
@@ -489,10 +494,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         }
         if (state == StructureState.FORMED
                 && (!java.util.Arrays.equals(repeats, counts) || !java.util.Arrays.equals(directions, selected))) {
-            updateComponents(false);
-            if (MMCEUConfig.current.server.resetCasingColorOnUnform) {
-                syncCasingColors(repeats, false, TileCasing.UNDYED);
-            }
+            resetVisuals(true);
         }
         directions = selected.clone();
         componentsSynced = false;
@@ -501,7 +503,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         state = StructureState.FORMED;
         rebuild();
         if (definition != null) {
-            syncCasingColors(repeats, true, definition.visual.displayColor);
+            syncCasingColors(true, definition.visual.displayColor);
         }
         listener.topologyChanged(false);
     }
@@ -510,10 +512,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
     public void onStructureBroken(StructureDiagnostic faults) {
         boolean wasFormed = state == StructureState.FORMED;
         if (wasFormed) {
-            updateComponents(false);
-            if (MMCEUConfig.current.server.resetCasingColorOnUnform) {
-                syncCasingColors(repeats, false, TileCasing.UNDYED);
-            }
+            resetVisuals(true);
         }
         version++;
         state = StructureState.UNFORMED;
@@ -566,7 +565,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
             return;
         }
         if (state == StructureState.FORMED) {
-            updateComponents(false);
+            resetVisuals(false);
         }
         beforeUnload = state;
         state = StructureState.PARTIAL_UNLOADED;
@@ -585,7 +584,7 @@ public final class StructureHandle implements StructureControllerHost<CompiledSt
         version++;
         if (state == StructureState.FORMED) {
             rebuild();
-            syncCasingColors(repeats, true, definition.visual.displayColor);
+            syncCasingColors(true, definition.visual.displayColor);
         }
         listener.topologyChanged(false);
     }

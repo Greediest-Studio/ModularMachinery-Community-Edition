@@ -23,7 +23,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
-import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.oredict.OreDictionary;
 
@@ -40,8 +39,14 @@ public final class CompiledRecipeBook {
     private final int words;
     private int dynamicModes;
     private int inputTypes;
+    private boolean fuelInputs;
+
     private final boolean[] reusableInputs;
     private final long oreGeneration = OreMembership.generation();
+
+    boolean hasFuelInputs() {
+        return fuelInputs;
+    }
 
     int inputTypes() {
         return inputTypes;
@@ -123,7 +128,7 @@ public final class CompiledRecipeBook {
             anchored = new long[words];
         }
 
-        final Int2ObjectOpenHashMap<long[]> ores = new Int2ObjectOpenHashMap<>();
+        final Map<OreMembership, long[]> ores = new HashMap<>();
         final Map<Object, long[]> keys = new HashMap<>();
         boolean used;
     }
@@ -188,6 +193,14 @@ public final class CompiledRecipeBook {
                 boolean anchored = false;
                 for (int j = 0; j < b.size(); j++) {
                     RecipeRequirement line = b.get(j);
+                    if (line.stack instanceof ItemRequirementStack stack) {
+                        stack.prepareOreMembership();
+                        if (stack.isFuel()) {
+                            fuelInputs = true;
+                            set(alwaysEvaluateMask, rank);
+                            continue;
+                        }
+                    }
                     if (line.optional() || !index(idx, line, rank)) {
                         continue;
                     }
@@ -219,13 +232,7 @@ public final class CompiledRecipeBook {
             }
         }
         for (Index index : indices) {
-            index.ores.forEach((id, mask) -> {
-                for (ItemStack ore : OreDictionary.getOres(OreDictionary.getOreName(id), false)) {
-                    if (!ore.isEmpty()) {
-                        union(itemBits(index.items, FlatItemStorage.key(ore.getItem(), ore.getMetadata())), mask);
-                    }
-                }
-            });
+            index.ores.forEach((ore, mask) -> ore.forEachKey(key -> union(itemBits(index.items, key), mask)));
         }
         buffers = ThreadLocal.withInitial(() -> new Scratch(words));
     }
@@ -277,7 +284,7 @@ public final class CompiledRecipeBook {
             } else if (item.oreName() == null) {
                 set(itemBits(idx.items, FlatItemStorage.key(item.item(), item.meta())), rank);
             } else {
-                set(itemBits(idx.ores, OreDictionary.getOreID(item.oreName())), rank);
+                set(idx.ores.computeIfAbsent(item.oreMembership(), ignored -> new long[words]), rank);
             }
         } else {
             ResourceType type = line.type;

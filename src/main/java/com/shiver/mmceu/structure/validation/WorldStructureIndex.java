@@ -5,6 +5,7 @@ import com.shiver.mmceu.api.structure.StructureState;
 import com.shiver.mmceu.structure.compiled.CompiledDynamicPattern;
 import com.shiver.mmceu.structure.compiled.CompiledStructure;
 import com.shiver.mmceu.structure.compiled.StructureSection;
+import com.shiver.mmceu.structure.compiled.StructureVisualUpdates;
 import com.shiver.mmceu.structure.spec.StructureOffset;
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntIterator;
@@ -55,7 +56,17 @@ public final class WorldStructureIndex {
         return columns.size();
     }
 
+    private final StructureVisualUpdates visuals = new StructureVisualUpdates();
+
+    public StructureVisualUpdates visuals() {
+        return visuals;
+    }
+
     public int pendingCount() {
+        return pending.size() + visuals.pendingCount();
+    }
+
+    int scanCount() {
         return pending.size();
     }
 
@@ -151,6 +162,7 @@ public final class WorldStructureIndex {
     }
 
     public void clear() {
+        visuals.clear();
         pending.clear();
         sections.clear();
         columns.clear();

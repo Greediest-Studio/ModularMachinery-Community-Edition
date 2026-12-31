@@ -16,7 +16,7 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     private long[] amounts = new long[4];
     private NBTTagCompound[] tags = new NBTTagCompound[4];
     private int[] burnTimes = new int[4];
-    private boolean readOnly;
+    private boolean fuelCached;
     private int size;
 
     private void ensure(int length) {
@@ -46,14 +46,24 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         slots[size] = slot;
         sourceIds[size] = sourceCount - 1;
         amounts[size] = stack.getCount();
+        fuelCached = false;
         burnTimes[size] = -1;
         tags[size++] = StackTags.copy(stack.getTagCompound());
         totals.addTo(key, stack.getCount());
     }
 
-    // Detached search snapshots can be shared by overlapping jobs. Keep their lazy fuel cache immutable.
+    // Forge may dispatch mod events. Resolve even non-fuels before sharing the snapshot with workers.
     public void freezeFuelCache() {
-        readOnly = true;
+        if (!fuelCached) {
+            for (int i = 0; i < size; i++) {
+                burnTimeAt(i);
+            }
+            fuelCached = true;
+        }
+    }
+
+    public boolean hasFuelCache() {
+        return fuelCached;
     }
 
     private int burnTimeAt(int index) {
@@ -63,15 +73,15 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         }
         net.minecraft.item.Item item = net.minecraft.item.Item.getItemById(keys[index] >>> 16);
         if (item == null) {
-            if (!readOnly) burnTimes[index] = 0;
+            burnTimes[index] = 0;
             return 0;
         }
         ItemStack probe = new ItemStack(item, 1, keys[index] & 0xffff);
         if (tags[index] != null) {
-            probe.setTagCompound(tags[index]);
+            probe.setTagCompound(tags[index].copy());
         }
         int computed = ItemRequirementStack.burnTime(probe);
-        if (!readOnly) burnTimes[index] = computed;
+        burnTimes[index] = computed;
         return computed;
     }
 
@@ -110,7 +120,7 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
     }
 
     public boolean accepts(int index, ItemRequirementStack cost) {
-        return cost.matches(keys[index], tags[index]);
+        return cost.isFuel() ? burnTimeAt(index) > 0 : cost.matches(keys[index], tags[index]);
     }
 
     @Override
@@ -168,6 +178,7 @@ public final class ItemLedger extends BaseLedger<Integer, ItemRequirementStack> 
         copySourcesTo(other);
         other.ensure(size);
         other.size = size;
+        other.fuelCached = fuelCached;
         other.sourceCount = sourceCount;
         System.arraycopy(sourceIds, 0, other.sourceIds, 0, size);
         System.arraycopy(slots, 0, other.slots, 0, size);

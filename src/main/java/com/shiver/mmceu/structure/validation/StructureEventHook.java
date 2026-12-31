@@ -98,7 +98,7 @@ public final class StructureEventHook implements IWorldEventListener {
             return;
         }
         StructureEventHook hook = get(event.world);
-        if (hook != null && hook.index.pendingCount() != 0) {
+        if (hook != null) {
             hook.validator.tick(hook.access);
         }
     }

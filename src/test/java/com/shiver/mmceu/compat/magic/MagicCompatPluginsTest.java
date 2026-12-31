@@ -392,6 +392,29 @@ public class MagicCompatPluginsTest {
     }
 
     @Test
+    public void aspectInventoryOnlyAdvancesWhenContentsChangeIncludingBulkReplacement() {
+        load();
+        TileAspectHatch hatch = new TileAspectHatch(hatches.getById("aspect_input"));
+        var tank = hatch.aspectList();
+        var inventory = new RecipeInventory.Builder(types)
+                .add(AspectResourceType.INSTANCE, HatchRole.INPUT, "", 0, tank)
+                .build();
+        long version = inventory.refresh();
+        assertEquals(version, inventory.refresh());
+        tank.add(Aspect.FIRE, 7);
+        assertEquals(++version, inventory.refresh());
+        assertFalse(tank.reduce(Aspect.FIRE, 8));
+        assertEquals(version, inventory.refresh());
+        assertTrue(tank.reduce(Aspect.FIRE, 1));
+        assertEquals(++version, inventory.refresh());
+        hatch.setAspects(new AspectList().add(Aspect.WATER, 6));
+        assertEquals(++version, inventory.refresh());
+        hatch.setAspects(null);
+        assertEquals(++version, inventory.refresh());
+        assertEquals(version, inventory.refresh());
+    }
+
+    @Test
     public void aspectTubesRespectDirectionCapacityAndAtomicContainerRequests() {
         load();
         TileAspectHatch in = new TileAspectHatch(hatches.getById("aspect_input"));

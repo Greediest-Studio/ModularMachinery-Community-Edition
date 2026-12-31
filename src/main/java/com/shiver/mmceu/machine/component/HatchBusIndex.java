@@ -2,6 +2,7 @@ package com.shiver.mmceu.machine.component;
 
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.IsolatedSlotProvider;
+import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.api.hatch.RevisionListener;
 import com.shiver.mmceu.api.machine.SearchVersionSnapshot.HatchVersions;
 import com.shiver.mmceu.api.resource.ResourceHandler;
@@ -100,18 +101,19 @@ public final class HatchBusIndex {
             int nextGroup = selectedGroup == null ? group : selectedGroup.groupId();
             long nextPhysicalId = tile.physicalHatchId();
             long nextIsolatedSig = isolatedProvider == null ? 0L : isolatedProvider.isolatedOccupancySignature();
-            if (role != tile.ioRole()
-                    || group != nextGroup
-                    || ids[index] != nextPhysicalId
-                    || isolatedSig != nextIsolatedSig) {
+            if (role != tile.ioRole() || group != nextGroup || ids[index] != nextPhysicalId) {
                 group = nextGroup;
                 role = tile.ioRole();
                 ids[index] = nextPhysicalId;
                 isolatedSig = nextIsolatedSig;
                 rebuildBuckets();
+            } else if (isolatedSig != nextIsolatedSig || (nextIsolatedSig != 0 && (mask & ResourceMask.CONTROL) != 0)) {
+                // Occupied patterns contribute local scopes, never shared routing buckets.
+                isolatedSig = nextIsolatedSig;
+                isolatedVersion++;
             }
             versions.set(index, revision);
-            if ((mask & com.shiver.mmceu.api.hatch.ResourceMask.UPGRADE) != 0) {
+            if ((mask & ResourceMask.UPGRADE) != 0) {
                 controlsChanged();
             }
             wakeup.run();
@@ -195,7 +197,11 @@ public final class HatchBusIndex {
         rebuildBuckets();
     }
 
-    private long routingVersion;
+    private long routingVersion, isolatedVersion;
+
+    public long isolatedVersion() {
+        return isolatedVersion;
+    }
 
     public long routingVersion() {
         return routingVersion;

@@ -293,7 +293,7 @@ public final class TileController extends ControllerBinding
     }
 
     void attachMachine(StructureAccess access) {
-        structure.attach(pos, access);
+        structure.attach(pos, access, index.visuals());
         updateState();
         scheduler.register(this);
         if (structure.definition != null) {

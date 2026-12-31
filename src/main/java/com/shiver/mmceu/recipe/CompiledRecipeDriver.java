@@ -286,7 +286,13 @@ public class CompiledRecipeDriver implements RecipeDriver {
         final CompiledRecipe cached;
         final long[] extra;
 
-        Input(SearchVersionSnapshot versions, RecipeQuery q, int slot, CompiledRecipe cached, long[] extra, int types) {
+        Input(
+                SearchVersionSnapshot versions,
+                RecipeQuery q,
+                int slot,
+                CompiledRecipe cached,
+                long[] extra,
+                CompiledRecipeBook book) {
             super(versions);
             this.slot = slot;
             mode = q.mode;
@@ -299,7 +305,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
             ceiling = q.machineLimit;
             revision = q.inventory.revision();
             inventoryKey = q.inventory.identity;
-            groups = cached == null ? q.inventory.snapshot(types) : null;
+            groups = cached == null ? q.inventory.snapshot(book.inputTypes(), book.hasFuelInputs()) : null;
         }
 
         @Override
@@ -369,13 +375,13 @@ public class CompiledRecipeDriver implements RecipeDriver {
         }
         CompiledRecipeBook.Cache cache = caches.computeIfAbsent(slot, i -> new CompiledRecipeBook.Cache());
         if (extra != null || hasPostChecks()) {
-            return new Input(versions, q, slot, null, extra, book.inputTypes());
+            return new Input(versions, q, slot, null, extra, book);
         }
         CompiledRecipe cached = book.cached(q, cache);
         if (cached == null && !book.dynamic(q.mode) && cache.valid(book, q)) {
             return null;
         }
-        return new Input(versions, q, slot, cached, null, book.inputTypes());
+        return new Input(versions, q, slot, cached, null, book);
     }
 
     @Override
@@ -423,9 +429,12 @@ public class CompiledRecipeDriver implements RecipeDriver {
                 }
             };
         }
-        if (pending.limits != null && pending.limits.valid(q)) q.limits = pending.limits;
-        boolean staleOres = pending.limits != null && !pending.limits.currentOres();
-        Match match = staleOres
+        // Scope offsets may have shifted while a detached shortlist was in flight.
+        if (pending.limits != null) {
+            q.inventory.refreshIsolatedIfNeeded();
+            if (pending.limits.valid(q)) q.limits = pending.limits;
+        }
+        Match match = pending.limits != null && q.limits == null
                 ? book.find(q, null, extra)
                 : pending.candidates == null ? book.find(q, cache) : book.choose(q, pending.candidates);
         // Share only a proven empty input shortlist across equivalent factory slots. A rejected

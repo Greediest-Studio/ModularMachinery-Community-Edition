@@ -26,6 +26,9 @@ public final class MEPatternMirrorBehavior implements HatchBehavior, IsolatedSlo
 
     private final RevisionListener providerForwarder = (revision, mask) -> {
         if (host != null && mask != 0) {
+            if ((mask & ResourceMask.CONTROL) != 0 && host instanceof TileHatch hatch) {
+                hatch.resetCoalescingWindow();
+            }
             host.notifyContentChanged(mask);
         }
     };

@@ -261,6 +261,8 @@ public class PatternProviderIsolatedFlowTest {
                 assertTrue(f.validator.tick(world) > 0);
             }
 
+            long routing = ctrl.hatches().routingVersion();
+            long occupancy = ctrl.hatches().isolatedVersion();
             assertTrue(provider.pushPattern(
                     0,
                     "p0",
@@ -274,6 +276,8 @@ public class PatternProviderIsolatedFlowTest {
                     Collections.emptyList(),
                     Collections.emptyList()));
 
+            assertEquals(routing, ctrl.hatches().routingVersion());
+            assertTrue(occupancy < ctrl.hatches().isolatedVersion());
             for (int t = 1; t <= 4; t++) {
                 f.scheduler.tick(t);
                 f.scheduler.awaitIdle();
@@ -291,6 +295,7 @@ public class PatternProviderIsolatedFlowTest {
                     Collections.singletonList(new FluidStack(FluidRegistry.WATER, 100)),
                     Collections.singletonList(new GasStack(testGas, 50))));
 
+            assertEquals(routing, ctrl.hatches().routingVersion());
             f.scheduler.tick(5);
             f.scheduler.awaitIdle();
             f.scheduler.tick(6);

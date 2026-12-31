@@ -25,7 +25,7 @@ public final class MEPatternProviderBehavior implements HatchBehavior, IsolatedS
     private PatternSlotTable table;
     private MEGridNodeBehavior node;
     private boolean flushing;
-    private long lastIsolatedSig;
+    private long lastIsolatedSig, lastLayoutVersion;
 
     @Override
     public MEPatternProviderBehavior newInstance() {
@@ -71,8 +71,9 @@ public final class MEPatternProviderBehavior implements HatchBehavior, IsolatedS
             }
         }
         long sig = isolatedOccupancySignature();
-        if (sig != lastIsolatedSig) {
+        if (sig != lastIsolatedSig || sig != 0 && lastLayoutVersion != table.layoutVersion()) {
             lastIsolatedSig = sig;
+            lastLayoutVersion = table.layoutVersion();
             mask |= ResourceMask.CONTROL;
             if (host instanceof com.shiver.mmceu.hatch.TileHatch hatch) {
                 hatch.resetCoalescingWindow();
