@@ -79,20 +79,15 @@ public class PhaseBFeaturesTest {
         assertFalse(ModContent.CONTROLLER.hasTileEntity(ModContent.CONTROLLER.getDefaultState()));
 
         Path tmp = Files.createTempDirectory("mmceu-b1-dedicated");
-        Files.write(
-                tmp.resolve("basic.json"),
-                """
+        Files.write(tmp.resolve("basic.json"), """
                 {
                   "registryname": "basic_smelter",
                   "localizedname": "Basic Smelter",
                   "color": "FF8800",
                   "parts": [{"x": 1, "y": 0, "z": 0, "elements": "minecraft:stone"}]
                 }
-                """
-                        .getBytes(StandardCharsets.UTF_8));
-        Files.write(
-                tmp.resolve("dual.json"),
-                """
+                """.getBytes(StandardCharsets.UTF_8));
+        Files.write(tmp.resolve("dual.json"), """
                 {
                   "registryname": "dual_reactor",
                   "localizedname": "Dual Reactor",
@@ -101,29 +96,22 @@ public class PhaseBFeaturesTest {
                   "max-threads": 4,
                   "parts": [{"x": 1, "y": 0, "z": 0, "elements": "minecraft:stone"}]
                 }
-                """
-                        .getBytes(StandardCharsets.UTF_8));
-        Files.write(
-                tmp.resolve("factory_only.json"),
-                """
+                """.getBytes(StandardCharsets.UTF_8));
+        Files.write(tmp.resolve("factory_only.json"), """
                 {
                   "registryname": "mega_factory",
                   "localizedname": "Mega Factory",
                   "factory-only": true,
                   "parts": [{"x": 1, "y": 0, "z": 0, "elements": "minecraft:stone"}]
                 }
-                """
-                        .getBytes(StandardCharsets.UTF_8));
-        Files.write(
-                tmp.resolve("opt_out.json"),
-                """
+                """.getBytes(StandardCharsets.UTF_8));
+        Files.write(tmp.resolve("opt_out.json"), """
                 {
                   "registryname": "hidden_machine",
                   "generate-controller": false,
                   "parts": [{"x": 1, "y": 0, "z": 0, "elements": "minecraft:stone"}]
                 }
-                """
-                        .getBytes(StandardCharsets.UTF_8));
+                """.getBytes(StandardCharsets.UTF_8));
 
         List<BlockController> discovered = ModContent.scanDedicatedControllers(tmp);
         Map<ResourceLocation, BlockController> byId = new HashMap<>();

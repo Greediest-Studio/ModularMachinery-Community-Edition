@@ -549,7 +549,11 @@ public class TopSectionChainTest {
         assertEquals(0xCC54FF9F, styles.get(0).getFilledColor());
         assertEquals(0xCCFF6347, styles.get(1).getFilledColor());
         assertEquals(0xCCFF4500, styles.get(1).getAlternatefilledColor());
-        assertEquals("100%", styles.get(1).getPrefix());
+        assertEquals(
+                new mcjty.theoneprobe.apiimpl.styles.ProgressStyle()
+                        .prefix("100%")
+                        .getPrefix(),
+                styles.get(1).getPrefix());
         assertEquals(mcjty.theoneprobe.api.NumberFormat.NONE, styles.get(1).getNumberFormat());
     }
 

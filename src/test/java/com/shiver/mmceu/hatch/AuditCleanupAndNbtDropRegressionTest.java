@@ -432,9 +432,7 @@ public class AuditCleanupAndNbtDropRegressionTest {
 
             MMCEUConfig.current = reloaded;
             Path machineryDir = folder.newFolder("machinery").toPath();
-            Files.write(
-                    machineryDir.resolve("cfg_machine.json"),
-                    """
+            Files.write(machineryDir.resolve("cfg_machine.json"), """
                     {
                       "registryname": "cfg_machine",
                       "localizedname": "Config Machine",
@@ -442,8 +440,7 @@ public class AuditCleanupAndNbtDropRegressionTest {
                         {"x": 1, "y": 0, "z": 0, "elements": "minecraft:stone"}
                       ]
                     }
-                    """
-                            .getBytes(StandardCharsets.UTF_8));
+                    """.getBytes(StandardCharsets.UTF_8));
             ResourceTypeRegistry types = new ResourceTypeRegistry();
             BuiltinResources.registerAll(types);
             DefinitionIRBundle bundle = new ParallelJsonDefinitionLoader(types, 1).loadMachinery(machineryDir);

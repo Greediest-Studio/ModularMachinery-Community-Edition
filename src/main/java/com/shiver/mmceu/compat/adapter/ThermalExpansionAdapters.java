@@ -29,8 +29,9 @@ public final class ThermalExpansionAdapters implements BuiltinAdapterPlugin.Fact
         switch (id.getPath()) {
             case "pulverizer":
                 return new TabularMachineSource<>(
-                        name, () -> Arrays.asList(PulverizerManager.getRecipeList()), (r, row) -> row.input(
-                                        r.getInput())
+                        name,
+                        () -> Arrays.asList(PulverizerManager.getRecipeList()),
+                        (r, row) -> row.input(r.getInput())
                                 .output(r.getPrimaryOutput())
                                 .secondaryOutput(r.getSecondaryOutput(), r.getSecondaryOutputChance() / 100d)
                                 .durationFromEnergy(r.getEnergy(), 20));
@@ -60,9 +61,10 @@ public final class ThermalExpansionAdapters implements BuiltinAdapterPlugin.Fact
                                 row.input(r.getInput()).output(r.getOutput()).durationFromEnergy(r.getEnergy(), 20));
             case "crucible":
                 return new TabularMachineSource<>(
-                        name, () -> Arrays.asList(CrucibleManager.getRecipeList()), (r, row) -> row.input(r.getInput())
-                                .output(r.getOutput())
-                                .durationFromEnergy(r.getEnergy(), 40));
+                        name,
+                        () -> Arrays.asList(CrucibleManager.getRecipeList()),
+                        (r, row) ->
+                                row.input(r.getInput()).output(r.getOutput()).durationFromEnergy(r.getEnergy(), 40));
             case "insolator":
             case "insolator_tree":
                 return new TabularMachineSource<>(name, () -> crops(name.endsWith("_tree")), (r, row) -> {

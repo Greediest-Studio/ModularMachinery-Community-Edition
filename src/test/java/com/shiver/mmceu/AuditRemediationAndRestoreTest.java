@@ -344,18 +344,13 @@ public class AuditRemediationAndRestoreTest {
         Path varsDir = Files.createDirectories(machines.resolve("variables"));
         Path recipes = Files.createDirectories(tmp.resolve("recipes"));
 
-        Files.write(
-                varsDir.resolve("custom.var.json"),
-                """
+        Files.write(varsDir.resolve("custom.var.json"), """
                 {
                   "custom_shell": ["minecraft:stone", "minecraft:cobblestone"],
                   "nested_shell": ["custom_shell", "minecraft:iron_block"]
                 }
-                """
-                        .getBytes(StandardCharsets.UTF_8));
-        Files.write(
-                machines.resolve("var_machine.json"),
-                """
+                """.getBytes(StandardCharsets.UTF_8));
+        Files.write(machines.resolve("var_machine.json"), """
                 {
                   "registryname": "var_machine",
                   "localizedname": "Variable Machine",
@@ -364,8 +359,7 @@ public class AuditRemediationAndRestoreTest {
                     {"x": 1, "y": 0, "z": 0, "elements": "nested_shell"}
                   ]
                 }
-                """
-                        .getBytes(StandardCharsets.UTF_8));
+                """.getBytes(StandardCharsets.UTF_8));
 
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         BuiltinResources.registerAll(types);
@@ -374,21 +368,15 @@ public class AuditRemediationAndRestoreTest {
         assertEquals(1, bundle.machines.size());
         assertEquals(16, bundle.machines.get(0).behavior.defaultParallelLimit);
 
-        Files.write(
-                varsDir.resolve("cycle.var.json"),
-                """
+        Files.write(varsDir.resolve("cycle.var.json"), """
                 { "cyc_a": ["cyc_b"], "cyc_b": ["cyc_a"] }
-                """
-                        .getBytes(StandardCharsets.UTF_8));
-        Files.write(
-                machines.resolve("bad_cycle.json"),
-                """
+                """.getBytes(StandardCharsets.UTF_8));
+        Files.write(machines.resolve("bad_cycle.json"), """
                 {
                   "registryname": "bad_cycle",
                   "parts": [{"x": 1, "y": 0, "z": 0, "elements": "cyc_a"}]
                 }
-                """
-                        .getBytes(StandardCharsets.UTF_8));
+                """.getBytes(StandardCharsets.UTF_8));
         DefinitionIRBundle cyclic = new ParallelJsonDefinitionLoader(types, 2).loadMachinery(machines);
         assertFalse("Cyclic variable must fail validation cleanly", cyclic.report.valid());
     }
@@ -483,9 +471,7 @@ public class AuditRemediationAndRestoreTest {
 
         Path machines = Files.createDirectories(tmp.resolve("machinery"));
         Path recipes = Files.createDirectories(tmp.resolve("recipes"));
-        Files.write(
-                machines.resolve("bg_machine.json"),
-                """
+        Files.write(machines.resolve("bg_machine.json"), """
                 {
                   "registryname": "bg_machine",
                   "localizedname": "BG Machine",
@@ -493,8 +479,7 @@ public class AuditRemediationAndRestoreTest {
                   "factory-gui-background": "mmceu:textures/gui/custom_factory.png",
                   "parts": [{"x": 1, "y": 0, "z": 0, "elements": "minecraft:stone"}]
                 }
-                """
-                        .getBytes(StandardCharsets.UTF_8));
+                """.getBytes(StandardCharsets.UTF_8));
         ResourceTypeRegistry types = new ResourceTypeRegistry();
         BuiltinResources.registerAll(types);
         DefinitionIRBundle bundle = new ParallelJsonDefinitionLoader(types, 2).loadMachinery(machines);

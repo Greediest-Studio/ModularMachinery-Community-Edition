@@ -1,0 +1,40 @@
+// Project-specific build configuration applied after build.gradle and dependencies.gradle
+
+minecraft {
+    groupsToExcludeFromAutoReobfMapping.addAll('com.diffplug', 'com.diffplug.durian', 'net.industrial-craft')
+}
+
+spotless {
+    encoding 'UTF-8'
+    java {
+        target 'src/main/java/**/*.java', 'src/test/java/**/*.java'
+        palantirJavaFormat()
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}
+
+// Tests exercise JDK 17 APIs (Files.writeString, List.of, Stream.toList, com.sun.source.*)
+tasks.named('compileTestJava', JavaCompile).configure {
+    options.release.set(null)
+    sourceCompatibility = '17'
+    targetCompatibility = '17'
+    javaCompiler.set(javaToolchains.compilerFor {
+        languageVersion.set(JavaLanguageVersion.of(17))
+        vendor.set(JvmVendorSpec.AZUL)
+    })
+}
+
+tasks.named('test', Test).configure {
+    javaLauncher.set(javaToolchains.launcherFor {
+        languageVersion.set(JavaLanguageVersion.of(17))
+        vendor.set(JvmVendorSpec.AZUL)
+    })
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    def updateCtSnapshot = providers.systemProperty('mmceu.updateCtSnapshot').orNull?.toBoolean() ?: false
+    systemProperty 'mmceu.updateCtSnapshot', updateCtSnapshot
+    if (updateCtSnapshot) {
+        outputs.upToDateWhen { false }
+    }
+}

@@ -427,8 +427,9 @@ public class AdvancedItemExecutionTest {
         batch.prepareDynamicOutputs();
         batch.prepareDynamicOutputs();
         assertEquals(1, calls.get());
-        assertThrows(UnsupportedOperationException.class, () -> batch.dynamicOutputs()
-                .clear());
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> batch.dynamicOutputs().clear());
         batch.dynamicOutputs().get(0).setCount(1);
         RecipeExecution resumed = restore(batch, recipe);
         resumed.prepareDynamicOutputs();

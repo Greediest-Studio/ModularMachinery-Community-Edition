@@ -441,9 +441,12 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
     private void populate(RegistrySnapshot current) {
         generation = current.snapshotVersion;
         Set<String> registeredPreviews = previewCategoriesByUid.keySet();
-        current.machines.values().forEach(machine -> previewsByCategory
-                .computeIfAbsent(resolvePreviewCategoryUid(machine.meta.id, registeredPreviews), k -> new ArrayList<>())
-                .add(new StructurePreviewWrapper(machine)));
+        current.machines
+                .values()
+                .forEach(machine -> previewsByCategory
+                        .computeIfAbsent(
+                                resolvePreviewCategoryUid(machine.meta.id, registeredPreviews), k -> new ArrayList<>())
+                        .add(new StructurePreviewWrapper(machine)));
 
         Set<String> registered = categoriesByUid.keySet();
         Map<String, List<CompiledRecipe>> recipesByUid = new LinkedHashMap<>();

@@ -356,17 +356,14 @@ public class PhaseCFeaturesTest {
 
         Path tmp = Files.createTempDirectory("mmceu-c-json");
         Path machines = Files.createDirectories(tmp.resolve("machinery"));
-        Files.write(
-                machines.resolve("cmd_machine.json"),
-                """
+        Files.write(machines.resolve("cmd_machine.json"), """
                 {
                   "registryname": "cmd_machine",
                   "localizedname": "Cmd Machine",
                   "core-threads": ["alpha"],
                   "parts": [{"x": 1, "y": 0, "z": 0, "elements": "minecraft:stone"}]
                 }
-                """
-                        .getBytes(StandardCharsets.UTF_8));
+                """.getBytes(StandardCharsets.UTF_8));
 
         DefinitionIRBundle bundle = new ParallelJsonDefinitionLoader(types, 2).loadMachinery(machines);
         assertTrue("JSON parse errors: " + bundle.report.diagnostics, bundle.report.valid());

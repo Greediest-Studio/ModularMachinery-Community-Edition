@@ -45,12 +45,11 @@ public final class SharedRecipePrototype {
         initializer = b.initializer;
         recipeId = b.id;
         idText = recipeId.toString();
-        String prefix =
-                switch (b.source.toString()) {
-                    case "ic2:te_compressor", "ic2:te_macerator" -> b.source.getPath() + "_recipe_";
-                    case "thaumcraft:infusion_matrix" -> "auto_infusion";
-                    default -> b.source.getPath() + "_";
-                };
+        String prefix = switch (b.source.toString()) {
+            case "ic2:te_compressor", "ic2:te_macerator" -> b.source.getPath() + "_recipe_";
+            case "thaumcraft:infusion_matrix" -> "auto_infusion";
+            default -> b.source.getPath() + "_";
+        };
         adaptedId = new ResourceLocation(b.source.getNamespace(), prefix + b.row);
         sourceModId = b.mod;
         baseDuration = b.duration;

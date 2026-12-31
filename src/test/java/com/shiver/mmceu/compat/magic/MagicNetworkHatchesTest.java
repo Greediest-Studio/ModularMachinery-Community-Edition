@@ -74,8 +74,9 @@ public class MagicNetworkHatchesTest {
         HatchSpec standard = HatchSpec.builder("normal").build();
         assertFalse(standard.translucent());
         assertEquals(0, standard.lightLevel());
-        assertThrows(IllegalArgumentException.class, () -> HatchSpec.builder("invalid")
-                .lightLevel(16));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> HatchSpec.builder("invalid").lightLevel(16));
         for (String name : new String[] {"aspect_input", "aspect_output", "impetus_input", "impetus_output"}) {
             HatchSpec spec = hatches.getById(name);
             assertTrue(spec.translucent());

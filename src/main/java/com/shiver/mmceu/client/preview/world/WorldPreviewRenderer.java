@@ -226,12 +226,11 @@ public final class WorldPreviewRenderer {
 
         SectionMeshData blockData = data.getBlockMesh();
         if (!blockData.getFallbackPositions().isEmpty()) {
-            PreviewBlockAccess fbAccess =
-                    switch (kind) {
-                        case SINGLE_LAYER -> blockAccess.sliceView(gridY);
-                        case TOP_CAP -> blockAccess.clampedView(gridY);
-                        case BOTTOM_CAP -> blockAccess.clampedBottomView(gridY);
-                    };
+            PreviewBlockAccess fbAccess = switch (kind) {
+                case SINGLE_LAYER -> blockAccess.sliceView(gridY);
+                case TOP_CAP -> blockAccess.clampedView(gridY);
+                case BOTTOM_CAP -> blockAccess.clampedBottomView(gridY);
+            };
             SectionMeshData fb = SectionMeshCompiler.compileFallbackBatchMainThread(
                     fbAccess, blockData.getFallbackPositions(), data.getGeneration());
             WorldSectionCompiler.scaleTranslucentVertexAlpha(

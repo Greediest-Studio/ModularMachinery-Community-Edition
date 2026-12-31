@@ -70,7 +70,9 @@ public class RecipeAdapterEngineTest {
 
     private void table() {
         sources.register(new TabularMachineSource<>(
-                SOURCE, () -> Collections.singletonList(1), (i, row) -> row.id(new ResourceLocation("pack:anneal/7"))
+                SOURCE,
+                () -> Collections.singletonList(1),
+                (i, row) -> row.id(new ResourceLocation("pack:anneal/7"))
                         .mod("origin")
                         .duration(80)
                         .energyPerTick(30)
@@ -323,9 +325,11 @@ public class RecipeAdapterEngineTest {
     public void oreSelectorsMatchConcreteMembersAndConcreteSelectorsMatchOres() {
         OreDictionary.registerOre("mmceu4bBlue", dye(4));
         OreDictionary.registerOre("mmceu4bRed", dye(1));
-        sources.register(new TabularMachineSource<>(SOURCE, () -> Collections.singleton(1), (i, row) -> row.input(
-                        new ItemRequirementStack("mmceu4bBlue", 1))
-                .output(dye(1))));
+        sources.register(new TabularMachineSource<>(
+                SOURCE,
+                () -> Collections.singleton(1),
+                (i, row) ->
+                        row.input(new ItemRequirementStack("mmceu4bBlue", 1)).output(dye(1))));
         AdapterRuleSpec rule = builder()
                 .forInput(dye(4))
                 .forOutput("mmceu4bRed")
@@ -472,12 +476,14 @@ public class RecipeAdapterEngineTest {
                                 ore == net.minecraft.init.Blocks.IRON_ORE ? Items.IRON_INGOT : Items.GOLD_INGOT))
                         .duration(120)
                         .energyPerTick(20)));
-        sources.register(new TabularMachineSource<>(SOURCE, () -> Collections.singletonList(1), (i, row) -> row.input(
-                        new ItemStack(Items.DIAMOND), "catalyst")
-                .input(new ItemStack(Items.REDSTONE))
-                .output(new ItemStack(Items.EMERALD))
-                .energyTotal(505)
-                .duration(32)));
+        sources.register(new TabularMachineSource<>(
+                SOURCE,
+                () -> Collections.singletonList(1),
+                (i, row) -> row.input(new ItemStack(Items.DIAMOND), "catalyst")
+                        .input(new ItemStack(Items.REDSTONE))
+                        .output(new ItemStack(Items.EMERALD))
+                        .energyTotal(505)
+                        .duration(32)));
         CompiledRecipe existing = new CompiledRecipe.Builder(MACHINE, new ResourceLocation("pack:unrelated"))
                 .add(new RecipeRequirement<>(ITEM, INPUT, new ItemRequirementStack(Items.SLIME_BALL, 0, 1)))
                 .build(types::ordinalOf);
@@ -583,9 +589,10 @@ public class RecipeAdapterEngineTest {
             ItemRequirementStack decoded = ITEM.readStack(buf);
             assertFalse(buf.isReadable());
             assertEquals(2, decoded.alternatives().size());
-            sources.register(
-                    new TabularMachineSource<>(SOURCE, () -> Collections.singleton(1), (i, row) -> row.input(decoded)
-                            .output(new ItemStack(Items.EMERALD))));
+            sources.register(new TabularMachineSource<>(
+                    SOURCE,
+                    () -> Collections.singleton(1),
+                    (i, row) -> row.input(decoded).output(new ItemStack(Items.EMERALD))));
         } finally {
             buf.release();
         }
@@ -653,7 +660,9 @@ public class RecipeAdapterEngineTest {
     @Test
     public void secondaryProbabilitySplitsAfterModifiersAndRatesRoundBySource() {
         sources.register(new TabularMachineSource<>(
-                SOURCE, () -> Arrays.asList(0.75D, 1D, 1.25D), (chance, row) -> row.input(dye(0))
+                SOURCE,
+                () -> Arrays.asList(0.75D, 1D, 1.25D),
+                (chance, row) -> row.input(dye(0))
                         .output(new ItemStack(Items.GOLD_INGOT))
                         .secondaryOutput(new ItemStack(Items.IRON_INGOT), chance)
                         .durationFromEnergy(111, 20)));
@@ -672,9 +681,10 @@ public class RecipeAdapterEngineTest {
             else assertEquals(.5F, recipe.output(0).get(2).chance, 0);
         }
         sources.register(new TabularMachineSource<>(
-                "thermalexpansion:centrifuge", () -> Collections.singletonList(111), (total, row) -> row.input(dye(0))
-                        .output(new ItemStack(Items.DIAMOND))
-                        .centrifugeEnergy(total, 20)));
+                "thermalexpansion:centrifuge",
+                () -> Collections.singletonList(111),
+                (total, row) ->
+                        row.input(dye(0)).output(new ItemStack(Items.DIAMOND)).centrifugeEnergy(total, 20)));
         var centrifuge = engine.adapt(AdapterBinding.builder("machine", "thermalexpansion:centrifuge")
                         .build())
                 .get(0);

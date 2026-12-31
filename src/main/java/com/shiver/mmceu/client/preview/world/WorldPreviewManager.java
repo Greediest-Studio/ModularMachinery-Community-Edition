@@ -1093,12 +1093,11 @@ public final class WorldPreviewManager {
         final int renderOriginZ = placement.getRenderOriginZ();
         final boolean includeBelowY = (kind == WorldPreviewRenderer.LayerCacheKind.TOP_CAP);
         final boolean includeAboveY = (kind == WorldPreviewRenderer.LayerCacheKind.BOTTOM_CAP);
-        final PreviewBlockAccess filteredAccess =
-                switch (kind) {
-                    case SINGLE_LAYER -> access.sliceView(targetGridY);
-                    case TOP_CAP -> access.clampedView(targetGridY);
-                    case BOTTOM_CAP -> access.clampedBottomView(targetGridY);
-                };
+        final PreviewBlockAccess filteredAccess = switch (kind) {
+            case SINGLE_LAYER -> access.sliceView(targetGridY);
+            case TOP_CAP -> access.clampedView(targetGridY);
+            case BOTTOM_CAP -> access.clampedBottomView(targetGridY);
+        };
         final ExecutorService pool = PreviewStructureBuilder.getWorkerPool();
 
         int dispatched = 0;
@@ -1415,10 +1414,11 @@ public final class WorldPreviewManager {
             case ALL_BELOW -> new TextComponentTranslation("mmce.world_preview.layer_status.below", worldY);
             case SINGLE_LAYER -> new TextComponentTranslation("mmce.world_preview.layer_status.single", worldY);
             case ALL_ABOVE -> new TextComponentTranslation("mmce.world_preview.layer_status.above", worldY);
-            case LAYER_RANGE -> new TextComponentTranslation(
-                    "mmce.world_preview.layer_status.range",
-                    p.getOriginPos().getY() + p.getLayerRangeMinY(),
-                    p.getOriginPos().getY() + p.getLayerRangeMaxY());
+            case LAYER_RANGE ->
+                new TextComponentTranslation(
+                        "mmce.world_preview.layer_status.range",
+                        p.getOriginPos().getY() + p.getLayerRangeMinY(),
+                        p.getOriginPos().getY() + p.getLayerRangeMaxY());
         };
     }
 

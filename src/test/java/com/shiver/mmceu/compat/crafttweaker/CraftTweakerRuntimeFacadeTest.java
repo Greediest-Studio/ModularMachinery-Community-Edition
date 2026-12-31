@@ -469,10 +469,13 @@ public class CraftTweakerRuntimeFacadeTest {
     public void dynamicProviderReadsFactoryStartDataFromItsOwnSlot() throws Exception {
         AtomicInteger starts = new AtomicInteger();
         List<String> observed = new ArrayList<>();
-        bridge.onRecipe("iron", FactoryRecipeStartEvent.class, event -> controller
-                .getActiveRecipe()
-                .getData()
-                .memberSet("factory", new DataString("slot" + starts.incrementAndGet())));
+        bridge.onRecipe(
+                "iron",
+                FactoryRecipeStartEvent.class,
+                event -> controller
+                        .getActiveRecipe()
+                        .getData()
+                        .memberSet("factory", new DataString("slot" + starts.incrementAndGet())));
         var callbacks = new com.shiver.mmceu.api.recipe.RecipeCallbacks.Builder();
         callbacks.dynamicOutput(machine -> {
             observed.add(
