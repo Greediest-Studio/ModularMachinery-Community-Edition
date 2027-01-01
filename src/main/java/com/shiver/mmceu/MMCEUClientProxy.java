@@ -1,5 +1,8 @@
 package com.shiver.mmceu;
 
+import com.shiver.mmceu.client.gui.HatchGuiRegistry;
+import com.shiver.mmceu.client.gui.hatch.GuiLiquidEnergizer;
+import com.shiver.mmceu.client.gui.hatch.GuiSelfCycle;
 import com.shiver.mmceu.client.preview.state.PreviewSceneCache;
 import com.shiver.mmceu.client.preview.world.WorldPreviewInputHandler;
 import com.shiver.mmceu.client.preview.world.WorldPreviewManager;
@@ -14,12 +17,14 @@ import com.shiver.mmceu.core.block.BlockCasing;
 import com.shiver.mmceu.core.block.BlockStatedComponent;
 import com.shiver.mmceu.core.block.ModContent;
 import com.shiver.mmceu.core.block.TileCasing;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.item.ItemConstructTool;
 import com.shiver.mmceu.core.registry.RegistryHolder;
 import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.BlockServiceHatch;
 import com.shiver.mmceu.hatch.TileHatch;
 import com.shiver.mmceu.machine.BlockController;
+import com.shiver.mmceu.machine.ControllerSync;
 import com.shiver.mmceu.machine.TileController;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -51,7 +56,7 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
     private final Set<TileController> controllers = Collections.newSetFromMap(new IdentityHashMap<>());
 
     public static int casingColor() {
-        return com.shiver.mmceu.core.config.MMCEUConfig.current.client.generalCasingColor & PURE_WHITE;
+        return MMCEUConfig.current.client.generalCasingColor & PURE_WHITE;
     }
 
     static int resolveColor(int overrideColor) {
@@ -69,12 +74,10 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
 
     @Override
     public void preInit() {
-        com.shiver.mmceu.client.gui.HatchGuiRegistry.register(
-                "liquid_energizer_hatch", com.shiver.mmceu.client.gui.hatch.GuiLiquidEnergizer::new);
-        com.shiver.mmceu.client.gui.HatchGuiRegistry.register(
-                "self_cycle_assembly_hatch", com.shiver.mmceu.client.gui.hatch.GuiSelfCycle::new);
+        HatchGuiRegistry.register("liquid_energizer_hatch", GuiLiquidEnergizer::new);
+        HatchGuiRegistry.register("self_cycle_assembly_hatch", GuiSelfCycle::new);
         MinecraftForge.EVENT_BUS.register(this);
-        com.shiver.mmceu.machine.ControllerSync.visualListener((tile, attached) -> {
+        ControllerSync.visualListener((tile, attached) -> {
             if (!GeckoSupport.available()) {
                 return;
             }

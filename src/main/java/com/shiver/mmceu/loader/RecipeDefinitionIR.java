@@ -1,4 +1,4 @@
-package com.shiver.mmceu.recipe.loader;
+package com.shiver.mmceu.loader;
 
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
 import com.shiver.mmceu.api.recipe.PreCheckHook;

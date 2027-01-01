@@ -7,6 +7,8 @@ import sonar.fluxnetworks.api.network.IFluxNetwork;
 import sonar.fluxnetworks.api.network.ITransferHandler;
 import sonar.fluxnetworks.api.tiles.IFluxPlug;
 import sonar.fluxnetworks.api.tiles.IFluxPoint;
+import sonar.fluxnetworks.common.connection.FluxNetworkInvalid;
+import sonar.fluxnetworks.common.core.FluxUtils;
 import sonar.fluxnetworks.common.tileentity.TileFluxCore;
 
 /**
@@ -42,12 +44,10 @@ abstract class FluxNetworkPort extends TileFluxCore {
 
     void refresh() {
         FluxBehavior settings = hatch.flux();
-        network = settings.network == null
-                ? sonar.fluxnetworks.common.connection.FluxNetworkInvalid.instance
-                : settings.network;
+        network = settings.network == null ? FluxNetworkInvalid.instance : settings.network;
         networkID = settings.networkId;
         connected = network != null && !network.isInvalid();
-        playerUUID = settings.owner == null ? sonar.fluxnetworks.common.core.FluxUtils.UUID_DEFAULT : settings.owner;
+        playerUUID = settings.owner == null ? FluxUtils.UUID_DEFAULT : settings.owner;
         priority = settings.priority;
         limit = settings.limit;
         customName = settings.name;

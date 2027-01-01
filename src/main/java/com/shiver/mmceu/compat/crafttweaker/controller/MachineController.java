@@ -138,9 +138,11 @@ public final class MachineController implements IMachineController {
     }
 
     public FactoryRecipeThread thread(int index) {
-        if (threads == null) threads = new FactoryRecipeThread[tile.slots().size()];
-        else if (threads.length != tile.slots().size())
+        if (threads == null) {
+            threads = new FactoryRecipeThread[tile.slots().size()];
+        } else if (threads.length != tile.slots().size()) {
             threads = Arrays.copyOf(threads, tile.slots().size());
+        }
         Slot slot = tile.slots().get(index);
         if (threads[index] == null || threads[index].slot() != slot) {
             String coreName = slot.threadName().isEmpty() ? null : slot.threadName();
@@ -151,7 +153,9 @@ public final class MachineController implements IMachineController {
 
     @Override
     public RecipeThread[] getRecipeThreadList() {
-        if (tile.slots().isEmpty()) return new RecipeThread[0];
+        if (tile.slots().isEmpty()) {
+            return new RecipeThread[0];
+        }
         for (int i = 0; i < tile.slots().size(); i++) {
             thread(i);
         }
@@ -176,15 +180,18 @@ public final class MachineController implements IMachineController {
             return starting.getActiveRecipe();
         }
         int first = tile.nextActiveSlot(0);
-        if (first >= 0) return thread(first).getActiveRecipe();
+        if (first >= 0) {
+            return thread(first).getActiveRecipe();
+        }
         return null;
     }
 
     @Override
     public ActiveMachineRecipe[] getActiveRecipeList() {
-        java.util.List<ActiveMachineRecipe> active = new ArrayList<>();
-        for (int i = tile.nextActiveSlot(0); i >= 0; i = tile.nextActiveSlot(i + 1))
+        List<ActiveMachineRecipe> active = new ArrayList<>();
+        for (int i = tile.nextActiveSlot(0); i >= 0; i = tile.nextActiveSlot(i + 1)) {
             active.add(thread(i).getActiveRecipe());
+        }
         return active.toArray(new ActiveMachineRecipe[0]);
     }
 
@@ -206,8 +213,9 @@ public final class MachineController implements IMachineController {
         }
         extra = clamped;
         tile.setExtraThreadCount(extra);
-        if (threads != null && threads.length > tile.slots().size())
+        if (threads != null && threads.length > tile.slots().size()) {
             threads = Arrays.copyOf(threads, tile.slots().size());
+        }
         tile.markDirty();
     }
 
@@ -256,7 +264,9 @@ public final class MachineController implements IMachineController {
         if (threads != null) {
             NBTTagList states = new NBTTagList();
             for (int i = 0; i < threads.length; i++) {
-                if (!hasThreadFactors(i)) continue;
+                if (!hasThreadFactors(i)) {
+                    continue;
+                }
                 NBTTagCompound state = new NBTTagCompound();
                 state.setInteger("Index", i);
                 threads[i].write(state);

@@ -17,14 +17,18 @@ import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelEqualizerBehavior;
 import com.shiver.mmceu.hatch.behavior.ProcessingBehavior;
+import com.shiver.mmceu.hatch.behavior.SelfCycleBehavior;
 import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
 import com.shiver.mmceu.hatch.behavior.UpgradeBehavior;
 import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.util.math.BlockPos;
 
 public final class HatchBusIndex {
     private final int[] threads = new int[6];
@@ -202,7 +206,7 @@ public final class HatchBusIndex {
             binding.tile.unsubscribe(binding);
         }
         bindings.clear();
-        java.util.Arrays.fill(threads, 0);
+        Arrays.fill(threads, 0);
         maintenance = null;
         maintenanceCount = 0;
         setExhaustRunning(false);
@@ -221,17 +225,19 @@ public final class HatchBusIndex {
         isolatedProviders = Collections.emptyList();
     }
 
-    private final Map<Object, net.minecraft.util.math.BlockPos> cyclePositions = new java.util.IdentityHashMap<>();
+    private final Map<Object, BlockPos> cyclePositions = new IdentityHashMap<>();
 
-    public net.minecraft.util.math.BlockPos cyclePosition(Object handler) {
+    public BlockPos cyclePosition(Object handler) {
         return cyclePositions.get(handler);
     }
 
     private <H> void collect(TileHatch tile, ResourceType<?, ?, H> type, List<Object> values) {
         List<H> handlers = new ArrayList<>();
         tile.collectResourceHandlers(type, handlers);
-        if (tile.behavior(com.shiver.mmceu.hatch.behavior.SelfCycleBehavior.class) != null) {
-            for (H handler : handlers) cyclePositions.put(handler, tile.getPos());
+        if (tile.behavior(SelfCycleBehavior.class) != null) {
+            for (H handler : handlers) {
+                cyclePositions.put(handler, tile.getPos());
+            }
         }
         values.addAll(handlers);
     }
@@ -306,7 +312,7 @@ public final class HatchBusIndex {
         }
         buckets = result.toArray(new Bucket[0]);
         boolean wasRunning = exhaustRunning;
-        java.util.Arrays.fill(threads, 0);
+        Arrays.fill(threads, 0);
         maintenance = null;
         maintenanceCount = 0;
         setExhaustRunning(false);
@@ -320,7 +326,9 @@ public final class HatchBusIndex {
         List<IsolatedProviderEntry> isolated = new ArrayList<>();
         for (Binding binding : live) {
             ProcessingBehavior processing = binding.tile.behavior(ProcessingBehavior.class);
-            if (processing != null && !processing.overclock) threads[processing.tier]++;
+            if (processing != null && !processing.overclock) {
+                threads[processing.tier]++;
+            }
             var service = binding.tile.behavior(MaintenanceBehavior.class);
             if (service != null && service != maintenance) {
                 maintenance = service;

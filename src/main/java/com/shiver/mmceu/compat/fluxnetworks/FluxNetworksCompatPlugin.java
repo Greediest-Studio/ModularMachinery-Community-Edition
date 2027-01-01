@@ -4,6 +4,7 @@ import com.shiver.mmceu.api.hatch.HatchGuiSchema;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.HatchTier;
+import com.shiver.mmceu.client.gui.HatchGuiRegistry;
 import com.shiver.mmceu.compat.ICompatPlugin;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
@@ -32,7 +33,9 @@ public final class FluxNetworksCompatPlugin implements ICompatPlugin {
     public void registerResources(ResourceTypeRegistry types) {}
 
     public void registerHatches(HatchRegistry hatches) {
-        if (!MMCEUConfig.current.general.enableFluxNetworksIntegration) return;
+        if (!MMCEUConfig.current.general.enableFluxNetworksIntegration) {
+            return;
+        }
         for (HatchRole role : new HatchRole[] {HatchRole.INPUT, HatchRole.OUTPUT}) {
             String id = role == HatchRole.INPUT ? "flux_input_hatch" : "flux_output_hatch";
             hatches.register(HatchSpec.builder(id)
@@ -54,7 +57,9 @@ public final class FluxNetworksCompatPlugin implements ICompatPlugin {
 
     @Override
     public void registerTiles(HatchRegistry hatches) {
-        if (hatches.getById("flux_input_hatch") == null) return;
+        if (hatches.getById("flux_input_hatch") == null) {
+            return;
+        }
         var input = hatches.getById("flux_input_hatch").id();
         var output = hatches.getById("flux_output_hatch").id();
         BlockHatch.registerFactory(input, FluxHatchTile.Input::new);
@@ -66,8 +71,10 @@ public final class FluxNetworksCompatPlugin implements ICompatPlugin {
     @Override
     @SideOnly(Side.CLIENT)
     public void registerClient() {
-        if (!MMCEUConfig.current.general.enableFluxNetworksIntegration) return;
-        com.shiver.mmceu.client.gui.HatchGuiRegistry.register("flux_network", GuiFluxHatchHome::new);
+        if (!MMCEUConfig.current.general.enableFluxNetworksIntegration) {
+            return;
+        }
+        HatchGuiRegistry.register("flux_network", GuiFluxHatchHome::new);
     }
 
     @Override

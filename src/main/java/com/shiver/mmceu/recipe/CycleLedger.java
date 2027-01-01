@@ -33,7 +33,8 @@ final class CycleLedger {
     }
 
     private List<Credit> credits;
-    private boolean captured, shared;
+    private boolean captured;
+    private boolean shared;
 
     CycleLedger(CycleLedger previous) {
         shared = previous != null && !previous.credits.isEmpty();
@@ -59,7 +60,9 @@ final class CycleLedger {
     }
 
     private void credit(long pos, ResourceType type, int slot, RecipeStack key, long amount) {
-        if (amount <= 0) return;
+        if (amount <= 0) {
+            return;
+        }
         for (int i = 0; i < credits.size(); i++) {
             Credit c = credits.get(i);
             if (c.position == pos && c.slot == slot && c.type == type && c.key.sameKey(key)) {
@@ -72,7 +75,9 @@ final class CycleLedger {
     }
 
     private void capture(RecipeInventory.Scope scope, TransactionLog tx) {
-        if (captured) return;
+        if (captured) {
+            return;
+        }
         captured = true;
         for (RecipeInventory.Source source : scope.cycles) {
             var type = scope.registry.getByOrdinal(source.ordinal);
@@ -95,32 +100,45 @@ final class CycleLedger {
             TransactionLog tx) {
         capture(scope, tx);
         var type = scope.registry.getByOrdinal(ordinal);
-        if (!(type instanceof CycleResource resource)) return amount;
-        if (credits.isEmpty()) return amount;
+        if (!(type instanceof CycleResource resource) || credits.isEmpty()) {
+            return amount;
+        }
         List<Object> selected = scope.handlers(ordinal, true, selector);
         for (RecipeInventory.Source source : scope.cycles) {
-            if (source.ordinal != ordinal || !selected.contains(source.handler)) continue;
+            if (source.ordinal != ordinal || !selected.contains(source.handler)) {
+                continue;
+            }
             for (int i = 0; i < credits.size(); i++) {
                 Credit c = credits.get(i);
                 if (c.left == 0
                         || c.position != source.cyclePosition.toLong()
                         || c.type != type
-                        || !c.key.sameKey(product)) continue;
+                        || !c.key.sameKey(product)) {
+                    continue;
+                }
                 int request = (int) Math.min(Integer.MAX_VALUE, Math.min(amount, c.left));
                 int moved = resource.restore(source.handler, c.slot, product, request, tx);
-                if (moved == 0) continue;
+                if (moved == 0) {
+                    continue;
+                }
                 update(i, c, c.left - moved);
                 amount -= moved;
-                if (amount == 0) return 0;
+                if (amount == 0) {
+                    return 0;
+                }
             }
         }
         return amount;
     }
 
     static CycleLedger commit(RecipeInventory.Scope scope, TransactionLog tx, CycleLedger trial, CycleLedger previous) {
-        if (trial != null) trial.capture(scope, tx);
+        if (trial != null) {
+            trial.capture(scope, tx);
+        }
         tx.commit();
-        if (trial == null || trial.shared) return previous;
+        if (trial == null || trial.shared) {
+            return previous;
+        }
         trial.credits.removeIf(c -> c.left <= 0);
         return trial.credits.isEmpty() ? null : trial;
     }
@@ -128,7 +146,9 @@ final class CycleLedger {
     void save(NBTTagCompound data) {
         NBTTagList list = new NBTTagList();
         for (Credit c : credits) {
-            if (c.left <= 0) continue;
+            if (c.left <= 0) {
+                continue;
+            }
             NBTTagCompound tag = new NBTTagCompound();
             tag.setLong("Position", c.position);
             tag.setString("Resource", c.type.id().toString());
@@ -137,20 +157,27 @@ final class CycleLedger {
             tag.setLong("Amount", c.left);
             list.appendTag(tag);
         }
-        if (!list.isEmpty()) data.setTag("CycleCredits", list);
+        if (!list.isEmpty()) {
+            data.setTag("CycleCredits", list);
+        }
     }
 
     static CycleLedger read(NBTTagCompound data, ResourceTypeRegistry types) {
-        if (!data.hasKey("CycleCredits")) return null;
+        if (!data.hasKey("CycleCredits")) {
+            return null;
+        }
         NBTTagList list = data.getTagList("CycleCredits", 10);
         CycleLedger ledger = new CycleLedger(null);
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound tag = list.getCompoundTagAt(i);
             var type = types.getById(new ResourceLocation(tag.getString("Resource")));
-            if (!(type instanceof CycleResource resource)) continue;
+            if (!(type instanceof CycleResource resource)) {
+                continue;
+            }
             RecipeStack key = resource.readKey(tag.getCompoundTag("Key"));
-            if (key != null)
+            if (key != null) {
                 ledger.credit(tag.getLong("Position"), type, tag.getInteger("Slot"), key, tag.getLong("Amount"));
+            }
         }
         return ledger;
     }

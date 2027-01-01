@@ -1,6 +1,7 @@
 package com.shiver.mmceu.hatch.resource;
 
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
+import com.shiver.mmceu.api.resource.ResourceTopFormatter;
 import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.core.network.PacketBufUtil;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
@@ -9,6 +10,7 @@ import java.util.function.Consumer;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.IItemHandlerModifiable;
@@ -16,14 +18,22 @@ import net.minecraftforge.items.ItemHandlerHelper;
 
 public final class ItemResourceType extends BaseResourceType<Integer, ItemRequirementStack, IItemHandler>
         implements CycleResource<IItemHandler, ItemRequirementStack> {
+    public ItemResourceType() {
+        super("item", IItemHandler.class);
+    }
+
     @Override
     public void debits(IItemHandler handler, TransactionLog tx, Debits out) {
         ItemAction action = tx.find(handler, ItemAction.class);
-        if (action == null) return;
+        if (action == null) {
+            return;
+        }
         for (Slot slot : action.slots) {
-            if (slot == null || slot.damaged) continue;
+            if (slot == null || slot.damaged) {
+                continue;
+            }
             int used = slot.original.getCount() - slot.remainingInput;
-            if (used > 0)
+            if (used > 0) {
                 out.add(
                         slot.index,
                         new ItemRequirementStack(
@@ -32,16 +42,17 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
                                 slot.original.getTagCompound(),
                                 1),
                         used);
+            }
         }
     }
 
     @Override
-    public net.minecraft.nbt.NBTTagCompound writeKey(ItemRequirementStack stack) {
+    public NBTTagCompound writeKey(ItemRequirementStack stack) {
         return stack.output(1).serializeNBT();
     }
 
     @Override
-    public ItemRequirementStack readKey(net.minecraft.nbt.NBTTagCompound tag) {
+    public ItemRequirementStack readKey(NBTTagCompound tag) {
         ItemStack stack = new ItemStack(tag);
         return stack.isEmpty()
                 ? null
@@ -50,7 +61,9 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
 
     @Override
     public int restore(IItemHandler handler, int index, ItemRequirementStack stack, int amount, TransactionLog tx) {
-        if (index < 0 || index >= handler.getSlots()) return 0;
+        if (index < 0 || index >= handler.getSlots()) {
+            return 0;
+        }
         ItemAction action = tx.find(handler, ItemAction.class);
         if (action == null) {
             action = new ItemAction(handler);
@@ -62,19 +75,17 @@ public final class ItemResourceType extends BaseResourceType<Integer, ItemRequir
             tx.record(slot);
         }
         ItemStack product = stack.output(1);
-        if (slot.count > 0 && !ItemHandlerHelper.canItemStacksStack(slot.kind, product)) return 0;
+        if (slot.count > 0 && !ItemHandlerHelper.canItemStacksStack(slot.kind, product)) {
+            return 0;
+        }
         return slot.stage(product, amount, true);
     }
 
-    public ItemResourceType() {
-        super("item", IItemHandler.class);
-    }
-
     @Override
-    public com.shiver.mmceu.api.resource.ResourceTopFormatter<IItemHandler> topFormatter() {
+    public ResourceTopFormatter<IItemHandler> topFormatter() {
         return (h, out) -> {
             for (int i = 0; i < h.getSlots(); i++) {
-                net.minecraft.item.ItemStack s = h.getStackInSlot(i);
+                ItemStack s = h.getStackInSlot(i);
                 if (!s.isEmpty()) {
                     out.accept(s.getItem().getRegistryName() + ":" + s.getMetadata() + " ×" + s.getCount());
                 }

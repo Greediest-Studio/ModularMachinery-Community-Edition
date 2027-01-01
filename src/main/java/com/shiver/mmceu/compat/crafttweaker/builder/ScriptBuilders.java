@@ -2,7 +2,7 @@ package com.shiver.mmceu.compat.crafttweaker.builder;
 
 import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
-import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
+import com.shiver.mmceu.loader.DefinitionIRBundle;
 import java.util.*;
 import net.minecraft.util.ResourceLocation;
 

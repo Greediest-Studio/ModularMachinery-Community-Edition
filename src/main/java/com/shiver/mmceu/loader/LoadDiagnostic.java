@@ -1,4 +1,4 @@
-package com.shiver.mmceu.recipe.loader;
+package com.shiver.mmceu.loader;
 
 import java.util.Objects;
 

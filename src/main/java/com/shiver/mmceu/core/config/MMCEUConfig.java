@@ -26,23 +26,28 @@ public final class MMCEUConfig {
     public final ProcessingConfig processing = new ProcessingConfig();
 
     public static final class ProcessingConfig {
-        public boolean stackThreads, stackOverclocks;
+        public boolean stackThreads;
+        public boolean stackOverclocks;
         public final double[] threads = {2, 3, 5, 8, 12, 16};
         public final double[] duration = {.5, .25, .125, .0625, .03125, .015625};
         public final double[] energy = {4, 16, 64, 256, 1024, 4096};
-        public int cycleTankCapacity = 512000;
-        public long fluidCapacity = 1638400L;
-        public long energyCapacity = 1638400000000000L;
+        public int cycleTankCapacity = 512_000;
+        public long fluidCapacity = 1_638_400L;
+        public long energyCapacity = 1_638_400_000_000_000L;
         public String[] fluidEnergyRatios = {"flux=1000000000"};
 
         public long ratio(String fluid) {
             long result = 0;
             for (String entry : fluidEnergyRatios) {
-                if (entry == null) continue;
+                if (entry == null) {
+                    continue;
+                }
                 int split = entry.lastIndexOf('=');
                 if (split <= 0
                         || split == entry.length() - 1
-                        || !fluid.equals(entry.substring(0, split).trim())) continue;
+                        || !fluid.equals(entry.substring(0, split).trim())) {
+                    continue;
+                }
                 try {
                     long ratio = Long.parseLong(entry.substring(split + 1).trim());
                     result = Math.max(0, ratio);

@@ -11,6 +11,7 @@ import com.shiver.mmceu.api.recipe.ResultChance;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
+import com.shiver.mmceu.hatch.resource.BaseResourceType;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.resource.CycleResource;
 import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
@@ -22,44 +23,51 @@ import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
 import com.shiver.mmceu.machine.component.DiagnosticMetrics.BlockingReason;
 import com.shiver.mmceu.machine.component.ExecutionSlotPool.TickCost;
+import com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers;
 import com.shiver.mmceu.recipe.ParallelRecipeSolver.Match;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.math.BlockPos;
 import net.minecraftforge.fluids.FluidStack;
 
 @SuppressWarnings({"rawtypes", "unchecked"})
 public final class RecipeExecution {
     public CompiledRecipe recipe;
     private final CompiledRecipe base;
-    private final double localTime, localAdd;
-    private final double[] localFactors;
-    private final CostAdjustments localAdjustments;
-    public final int parallel, parallelLimit, group;
-    final net.minecraft.util.math.BlockPos providerPos;
+    final double localTime;
+    final double localAdd;
+    final double[] localFactors;
+    final CostAdjustments localAdjustments;
+    public final int parallel;
+    public final int parallelLimit;
+    public final int group;
+    final BlockPos providerPos;
     final int providerSlot;
     public long duration;
-    private final boolean ignoreOverflow;
-    private CostAdjustments adjustments;
-    private long triggeredMask;
-    private long[] extraMasks;
-    private boolean inputsRolled, outputsRolled;
-    private double durationMultiplier;
-    private double tickEnergy;
-    private CycleLedger cycle;
-    private final double[] multipliers;
-    private Line[] lines;
+    final boolean ignoreOverflow;
+    CostAdjustments adjustments;
+    long triggeredMask;
+    long[] extraMasks;
+    private boolean inputsRolled;
+    boolean outputsRolled;
+    double durationMultiplier;
+    double tickEnergy;
+    CycleLedger cycle;
+    final double[] multipliers;
+    Line[] lines;
     private RecipeInventory.Scope initial;
     private AdvancedInputs items;
     private ResultChance inputChance;
     private boolean started, finished;
     private final MachineHandle machine;
-    private List<ItemRequirementStack> dynamic;
-    private final NBTTagCompound recipeData;
+    List<ItemRequirementStack> dynamic;
+    final NBTTagCompound recipeData;
 
     public NBTTagCompound recipeData() {
         return recipeData == null ? null : recipeData.copy();
@@ -156,218 +164,49 @@ public final class RecipeExecution {
             NBTTagCompound data,
             ResourceTypeRegistry types,
             MachineHandle machine) {
-        this.machine = machine;
-        NBTTagList saved = data.getTagList("DynamicOutputs", 10);
-        if (!saved.isEmpty() || !recipe.callbacks.dynamicOutputs.isEmpty()) {
-            dynamic = new ArrayList<>();
-            for (int i = 0; i < saved.tagCount(); i++) {
-                dynamic.add(ItemProducts.read(saved.getCompoundTagAt(i)));
-            }
-        }
-        recipeData =
-                data.hasKey("ScriptData") ? data.getCompoundTag("ScriptData").copy() : recipe.initialData();
-        base = recipe;
-        localTime = data.hasKey("LocalTime") ? data.getDouble("LocalTime") : 1;
-        localAdd = data.getDouble("LocalAdd");
-        localAdjustments = data.hasKey("LocalAdjustments")
-                ? CostAdjustments.read(data.getCompoundTag("LocalAdjustments"), types)
-                : null;
-        adjustments =
-                data.hasKey("Adjustments") ? CostAdjustments.read(data.getCompoundTag("Adjustments"), types) : null;
-        this.recipe = adjustments == null ? recipe : adjustments.apply(recipe);
-        this.parallel = parallel;
-        parallelLimit = data.hasKey("ParallelLimit") ? data.getInteger("ParallelLimit") : parallel;
-        duration = data.getLong("Duration");
-        cycle = CycleLedger.read(data, types);
-        tickEnergy = data.getDouble("TickEnergy");
-        durationMultiplier = data.hasKey("DurationMultiplier") ? data.getDouble("DurationMultiplier") : 1;
-        group = data.getInteger("Group");
-        providerPos = data.hasKey("ProviderPos") && data.hasKey("ProviderSlot")
-                ? net.minecraft.util.math.BlockPos.fromLong(data.getLong("ProviderPos"))
-                : null;
-        providerSlot = providerPos == null ? -1 : data.getInteger("ProviderSlot");
-        ignoreOverflow = data.getBoolean("Overflow");
-        multipliers = new double[this.recipe.inputCount() + this.recipe.outputCount()];
-        localFactors = data.hasKey("LocalFactor0") ? new double[multipliers.length] : null;
-        for (int i = 0; i < multipliers.length; i++) {
-            if (localFactors != null) {
-                localFactors[i] = data.getDouble("LocalFactor" + i);
-            }
-            multipliers[i] = data.getDouble("Multiplier" + i);
-        }
+        this(RecipeExecutionCodec.decode(recipe, parallel, data, types, machine), data);
+    }
+
+    private RecipeExecution(RecipeExecutionCodec.State state, NBTTagCompound data) {
+        machine = state.machine;
+        dynamic = state.dynamic;
+        recipeData = state.recipeData;
+        base = state.base;
+        localTime = state.localTime;
+        localAdd = state.localAdd;
+        localAdjustments = state.localAdjustments;
+        adjustments = state.adjustments;
+        recipe = state.recipe;
+        parallel = state.parallel;
+        parallelLimit = state.parallelLimit;
+        duration = state.duration;
+        cycle = state.cycle;
+        tickEnergy = state.tickEnergy;
+        durationMultiplier = state.durationMultiplier;
+        group = state.group;
+        providerPos = state.providerPos;
+        providerSlot = state.providerSlot;
+        ignoreOverflow = state.ignoreOverflow;
+        multipliers = state.multipliers;
+        localFactors = state.localFactors;
         lines = compile();
-        triggeredMask = data.getLong("TriggeredMask");
-        if (extraMasks != null) {
-            for (int i = 0; i < extraMasks.length; i++) {
-                extraMasks[i] = data.getLong("TriggerWord" + i);
-            }
-        }
-        byte[] outcomes = data.getByteArray("Rolls");
-        if (outcomes.length == lines.length && data.hasKey("Rolls")) {
-            for (int i = 0; i < lines.length; i++) {
-                if ((outcomes[i] & 1) == 0) {
-                    lines[i].stack = null;
-                }
-                lines[i].attempted = (outcomes[i] & 2) != 0;
-                if (!lines[i].input && lines[i].requirement.advanced() && data.hasKey("Product" + i)) {
-                    lines[i].stack = ItemProducts.read(data.getCompoundTag("Product" + i));
-                }
-            }
-            outputsRolled = data.getBoolean("OutputsRolled");
-        }
+        RecipeExecutionCodec.restoreProgress(this, data);
         started = inputsRolled = true;
     }
 
     boolean compatible(CompiledRecipe next) {
-        if (next != null && adjustments != null) {
-            next = adjustments.apply(next);
-        }
-        if (next == null
-                || next.maxParallel < parallel
-                || recipe.requiredModeMask != next.requiredModeMask
-                || !recipe.modeSelections.equals(next.modeSelections)
-                || recipe.callbacks.dynamicOutputs.size() != next.callbacks.dynamicOutputs.size()
-                || recipe.factoryTick != next.factoryTick
-                || !recipe.threadName.equals(next.threadName)
-                || !recipe.commands.equals(next.commands)
-                || recipe.inputCount() != next.inputCount()
-                || recipe.outputCount() != next.outputCount()) {
-            return false;
-        }
-        for (int i = 0; i < multipliers.length; i++) {
-            CompiledRecipe.Bucket a = bucket(i);
-            CompiledRecipe.Bucket b = i < next.inputCount() ? next.input(i) : next.output(i - next.inputCount());
-            if (a.type != b.type || a.ordinal != b.ordinal || a.size() != b.size()) {
-                return false;
-            }
-            for (int j = 0; j < a.size(); j++) {
-                RecipeRequirement x = a.get(j), y = b.get(j);
-                if (x.amountAdd != y.amountAdd
-                        || x.fixedAmount != y.fixedAmount
-                        || x.perTick != y.perTick
-                        || x.chance != y.chance
-                        || x.triggerTime != y.triggerTime
-                        || x.triggerRepeatable != y.triggerRepeatable
-                        || x.ignoreOutputCheck != y.ignoreOutputCheck
-                        || !x.selectorTag.equals(y.selectorTag)
-                        || x.zeroable != y.zeroable
-                        || x.indexable != y.indexable
-                        || !sameStack(x, y)) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-
-    private static boolean sameStack(RecipeRequirement a, RecipeRequirement b) {
-        if (a.stack == b.stack) {
-            return true;
-        }
-        if (a.stack instanceof ItemRequirementStack x
-                && b.stack instanceof ItemRequirementStack y
-                && !sameOptions(x, y)) {
-            return false;
-        }
-        io.netty.buffer.ByteBuf left = io.netty.buffer.Unpooled.buffer();
-        io.netty.buffer.ByteBuf right = io.netty.buffer.Unpooled.buffer();
-        try {
-            a.type.writeStack(left, a.stack);
-            b.type.writeStack(right, b.stack);
-            return left.equals(right);
-        } catch (RuntimeException failure) {
-            java.util.logging.Logger.getLogger(RecipeExecution.class.getName())
-                    .log(java.util.logging.Level.WARNING, "Cannot compare reload costs for " + a.type.id(), failure);
-            return false;
-        } finally {
-            left.release();
-            right.release();
-        }
-    }
-
-    private static boolean sameOptions(ItemRequirementStack a, ItemRequirementStack b) {
-        if (a.spec != b.spec && (a.spec == null || !a.spec.compatible(b.spec))) {
-            return false;
-        }
-        if (a.alternatives().size() != b.alternatives().size()) {
-            return false;
-        }
-        for (int i = 0; i < a.alternatives().size(); i++) {
-            if (!sameOptions(a.alternatives().get(i), b.alternatives().get(i))) {
-                return false;
-            }
-        }
-        return true;
+        return RecipeReloadCompatibility.compatible(this, next);
     }
 
     void save(NBTTagCompound data) {
-        if (recipeData != null) {
-            data.setTag("ScriptData", recipeData.copy());
-        }
-        if (dynamic != null) {
-            NBTTagList saved = new NBTTagList();
-            for (ItemRequirementStack stack : dynamic) {
-                saved.appendTag(ItemProducts.write(stack));
-            }
-            data.setTag("DynamicOutputs", saved);
-        }
-        data.setDouble("LocalTime", localTime);
-        data.setDouble("LocalAdd", localAdd);
-        if (localFactors != null) {
-            for (int i = 0; i < localFactors.length; i++) {
-                data.setDouble("LocalFactor" + i, localFactors[i]);
-            }
-        }
-        if (localAdjustments != null) {
-            data.setTag("LocalAdjustments", localAdjustments.save());
-        }
-        if (adjustments != null) {
-            data.setTag("Adjustments", adjustments.save());
-        }
-        data.setInteger("ParallelLimit", parallelLimit);
-        if (cycle != null) cycle.save(data);
-        data.setDouble("TickEnergy", tickEnergy);
-        data.setDouble("DurationMultiplier", durationMultiplier);
-        data.setInteger("Group", group);
-        if (providerPos != null) {
-            data.setLong("ProviderPos", providerPos.toLong());
-            data.setInteger("ProviderSlot", providerSlot);
-        }
-        data.setBoolean("Overflow", ignoreOverflow);
-        data.setLong("TriggeredMask", triggeredMask);
-        if (extraMasks != null) {
-            for (int i = 0; i < extraMasks.length; i++) {
-                data.setLong("TriggerWord" + i, extraMasks[i]);
-            }
-        }
-        byte[] outcomes = new byte[lines.length];
-        for (int i = 0; i < lines.length; i++) {
-            Line line = lines[i];
-            if (line.stack != null
-                    || line.requirement.perTick && !line.requirement.isTriggered()
-                    || line.requirement.triggerRepeatable) {
-                outcomes[i] = 1;
-            }
-            if (line.attempted) {
-                outcomes[i] |= 2;
-            }
-            if (!line.input && line.attempted && line.stack != null && line.requirement.advanced()) {
-                data.setTag("Product" + i, ItemProducts.write((ItemRequirementStack) line.stack));
-            }
-        }
-        data.setByteArray("Rolls", outcomes);
-        data.setBoolean("OutputsRolled", outputsRolled);
-        for (int i = 0; i < multipliers.length; i++) {
-            data.setDouble("Multiplier" + i, multipliers[i]);
-        }
+        RecipeExecutionCodec.save(this, data);
     }
 
-    private CompiledRecipe.Bucket bucket(int i) {
+    CompiledRecipe.Bucket bucket(int i) {
         return i < recipe.inputCount() ? recipe.input(i) : recipe.output(i - recipe.inputCount());
     }
 
-    long recalculate(
-            com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers modifiers, ResourceTypeRegistry types) {
+    long recalculate(ResolvedModifiers modifiers, ResourceTypeRegistry types) {
         duration = Math.max(
                 1,
                 Math.round((base.durationTicks + localAdd + modifiers.durationAdd) * modifiers.duration * localTime));
@@ -525,11 +364,8 @@ public final class RecipeExecution {
                     }
                 }
             } catch (RuntimeException failure) {
-                java.util.logging.Logger.getLogger(RecipeExecution.class.getName())
-                        .log(
-                                java.util.logging.Level.WARNING,
-                                "Cannot create dynamic outputs for " + recipe.id,
-                                failure);
+                Logger.getLogger(RecipeExecution.class.getName())
+                        .log(Level.WARNING, "Cannot create dynamic outputs for " + recipe.id, failure);
             }
         }
     }
@@ -781,15 +617,20 @@ public final class RecipeExecution {
             boolean probe) {
         RecipeRequirement r = line.requirement;
         boolean discard = ignoreOverflow || r.ignoreOutputCheck;
-        if (probe && discard) return true;
+        if (probe && discard) {
+            return true;
+        }
         RecipeStack stack = (RecipeStack) line.stack;
         long total = ResourceAmounts.required(stack.amount(), count);
-        if (total < 0) return false;
+        if (total < 0) {
+            return false;
+        }
         long left = trial.route(scope, line.ordinal, r.selectorTag, stack, total, tx);
-        if (left == 0) return true;
+        if (left == 0) {
+            return true;
+        }
         if (discard) {
-            ((com.shiver.mmceu.hatch.resource.BaseResourceType) r.type)
-                    .insertPartial(stack.withAmount(left), handlers, tx);
+            ((BaseResourceType) r.type).insertPartial(stack.withAmount(left), handlers, tx);
             return true;
         }
         return r.type.reserveOutput(stack.withAmount(left), 1, handlers, tx);
@@ -801,10 +642,13 @@ public final class RecipeExecution {
             CompiledRecipe.Bucket b = recipe.input(i);
             int start = offset;
             offset += b.size();
-            if (multipliers[i] <= 0 || probe && tick && !(b.type instanceof CycleResource)) continue;
+            if (multipliers[i] <= 0 || (probe && tick && !(b.type instanceof CycleResource))) {
+                continue;
+            }
             AdvancedInputs allocation = items;
-            if (tick && !probe && recipe.hasAdvancedInputs && b.type == BuiltinResources.ITEM)
+            if (tick && !probe && recipe.hasAdvancedInputs && b.type == BuiltinResources.ITEM) {
                 allocation = AdvancedInputs.forTick(b, i, scope, machine, multipliers[i]);
+            }
             if (allocation != null && allocation.bucketIndex == i) {
                 if (!allocation.fits(b, multipliers[i], parallel, tx, lines, start, inputChance, true, tick))
                     return BlockingReason.MISSING_INPUT;

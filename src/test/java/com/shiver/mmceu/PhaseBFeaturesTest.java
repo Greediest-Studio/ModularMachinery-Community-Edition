@@ -29,14 +29,14 @@ import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
 import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
 import com.shiver.mmceu.hatch.builtin.BuiltinHatches;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import com.shiver.mmceu.loader.DefinitionIRBundle;
+import com.shiver.mmceu.loader.LoadReport;
+import com.shiver.mmceu.loader.MachineDefinitionIR;
 import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.machine.component.ExecutionSlotPool;
 import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
-import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
-import com.shiver.mmceu.recipe.loader.LoadReport;
-import com.shiver.mmceu.recipe.loader.MachineDefinitionIR;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import com.shiver.mmceu.structure.spec.StructureBlueprint;
 import io.netty.buffer.ByteBuf;
@@ -382,9 +382,8 @@ public class PhaseBFeaturesTest {
                 types,
                 new com.shiver.mmceu.recipe.adapter.AdapterRegistry(),
                 2,
-                () -> new com.shiver.mmceu.recipe.loader.ParallelJsonDefinitionLoader(types, 2)
-                        .loadMachinery(machinery),
-                () -> new com.shiver.mmceu.recipe.loader.DefinitionIRBundle.Builder().build());
+                () -> new com.shiver.mmceu.loader.ParallelJsonDefinitionLoader(types, 2).loadMachinery(machinery),
+                () -> new com.shiver.mmceu.loader.DefinitionIRBundle.Builder().build());
         LoadReport partial = reload.reload();
         assertTrue(partial.diagnostics.toString(), partial.valid());
         assertTrue(partial.diagnostics.toString().contains("broken_machine.json"));

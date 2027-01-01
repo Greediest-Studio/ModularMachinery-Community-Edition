@@ -16,39 +16,37 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.EnumFacing;
 
 public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Gauge, ChangeSource, IGasHandler {
+    @FunctionalInterface
+    public interface TankGuard {
+        boolean test(int slot, Gas resource, @Nullable TransactionLog tx);
+    }
+
     private GasStack[] tanks;
     private final int capacity;
     private final boolean oneGasOneSlot;
     private long revision;
     private Runnable listener;
     private BooleanSupplier fillGuard;
-
-    @FunctionalInterface
-    public interface TankGuard {
-        boolean test(int slot, Gas resource, @Nullable TransactionLog tx);
-    }
-
     private TransactionLog transaction;
     private TankGuard tankGuard;
+    private Object exclusiveLock;
+
+    public FlatGasStorage(int count, int capacity) {
+        this(count, capacity, false);
+    }
+
+    public FlatGasStorage(int count, int capacity, boolean oneGasOneSlot) {
+        if (count <= 0 || capacity <= 0) {
+            throw new IllegalArgumentException("Invalid gas dimensions");
+        }
+        tanks = new GasStack[count];
+        this.capacity = capacity;
+        this.oneGasOneSlot = oneGasOneSlot;
+    }
 
     public void setTankGuard(TankGuard guard) {
         tankGuard = guard;
     }
-
-    public int fillTank(int slot, Gas gas, int requested) {
-        if (requested <= 0 || tankGuard != null && !tankGuard.test(slot, gas, transaction)) return 0;
-        GasStack stack = tanks[slot];
-        if (stack != null && stack.getGas() != gas || stack == null && oneGasOneSlot && stored(gas) > 0) return 0;
-        int old = stack == null ? 0 : stack.amount;
-        int moved = Math.min(capacity - old, requested);
-        if (moved > 0) {
-            tanks[slot] = new GasStack(gas, old + moved);
-            changed();
-        }
-        return moved;
-    }
-
-    private Object exclusiveLock;
 
     public void setFillGuard(@Nullable BooleanSupplier guard) {
         fillGuard = guard;
@@ -63,17 +61,21 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
         return exclusiveLock;
     }
 
-    public FlatGasStorage(int count, int capacity) {
-        this(count, capacity, false);
-    }
-
-    public FlatGasStorage(int count, int capacity, boolean oneGasOneSlot) {
-        if (count <= 0 || capacity <= 0) {
-            throw new IllegalArgumentException("Invalid gas dimensions");
+    public int fillTank(int slot, Gas gas, int requested) {
+        if (requested <= 0 || (tankGuard != null && !tankGuard.test(slot, gas, transaction))) {
+            return 0;
         }
-        tanks = new GasStack[count];
-        this.capacity = capacity;
-        this.oneGasOneSlot = oneGasOneSlot;
+        GasStack stack = tanks[slot];
+        if ((stack != null && stack.getGas() != gas) || (stack == null && oneGasOneSlot && stored(gas) > 0)) {
+            return 0;
+        }
+        int old = stack == null ? 0 : stack.amount;
+        int moved = Math.min(capacity - old, requested);
+        if (moved > 0) {
+            tanks[slot] = new GasStack(gas, old + moved);
+            changed();
+        }
+        return moved;
     }
 
     @Override

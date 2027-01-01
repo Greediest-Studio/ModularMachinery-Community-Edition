@@ -12,35 +12,56 @@ public final class ProcessingBehavior implements HatchBehavior {
         this.tier = tier;
     }
 
+    private static double clampFactor(double value) {
+        return Double.isNaN(value) ? 0 : Math.max(0, value);
+    }
+
     public static double multiplier(int[] counts, double[] values, boolean stacking) {
-        if (counts == null || values == null) return 1;
+        if (counts == null || values == null) {
+            return 1;
+        }
         int size = Math.min(counts.length, values.length);
         if (!stacking) {
-            for (int i = size - 1; i >= 0; i--)
-                if (counts[i] > 0) return Double.isNaN(values[i]) ? 0 : Math.max(0, values[i]);
+            for (int i = size - 1; i >= 0; i--) {
+                if (counts[i] > 0) {
+                    return clampFactor(values[i]);
+                }
+            }
             return 1;
         }
         double result = 1;
         for (int i = 0; i < size; i++) {
-            if (counts[i] <= 0) continue;
-            double factor = Double.isNaN(values[i]) ? 0 : Math.max(0, values[i]);
-            if (factor == 0 || result == 0) return 0;
+            if (counts[i] <= 0) {
+                continue;
+            }
+            double factor = clampFactor(values[i]);
+            if (factor == 0 || result == 0) {
+                return 0;
+            }
             result = Math.min(Float.MAX_VALUE, result * Math.pow(factor, counts[i]));
         }
         return result;
     }
 
     public static double threadMultiplier(int[] counts, double[] values, boolean stacking) {
-        if (!stacking || counts == null || values == null) return multiplier(counts, values, false);
+        if (!stacking || counts == null || values == null) {
+            return multiplier(counts, values, false);
+        }
         int size = Math.min(counts.length, values.length);
         for (int i = 0; i < size; i++) {
-            if (counts[i] > 0 && !(values[i] > 0)) return 0;
+            if (counts[i] > 0 && !(values[i] > 0)) {
+                return 0;
+            }
         }
         double result = 1;
         for (int i = 0; i < size; i++) {
-            if (counts[i] <= 0) continue;
+            if (counts[i] <= 0) {
+                continue;
+            }
             result *= Math.pow(values[i], counts[i]);
-            if (result >= Integer.MAX_VALUE) return Integer.MAX_VALUE;
+            if (result >= Integer.MAX_VALUE) {
+                return Integer.MAX_VALUE;
+            }
         }
         return result;
     }

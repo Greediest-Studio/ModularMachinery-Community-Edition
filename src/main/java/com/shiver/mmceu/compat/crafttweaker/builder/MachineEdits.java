@@ -3,7 +3,7 @@ package com.shiver.mmceu.compat.crafttweaker.builder;
 import com.shiver.mmceu.compat.crafttweaker.controller.FactoryRecipeThread;
 import com.shiver.mmceu.compat.crafttweaker.value.ControllerMode;
 import com.shiver.mmceu.compat.crafttweaker.value.SmartInterfaceType;
-import com.shiver.mmceu.recipe.loader.MachinePatchIR;
+import com.shiver.mmceu.loader.MachinePatchIR;
 import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
 import com.shiver.mmceu.structure.spec.MachineMeta;
 import java.util.*;

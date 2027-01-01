@@ -1,4 +1,4 @@
-package com.shiver.mmceu.recipe.loader;
+package com.shiver.mmceu.loader;
 
 import com.shiver.mmceu.core.registry.NamespaceAliases;
 import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;

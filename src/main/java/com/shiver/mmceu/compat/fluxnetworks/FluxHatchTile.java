@@ -159,7 +159,9 @@ public abstract class FluxHatchTile extends TileHatchTickable implements IFluxCo
 
     @Override
     public void disconnect(IFluxNetwork network) {
-        if (network == flux().network) flux().connect(null);
+        if (network == flux().network) {
+            flux().connect(null);
+        }
     }
 
     @Override

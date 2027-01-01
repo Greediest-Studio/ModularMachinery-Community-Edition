@@ -34,13 +34,13 @@ import com.shiver.mmceu.hatch.TileHatchStatic;
 import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
 import com.shiver.mmceu.hatch.builtin.BuiltinHatches;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import com.shiver.mmceu.loader.DefinitionIRBundle;
+import com.shiver.mmceu.loader.ParallelJsonDefinitionLoader;
 import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.machine.TileController;
 import com.shiver.mmceu.recipe.ParallelRecipeSolver;
 import com.shiver.mmceu.recipe.RecipeInventory;
 import com.shiver.mmceu.recipe.RecipeQuery;
-import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
-import com.shiver.mmceu.recipe.loader.ParallelJsonDefinitionLoader;
 import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import com.shiver.mmceu.structure.spec.StructureBlueprint;
@@ -426,13 +426,8 @@ public class AuditRemediationAndRestoreTest {
             assertEquals(0x123456, resaved.getInteger("Color"));
             assertTrue(resaved.getBoolean("Disabled"));
 
-            com.shiver.mmceu.recipe.loader.MachineDefinitionIR ir =
-                    new com.shiver.mmceu.recipe.loader.MachineDefinitionIR(
-                            "deferred",
-                            f.definition.meta,
-                            f.definition.blueprint,
-                            f.definition.behavior,
-                            f.definition.visual);
+            com.shiver.mmceu.loader.MachineDefinitionIR ir = new com.shiver.mmceu.loader.MachineDefinitionIR(
+                    "deferred", f.definition.meta, f.definition.blueprint, f.definition.behavior, f.definition.visual);
             com.shiver.mmceu.core.registry.RegistrySnapshot snapshot =
                     new com.shiver.mmceu.core.registry.RegistrySnapshotCompiler(
                                     f.types, new com.shiver.mmceu.recipe.adapter.AdapterRegistry(), 1)

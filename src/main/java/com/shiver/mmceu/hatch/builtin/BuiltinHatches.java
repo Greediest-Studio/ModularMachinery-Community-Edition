@@ -8,16 +8,19 @@ import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.AutoIOBehavior;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
+import com.shiver.mmceu.hatch.behavior.LiquidEnergizerBehavior;
 import com.shiver.mmceu.hatch.behavior.MaintenanceBehavior;
 import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelEqualizerBehavior;
 import com.shiver.mmceu.hatch.behavior.ProcessingBehavior;
 import com.shiver.mmceu.hatch.behavior.RedstoneBehavior;
+import com.shiver.mmceu.hatch.behavior.SelfCycleBehavior;
 import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
 import com.shiver.mmceu.hatch.behavior.UpgradeBehavior;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import java.math.BigDecimal;
 import java.util.Locale;
 import net.minecraft.util.text.TextFormatting;
 
@@ -50,7 +53,7 @@ public final class BuiltinHatches {
                 .resource(BuiltinResources.ENERGY)
                 .behavior(StorageBehaviors.energy(processing.energyCapacity, 0, processing.energyCapacity)
                         .internalOnly())
-                .behavior(() -> new com.shiver.mmceu.hatch.behavior.LiquidEnergizerBehavior(processing))
+                .behavior(() -> new LiquidEnergizerBehavior(processing))
                 .guiSchema(HatchGuiSchema.energyBar())
                 .guiFactoryKey(fuel)
                 .tooltip("tile.mmceu.liquid_energizer_hatch.tip.fluid_capacity", processing.fluidCapacity)
@@ -126,18 +129,20 @@ public final class BuiltinHatches {
                 .guiSchema(HatchGuiSchema.itemGrid(5, 4))
                 .resource(BuiltinResources.ITEM)
                 .resource(BuiltinResources.FLUID)
-                .behavior(com.shiver.mmceu.hatch.behavior.SelfCycleBehavior::new)
+                .behavior(SelfCycleBehavior::new)
                 .behavior(StorageBehaviors.items(20, 64))
                 .behavior(StorageBehaviors.fluids(6, capacity, true))
                 .tooltip("tile.mmceu.self_cycle_assembly_hatch.tip.slots", 20)
                 .tooltip("tile.mmceu.self_cycle_assembly_hatch.tip.fluids", 6, capacity);
-        if (gas) builder.tooltip("tooltip.fluidhatch.tank.mek");
+        if (gas) {
+            builder.tooltip("tooltip.fluidhatch.tank.mek");
+        }
         return GroupInputBehavior.addTo(builder.tooltip("tile.mmceu.self_cycle_assembly_hatch.tip.cycle")
                 .tooltip("tile.mmceu.self_cycle_assembly_hatch.tip.priority"));
     }
 
     private static String decimal(double value) {
-        return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+        return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
     }
 
     private static void processingTier(HatchRegistry registry, int tier, boolean overclock) {

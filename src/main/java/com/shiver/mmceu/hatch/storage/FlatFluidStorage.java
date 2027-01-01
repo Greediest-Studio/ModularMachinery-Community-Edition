@@ -15,84 +15,20 @@ import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.fluids.capability.IFluidTankProperties;
 
 public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, ChangeSource {
-    private Runnable listener;
-
-    @Override
-    public void setChangeListener(Runnable callback) {
-        listener = callback;
-    }
-
-    private void changed() {
-        revision++;
-        if (listener != null) {
-            listener.run();
-        }
-    }
-
-    private FluidStack[] tanks;
-    private final int[] capacities;
-    private final boolean oneFluidOneSlot;
-    private long revision;
-    private BooleanSupplier fillGuard;
-
     @FunctionalInterface
     public interface TankGuard {
         boolean test(int slot, Fluid resource, @Nullable TransactionLog tx);
     }
 
+    private Runnable listener;
+    private FluidStack[] tanks;
+    private final int[] capacities;
+    private final boolean oneFluidOneSlot;
+    private long revision;
+    private BooleanSupplier fillGuard;
     private TransactionLog transaction;
     private TankGuard tankGuard;
-
-    public void setTankGuard(TankGuard guard) {
-        tankGuard = guard;
-    }
-
-    public int fillTank(int slot, FluidStack stack, boolean execute) {
-        if (stack == null
-                || stack.amount <= 0
-                || !canAcceptMutuallyExclusive()
-                || tankGuard != null && !tankGuard.test(slot, stack.getFluid(), transaction)) return 0;
-        FluidStack current = tanks[slot];
-        if (current != null && !current.isFluidEqual(stack)) return 0;
-        if (oneFluidOneSlot && current == null) {
-            for (FluidStack other : tanks) if (other != null && other.getFluid() == stack.getFluid()) return 0;
-        }
-        int old = current == null ? 0 : current.amount;
-        int moved = Math.min(capacities[slot] - old, stack.amount);
-        if (execute && moved > 0) {
-            tanks[slot] = new FluidStack(stack, old + moved);
-            changed();
-        }
-        return moved;
-    }
-
     private Object exclusiveLock;
-
-    public void setFillGuard(@Nullable BooleanSupplier guard) {
-        fillGuard = guard;
-    }
-
-    public boolean canAcceptMutuallyExclusive() {
-        return fillGuard == null || fillGuard.getAsBoolean();
-    }
-
-    public void setExclusiveLock(@Nullable Object lock) {
-        exclusiveLock = lock;
-    }
-
-    @Nullable
-    public Object exclusiveLock() {
-        return exclusiveLock;
-    }
-
-    public boolean isEmpty() {
-        for (FluidStack stack : tanks) {
-            if (stack != null && stack.amount > 0) {
-                return false;
-            }
-        }
-        return true;
-    }
 
     public FlatFluidStorage(int count, int capacity) {
         this(count, capacity, false);
@@ -131,6 +67,75 @@ public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, C
         tankGuard = source.tankGuard;
         fillGuard = source.fillGuard;
         exclusiveLock = source.exclusiveLock;
+    }
+
+    @Override
+    public void setChangeListener(Runnable callback) {
+        listener = callback;
+    }
+
+    private void changed() {
+        revision++;
+        if (listener != null) {
+            listener.run();
+        }
+    }
+
+    public void setTankGuard(TankGuard guard) {
+        tankGuard = guard;
+    }
+
+    public void setFillGuard(@Nullable BooleanSupplier guard) {
+        fillGuard = guard;
+    }
+
+    public boolean canAcceptMutuallyExclusive() {
+        return fillGuard == null || fillGuard.getAsBoolean();
+    }
+
+    public void setExclusiveLock(@Nullable Object lock) {
+        exclusiveLock = lock;
+    }
+
+    @Nullable
+    public Object exclusiveLock() {
+        return exclusiveLock;
+    }
+
+    public boolean isEmpty() {
+        for (FluidStack stack : tanks) {
+            if (stack != null && stack.amount > 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public int fillTank(int slot, FluidStack stack, boolean execute) {
+        if (stack == null
+                || stack.amount <= 0
+                || !canAcceptMutuallyExclusive()
+                || (tankGuard != null && !tankGuard.test(slot, stack.getFluid(), transaction))) {
+            return 0;
+        }
+        FluidStack current = tanks[slot];
+        if (current != null && !current.isFluidEqual(stack)) {
+            return 0;
+        }
+        if (oneFluidOneSlot && current == null) {
+            for (FluidStack other : tanks) {
+                if (other != null && other.getFluid() == stack.getFluid()) {
+                    return 0;
+                }
+            }
+        }
+        int old = current == null ? 0 : current.amount;
+        int moved = Math.min(capacities[slot] - old, stack.amount);
+        if (execute && moved > 0) {
+            tanks[slot] = new FluidStack(stack, old + moved);
+            changed();
+        }
+        return moved;
     }
 
     public FlatFluidStorage fork() {

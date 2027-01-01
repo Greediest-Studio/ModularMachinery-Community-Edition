@@ -1,4 +1,4 @@
-package com.shiver.mmceu.recipe.loader;
+package com.shiver.mmceu.loader;
 
 import com.shiver.mmceu.recipe.adapter.AdapterBinding;
 import java.util.Objects;

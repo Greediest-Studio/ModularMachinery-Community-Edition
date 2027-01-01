@@ -1,11 +1,11 @@
 package com.shiver.mmceu.core.registry;
 
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
+import com.shiver.mmceu.loader.*;
 import com.shiver.mmceu.recipe.CompiledRecipeBook;
 import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
 import com.shiver.mmceu.recipe.adapter.RecipeAdapterEngine;
 import com.shiver.mmceu.recipe.adapter.SharedRecipePrototype;
-import com.shiver.mmceu.recipe.loader.*;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import java.util.*;
 import java.util.concurrent.*;

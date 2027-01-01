@@ -7,17 +7,20 @@ import com.shiver.mmceu.api.resource.ResourceLedgerView;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.BaseLedger;
+import com.shiver.mmceu.hatch.resource.ItemLedger;
 import com.shiver.mmceu.hatch.resource.ItemResourceType;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
 import com.shiver.mmceu.machine.component.HatchBusIndex;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import net.minecraft.util.math.BlockPos;
 
 @SuppressWarnings({"rawtypes", "unchecked"})
 public final class RecipeInventory {
@@ -27,7 +30,7 @@ public final class RecipeInventory {
         final String tag;
         final Object handler;
         final boolean shared;
-        net.minecraft.util.math.BlockPos cyclePosition;
+        BlockPos cyclePosition;
 
         Source(int ordinal, HatchRole role, String tag, int group, boolean shared, Object handler) {
             this.ordinal = ordinal;
@@ -140,9 +143,15 @@ public final class RecipeInventory {
             List<Source> ports = new ArrayList<>();
             IdentityHashMap<Object, Boolean> distinct = null;
             for (Source source : sources) {
-                if (source.cyclePosition == null || source.role != HatchRole.INPUT) continue;
-                if (distinct == null) distinct = new IdentityHashMap<>();
-                if (distinct.put(source.handler, Boolean.TRUE) == null) ports.add(source);
+                if (source.cyclePosition == null || source.role != HatchRole.INPUT) {
+                    continue;
+                }
+                if (distinct == null) {
+                    distinct = new IdentityHashMap<>();
+                }
+                if (distinct.put(source.handler, Boolean.TRUE) == null) {
+                    ports.add(source);
+                }
             }
             cycleHandlers = distinct;
             cycles = ports.isEmpty() ? Collections.emptyList() : ports;
@@ -220,13 +229,16 @@ public final class RecipeInventory {
         }
 
         private List<Object> prioritize(List<Object> handlers) {
-            if (cycles.isEmpty() || handlers.size() < 2) return handlers;
+            if (cycles.isEmpty() || handlers.size() < 2) {
+                return handlers;
+            }
             boolean ordinary = false;
             for (Object handler : handlers) {
-                if (!isCycle(handler)) ordinary = true;
-                else if (ordinary) {
+                if (!isCycle(handler)) {
+                    ordinary = true;
+                } else if (ordinary) {
                     List<Object> sorted = new ArrayList<>(handlers);
-                    sorted.sort(java.util.Comparator.comparing(h -> !isCycle(h)));
+                    sorted.sort(Comparator.comparing(h -> !isCycle(h)));
                     return Collections.unmodifiableList(sorted);
                 }
             }
@@ -238,13 +250,17 @@ public final class RecipeInventory {
         }
 
         // Allocation and advanced item matching use ledger indices, not the withdrawal list indices.
-        int[] itemOrder(int ordinal, com.shiver.mmceu.hatch.resource.ItemLedger ledger) {
-            if (orderedInputs[ordinal] == inputs[ordinal]) return null;
+        int[] itemOrder(int ordinal, ItemLedger ledger) {
+            if (orderedInputs[ordinal] == inputs[ordinal]) {
+                return null;
+            }
             int[] order = new int[ledger.entryCount()];
             int cursor = 0;
             for (int pass = 0; pass < 2; pass++) {
                 for (int i = 0; i < order.length; i++) {
-                    if (isCycle(inputs[ordinal].get(ledger.sourceAt(i))) == (pass == 0)) order[cursor++] = i;
+                    if (isCycle(inputs[ordinal].get(ledger.sourceAt(i))) == (pass == 0)) {
+                        order[cursor++] = i;
+                    }
                 }
             }
             return order;
@@ -650,12 +666,14 @@ public final class RecipeInventory {
         return isolatedGroups.get(group);
     }
 
-    private IsolatedSlotRef ref(net.minecraft.util.math.BlockPos position, int slot) {
+    private IsolatedSlotRef ref(BlockPos position, int slot) {
         for (IsolatedSlotProvider p : isolatedProviders) {
             if (p.isIsolatedMode()
                     && position.equals(p.providerPosition())
                     && slot >= 0
-                    && slot < p.isolatedSlotCount()) return new IsolatedSlotRef(p, slot);
+                    && slot < p.isolatedSlotCount()) {
+                return new IsolatedSlotRef(p, slot);
+            }
         }
         return null;
     }
@@ -666,12 +684,16 @@ public final class RecipeInventory {
         }
     }
 
-    Scope resume(int group, net.minecraft.util.math.BlockPos position, int slot) {
+    Scope resume(int group, BlockPos position, int slot) {
         refreshIsolatedIfNeeded();
-        if (position == null) return group(group);
+        if (position == null) {
+            return group(group);
+        }
         for (var entry : isolatedGroups.entrySet()) {
             IsolatedSlotRef ref = entry.getValue();
-            if (slot == ref.slot && position.equals(ref.provider.providerPosition())) return group(entry.getKey());
+            if (slot == ref.slot && position.equals(ref.provider.providerPosition())) {
+                return group(entry.getKey());
+            }
         }
         // An empty pattern disappears from the search index after its ingredients are paid.
         IsolatedSlotRef existing = ref(position, slot);

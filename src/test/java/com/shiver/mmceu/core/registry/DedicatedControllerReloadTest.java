@@ -2,9 +2,9 @@ package com.shiver.mmceu.core.registry;
 
 import static org.junit.Assert.*;
 
+import com.shiver.mmceu.loader.ParallelJsonDefinitionLoader;
 import com.shiver.mmceu.machine.ControllerFixture;
 import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
-import com.shiver.mmceu.recipe.loader.ParallelJsonDefinitionLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;

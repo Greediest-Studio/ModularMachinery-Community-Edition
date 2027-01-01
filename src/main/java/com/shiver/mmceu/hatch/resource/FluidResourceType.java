@@ -1,11 +1,13 @@
 package com.shiver.mmceu.hatch.resource;
 
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
+import com.shiver.mmceu.api.resource.ResourceTopFormatter;
 import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.core.network.PacketBufUtil;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import io.netty.buffer.ByteBuf;
 import java.util.function.Consumer;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
@@ -14,27 +16,8 @@ import net.minecraftforge.fluids.capability.IFluidTankProperties;
 
 public final class FluidResourceType extends BaseResourceType<Fluid, FluidRequirementStack, IFluidHandler>
         implements CycleResource<IFluidHandler, FluidRequirementStack> {
-    @Override
-    public void debits(IFluidHandler handler, TransactionLog tx, Debits out) {
-        NativeAction action = tx.find(handler, NativeAction.class);
-        if (action == null) return;
-        for (int i = 0; i < action.storage.getTankCount(); i++) {
-            FluidStack before = action.storage.getTankDirect(i), after = action.working.getTankDirect(i);
-            if (before == null) continue;
-            int used = before.amount - (after == null ? 0 : after.amount);
-            if (used > 0) out.add(i, new FluidRequirementStack(before.getFluid(), before.tag, 1), used);
-        }
-    }
-
-    @Override
-    public net.minecraft.nbt.NBTTagCompound writeKey(FluidRequirementStack stack) {
-        return stack.stack(1).writeToNBT(new net.minecraft.nbt.NBTTagCompound());
-    }
-
-    @Override
-    public FluidRequirementStack readKey(net.minecraft.nbt.NBTTagCompound tag) {
-        FluidStack stack = FluidStack.loadFluidStackFromNBT(tag);
-        return stack == null ? null : new FluidRequirementStack(stack.getFluid(), stack.tag, 1);
+    public FluidResourceType() {
+        super("fluid", IFluidHandler.class);
     }
 
     public static FlatFluidStorage view(FlatFluidStorage storage, TransactionLog tx) {
@@ -43,8 +26,40 @@ public final class FluidResourceType extends BaseResourceType<Fluid, FluidRequir
     }
 
     @Override
+    public void debits(IFluidHandler handler, TransactionLog tx, Debits out) {
+        NativeAction action = tx.find(handler, NativeAction.class);
+        if (action == null) {
+            return;
+        }
+        for (int i = 0; i < action.storage.getTankCount(); i++) {
+            FluidStack before = action.storage.getTankDirect(i);
+            FluidStack after = action.working.getTankDirect(i);
+            if (before == null) {
+                continue;
+            }
+            int used = before.amount - (after == null ? 0 : after.amount);
+            if (used > 0) {
+                out.add(i, new FluidRequirementStack(before.getFluid(), before.tag, 1), used);
+            }
+        }
+    }
+
+    @Override
+    public NBTTagCompound writeKey(FluidRequirementStack stack) {
+        return stack.stack(1).writeToNBT(new NBTTagCompound());
+    }
+
+    @Override
+    public FluidRequirementStack readKey(NBTTagCompound tag) {
+        FluidStack stack = FluidStack.loadFluidStackFromNBT(tag);
+        return stack == null ? null : new FluidRequirementStack(stack.getFluid(), stack.tag, 1);
+    }
+
+    @Override
     public int restore(IFluidHandler handler, int slot, FluidRequirementStack stack, int amount, TransactionLog tx) {
-        if (!(handler instanceof FlatFluidStorage storage) || slot < 0 || slot >= storage.getTankCount()) return 0;
+        if (!(handler instanceof FlatFluidStorage storage) || slot < 0 || slot >= storage.getTankCount()) {
+            return 0;
+        }
         NativeAction action = tx.find(handler, NativeAction.class);
         if (action == null) {
             action = new NativeAction(storage, tx);
@@ -52,7 +67,9 @@ public final class FluidResourceType extends BaseResourceType<Fluid, FluidRequir
         }
         FluidStack product = stack.stack(amount);
         int moved = action.working.fillTank(slot, product, true);
-        if (moved != 0 || !storage.isOneFluidOneSlot()) return moved;
+        if (moved != 0 || !storage.isOneFluidOneSlot()) {
+            return moved;
+        }
         for (int i = 0; i < storage.getTankCount(); i++) {
             if (i != slot && product.isFluidEqual(action.working.getTankDirect(i))) {
                 return action.working.fillTank(i, product, true);
@@ -61,15 +78,11 @@ public final class FluidResourceType extends BaseResourceType<Fluid, FluidRequir
         return 0;
     }
 
-    public FluidResourceType() {
-        super("fluid", IFluidHandler.class);
-    }
-
     @Override
-    public com.shiver.mmceu.api.resource.ResourceTopFormatter<IFluidHandler> topFormatter() {
+    public ResourceTopFormatter<IFluidHandler> topFormatter() {
         return (h, out) -> {
-            for (net.minecraftforge.fluids.capability.IFluidTankProperties tank : h.getTankProperties()) {
-                net.minecraftforge.fluids.FluidStack s = tank.getContents();
+            for (IFluidTankProperties tank : h.getTankProperties()) {
+                FluidStack s = tank.getContents();
                 out.accept((s == null ? "Empty 0" : s.getFluid().getName() + " " + s.amount) + "/" + tank.getCapacity()
                         + " mB");
             }

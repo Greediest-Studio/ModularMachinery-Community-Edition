@@ -2,7 +2,7 @@ package com.shiver.mmceu.compat.crafttweaker;
 
 import com.shiver.mmceu.core.command.CommandReload;
 import com.shiver.mmceu.core.registry.ReloadCoordinator;
-import com.shiver.mmceu.recipe.loader.LoadReport;
+import com.shiver.mmceu.loader.LoadReport;
 import net.minecraft.command.ICommandSender;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Loader;

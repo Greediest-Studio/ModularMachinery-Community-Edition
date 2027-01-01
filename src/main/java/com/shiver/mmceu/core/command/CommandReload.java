@@ -1,7 +1,7 @@
 package com.shiver.mmceu.core.command;
 
 import com.shiver.mmceu.MMCEUMod;
-import com.shiver.mmceu.recipe.loader.LoadReport;
+import com.shiver.mmceu.loader.LoadReport;
 import java.util.function.Function;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;

@@ -254,45 +254,17 @@ public final class HatchSpec {
         private boolean translucent;
         private boolean preservesNbtOnDrop;
         private boolean readOnlyGuiBuffer;
-        private boolean comparator = true, cutoutHollow, fixedRole, externalEnergy = true;
-        private float hardness = 3, resistance = 10.0F * 5 / 3;
-
-        public Builder fixedRole() {
-            fixedRole = true;
-            return this;
-        }
-
-        public Builder internalEnergy() {
-            externalEnergy = false;
-            return this;
-        }
-
-        public Builder strength(float hardness, float resistance) {
-            this.hardness = hardness;
-            this.resistance = resistance;
-            return this;
-        }
-
-        public Builder noComparator() {
-            comparator = false;
-            return this;
-        }
-
-        public Builder cutoutHollow() {
-            cutoutHollow = true;
-            return this;
-        }
-
+        private boolean comparator = true;
+        private boolean cutoutHollow;
+        private boolean fixedRole;
+        private boolean externalEnergy = true;
+        private float hardness = 3;
+        private float resistance = 10.0F * 5 / 3;
         private int lightLevel;
         private int group;
         private String selectorTag = "";
         private HatchGuiSchema gui = HatchGuiSchema.none();
         private Indicator indicator = Indicator.NONE;
-
-        public Builder indicator(Indicator value) {
-            indicator = Objects.requireNonNull(value);
-            return this;
-        }
 
         @Nullable
         private ModelSpec modelSpec;
@@ -342,6 +314,37 @@ public final class HatchSpec {
 
         public Builder readOnlyGuiBuffer(boolean value) {
             readOnlyGuiBuffer = value;
+            return this;
+        }
+
+        public Builder fixedRole() {
+            fixedRole = true;
+            return this;
+        }
+
+        public Builder internalEnergy() {
+            externalEnergy = false;
+            return this;
+        }
+
+        public Builder strength(float hardness, float resistance) {
+            this.hardness = hardness;
+            this.resistance = resistance;
+            return this;
+        }
+
+        public Builder noComparator() {
+            comparator = false;
+            return this;
+        }
+
+        public Builder cutoutHollow() {
+            cutoutHollow = true;
+            return this;
+        }
+
+        public Builder indicator(Indicator value) {
+            indicator = Objects.requireNonNull(value);
             return this;
         }
 

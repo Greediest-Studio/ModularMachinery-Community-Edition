@@ -1,7 +1,7 @@
 package com.shiver.mmceu.core.registry;
 
+import com.shiver.mmceu.loader.LoadReport;
 import com.shiver.mmceu.recipe.CompiledRecipeBook;
-import com.shiver.mmceu.recipe.loader.LoadReport;
 import com.shiver.mmceu.structure.spec.MachineDefinition;
 import java.util.Collections;
 import java.util.LinkedHashMap;

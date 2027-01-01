@@ -4,7 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 
 import com.shiver.mmceu.compat.crafttweaker.builder.*;
-import com.shiver.mmceu.recipe.loader.*;
+import com.shiver.mmceu.loader.*;
 import java.nio.file.*;
 import net.minecraft.util.ResourceLocation;
 import org.junit.Rule;

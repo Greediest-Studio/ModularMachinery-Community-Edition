@@ -7,6 +7,7 @@ import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.TileHatch;
 import com.shiver.mmceu.hatch.storage.LongEnergyStorage;
+import java.util.Objects;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
@@ -37,7 +38,7 @@ public final class LiquidEnergizerBehavior implements HatchBehavior, IFluidHandl
     @Override
     public void onAttach(HatchContext ctx) {
         host = ctx;
-        energy = java.util.Objects.requireNonNull(
+        energy = Objects.requireNonNull(
                 ((TileHatch) ctx).findStorageHandler(LongEnergyStorage.class),
                 "Liquid energizer requires an energy buffer");
     }
@@ -48,9 +49,13 @@ public final class LiquidEnergizerBehavior implements HatchBehavior, IFluidHandl
 
     @Override
     public void onTick(HatchContext ctx) {
-        if (amount == 0) return;
+        if (amount == 0) {
+            return;
+        }
         long rate = ratio();
-        if (rate <= 0) return;
+        if (rate <= 0) {
+            return;
+        }
         long room = energy.getCapacityLong() - energy.getEnergyLong();
         long converted = Math.min(amount, room / rate);
         if (converted > 0) {
@@ -63,7 +68,9 @@ public final class LiquidEnergizerBehavior implements HatchBehavior, IFluidHandl
 
     private void consume(long volume) {
         amount -= volume;
-        if (amount == 0) template = null;
+        if (amount == 0) {
+            template = null;
+        }
         host.notifyContentChanged(ResourceMask.FLUID);
     }
 
@@ -72,10 +79,14 @@ public final class LiquidEnergizerBehavior implements HatchBehavior, IFluidHandl
         if (resource == null
                 || resource.amount <= 0
                 || config.ratio(resource.getFluid().getName()) <= 0
-                || template != null && !template.isFluidEqual(resource)) return 0;
+                || (template != null && !template.isFluidEqual(resource))) {
+            return 0;
+        }
         int accepted = (int) Math.min(resource.amount, Math.max(0, config.fluidCapacity - amount));
         if (execute && accepted > 0) {
-            if (template == null) template = new FluidStack(resource, 1);
+            if (template == null) {
+                template = new FluidStack(resource, 1);
+            }
             amount += accepted;
             host.notifyContentChanged(ResourceMask.FLUID);
         }
@@ -89,9 +100,13 @@ public final class LiquidEnergizerBehavior implements HatchBehavior, IFluidHandl
 
     @Override
     public FluidStack drain(int max, boolean execute) {
-        if (template == null || max <= 0) return null;
+        if (template == null || max <= 0) {
+            return null;
+        }
         FluidStack stack = new FluidStack(template, (int) Math.min(max, amount));
-        if (execute) consume(stack.amount);
+        if (execute) {
+            consume(stack.amount);
+        }
         return stack;
     }
 
@@ -119,14 +134,20 @@ public final class LiquidEnergizerBehavior implements HatchBehavior, IFluidHandl
 
     @Override
     public boolean handleGuiAction(HatchContext ctx, EntityPlayerMP player, HatchGuiAction action) {
-        if (action.type() != HatchGuiAction.Type.TANK_INTERACT || player == null) return false;
-        if (StorageBehavior.interactFluidTank(this, player.inventory, player)) player.updateHeldItem();
+        if (action.type() != HatchGuiAction.Type.TANK_INTERACT || player == null) {
+            return false;
+        }
+        if (StorageBehavior.interactFluidTank(this, player.inventory, player)) {
+            player.updateHeldItem();
+        }
         return true;
     }
 
     @Override
     public void writeToNbt(HatchContext ctx, NBTTagCompound tag) {
-        if (template != null) tag.setTag("Fuel", template.writeToNBT(new NBTTagCompound()));
+        if (template != null) {
+            tag.setTag("Fuel", template.writeToNBT(new NBTTagCompound()));
+        }
         tag.setLong("Amount0", amount);
     }
 
@@ -134,7 +155,9 @@ public final class LiquidEnergizerBehavior implements HatchBehavior, IFluidHandl
     public void readFromNbt(HatchContext ctx, NBTTagCompound tag) {
         template = FluidStack.loadFluidStackFromNBT(tag.getCompoundTag("Fuel"));
         amount = template == null ? 0 : Math.min(config.fluidCapacity, Math.max(0, tag.getLong("Amount0")));
-        if (amount == 0) template = null;
+        if (amount == 0) {
+            template = null;
+        }
     }
 
     @Override

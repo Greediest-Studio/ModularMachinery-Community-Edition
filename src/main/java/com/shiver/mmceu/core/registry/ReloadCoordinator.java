@@ -1,12 +1,12 @@
 package com.shiver.mmceu.core.registry;
 
 import com.shiver.mmceu.core.block.ModContent;
+import com.shiver.mmceu.loader.DefinitionIRBundle;
+import com.shiver.mmceu.loader.LoadDiagnostic;
+import com.shiver.mmceu.loader.LoadReport;
+import com.shiver.mmceu.loader.ParallelJsonDefinitionLoader;
 import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.recipe.adapter.AdapterRegistry;
-import com.shiver.mmceu.recipe.loader.DefinitionIRBundle;
-import com.shiver.mmceu.recipe.loader.LoadDiagnostic;
-import com.shiver.mmceu.recipe.loader.LoadReport;
-import com.shiver.mmceu.recipe.loader.ParallelJsonDefinitionLoader;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;

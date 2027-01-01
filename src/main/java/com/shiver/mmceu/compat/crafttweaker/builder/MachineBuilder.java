@@ -15,7 +15,7 @@ import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import com.shiver.mmceu.compat.crafttweaker.value.SmartInterfaceType;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
-import com.shiver.mmceu.recipe.loader.MachineDefinitionIR;
+import com.shiver.mmceu.loader.MachineDefinitionIR;
 import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
 import com.shiver.mmceu.structure.spec.MachineMeta;
 import com.shiver.mmceu.structure.spec.MachineVisualSpec;

@@ -10,7 +10,9 @@ import com.shiver.mmceu.machine.component.ModifierLedger;
 import com.shiver.mmceu.structure.validation.StructureDiagnosticCodec;
 import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
@@ -52,7 +54,9 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
             buf.writeDouble(e.input);
             buf.writeDouble(e.output);
             buf.writeDouble(e.duration);
-            if (e.layer == ModifierLedger.Layer.OVERCLOCK) buf.writeDouble(e.tickEnergy);
+            if (e.layer == ModifierLedger.Layer.OVERCLOCK) {
+                buf.writeDouble(e.tickEnergy);
+            }
         }
     }
 
@@ -83,12 +87,14 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
     private static void writeSlots(ByteBuf buf, List<ControllerDiagnosticModel.SlotEntry> entries) {
         // Sparse, sorted indices and a packet-local recipe dictionary keep repeated jobs compact.
         buf.writeInt(entries.size());
-        java.util.Map<ResourceLocation, Integer> recipes = new java.util.HashMap<>();
+        Map<ResourceLocation, Integer> recipes = new HashMap<>();
         for (ControllerDiagnosticModel.SlotEntry slot : entries) {
             writeVarLong(buf, slot.slotIndex);
             writeUtf8(buf, slot.threadName);
             buf.writeByte(slot.state.ordinal());
-            if (!slot.active) continue;
+            if (!slot.active) {
+                continue;
+            }
             writeVarLong(buf, slot.parallelism);
             writeVarLong(buf, slot.elapsedTicks);
             writeVarLong(buf, slot.durationTicks);
@@ -107,7 +113,9 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
     private static List<ControllerDiagnosticModel.SlotEntry> readSlots(ByteBuf buf) {
         int count = buf.readInt();
         // Even an idle named core needs at least an index, a name length and a state.
-        if (count < 0 || count > buf.readableBytes() / 3) throw new IllegalArgumentException("Invalid slot count");
+        if (count < 0 || count > buf.readableBytes() / 3) {
+            throw new IllegalArgumentException("Invalid slot count");
+        }
         ExecutionSlotPool.SlotState[] states = ExecutionSlotPool.SlotState.values();
         List<ControllerDiagnosticModel.SlotEntry> result = new ArrayList<>(Math.min(count, MAX_ENTRIES));
         List<ResourceLocation> recipes = new ArrayList<>();
@@ -116,20 +124,31 @@ public final class PanelSnapshot implements IMessage, IMessageHandler<PanelSnaps
             int slotIndex = Math.toIntExact(readVarLong(buf));
             String threadName = readUtf8(buf);
             int ord = buf.readUnsignedByte();
-            if (ord >= states.length || slotIndex <= previous) throw new IllegalArgumentException("Invalid slot state");
+            if (ord >= states.length || slotIndex <= previous) {
+                throw new IllegalArgumentException("Invalid slot state");
+            }
             previous = slotIndex;
             boolean active = states[ord] != ExecutionSlotPool.SlotState.IDLE;
             int parallel = 0;
-            long elapsed = 0L, duration = 0L;
+            long elapsed = 0L;
+            long duration = 0L;
             ResourceLocation recipeId = null;
             if (active) {
                 parallel = Math.toIntExact(readVarLong(buf));
                 elapsed = readVarLong(buf);
                 duration = readVarLong(buf);
                 int id = Math.toIntExact(readVarLong(buf));
-                if (parallel < 1 || elapsed < 0 || duration < 1 || elapsed > duration || id < 0 || id > recipes.size())
+                if (parallel < 1
+                        || elapsed < 0
+                        || duration < 1
+                        || elapsed > duration
+                        || id < 0
+                        || id > recipes.size()) {
                     throw new IllegalArgumentException("Invalid slot progress");
-                if (id == recipes.size()) recipes.add(readResourceLocation(buf));
+                }
+                if (id == recipes.size()) {
+                    recipes.add(readResourceLocation(buf));
+                }
                 recipeId = recipes.get(id);
             }
             result.add(new ControllerDiagnosticModel.SlotEntry(

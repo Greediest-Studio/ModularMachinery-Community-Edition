@@ -1,4 +1,4 @@
-package com.shiver.mmceu.recipe.loader;
+package com.shiver.mmceu.loader;
 
 import static com.shiver.mmceu.api.hatch.HatchRole.*;
 import static com.shiver.mmceu.hatch.resource.BuiltinResources.*;

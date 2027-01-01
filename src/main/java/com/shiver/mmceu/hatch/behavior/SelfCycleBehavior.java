@@ -15,10 +15,14 @@ import net.minecraftforge.fluids.capability.IFluidTankProperties;
 public final class SelfCycleBehavior implements HatchBehavior {
     @Override
     public boolean handleGuiAction(HatchContext ctx, EntityPlayerMP player, HatchGuiAction action) {
-        if (action.type() != HatchGuiAction.Type.TANK_INTERACT || player == null) return false;
+        if (action.type() != HatchGuiAction.Type.TANK_INTERACT || player == null) {
+            return false;
+        }
         FlatFluidStorage tanks = ((TileHatch) ctx).manualTank();
         int slot = action.index();
-        if (slot < 0 || slot >= tanks.getTankCount()) return true;
+        if (slot < 0 || slot >= tanks.getTankCount()) {
+            return true;
+        }
         IFluidHandler port = new IFluidHandler() {
             @Override
             public IFluidTankProperties[] getTankProperties() {
@@ -42,12 +46,16 @@ public final class SelfCycleBehavior implements HatchBehavior {
             @Override
             public FluidStack drain(int max, boolean execute) {
                 FluidStack fluid = tanks.getTankDirect(slot);
-                if (max <= 0 || fluid == null) return null;
+                if (max <= 0 || fluid == null) {
+                    return null;
+                }
                 FluidStack result = new FluidStack(fluid, Math.min(fluid.amount, max));
                 return tanks.consumeExact(slot, fluid, result.amount, !execute) ? result : null;
             }
         };
-        if (StorageBehavior.interactFluidTank(port, player.inventory, player)) player.updateHeldItem();
+        if (StorageBehavior.interactFluidTank(port, player.inventory, player)) {
+            player.updateHeldItem();
+        }
         return true;
     }
 }

@@ -8,6 +8,7 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.resources.I18n;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
@@ -26,11 +27,20 @@ import sonar.fluxnetworks.common.registry.RegistrySounds;
 
 @SideOnly(Side.CLIENT)
 public final class GuiFluxHatchHome extends GuiTabCore {
+    private static final int COLOR_WHITE = 0xFFFFFF;
+    private static final int ALPHA_OPAQUE = 0xFF000000;
+    private static final int COLOR_WARNING = 0xFFFF5555;
+
     private final HatchContainer panel;
     private final FluxHatchTile hatch;
-    private TextboxButton name, priority, limit, capacity;
-    private SlidedSwitchButton surge, unlimited, loading;
-    private net.minecraft.nbt.NBTTagCompound lastStatus;
+    private TextboxButton name;
+    private TextboxButton priority;
+    private TextboxButton limit;
+    private TextboxButton capacity;
+    private SlidedSwitchButton surge;
+    private SlidedSwitchButton unlimited;
+    private SlidedSwitchButton loading;
+    private NBTTagCompound lastStatus;
 
     public GuiFluxHatchHome(HatchContainer panel) {
         super(Minecraft.getMinecraft().player, (FluxHatchTile) panel.hatch());
@@ -48,13 +58,15 @@ public final class GuiFluxHatchHome extends GuiTabCore {
 
     private int color() {
         IFluxNetwork current = hatch.getNetwork();
-        return current == null || current.isInvalid() ? 0xffffff : current.getSetting(NetworkSettings.NETWORK_COLOR);
+        return current == null || current.isInvalid() ? COLOR_WHITE : current.getSetting(NetworkSettings.NETWORK_COLOR);
     }
 
     private TextboxButton field(String label, int id, int length, String value) {
         TextboxButton box = TextboxButton.create(this, label + ":", id, fontRenderer, 16, 28 + id * 17, 144, 12)
-                .setOutlineColor(color() | 0xff000000);
-        if (id != 0) box.setDigitsOnly();
+                .setOutlineColor(color() | ALPHA_OPAQUE);
+        if (id != 0) {
+            box.setDigitsOnly();
+        }
         box.setMaxStringLength(length);
         box.setText(value);
         textBoxes.add(box);
@@ -82,19 +94,21 @@ public final class GuiFluxHatchHome extends GuiTabCore {
         IFluxNetwork net = hatch.getNetwork();
         renderNetwork(
                 net == null || net.isInvalid() ? "None" : net.getSetting(NetworkSettings.NETWORK_NAME), color, 20, 8);
-        renderTransfer(hatch, 0xffffff, 30, 100);
+        renderTransfer(hatch, COLOR_WHITE, 30, 100);
         fontRenderer.drawString(FluxTranslate.SURGE_MODE.t(), 20, 120, color);
         fontRenderer.drawString(FluxTranslate.DISABLE_LIMIT.t(), 20, 132, color);
         fontRenderer.drawString(FluxTranslate.CHUNK_LOADING.t(), 20, 144, color);
         if (!hatch.isChunkLoadingAllowed()) {
             String warning = I18n.format("gui.mmceu.flux.chunk_loading_disabled");
-            fontRenderer.drawString(warning, 88 - fontRenderer.getStringWidth(warning) / 2, 157, -43691);
+            fontRenderer.drawString(warning, 88 - fontRenderer.getStringWidth(warning) / 2, 157, COLOR_WARNING);
         }
     }
 
     private void refresh(TextboxButton box, Object value) {
         String text = String.valueOf(value);
-        if (box != null && !box.isFocused() && !box.getText().equals(text)) box.setText(text);
+        if (box != null && !box.isFocused() && !box.getText().equals(text)) {
+            box.setText(text);
+        }
     }
 
     @Override
@@ -119,42 +133,67 @@ public final class GuiFluxHatchHome extends GuiTabCore {
 
     @Override
     public void onTextBoxChanged(TextboxButton box) {
-        if (box == name) send(panel, 1, name.getText());
-        else if (box == priority) send(panel, 2, priority.getIntegerFromText(false));
-        else if (box == limit) send(panel, 3, limit.getLongFromText(true));
-        else if (box == capacity) {
+        if (box == name) {
+            send(panel, FluxBehavior.ACTION_SET_NAME, name.getText());
+        } else if (box == priority) {
+            send(panel, FluxBehavior.ACTION_SET_PRIORITY, priority.getIntegerFromText(false));
+        } else if (box == limit) {
+            send(panel, FluxBehavior.ACTION_SET_LIMIT, limit.getLongFromText(true));
+        } else if (box == capacity) {
             long max = Math.min(capacity.getLongFromText(true), hatch.getBufferCapacityCeiling());
             capacity.setText(String.valueOf(max));
-            send(panel, 7, max);
+            send(panel, FluxBehavior.ACTION_SET_BUFFER_CAPACITY, max);
         }
     }
 
     @Override
     public void onButtonClicked(GuiButtonCore button, int x, int y, int mouse) {
-        if (navigate(panel, button, getNavigationTab())) return;
+        if (navigate(panel, button, getNavigationTab())) {
+            return;
+        }
         super.onButtonClicked(button, x, y, mouse);
-        if (mouse != 0 || !(button instanceof SlidedSwitchButton toggle)) return;
-        if (toggle == loading && !hatch.isChunkLoadingAllowed()) return;
+        if (mouse != 0 || !(button instanceof SlidedSwitchButton toggle)) {
+            return;
+        }
+        if (toggle == loading && !hatch.isChunkLoadingAllowed()) {
+            return;
+        }
         toggle.switchButton();
-        send(panel, toggle == surge ? 4 : toggle == unlimited ? 5 : 6, toggle.slideControl);
+        int action;
+        if (toggle == surge) {
+            action = FluxBehavior.ACTION_SET_SURGE;
+        } else if (toggle == unlimited) {
+            action = FluxBehavior.ACTION_SET_UNLIMITED;
+        } else {
+            action = FluxBehavior.ACTION_SET_CHUNK_LOADING;
+        }
+        send(panel, action, toggle.slideControl);
     }
 
     private static void trim(List<NavigationButton> buttons) {
         buttons.removeIf(b -> b.tab != EnumNavigationTabs.TAB_HOME
                 && b.tab != EnumNavigationTabs.TAB_SELECTION
                 && b.tab != EnumNavigationTabs.TAB_CONNECTION);
-        for (int i = 0; i < buttons.size(); i++) buttons.get(i).x = 12 + 18 * i;
+        for (int i = 0; i < buttons.size(); i++) {
+            buttons.get(i).x = 12 + 18 * i;
+        }
     }
 
     private static boolean backToHome(HatchContainer panel, int key) {
-        if (key != 1 && !Minecraft.getMinecraft().gameSettings.keyBindInventory.isActiveAndMatches(key)) return false;
+        if (key != 1 && !Minecraft.getMinecraft().gameSettings.keyBindInventory.isActiveAndMatches(key)) {
+            return false;
+        }
         FMLCommonHandler.instance().showGuiScreen(new GuiFluxHatchHome(panel));
         return true;
     }
 
     private static boolean navigate(HatchContainer panel, GuiButtonCore button, EnumNavigationTabs current) {
-        if (!(button instanceof NavigationButton nav)) return false;
-        if (nav.tab == current) return true;
+        if (!(button instanceof NavigationButton nav)) {
+            return false;
+        }
+        if (nav.tab == current) {
+            return true;
+        }
         Minecraft.getMinecraft()
                 .getSoundHandler()
                 .playSound(PositionedSoundRecord.getMasterRecord(RegistrySounds.BUTTON_CLICK, 1));
@@ -184,20 +223,24 @@ public final class GuiFluxHatchHome extends GuiTabCore {
 
         @Override
         protected void keyTypedMain(char c, int key) throws IOException {
-            if (!backToHome(panel, key)) super.keyTypedMain(c, key);
+            if (!backToHome(panel, key)) {
+                super.keyTypedMain(c, key);
+            }
         }
 
         @Override
         protected void onElementClicked(IFluxNetwork network, int mouse) {
             if (mouse == 0 && network != null) {
                 selectedNetwork = network;
-                send(panel, 0, network.getNetworkID());
+                send(panel, FluxBehavior.ACTION_SELECT_NETWORK, network.getNetworkID());
             }
         }
 
         @Override
         public void onButtonClicked(GuiButtonCore button, int x, int y, int mouse) {
-            if (!navigate(panel, button, getNavigationTab())) super.onButtonClicked(button, x, y, mouse);
+            if (!navigate(panel, button, getNavigationTab())) {
+                super.onButtonClicked(button, x, y, mouse);
+            }
         }
     }
 
@@ -218,12 +261,16 @@ public final class GuiFluxHatchHome extends GuiTabCore {
 
         @Override
         protected void keyTypedMain(char c, int key) throws IOException {
-            if (!backToHome(panel, key)) super.keyTypedMain(c, key);
+            if (!backToHome(panel, key)) {
+                super.keyTypedMain(c, key);
+            }
         }
 
         @Override
         public void onButtonClicked(GuiButtonCore button, int x, int y, int mouse) {
-            if (!navigate(panel, button, getNavigationTab())) super.onButtonClicked(button, x, y, mouse);
+            if (!navigate(panel, button, getNavigationTab())) {
+                super.onButtonClicked(button, x, y, mouse);
+            }
         }
     }
 }

@@ -80,7 +80,9 @@ public final class BlockCasing extends Block implements com.shiver.mmceu.api.str
     @Override
     public float getExplosionResistance(World world, BlockPos pos, Entity exploder, Explosion explosion) {
         // The original mechanical casings use setResistance(10), scaled by 3/5 in Block.
-        if (world != null && isMechanical(world.getBlockState(pos))) return 6.0F;
+        if (world != null && isMechanical(world.getBlockState(pos))) {
+            return 6.0F;
+        }
         return super.getExplosionResistance(world, pos, exploder, explosion);
     }
 

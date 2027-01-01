@@ -423,17 +423,12 @@ public class TileControllerIntegrationTest {
             assertTrue(pending.hasPendingNbt());
             pending.releaseMachine();
             assertFalse(pending.hasPendingNbt());
-            com.shiver.mmceu.recipe.loader.MachineDefinitionIR ir =
-                    new com.shiver.mmceu.recipe.loader.MachineDefinitionIR(
-                            "test",
-                            f.definition.meta,
-                            f.definition.blueprint,
-                            f.definition.behavior,
-                            f.definition.visual);
+            com.shiver.mmceu.loader.MachineDefinitionIR ir = new com.shiver.mmceu.loader.MachineDefinitionIR(
+                    "test", f.definition.meta, f.definition.blueprint, f.definition.behavior, f.definition.visual);
             com.shiver.mmceu.core.registry.RegistrySnapshot snap =
                     new com.shiver.mmceu.core.registry.RegistrySnapshotCompiler(
                                     f.types, new com.shiver.mmceu.recipe.adapter.AdapterRegistry(), 1)
-                            .compile(new com.shiver.mmceu.recipe.loader.DefinitionIRBundle.Builder()
+                            .compile(new com.shiver.mmceu.loader.DefinitionIRBundle.Builder()
                                     .add(ir)
                                     .build());
             pending.onRegistryReloaded(snap);
