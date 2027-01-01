@@ -33,16 +33,23 @@ public final class ControllerDiagnosticModel {
         public final ModifierLedger.Layer layer;
         public final long sourceKey;
         public final int ordinal;
-        public final double input, output, duration;
+        public final double input, output, duration, tickEnergy;
 
         public ModifierEntry(
-                ModifierLedger.Layer layer, long sourceKey, int ordinal, double input, double output, double duration) {
+                ModifierLedger.Layer layer,
+                long sourceKey,
+                int ordinal,
+                double input,
+                double output,
+                double duration,
+                double tickEnergy) {
             this.layer = Objects.requireNonNull(layer);
             this.sourceKey = sourceKey;
             this.ordinal = ordinal;
             this.input = input;
             this.output = output;
             this.duration = duration;
+            this.tickEnergy = tickEnergy;
         }
 
         @Override
@@ -56,12 +63,13 @@ public final class ControllerDiagnosticModel {
                     && ordinal == that.ordinal
                     && Double.compare(input, that.input) == 0
                     && Double.compare(output, that.output) == 0
-                    && Double.compare(duration, that.duration) == 0;
+                    && Double.compare(duration, that.duration) == 0
+                    && Double.compare(tickEnergy, that.tickEnergy) == 0;
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(layer, sourceKey, ordinal, input, output, duration);
+            return Objects.hash(layer, sourceKey, ordinal, input, output, duration, tickEnergy);
         }
     }
 
@@ -125,7 +133,7 @@ public final class ControllerDiagnosticModel {
     public final MachineState state;
     public final BlockingReason reason;
     public final double avgMicros, p95Micros, p99Micros;
-    public final int mode, maxParallelism;
+    public final int mode, maxParallelism, ordinarySlots;
     public final String recipeFailure, failureDetail;
     public final List<String> selectedModes;
     public final List<ModifierEntry> modifierEntries;
@@ -143,6 +151,7 @@ public final class ControllerDiagnosticModel {
             double p99,
             int mode,
             int maxParallelism,
+            int ordinarySlots,
             String recipeFailure,
             String failureDetail,
             List<String> selectedModes,
@@ -159,6 +168,7 @@ public final class ControllerDiagnosticModel {
         this.p99Micros = p99;
         this.mode = mode;
         this.maxParallelism = maxParallelism;
+        this.ordinarySlots = ordinarySlots;
         this.recipeFailure = recipeFailure;
         this.failureDetail = failureDetail;
         this.selectedModes = Collections.unmodifiableList(new ArrayList<>(selectedModes));
@@ -173,11 +183,12 @@ public final class ControllerDiagnosticModel {
         for (ModifierLedger.Layer layer : ModifierLedger.Layer.values()) {
             tile.modifiers()
                     .sources(layer)
-                    .forEach((key, f) ->
-                            modifiers.add(new ModifierEntry(layer, key, f.ordinal, f.input, f.output, f.duration)));
+                    .forEach((key, f) -> modifiers.add(
+                            new ModifierEntry(layer, key, f.ordinal, f.input, f.output, f.duration, f.tickEnergy)));
         }
         List<SlotEntry> slots = new ArrayList<>();
-        for (ExecutionSlotPool.Slot slot : tile.slots()) {
+        for (int i = tile.nextVisibleSlot(0); i >= 0; i = tile.nextVisibleSlot(i + 1)) {
+            ExecutionSlotPool.Slot slot = tile.slots().get(i);
             slots.add(new SlotEntry(
                     slot.slotIndex(),
                     slot.state(),
@@ -207,6 +218,7 @@ public final class ControllerDiagnosticModel {
                 timing.p99Micros,
                 tile.mode(),
                 tile.hatches().effectiveParallelLimit(tile.structure().definition.behavior),
+                tile.ordinaryExecutionSlots(),
                 failure == null ? "" : failure,
                 probe.detail,
                 selected,
@@ -287,6 +299,8 @@ public final class ControllerDiagnosticModel {
                 return "gui.diagnostic.layer.upgrade";
             case SCRIPT:
                 return "gui.diagnostic.layer.script";
+            case OVERCLOCK:
+                return "gui.diagnostic.layer.overclock";
             default:
                 return "gui.diagnostic.layer.structure";
         }
@@ -347,6 +361,18 @@ public final class ControllerDiagnosticModel {
             }
             lines.add(tr.format("gui.diagnostic.row.modifiers", modifierEntries.size()));
             for (ModifierEntry entry : modifierEntries) {
+                if (entry.layer == ModifierLedger.Layer.OVERCLOCK) {
+                    BlockPos source = BlockPos.fromLong(entry.sourceKey);
+                    lines.add(tr.format(
+                            "gui.diagnostic.modifier.overclock",
+                            tr.format(modifierLayerKey(entry.layer)),
+                            source.getX(),
+                            source.getY(),
+                            source.getZ(),
+                            entry.duration,
+                            entry.tickEnergy));
+                    continue;
+                }
                 lines.add(tr.format(
                         "gui.diagnostic.modifier.entry",
                         tr.format(modifierLayerKey(entry.layer)),

@@ -14,7 +14,58 @@ import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.IItemHandlerModifiable;
 import net.minecraftforge.items.ItemHandlerHelper;
 
-public final class ItemResourceType extends BaseResourceType<Integer, ItemRequirementStack, IItemHandler> {
+public final class ItemResourceType extends BaseResourceType<Integer, ItemRequirementStack, IItemHandler>
+        implements CycleResource<IItemHandler, ItemRequirementStack> {
+    @Override
+    public void debits(IItemHandler handler, TransactionLog tx, Debits out) {
+        ItemAction action = tx.find(handler, ItemAction.class);
+        if (action == null) return;
+        for (Slot slot : action.slots) {
+            if (slot == null || slot.damaged) continue;
+            int used = slot.original.getCount() - slot.remainingInput;
+            if (used > 0)
+                out.add(
+                        slot.index,
+                        new ItemRequirementStack(
+                                slot.original.getItem(),
+                                slot.original.getItemDamage(),
+                                slot.original.getTagCompound(),
+                                1),
+                        used);
+        }
+    }
+
+    @Override
+    public net.minecraft.nbt.NBTTagCompound writeKey(ItemRequirementStack stack) {
+        return stack.output(1).serializeNBT();
+    }
+
+    @Override
+    public ItemRequirementStack readKey(net.minecraft.nbt.NBTTagCompound tag) {
+        ItemStack stack = new ItemStack(tag);
+        return stack.isEmpty()
+                ? null
+                : new ItemRequirementStack(stack.getItem(), stack.getItemDamage(), stack.getTagCompound(), 1);
+    }
+
+    @Override
+    public int restore(IItemHandler handler, int index, ItemRequirementStack stack, int amount, TransactionLog tx) {
+        if (index < 0 || index >= handler.getSlots()) return 0;
+        ItemAction action = tx.find(handler, ItemAction.class);
+        if (action == null) {
+            action = new ItemAction(handler);
+            tx.record(action);
+        }
+        Slot slot = action.slots[index];
+        if (slot == null) {
+            action.slots[index] = slot = new Slot(handler, index, peek(handler, index));
+            tx.record(slot);
+        }
+        ItemStack product = stack.output(1);
+        if (slot.count > 0 && !ItemHandlerHelper.canItemStacksStack(slot.kind, product)) return 0;
+        return slot.stage(product, amount, true);
+    }
+
     public ItemResourceType() {
         super("item", IItemHandler.class);
     }

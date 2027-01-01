@@ -10,7 +10,56 @@ import java.util.function.Consumer;
 import mekanism.api.gas.Gas;
 import mekanism.api.gas.GasRegistry;
 
-public final class GasResourceType extends BaseResourceType<Gas, GasRequirementStack, FlatGasStorage> {
+public final class GasResourceType extends BaseResourceType<Gas, GasRequirementStack, FlatGasStorage>
+        implements com.shiver.mmceu.hatch.resource.CycleResource<FlatGasStorage, GasRequirementStack> {
+    @Override
+    public void debits(FlatGasStorage handler, TransactionLog tx, Debits out) {
+        Reservation action = tx.find(handler, Reservation.class);
+        if (action == null) return;
+        for (int i = 0; i < handler.getTankCount(); i++) {
+            var before = handler.gasAt(i);
+            if (before == null) continue;
+            int used = handler.amountAt(i) - action.working.amountAt(i);
+            if (used > 0) out.add(i, new GasRequirementStack(before, 1), used);
+        }
+    }
+
+    @Override
+    public net.minecraft.nbt.NBTTagCompound writeKey(GasRequirementStack stack) {
+        var key = new net.minecraft.nbt.NBTTagCompound();
+        key.setString("Gas", stack.gas().getName());
+        return key;
+    }
+
+    @Override
+    public GasRequirementStack readKey(net.minecraft.nbt.NBTTagCompound tag) {
+        Gas gas = GasRegistry.getGas(tag.getString("Gas"));
+        return gas == null ? null : new GasRequirementStack(gas, 1);
+    }
+
+    static FlatGasStorage view(FlatGasStorage storage, TransactionLog tx) {
+        Reservation action = tx == null ? null : tx.find(storage, Reservation.class);
+        return action == null ? storage : action.working;
+    }
+
+    @Override
+    public int restore(FlatGasStorage handler, int slot, GasRequirementStack stack, int amount, TransactionLog tx) {
+        if (slot < 0 || slot >= handler.getTankCount()) return 0;
+        Reservation action = tx.find(handler, Reservation.class);
+        if (action == null) {
+            action = new Reservation(handler, tx);
+            tx.record(action);
+        }
+        int moved = action.working.fillTank(slot, stack.gas(), amount);
+        if (moved != 0 || !handler.isOneGasOneSlot()) return moved;
+        for (int i = 0; i < handler.getTankCount(); i++) {
+            if (i != slot && action.working.gasAt(i) == stack.gas()) {
+                return action.working.fillTank(i, stack.gas(), amount);
+            }
+        }
+        return 0;
+    }
+
     public GasResourceType() {
         super("gas", FlatGasStorage.class);
     }
@@ -66,7 +115,7 @@ public final class GasResourceType extends BaseResourceType<Gas, GasRequirementS
             FlatGasStorage storage, GasRequirementStack stack, long requested, boolean output, TransactionLog tx) {
         Reservation action = tx.find(storage, Reservation.class);
         if (action == null) {
-            action = new Reservation(storage);
+            action = new Reservation(storage, tx);
             tx.record(action);
         }
         return action.stage(stack.gas(), requested, output, tx);
@@ -78,10 +127,10 @@ public final class GasResourceType extends BaseResourceType<Gas, GasRequirementS
         private GasLedger inputs;
         private boolean installed;
 
-        Reservation(FlatGasStorage storage) {
+        Reservation(FlatGasStorage storage, TransactionLog tx) {
             this.storage = storage;
             revision = storage.getRevision();
-            working = storage.fork();
+            working = storage.fork(tx);
         }
 
         long stage(Gas gas, long requested, boolean output, TransactionLog tx) {

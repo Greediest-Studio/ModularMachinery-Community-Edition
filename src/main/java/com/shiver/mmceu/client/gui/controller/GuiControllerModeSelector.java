@@ -22,6 +22,8 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.resources.I18n;
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.MathHelper;
 import net.minecraftforge.fml.client.config.GuiUtils;
 import org.lwjgl.input.Keyboard;
@@ -34,16 +36,20 @@ final class GuiControllerModeSelector {
     private static final int ROW_HEIGHT = 18;
     private static final int HEADER_HEIGHT = 20;
     private static final int MAX_ROWS = 6;
+    private static final int REDSTONE_COLUMNS = 4;
+    private static final int REDSTONE_CELL_WIDTH = 32;
 
     private final ControllerContainer container;
     private final GuiButton button = new GuiButton(0, 0, 0, BUTTON_SIZE, BUTTON_SIZE, "");
     private final GuiButton settingsButton = new GuiButton(1, 0, 0, BUTTON_SIZE, BUTTON_SIZE, "");
+    private final GuiButton redstoneButton = new GuiButton(2, 0, 0, BUTTON_SIZE, BUTTON_SIZE, "");
+    private final ItemStack redstoneIcon = new ItemStack(Items.REDSTONE);
     private final Runnable project;
     private MachineMeta meta;
     private ModeState modes;
     private final List<Integer> types = new ArrayList<>();
     private Integer openedType;
-    private boolean settingsOpen;
+    private GuiButton openControl;
     private int buttonX;
     private int buttonBottomY;
     private int buttonScroll;
@@ -63,7 +69,9 @@ final class GuiControllerModeSelector {
         buttonX = guiLeft + guiWidth - 26;
         settingsButton.x = buttonX;
         settingsButton.y = guiTop + 106;
-        buttonBottomY = settingsButton.y - BUTTON_STEP;
+        redstoneButton.x = buttonX;
+        redstoneButton.y = settingsButton.y - BUTTON_STEP;
+        buttonBottomY = redstoneButton.y - BUTTON_STEP;
         refreshTypes();
         Minecraft mc = Minecraft.getMinecraft();
         FontRenderer font = mc.fontRenderer;
@@ -73,6 +81,9 @@ final class GuiControllerModeSelector {
         GlStateManager.translate(0, 0, 300);
         settingsButton.drawButton(mc, mouseX, mouseY, 0);
         drawGear(settingsButton.x + 9, settingsButton.y + 9, 0xFFE0E3E6);
+        redstoneButton.drawButton(mc, mouseX, mouseY, 0);
+        mc.getRenderItem().renderItemIntoGUI(redstoneIcon, redstoneButton.x + 1, redstoneButton.y + 1);
+        GlStateManager.disableLighting();
         for (int i = buttonScroll; i < Math.min(types.size(), buttonScroll + MAX_BUTTONS); i++) {
             button.x = buttonX;
             button.y = buttonY(i);
@@ -88,7 +99,9 @@ final class GuiControllerModeSelector {
                 GlStateManager.popMatrix();
             }
         }
-        if (settingsOpen) {
+        if (openControl == redstoneButton) {
+            drawRedstonePopup(font, screenHeight, mouseX, mouseY);
+        } else if (openControl == settingsButton) {
             drawSettingsPopup(font, screenWidth, screenHeight, mouseX, mouseY);
         } else if (openedType != null) {
             drawPopup(font, screenWidth, screenHeight, mouseX, mouseY);
@@ -99,9 +112,12 @@ final class GuiControllerModeSelector {
 
         if (!isOpen()) {
             int hovered = hoveredButton(mouseX, mouseY);
-            if (isMouseOverSettingsButton(mouseX, mouseY)) {
+            GuiButton control = hoveredControl(mouseX, mouseY);
+            if (control != null) {
                 GuiUtils.drawHoveringText(
-                        Collections.singletonList(I18n.format("gui.controller.settings")),
+                        control == redstoneButton
+                                ? redstoneTooltip()
+                                : Collections.singletonList(I18n.format("gui.controller.settings")),
                         mouseX,
                         mouseY,
                         screenWidth,
@@ -202,6 +218,49 @@ final class GuiControllerModeSelector {
         }
     }
 
+    private List<String> redstoneTooltip() {
+        int level = container.controller().shutdownThreshold();
+        List<String> lines = new ArrayList<>();
+        lines.add(I18n.format("gui.controller.redstone"));
+        if (level == 0) {
+            lines.add(I18n.format("message.mmceu.controller.threshold.off"));
+        } else {
+            lines.add(I18n.format("gui.controller.redstone.pause", level));
+        }
+        return lines;
+    }
+
+    private void drawRedstonePopup(FontRenderer font, int screenHeight, int mouseX, int mouseY) {
+        visibleRows = 16 / REDSTONE_COLUMNS;
+        popupWidth = REDSTONE_COLUMNS * REDSTONE_CELL_WIDTH + 6;
+        popupHeight = HEADER_HEIGHT + visibleRows * ROW_HEIGHT + 4;
+        drawPopupBackground(font, I18n.format("gui.controller.redstone"), redstoneButton.y, screenHeight);
+        int current = container.controller().shutdownThreshold();
+        int hovered = redstoneLevelAt(mouseX - popupX - 3, mouseY - popupY - HEADER_HEIGHT);
+        for (int level = 0; level <= 15; level++) {
+            int x = popupX + 3 + level % REDSTONE_COLUMNS * REDSTONE_CELL_WIDTH;
+            int y = popupY + HEADER_HEIGHT + level / REDSTONE_COLUMNS * ROW_HEIGHT;
+            boolean selected = level == current;
+            int color = level == hovered ? 0xFF454D5A : selected ? 0xFF304C3E : 0xFF252A32;
+            Gui.drawRect(x, y, x + REDSTONE_CELL_WIDTH - 1, y + ROW_HEIGHT - 1, color);
+            String label = level == 0 ? I18n.format("gui.controller.settings.disabled") : Integer.toString(level);
+            font.drawStringWithShadow(
+                    label,
+                    x + (REDSTONE_CELL_WIDTH - font.getStringWidth(label)) / 2,
+                    y + 5,
+                    selected ? 0xA5FFC0 : 0xFFFFFF);
+        }
+    }
+
+    static int redstoneLevelAt(int x, int y) {
+        if (!contains(x, y, 0, 0, REDSTONE_COLUMNS * REDSTONE_CELL_WIDTH, (16 / REDSTONE_COLUMNS) * ROW_HEIGHT)
+                || x % REDSTONE_CELL_WIDTH == REDSTONE_CELL_WIDTH - 1
+                || y % ROW_HEIGHT == ROW_HEIGHT - 1) {
+            return -1;
+        }
+        return y / ROW_HEIGHT * REDSTONE_COLUMNS + x / REDSTONE_CELL_WIDTH;
+    }
+
     private boolean hasGeoModel() {
         return meta != null
                 && container.controller().structure().definition.visual.modelId != null
@@ -255,12 +314,13 @@ final class GuiControllerModeSelector {
 
     public boolean mouseClicked(int mouseX, int mouseY, int mouseButton) {
         refreshTypes();
-        if (isMouseOverSettingsButton(mouseX, mouseY)) {
+        GuiButton control = hoveredControl(mouseX, mouseY);
+        if (control != null) {
             if (mouseButton == 0) {
-                boolean open = !settingsOpen;
+                boolean open = openControl != control;
                 close();
-                settingsOpen = open;
-                settingsButton.playPressSound(Minecraft.getMinecraft().getSoundHandler());
+                if (open) openControl = control;
+                control.playPressSound(Minecraft.getMinecraft().getSoundHandler());
             }
             return true;
         }
@@ -286,7 +346,11 @@ final class GuiControllerModeSelector {
                 && contains(
                         mouseX, mouseY, popupX + 3, popupY + HEADER_HEIGHT, popupWidth - 6, visibleRows * ROW_HEIGHT)) {
             int index = modeScroll + (mouseY - popupY - HEADER_HEIGHT) / ROW_HEIGHT;
-            if (settingsOpen) {
+            if (openControl == redstoneButton) {
+                int level = redstoneLevelAt(mouseX - popupX - 3, mouseY - popupY - HEADER_HEIGHT);
+                if (level < 0) return true;
+                send(PktControllerAction.redstoneAction(level));
+            } else if (openControl == settingsButton) {
                 if (index == 0) {
                     send(PktControllerAction.REFRESH);
                 } else if (index == 1) {
@@ -322,7 +386,7 @@ final class GuiControllerModeSelector {
             return false;
         }
         int step = wheel > 0 ? -1 : 1;
-        if (settingsOpen) {
+        if (openControl != null) {
             return true;
         }
         if (isOpen()) {
@@ -350,22 +414,26 @@ final class GuiControllerModeSelector {
     }
 
     public boolean isOpen() {
-        return settingsOpen || openedType != null;
+        return openControl != null || openedType != null;
     }
 
     public void close() {
         visibleRows = 0;
-        settingsOpen = false;
+        openControl = null;
         openedType = null;
         modeScroll = 0;
     }
 
     public boolean isMouseOverButtons(int mouseX, int mouseY) {
-        return isMouseOverSettingsButton(mouseX, mouseY) || isMouseOverModeButtons(mouseX, mouseY);
+        return hoveredControl(mouseX, mouseY) != null || isMouseOverModeButtons(mouseX, mouseY);
     }
 
-    private boolean isMouseOverSettingsButton(int mouseX, int mouseY) {
-        return contains(mouseX, mouseY, settingsButton.x, settingsButton.y, BUTTON_SIZE, BUTTON_SIZE);
+    private GuiButton hoveredControl(int mouseX, int mouseY) {
+        if (contains(mouseX, mouseY, redstoneButton.x, redstoneButton.y, BUTTON_SIZE, BUTTON_SIZE))
+            return redstoneButton;
+        if (contains(mouseX, mouseY, settingsButton.x, settingsButton.y, BUTTON_SIZE, BUTTON_SIZE))
+            return settingsButton;
+        return null;
     }
 
     private boolean isMouseOverModeButtons(int mouseX, int mouseY) {

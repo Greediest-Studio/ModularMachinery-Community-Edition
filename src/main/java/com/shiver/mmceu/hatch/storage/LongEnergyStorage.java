@@ -19,7 +19,18 @@ public final class LongEnergyStorage implements ResourceHandler, IEnergyStorage,
         }
     }
 
-    private final long capacity, maxReceive, maxExtract;
+    private final long maxReceive, maxExtract;
+    private long capacity;
+
+    /** Reconfigure a live buffer without invalidating recipe bindings. */
+    public void resize(long value) {
+        if (value < 0) throw new IllegalArgumentException("Negative capacity");
+        if (capacity == value) return;
+        capacity = value;
+        energy = Math.min(energy, value);
+        changed();
+    }
+
     private long energy, revision;
     private long pushRemaining = -1;
 

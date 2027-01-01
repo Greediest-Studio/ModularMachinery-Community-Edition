@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "tier=huge": {
+      "model": "mmceu:self_cycle_assembly_hatch"
+    }
+  }
+}

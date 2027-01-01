@@ -38,9 +38,15 @@ final class ItemAllocation {
     private long[] remaining = new long[0], flow = new long[0];
     private boolean[] allowed = new boolean[0];
     private int rows, slots;
+    private int[] order;
+
+    private int entry(int i) {
+        return order == null ? i : order[i];
+    }
 
     private void prepare(Bucket b, ItemLedger ledger, RecipeInventory.Scope scope) {
         slots = ledger.entryCount();
+        order = scope == null ? null : scope.itemOrder(b.ordinal, ledger);
         rows = b.size();
         int edges = Math.multiplyExact(rows, slots);
         if (edges > flow.length) {
@@ -60,11 +66,11 @@ final class ItemAllocation {
                     ? null
                     : scope.handlers(b.ordinal, true, line.selectorTag);
             for (int s = 0; s < slots; s++) {
-                allowed[i * slots + s] = ledger.accepts(s, (ItemRequirementStack) line.stack)
+                allowed[i * slots + s] = ledger.accepts(entry(s), (ItemRequirementStack) line.stack)
                         && (selected == null
                                 || contains(
                                         selected,
-                                        scope.handlers(b.ordinal, true, "").get(ledger.sourceAt(s))));
+                                        scope.ledgerHandlers(b.ordinal).get(ledger.sourceAt(entry(s)))));
             }
         }
     }
@@ -80,13 +86,13 @@ final class ItemAllocation {
 
     int limit(Bucket b, ItemLedger ledger, RecipeInventory.Scope scope, double multiplier, int cap) {
         prepare(b, ledger, scope);
-        if (fits(b, ledger, multiplier, cap, false)) {
+        if (fitsBoth(b, ledger, multiplier, cap)) {
             return cap;
         }
         int low = 0, high = cap - 1;
         while (low < high) {
             int p = low + ((high - low + 1) >>> 1);
-            if (fits(b, ledger, multiplier, p, false)) {
+            if (fitsBoth(b, ledger, multiplier, p)) {
                 low = p;
             } else {
                 high = p - 1;
@@ -95,14 +101,22 @@ final class ItemAllocation {
         return low;
     }
 
+    private boolean fitsBoth(Bucket b, ItemLedger ledger, double multiplier, int parallel) {
+        if (!fits(b, ledger, multiplier, parallel, false)) return false;
+        for (int i = 0; i < rows; i++) {
+            if (b.get(i).perTick) return fits(b, ledger, multiplier, parallel, true);
+        }
+        return true;
+    }
+
     private boolean fits(Bucket b, ItemLedger ledger, double multiplier, int parallel, boolean ticking) {
         Arrays.fill(flow, 0, slots * rows, 0);
         for (int s = 0; s < slots; s++) {
-            remaining[s] = ledger.amountAt(s);
+            remaining[s] = ledger.amountAt(entry(s));
         }
         for (int i = 0; i < rows; i++) {
             RecipeRequirement<?, ?, ?> line = b.get(i);
-            if (line.isTriggered() || (ticking && !line.perTick)) {
+            if (line.isTriggered() || ticking != line.perTick) {
                 continue;
             }
             long unit = ParallelRecipeSolver.amount(line, multiplier, 1);
@@ -111,7 +125,7 @@ final class ItemAllocation {
                 if (need < 0) return false;
                 for (int s = 0; s < slots && need > 0; s++) {
                     if (allowed[i * slots + s]) {
-                        need -= ledger.amountAt(s);
+                        need -= ledger.amountAt(entry(s));
                     }
                 }
                 if (need > 0) {
@@ -189,15 +203,12 @@ final class ItemAllocation {
             int offset,
             boolean tick,
             TransactionLog tx) {
-        if (tick) {
-            scope.refresh();
-        }
         ItemLedger ledger = (ItemLedger) scope.balances[b.ordinal];
         prepare(b, ledger, scope);
         if (!fits(b, ledger, factor, p, tick)) {
             return false;
         }
-        List<Object> handlers = scope.handlers(b.ordinal, true, "");
+        List<Object> handlers = scope.ledgerHandlers(b.ordinal);
         for (int i = 0; i < rows; i++) {
             RecipeExecution.Line line = lines[offset + i];
             if (line.stack == null || line.requirement.isTriggered() || tick != line.requirement.perTick) {
@@ -208,9 +219,9 @@ final class ItemAllocation {
                 if (count == 0) {
                     continue;
                 }
-                IItemHandler handler = (IItemHandler) handlers.get(ledger.sourceAt(s));
+                IItemHandler handler = (IItemHandler) handlers.get(ledger.sourceAt(entry(s)));
                 if (!((ItemResourceType) b.type)
-                        .reserveSlot(handler, ledger.slotAt(s), (ItemRequirementStack) line.stack, count, tx)) {
+                        .reserveSlot(handler, ledger.slotAt(entry(s)), (ItemRequirementStack) line.stack, count, tx)) {
                     return false;
                 }
             }

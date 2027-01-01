@@ -127,10 +127,20 @@ public final class MachineController implements IMachineController {
                 : null;
     }
 
+    public boolean hasThreadFactors(int index) {
+        return threads != null
+                && index >= 0
+                && index < threads.length
+                && threads[index] != null
+                && index < tile.slots().size()
+                && threads[index].slot() == tile.slots().get(index)
+                && threads[index].hasFactors();
+    }
+
     public FactoryRecipeThread thread(int index) {
-        if (threads == null || threads.length != tile.slots().size()) {
-            threads = new FactoryRecipeThread[tile.slots().size()];
-        }
+        if (threads == null) threads = new FactoryRecipeThread[tile.slots().size()];
+        else if (threads.length != tile.slots().size())
+            threads = Arrays.copyOf(threads, tile.slots().size());
         Slot slot = tile.slots().get(index);
         if (threads[index] == null || threads[index].slot() != slot) {
             String coreName = slot.threadName().isEmpty() ? null : slot.threadName();
@@ -141,6 +151,7 @@ public final class MachineController implements IMachineController {
 
     @Override
     public RecipeThread[] getRecipeThreadList() {
+        if (tile.slots().isEmpty()) return new RecipeThread[0];
         for (int i = 0; i < tile.slots().size(); i++) {
             thread(i);
         }
@@ -164,20 +175,17 @@ public final class MachineController implements IMachineController {
         if (starting != null) {
             return starting.getActiveRecipe();
         }
-        for (Slot slot : tile.slots()) {
-            if (slot.active()) {
-                return thread(slot.slotIndex()).getActiveRecipe();
-            }
-        }
+        int first = tile.nextActiveSlot(0);
+        if (first >= 0) return thread(first).getActiveRecipe();
         return null;
     }
 
     @Override
     public ActiveMachineRecipe[] getActiveRecipeList() {
-        return Arrays.stream(getRecipeThreadList())
-                .map(RecipeThread::getActiveRecipe)
-                .filter(Objects::nonNull)
-                .toArray(ActiveMachineRecipe[]::new);
+        java.util.List<ActiveMachineRecipe> active = new ArrayList<>();
+        for (int i = tile.nextActiveSlot(0); i >= 0; i = tile.nextActiveSlot(i + 1))
+            active.add(thread(i).getActiveRecipe());
+        return active.toArray(new ActiveMachineRecipe[0]);
     }
 
     @Override
@@ -193,12 +201,13 @@ public final class MachineController implements IMachineController {
     @Override
     public void setExtraThreadCount(int value) {
         int clamped = Math.max(0, value);
-        if (extra == clamped && tile.slots().size() == tile.baseExecutionSlots() + clamped) {
+        if (extra == clamped && tile.extraExecutionSlots() == clamped) {
             return;
         }
         extra = clamped;
         tile.setExtraThreadCount(extra);
-        threads = null;
+        if (threads != null && threads.length > tile.slots().size())
+            threads = Arrays.copyOf(threads, tile.slots().size());
         tile.markDirty();
     }
 
@@ -246,11 +255,11 @@ public final class MachineController implements IMachineController {
         tag.setTag("InstalledUpgrades", installed);
         if (threads != null) {
             NBTTagList states = new NBTTagList();
-            for (RecipeThread thread : threads) {
+            for (int i = 0; i < threads.length; i++) {
+                if (!hasThreadFactors(i)) continue;
                 NBTTagCompound state = new NBTTagCompound();
-                if (thread != null) {
-                    thread.write(state);
-                }
+                state.setInteger("Index", i);
+                threads[i].write(state);
                 states.appendTag(state);
             }
             tag.setTag("ScriptThreads", states);
@@ -302,8 +311,13 @@ public final class MachineController implements IMachineController {
         permanent.forEach((key, value) -> put(permanent, key, value, ModifierLedger.Layer.SCRIPT));
         rebuildUpgrades();
         NBTTagList states = tag.getTagList("ScriptThreads", 10);
-        for (int i = 0; i < tile.slots().size(); i++) {
-            thread(i).read(states.getCompoundTagAt(i));
+        for (int i = 0; i < states.tagCount(); i++) {
+            NBTTagCompound state = states.getCompoundTagAt(i);
+            if (state.getCompoundTag("Permanent").isEmpty()
+                    && state.getCompoundTag("Temporary").isEmpty()) continue;
+            if (!state.hasKey("Index", 3)) continue;
+            int index = state.getInteger("Index");
+            if (tile.ensureExecutionSlot(index)) thread(index).read(state);
         }
         if (tag.hasUniqueId("Owner")) {
             owner(tag.getUniqueId("Owner"), tag.getString("OwnerName"));

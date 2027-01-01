@@ -28,12 +28,28 @@ public class GuiFactoryControllerTest {
     }
 
     @Test
+    public void redstoneGridSelectsOffThroughFifteenAndIgnoresGaps() {
+        for (int level = 0; level < 16; level++) {
+            int x = (level % 4) * 32;
+            int y = (level / 4) * 18;
+            assertEquals(level, GuiControllerModeSelector.redstoneLevelAt(x + 16, y + 9));
+            assertEquals(-1, GuiControllerModeSelector.redstoneLevelAt(x + 31, y + 9));
+            assertEquals(-1, GuiControllerModeSelector.redstoneLevelAt(x + 16, y + 17));
+        }
+        assertEquals(-1, GuiControllerModeSelector.redstoneLevelAt(-1, 0));
+        assertEquals(-1, GuiControllerModeSelector.redstoneLevelAt(0, -1));
+        assertEquals(-1, GuiControllerModeSelector.redstoneLevelAt(128, 0));
+        assertEquals(-1, GuiControllerModeSelector.redstoneLevelAt(0, 72));
+    }
+
+    @Test
     public void hidesIdleOrdinarySlotsAndKeepsCoreAndActiveSlotsOrdered() throws Exception {
         try (ControllerFixture f = new ControllerFixture(1, 8, 6)) {
             TileController idleOnly = f.attach(0, new ControllerFixture.Driver());
             f.form();
             ControllerDiagnosticModel idleDiag = ControllerDiagnosticModel.capture(idleOnly);
-            assertEquals(8, idleDiag.slotEntries.size());
+            assertEquals(8, idleDiag.ordinarySlots);
+            assertTrue(idleDiag.slotEntries.isEmpty());
             List<ControllerDiagnosticModel.SlotEntry> idleCards = GuiFactoryController.visibleCards(idleDiag);
             assertTrue(idleCards.isEmpty());
             assertEquals(0, GuiFactoryController.maxScrollFor(idleCards));
@@ -62,7 +78,8 @@ public class GuiFactoryControllerTest {
             f.form();
 
             ControllerDiagnosticModel beforeStart = ControllerDiagnosticModel.capture(tile);
-            assertEquals(10, beforeStart.slotEntries.size());
+            assertEquals(8, beforeStart.ordinarySlots);
+            assertEquals(2, beforeStart.slotEntries.size());
             List<ControllerDiagnosticModel.SlotEntry> coreOnly = GuiFactoryController.visibleCards(beforeStart);
             assertEquals(2, coreOnly.size());
             assertEquals("core.a", coreOnly.get(0).threadName);

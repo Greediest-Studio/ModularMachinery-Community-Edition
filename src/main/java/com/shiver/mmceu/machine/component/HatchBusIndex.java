@@ -8,6 +8,7 @@ import com.shiver.mmceu.api.machine.SearchVersionSnapshot.HatchVersions;
 import com.shiver.mmceu.api.resource.ResourceHandler;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.structure.FunctionalSlot;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.TileHatch;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
@@ -15,6 +16,7 @@ import com.shiver.mmceu.hatch.behavior.MaintenanceBehavior;
 import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelEqualizerBehavior;
+import com.shiver.mmceu.hatch.behavior.ProcessingBehavior;
 import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
 import com.shiver.mmceu.hatch.behavior.UpgradeBehavior;
 import com.shiver.mmceu.structure.spec.MachineBehaviorSpec;
@@ -25,6 +27,32 @@ import java.util.List;
 import java.util.Map;
 
 public final class HatchBusIndex {
+    private final int[] threads = new int[6];
+
+    public int capacity(int normal, int custom) {
+        var p = MMCEUConfig.current.processing;
+        return ProcessingBehavior.capacity(
+                normal, custom, ProcessingBehavior.threadMultiplier(threads, p.threads, p.stackThreads));
+    }
+
+    public void applyOverclocks(ModifierLedger ledger) {
+        var p = MMCEUConfig.current.processing;
+        Map<Long, ModifierLedger.Factor> selected = new LinkedHashMap<>();
+        int highest = -1;
+        for (var entry : bindings.entrySet()) {
+            ProcessingBehavior processing = entry.getValue().tile.behavior(ProcessingBehavior.class);
+            if (processing == null || !processing.overclock) continue;
+            int tier = processing.tier;
+            if (!p.stackOverclocks) {
+                if (tier <= highest) continue;
+                selected.clear();
+                highest = tier;
+            }
+            selected.put(entry.getKey(), ModifierLedger.Factor.overclock(p.duration[tier], p.energy[tier]));
+        }
+        ledger.replaceOverclocks(selected);
+    }
+
     private static final int ROLES = HatchRole.values().length;
     private final ResourceTypeRegistry registry;
     private final Runnable wakeup;
@@ -168,11 +196,13 @@ public final class HatchBusIndex {
     }
 
     public void clear() {
+        cyclePositions.clear();
         routingVersion++;
         for (Binding binding : live) {
             binding.tile.unsubscribe(binding);
         }
         bindings.clear();
+        java.util.Arrays.fill(threads, 0);
         maintenance = null;
         maintenanceCount = 0;
         setExhaustRunning(false);
@@ -191,9 +221,18 @@ public final class HatchBusIndex {
         isolatedProviders = Collections.emptyList();
     }
 
-    private static <H> void collect(TileHatch tile, ResourceType<?, ?, H> type, List<Object> values) {
+    private final Map<Object, net.minecraft.util.math.BlockPos> cyclePositions = new java.util.IdentityHashMap<>();
+
+    public net.minecraft.util.math.BlockPos cyclePosition(Object handler) {
+        return cyclePositions.get(handler);
+    }
+
+    private <H> void collect(TileHatch tile, ResourceType<?, ?, H> type, List<Object> values) {
         List<H> handlers = new ArrayList<>();
         tile.collectResourceHandlers(type, handlers);
+        if (tile.behavior(com.shiver.mmceu.hatch.behavior.SelfCycleBehavior.class) != null) {
+            for (H handler : handlers) cyclePositions.put(handler, tile.getPos());
+        }
         values.addAll(handlers);
     }
 
@@ -222,6 +261,7 @@ public final class HatchBusIndex {
     }
 
     private void rebuildBuckets() {
+        cyclePositions.clear();
         routingVersion++;
         mainThread = false;
         offsets = new int[registry.size() * ROLES + 1];
@@ -266,6 +306,7 @@ public final class HatchBusIndex {
         }
         buckets = result.toArray(new Bucket[0]);
         boolean wasRunning = exhaustRunning;
+        java.util.Arrays.fill(threads, 0);
         maintenance = null;
         maintenanceCount = 0;
         setExhaustRunning(false);
@@ -278,6 +319,8 @@ public final class HatchBusIndex {
         List<TileHatch> smartTiles = new ArrayList<>();
         List<IsolatedProviderEntry> isolated = new ArrayList<>();
         for (Binding binding : live) {
+            ProcessingBehavior processing = binding.tile.behavior(ProcessingBehavior.class);
+            if (processing != null && !processing.overclock) threads[processing.tier]++;
             var service = binding.tile.behavior(MaintenanceBehavior.class);
             if (service != null && service != maintenance) {
                 maintenance = service;

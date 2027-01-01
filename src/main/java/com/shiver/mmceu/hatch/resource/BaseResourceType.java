@@ -49,6 +49,10 @@ public abstract class BaseResourceType<K, S, H> implements ResourceType<K, S, H>
         }
     }
 
+    public final long insertPartial(S stack, List<H> handlers, TransactionLog tx) {
+        return plan(stack, amount(stack), handlers, true, tx);
+    }
+
     private long plan(S stack, long target, List<H> handlers, boolean output, TransactionLog tx) {
         long left = target;
         for (int i = 0; i < handlers.size() && left > 0; i++) {

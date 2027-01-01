@@ -13,7 +13,6 @@ import com.shiver.mmceu.core.registry.RegistrySnapshot;
 import com.shiver.mmceu.core.registry.ReloadPolicy;
 import com.shiver.mmceu.machine.RecipeDriver;
 import com.shiver.mmceu.machine.TileController;
-import com.shiver.mmceu.machine.component.ExecutionSlotPool;
 import com.shiver.mmceu.machine.component.ExecutionSlotPool.TickCost;
 import com.shiver.mmceu.machine.component.ModifierLedger;
 import com.shiver.mmceu.machine.component.ModifierLedger.ResolvedModifiers;
@@ -247,8 +246,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
 
     protected static int availableParallelism(TileController tile, int slot) {
         MachineBehaviorSpec spec = tile.structure().definition.behavior;
-        return ExecutionSlotPool.availableParallelism(
-                tile.slots(),
+        return tile.availableParallelism(
                 tile.hatches().effectiveParallelLimit(spec),
                 slot,
                 spec.evenParallelismDistribution || tile.hatches().hasParallelEqualizer());
@@ -459,28 +457,18 @@ public class CompiledRecipeDriver implements RecipeDriver {
         }
         if (match == null) {
             java.util.List<com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot> slots = tile.slots();
+            java.util.Set<String> attempted = new java.util.HashSet<>();
+            attempted.add(q.threadName);
+            for (int i = 0; i < result.slotIndex; i++) {
+                var earlier = slots.get(i);
+                if (!earlier.active()) attempted.add(earlier.threadName());
+            }
             for (int i = result.slotIndex + 1; i < slots.size(); i++) {
-                com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot other = slots.get(i);
-                if (other.active()) {
-                    continue;
-                }
-                String candidateThread = other.threadName();
-                if (noInputs && candidateThread.equals(q.threadName) && extraCandidates(i) != null) {
-                    tile.continueThreadSearch(i);
-                    break;
-                }
-                if (candidateThread.equals(q.threadName) || !book.hasRecipeForThread(candidateThread)) {
-                    continue;
-                }
-                boolean alreadyTried = false;
-                for (int prev = 0; prev < result.slotIndex; prev++) {
-                    com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot earlier = slots.get(prev);
-                    if (!earlier.active() && earlier.threadName().equals(candidateThread)) {
-                        alreadyTried = true;
-                        break;
-                    }
-                }
-                if (!alreadyTried) {
+                var other = slots.get(i);
+                if (other.active()) continue;
+                String thread = other.threadName();
+                if (noInputs && thread.equals(q.threadName) && extraCandidates(i) != null
+                        || attempted.add(thread) && book.hasRecipeForThread(thread)) {
                     tile.continueThreadSearch(i);
                     break;
                 }

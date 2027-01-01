@@ -10,6 +10,7 @@ import com.shiver.mmceu.api.recipe.RecipeRequirement;
 import com.shiver.mmceu.api.recipe.RecipeStack;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.resource.TransactionLog;
+import com.shiver.mmceu.hatch.resource.CycleResource;
 import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
 import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
 import com.shiver.mmceu.hatch.resource.ItemRequirementStack;
@@ -76,11 +77,7 @@ public final class RecipeDiagnosticProbe {
         if (failure != null) {
             return new Result(failure);
         }
-        for (var slot : tile.slots()) {
-            if (slot.active()) {
-                return Result.EMPTY;
-            }
-        }
+        if (tile.nextActiveSlot(0) >= 0) return Result.EMPTY;
         if (tile.driver() instanceof CompiledRecipeDriver driver) {
             return driver.inspect(tile);
         }
@@ -227,9 +224,7 @@ public final class RecipeDiagnosticProbe {
         if (!recipe.threadName.isEmpty()) {
             boolean found = recipe.threadName.equals(q.threadName);
             if (q.machine instanceof TileController tile) {
-                for (var slot : tile.slots()) {
-                    found |= recipe.threadName.equals(slot.threadName());
-                }
+                found |= tile.structure().definition.meta.coreThreads.contains(recipe.threadName);
             }
             c.check(found, Reason.THREAD, recipe.threadName);
         }
@@ -254,7 +249,8 @@ public final class RecipeDiagnosticProbe {
         RecipeCheck check = new RecipeCheck(q, scope);
         check.base = recipe;
         CompiledRecipe adjusted = check.adjusted();
-        double rate = durationMultiplier(adjusted, duration(adjusted, q.modifiers, check));
+        long ticks = duration(adjusted, q.modifiers, check);
+        double rate = durationMultiplier(adjusted, ticks);
         for (int i = 0; i < adjusted.inputCount(); i++) {
             bucket(
                     c,
@@ -262,17 +258,24 @@ public final class RecipeDiagnosticProbe {
                     scope,
                     factor(q.modifiers, check, adjusted.input(i).ordinal, true),
                     rate,
-                    true);
+                    true,
+                    q.modifiers.tickEnergy);
         }
         if (!q.ignoreOverflow) {
+            boolean routed = false;
+            if (mayRecycle(adjusted, scope)) {
+                if (adjusted.hasAdvancedInputs) check.items = AdvancedInputs.previewInputs(adjusted, scope, check);
+                routed = new RecipeExecution(new Match(adjusted, 1, scope, q, check, ticks, rate), true).fitsCycle();
+            }
             for (int i = 0; i < adjusted.outputCount(); i++) {
                 bucket(
                         c,
                         adjusted.output(i),
                         scope,
-                        factor(q.modifiers, check, adjusted.output(i).ordinal, false),
+                        routed ? 0 : factor(q.modifiers, check, adjusted.output(i).ordinal, false),
                         rate,
-                        false);
+                        false,
+                        1);
             }
         }
         if (failed && post) {
@@ -287,11 +290,13 @@ public final class RecipeDiagnosticProbe {
             RecipeInventory.Scope scope,
             double factor,
             double rate,
-            boolean input) {
+            boolean input,
+            double tickEnergy) {
         boolean[] items = input && b.type instanceof ItemResourceType && factor > 0
                 ? AdvancedInputs.preview(b, scope, factor)
                 : null;
         TransactionLog tx = new TransactionLog();
+        TransactionLog ticking = null;
         try {
             for (int i = 0; i < b.size(); i++) {
                 RecipeRequirement line = b.get(i);
@@ -300,22 +305,29 @@ public final class RecipeDiagnosticProbe {
                         || line.stack instanceof ItemRequirementStack item && item.optional()) {
                     continue;
                 }
-                boolean ok = factor <= 0;
+                double effective = tickFactor(line, factor, tickEnergy);
+                boolean ok = effective <= 0;
                 if (!ok && items != null) {
                     ok = items[i];
                 } else if (!ok) {
                     ResourceType type = b.type;
-                    Object value = scaled(line, factor, rate);
+                    Object value = scaled(line, effective, rate);
+                    if (input && line.perTick && type instanceof CycleResource && ticking == null)
+                        ticking = new TransactionLog();
+                    TransactionLog phase = input && line.perTick && ticking != null ? ticking : tx;
                     List handlers = scope.handlers(b.ordinal, input, line.selectorTag);
-                    ok = input ? type.reserveInput(value, 1, handlers, tx) : type.reserveOutput(value, 1, handlers, tx);
+                    ok = input
+                            ? type.reserveInput(value, 1, handlers, phase)
+                            : type.reserveOutput(value, 1, handlers, tx);
                     if (!ok) {
-                        tx.clear();
+                        phase.clear();
                     }
                 }
-                c.check(ok, input ? kind(line) : Reason.OUTPUT, ok ? "" : describe(line));
+                c.check(ok, input ? kind(line) : Reason.OUTPUT, ok ? "" : describe(line, effective, rate));
             }
         } finally {
             tx.clear();
+            if (ticking != null) ticking.clear();
         }
     }
 
@@ -332,7 +344,7 @@ public final class RecipeDiagnosticProbe {
         return "gas".equals(line.type.id().getPath()) ? Reason.GAS : Reason.MAGIC;
     }
 
-    private static String describe(RecipeRequirement<?, ?, ?> line) {
+    private static String describe(RecipeRequirement<?, ?, ?> line, double factor, double rate) {
         if (line.stack instanceof ItemRequirementStack s) {
             if (s.item() != null) {
                 return itemStack(s).getTranslationKey() + ".name";
@@ -353,7 +365,7 @@ public final class RecipeDiagnosticProbe {
             return s.fluid().getUnlocalizedName();
         }
         if (line.stack instanceof EnergyRequirementStack s) {
-            return s.amount() + (line.perTick ? " FE/t" : " FE");
+            return amount(line, factor, rate) + (line.perTick ? " FE/t" : " FE");
         }
         if (line.stack instanceof RecipeStack<?> s && !s.diagnosticName().isEmpty()) {
             return s.diagnosticName();

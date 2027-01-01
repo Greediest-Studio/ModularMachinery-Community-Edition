@@ -502,10 +502,10 @@ public class TileControllerIntegrationTest {
             assertFalse(loaded.slots().get(0).active());
             assertTrue(loaded.slots().get(1).active());
             assertEquals(ControllerFixture.RECIPE, loaded.slots().get(1).recipeId());
-            assertFalse(loaded.writeToNBT(new NBTTagCompound())
-                    .getTagList("Slots", 10)
-                    .getCompoundTagAt(0)
-                    .hasKey("Recipe"));
+            var stored = loaded.writeToNBT(new NBTTagCompound()).getTagList("Slots", 10);
+            assertEquals(1, stored.tagCount());
+            assertEquals(1, stored.getCompoundTagAt(0).getInteger("Index"));
+            assertTrue(stored.getCompoundTagAt(0).hasKey("Recipe"));
         }
     }
 

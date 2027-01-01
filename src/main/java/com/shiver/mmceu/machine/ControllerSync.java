@@ -132,6 +132,7 @@ public abstract class ControllerSync extends TileEntity {
                     || "z".equals(key)
                     || "id".equals(key)
                     || "OwnerUUID".equals(key)
+                    || "ShutdownThreshold".equals(key)
                     || "OwnerPlayer".equals(key)) {
                 continue;
             }
@@ -227,7 +228,7 @@ public abstract class ControllerSync extends TileEntity {
         tag.setInteger("Facing", tile.facing().getHorizontalIndex());
         tag.setInteger("Color", tile.color());
         tile.modes().write(tag);
-        tag.setBoolean("Running", tile.slots().stream().anyMatch(slot -> slot.active()));
+        tag.setBoolean("Running", tile.nextActiveSlot(0) >= 0);
         tile.structure().write(tag);
         writeVisual(tag);
         return tag;

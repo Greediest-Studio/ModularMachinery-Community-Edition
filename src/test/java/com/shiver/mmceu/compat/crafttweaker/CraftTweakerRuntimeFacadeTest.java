@@ -1121,4 +1121,28 @@ public class CraftTweakerRuntimeFacadeTest {
             seen.clear();
         }
     }
+
+    @Test
+    public void extraThreadsKeepExistingWrappersAndSparseFactorsAcrossGrowthAndReload() {
+        attach(1, 1, false);
+        var first = controller.thread(0);
+        first.addPermanentModifier("existing", factor("modularmachinery:item", .5f));
+        controller.setExtraThreadCount(10000);
+        controller.setExtraThreadCount(10000);
+        assertSame(first, controller.thread(0));
+        var machine = controller.getController();
+        assertEquals(10000, machine.extraExecutionSlots());
+        assertTrue(machine.slots().size() < 10000);
+        assertTrue(machine.ensureExecutionSlot(6000));
+        assertSame(first, controller.thread(0));
+        controller.thread(6000).addPermanentModifier("high", factor("modularmachinery:item", .25f));
+        var nbt = new net.minecraft.nbt.NBTTagCompound();
+        controller.write(nbt);
+        assertEquals(2, nbt.getTagList("ScriptThreads", 10).tagCount());
+        controller.setExtraThreadCount(0);
+        controller.read(nbt);
+        assertTrue(controller.thread(0).hasPermanentModifier("existing"));
+        assertTrue(controller.thread(6000).hasPermanentModifier("high"));
+        assertFalse(controller.hasThreadFactors(5999));
+    }
 }

@@ -61,22 +61,24 @@ public class BlockHatch extends BlockHorizontal implements com.shiver.mmceu.api.
     public BlockHatch(HatchSpec spec) {
         super(Material.IRON);
         this.spec = spec;
+        if (spec.cutoutHollow()) fullBlock = false;
         if (spec.translucent()) {
             fullBlock = false;
             translucent = true;
             setLightOpacity(0);
         }
         ResourceLocation id = NamespaceAliases.normalize(spec.id());
-        comparatorEnabled = !id.getPath().startsWith("me_")
+        comparatorEnabled = spec.comparator()
+                && !id.getPath().startsWith("me_")
                 && spec.role() != HatchRole.CONTROL
                 && (spec.resource() == BuiltinResources.ITEM
                         || spec.resource() == BuiltinResources.FLUID
                         || spec.resource() == BuiltinResources.ENERGY);
         setRegistryName(id);
         setTranslationKey(id.getNamespace() + "." + id.getPath());
-        setHardness(3.0F);
+        setHardness(spec.hardness());
         setSoundType(SoundType.METAL);
-        setResistance(10.0F * 5 / 3);
+        setResistance(spec.resistance());
         setHarvestLevel("pickaxe", 1);
         setDefaultState(blockState.getBaseState().withProperty(facingProperty(), EnumFacing.NORTH));
     }
@@ -143,12 +145,12 @@ public class BlockHatch extends BlockHorizontal implements com.shiver.mmceu.api.
     @Override
     public boolean isOpaqueCube(IBlockState state) {
         // The Block constructor queries opacity before the spec is assigned.
-        return spec == null || !spec.translucent();
+        return spec == null || !(spec.translucent() || spec.cutoutHollow());
     }
 
     @Override
     public boolean isFullCube(IBlockState state) {
-        return spec == null || !spec.translucent();
+        return spec == null || !(spec.translucent() || spec.cutoutHollow());
     }
 
     @Override

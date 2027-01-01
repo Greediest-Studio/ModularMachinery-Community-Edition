@@ -2,6 +2,7 @@ package com.shiver.mmceu.hatch.storage;
 
 import com.shiver.mmceu.api.hatch.ChangeSource;
 import com.shiver.mmceu.api.resource.ResourceHandler;
+import com.shiver.mmceu.api.resource.TransactionLog;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
@@ -33,6 +34,38 @@ public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, C
     private final boolean oneFluidOneSlot;
     private long revision;
     private BooleanSupplier fillGuard;
+
+    @FunctionalInterface
+    public interface TankGuard {
+        boolean test(int slot, Fluid resource, @Nullable TransactionLog tx);
+    }
+
+    private TransactionLog transaction;
+    private TankGuard tankGuard;
+
+    public void setTankGuard(TankGuard guard) {
+        tankGuard = guard;
+    }
+
+    public int fillTank(int slot, FluidStack stack, boolean execute) {
+        if (stack == null
+                || stack.amount <= 0
+                || !canAcceptMutuallyExclusive()
+                || tankGuard != null && !tankGuard.test(slot, stack.getFluid(), transaction)) return 0;
+        FluidStack current = tanks[slot];
+        if (current != null && !current.isFluidEqual(stack)) return 0;
+        if (oneFluidOneSlot && current == null) {
+            for (FluidStack other : tanks) if (other != null && other.getFluid() == stack.getFluid()) return 0;
+        }
+        int old = current == null ? 0 : current.amount;
+        int moved = Math.min(capacities[slot] - old, stack.amount);
+        if (execute && moved > 0) {
+            tanks[slot] = new FluidStack(stack, old + moved);
+            changed();
+        }
+        return moved;
+    }
+
     private Object exclusiveLock;
 
     public void setFillGuard(@Nullable BooleanSupplier guard) {
@@ -95,12 +128,19 @@ public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, C
         }
         capacities = source.capacities;
         oneFluidOneSlot = source.oneFluidOneSlot;
+        tankGuard = source.tankGuard;
         fillGuard = source.fillGuard;
         exclusiveLock = source.exclusiveLock;
     }
 
     public FlatFluidStorage fork() {
-        return new FlatFluidStorage(this);
+        return fork(null);
+    }
+
+    public FlatFluidStorage fork(@Nullable TransactionLog tx) {
+        FlatFluidStorage copy = new FlatFluidStorage(this);
+        copy.transaction = tx;
+        return copy;
     }
 
     public void restoreContents(FluidStack[] contents) {
@@ -218,7 +258,7 @@ public final class FlatFluidStorage implements IFluidHandler, ResourceHandler, C
             }
         }
         for (int i = 0; i < tanks.length && remaining > 0; i++) {
-            if (tanks[i] != null) {
+            if (tanks[i] != null || tankGuard != null && !tankGuard.test(i, resource.getFluid(), transaction)) {
                 continue;
             }
             int added = Math.min(capacities[i], remaining);

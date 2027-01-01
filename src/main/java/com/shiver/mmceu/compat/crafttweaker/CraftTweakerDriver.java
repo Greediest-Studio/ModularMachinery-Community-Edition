@@ -163,7 +163,7 @@ public final class CraftTweakerDriver extends CompiledRecipeDriver {
                 checks[i >>> 6] |= 1L << i;
             }
         }
-        if (!controller.thread(slot).hasFactors()) {
+        if (!controller.hasThreadFactors(slot)) {
             return checks;
         }
         if (allCandidates == null) {

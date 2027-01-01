@@ -25,7 +25,8 @@ public final class RuntimeProgressSection implements ITopSectionProvider {
         TopLineSink box = out.box();
         boolean running = false;
         boolean blocked = tile.state() == MachineState.OUTPUT_BLOCKED;
-        for (Slot slot : tile.slots()) {
+        for (int slotIndex = tile.nextActiveSlot(0); slotIndex >= 0; slotIndex = tile.nextActiveSlot(slotIndex + 1)) {
+            var slot = tile.slots().get(slotIndex);
             running |= slot.active();
             blocked |= slot.state() == SlotState.OUTPUT_BLOCKED;
         }

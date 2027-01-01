@@ -291,6 +291,10 @@ public final class HatchContainer extends PanelContainer {
         return original;
     }
 
+    void changeText(EntityPlayerMP player, int index, String text) {
+        hatch.handleGuiAction(player, HatchGuiAction.setText(index, text));
+    }
+
     void changeText(int index, String text) {
         hatch.handleGuiAction(null, HatchGuiAction.setText(index, text));
     }
@@ -318,7 +322,7 @@ public final class HatchContainer extends PanelContainer {
                     hatch.handleGuiAction(player, HatchGuiAction.tankScroll(index, amount));
                 }
             }
-            case TANK_INTERACT -> hatch.handleGuiAction(player, HatchGuiAction.tankInteract());
+            case TANK_INTERACT -> hatch.handleGuiAction(player, HatchGuiAction.tankInteract(index));
             case SET_PARALLEL -> hatch.handleGuiAction(player, HatchGuiAction.setParallel(amount));
             case SET_GROUP_ID -> hatch.handleGuiAction(player, HatchGuiAction.setGroupId(amount));
             case SET_GROUP_ISOLATED -> hatch.handleGuiAction(player, HatchGuiAction.setGroupIsolated(amount != 0));

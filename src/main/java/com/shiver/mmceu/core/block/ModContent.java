@@ -34,6 +34,7 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
 
 public final class ModContent {
     public static final MMCEUCreativeTab TAB = new MMCEUCreativeTab();
+    public static final BlockMachineGlass MACHINE_GLASS = new BlockMachineGlass();
     public static final BlockCasing CASING = new BlockCasing();
     public static final BlockControllerBase CONTROLLER = new BlockControllerBase();
     private static final List<BlockController> dedicatedControllers = new ArrayList<>();
@@ -187,7 +188,9 @@ public final class ModContent {
         if (net.minecraftforge.fml.common.Loader.isModLoaded("crafttweaker")) {
             com.shiver.mmceu.compat.crafttweaker.builder.ScriptBuilders.syncPreInitBlocks();
         }
-        event.getRegistry().registerAll(CASING.setCreativeTab(TAB), CONTROLLER.setCreativeTab(TAB));
+        event.getRegistry()
+                .registerAll(
+                        CASING.setCreativeTab(TAB), MACHINE_GLASS.setCreativeTab(TAB), CONTROLLER.setCreativeTab(TAB));
         for (BlockController dedicated : DEDICATED_CONTROLLERS) {
             event.getRegistry().register(dedicated.setCreativeTab(TAB));
         }
@@ -226,6 +229,7 @@ public final class ModContent {
                                                 .getName();
                             }
                         }.setHasSubtypes(true).setRegistryName(CASING.getRegistryName()));
+        event.getRegistry().register(new ItemBlock(MACHINE_GLASS).setRegistryName(MACHINE_GLASS.getRegistryName()));
         event.getRegistry().register(new ItemBlock(CONTROLLER).setRegistryName(CONTROLLER.getRegistryName()));
         for (BlockController dedicated : DEDICATED_CONTROLLERS) {
             event.getRegistry()

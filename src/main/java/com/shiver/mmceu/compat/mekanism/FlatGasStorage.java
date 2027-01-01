@@ -3,6 +3,7 @@ package com.shiver.mmceu.compat.mekanism;
 import com.shiver.mmceu.MMCEUMod;
 import com.shiver.mmceu.api.hatch.ChangeSource;
 import com.shiver.mmceu.api.resource.ResourceHandler;
+import com.shiver.mmceu.api.resource.TransactionLog;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import javax.annotation.Nullable;
@@ -21,6 +22,32 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
     private long revision;
     private Runnable listener;
     private BooleanSupplier fillGuard;
+
+    @FunctionalInterface
+    public interface TankGuard {
+        boolean test(int slot, Gas resource, @Nullable TransactionLog tx);
+    }
+
+    private TransactionLog transaction;
+    private TankGuard tankGuard;
+
+    public void setTankGuard(TankGuard guard) {
+        tankGuard = guard;
+    }
+
+    public int fillTank(int slot, Gas gas, int requested) {
+        if (requested <= 0 || tankGuard != null && !tankGuard.test(slot, gas, transaction)) return 0;
+        GasStack stack = tanks[slot];
+        if (stack != null && stack.getGas() != gas || stack == null && oneGasOneSlot && stored(gas) > 0) return 0;
+        int old = stack == null ? 0 : stack.amount;
+        int moved = Math.min(capacity - old, requested);
+        if (moved > 0) {
+            tanks[slot] = new GasStack(gas, old + moved);
+            changed();
+        }
+        return moved;
+    }
+
     private Object exclusiveLock;
 
     public void setFillGuard(@Nullable BooleanSupplier guard) {
@@ -100,6 +127,18 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
         return tanks[slot] == null ? null : tanks[slot].copy();
     }
 
+    Gas gasAt(int slot) {
+        return tanks[slot] == null ? null : tanks[slot].getGas();
+    }
+
+    int amountAt(int slot) {
+        return tanks[slot] == null ? 0 : tanks[slot].amount;
+    }
+
+    boolean isOneGasOneSlot() {
+        return oneGasOneSlot;
+    }
+
     public long stored(Gas gas) {
         long amount = 0;
         for (GasStack stack : tanks) {
@@ -139,6 +178,7 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
                 if (pass == 0 ? stack == null || stack.getGas() != gas : stack != null) {
                     continue;
                 }
+                if (fill && tankGuard != null && !tankGuard.test(i, gas, transaction)) continue;
                 int old = stack == null ? 0 : stack.amount;
                 int moved = (int) Math.min(left, fill ? capacity - old : old);
                 if (execute && moved > 0) {
@@ -158,8 +198,14 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
     }
 
     public FlatGasStorage fork() {
+        return fork(null);
+    }
+
+    FlatGasStorage fork(TransactionLog tx) {
         FlatGasStorage copy = new FlatGasStorage(tanks.length, capacity, oneGasOneSlot);
         System.arraycopy(tanks, 0, copy.tanks, 0, tanks.length);
+        copy.tankGuard = tankGuard;
+        copy.transaction = tx;
         copy.fillGuard = fillGuard;
         copy.exclusiveLock = exclusiveLock;
         return copy;
@@ -214,6 +260,7 @@ public final class FlatGasStorage implements ResourceHandler, ResourceHandler.Ga
             if (stack == null
                     || stack.getGas() == null
                     || stack.amount <= 0
+                    || (tankGuard != null && !tankGuard.test(slot, stack.getGas(), transaction))
                     || (oneGasOneSlot && restored.stored(stack.getGas()) > 0)) {
                 MMCEUMod.LOG.warn("Skipping invalid or duplicate gas in tank {}", slot);
                 continue;

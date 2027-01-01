@@ -21,7 +21,7 @@ public final class RFEnergyBridge implements IEnergyReceiver, IEnergyProvider {
 
     @Nullable
     public static RFEnergyBridge forHatch(TileHatch hatch) {
-        if (hatch == null || hatch.isInvalid()) {
+        if (hatch == null || hatch.isInvalid() || !hatch.spec().externalEnergy()) {
             return null;
         }
         LongEnergyStorage storage = hatch.findStorageHandler(LongEnergyStorage.class);

@@ -112,7 +112,8 @@ public class ControllerDiagnosticModelTest {
             assertEquals(Arrays.asList("heat=3", "power=2"), decoded.diagnostic.selectedModes);
             assertEquals(7, decoded.diagnostic.maxParallelism);
             assertEquals("core.smelter", decoded.diagnostic.slotEntries.get(0).threadName);
-            assertEquals("", decoded.diagnostic.slotEntries.get(1).threadName);
+            assertEquals(2, decoded.diagnostic.ordinarySlots);
+            assertEquals(1, decoded.diagnostic.slotEntries.size());
             assertFalse(decoded.diagnostic.slotEntries.get(0).active);
             assertEquals(ControllerDiagnosticModel.capture(tile).slotEntries, decoded.diagnostic.slotEntries);
         }
@@ -133,7 +134,13 @@ public class ControllerDiagnosticModelTest {
                 tile.metrics().recordActive(i * 1000L);
             }
             for (ModifierLedger.Layer layer : ModifierLedger.Layer.values()) {
-                tile.modifiers().set(layer, 42, new ModifierLedger.Factor(0, .5, 2, 1));
+                tile.modifiers()
+                        .set(
+                                layer,
+                                42,
+                                layer == ModifierLedger.Layer.OVERCLOCK
+                                        ? ModifierLedger.Factor.overclock(.5, 4)
+                                        : new ModifierLedger.Factor(0, .5, 2, 1));
             }
             StructureDiagnostic.Builder faults = new StructureDiagnostic.Builder();
             faults.add(-17, 77, 403, StructureDiagnostic.FaultKind.WRONG_STATE, "stone");
@@ -164,17 +171,21 @@ public class ControllerDiagnosticModelTest {
             assertEquals(50.5, data.avgMicros, .001);
             assertEquals(95, data.p95Micros, .001);
             assertEquals(99, data.p99Micros, .001);
-            assertEquals(3, data.modifierEntries.size());
+            assertEquals(4, data.modifierEntries.size());
+            assertEquals(4, data.modifierEntries.get(3).tickEnergy, 0);
             for (ModifierLedger.Layer layer : ModifierLedger.Layer.values()) {
                 assertTrue(data.modifierEntries.stream().anyMatch(e -> e.layer == layer && e.sourceKey == 42L));
             }
-            assertEquals(4, data.slotEntries.size());
+            assertEquals(4, data.ordinarySlots);
+            assertTrue(data.slotEntries.isEmpty());
             assertEquals(Collections.singletonList("first"), data.selectedModes);
             ControllerDiagnosticModel.Translator echo =
                     (k, a) -> a.length == 0 ? k : k + ":" + java.util.Arrays.toString(a);
             assertFalse(data.rows(0, echo).isEmpty());
+            assertTrue(data.rows(1, echo).stream()
+                    .anyMatch(s -> s.contains("gui.diagnostic.modifier.overclock") && s.contains("4.0")));
             assertTrue(data.rows(1, echo).stream().anyMatch(s -> s.contains("gui.diagnostic.modifier.entry")));
-            assertTrue(data.rows(2, echo).stream().anyMatch(s -> s.contains("gui.diagnostic.slot.idle")));
+            assertFalse(data.rows(2, echo).stream().anyMatch(s -> s.contains("gui.diagnostic.slot.idle")));
             ControllerFixture.Driver autoDriver = new ControllerFixture.Driver();
             autoDriver.automatic = true;
             try (ControllerFixture activeFix = new ControllerFixture(1, 2, 6)) {
@@ -247,6 +258,62 @@ public class ControllerDiagnosticModelTest {
                 assertTrue("Duplicate bottleneck key for " + r + ": " + key, seenKeys.add(key));
             }
             assertEquals(reasons.length, seenKeys.size());
+        }
+    }
+
+    @Test
+    public void sparseHighSlotAndLargeActiveListRoundTripWithoutTruncation() {
+        try (var f = new ControllerFixture(1, 1, 6)) {
+            var tile = new TileController(f.definition, EnumFacing.NORTH, f.types, new ControllerFixture.Driver());
+            var saved = tile.writeToNBT(new net.minecraft.nbt.NBTTagCompound());
+            saved.setInteger("BaseSlots", 10000);
+            var entries = new net.minecraft.nbt.NBTTagList();
+            saved.setTag("Slots", entries);
+            var job = new net.minecraft.nbt.NBTTagCompound();
+            job.setString("Recipe", ControllerFixture.RECIPE.toString());
+            job.setString("State", "ACTIVE_TICK");
+            job.setInteger("Parallel", 2);
+            job.setLong("Duration", 200);
+            job.setLong("Elapsed", 3);
+            job.setInteger("Index", 8191);
+            entries.appendTag(job);
+            tile.readFromNBT(saved);
+            assertEquals(8191, tile.nextActiveSlot(0));
+            assertEquals(8192, tile.slots().size());
+            var sparse = tile.writeToNBT(new net.minecraft.nbt.NBTTagCompound()).getTagList("Slots", 10);
+            assertEquals(1, sparse.tagCount());
+            assertEquals(8191, sparse.getCompoundTagAt(0).getInteger("Index"));
+            var decoded = roundTrip(tile);
+            assertEquals(10000, decoded.ordinarySlots);
+            assertEquals(1, decoded.slotEntries.size());
+            assertEquals(8191, decoded.slotEntries.get(0).slotIndex);
+            for (int i = 0; i < 4096; i++) {
+                var extra = job.copy();
+                extra.setInteger("Index", i);
+                entries.appendTag(extra);
+            }
+            tile.readFromNBT(saved);
+            decoded = roundTrip(tile);
+            assertEquals(4097, decoded.slotEntries.size());
+            assertEquals(8191, decoded.slotEntries.get(4096).slotIndex);
+            assertEquals(ControllerFixture.RECIPE, decoded.slotEntries.get(4096).recipeId);
+            assertEquals(4097, tile.activeSlotCount());
+            tile.slots().get(8191).abort();
+            assertEquals(4096, tile.activeSlotCount());
+            assertEquals(-1, tile.nextActiveSlot(4096));
+        }
+    }
+
+    private ControllerDiagnosticModel roundTrip(TileController tile) {
+        ByteBuf buffer = Unpooled.buffer();
+        try {
+            new PanelSnapshot(new PanelContainer(tile)).toBytes(buffer);
+            var packet = new PanelSnapshot();
+            packet.fromBytes(buffer);
+            assertEquals(0, buffer.readableBytes());
+            return packet.diagnostic;
+        } finally {
+            buffer.release();
         }
     }
 }

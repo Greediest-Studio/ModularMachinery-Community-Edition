@@ -123,18 +123,19 @@ public class HatchSpecAndTileSplitTest {
     public void allStandardFamiliesHaveDistinctCanonicalIdsAndPassiveTiles() {
         HatchRegistry registry = new HatchRegistry();
         BuiltinHatches.registerAll(registry);
-        assertEquals(69, registry.size());
-        assertEquals(23, registry.byRole(HatchRole.INPUT).size());
+        assertEquals(83, registry.size());
+        assertEquals(25, registry.byRole(HatchRole.INPUT).size());
         assertEquals(27, registry.byRole(HatchRole.OUTPUT).size());
-        assertEquals(19, registry.byRole(HatchRole.CONTROL).size());
-        assertEquals(2, registry.byTier(HatchTier.VACUUM).size());
+        assertEquals(31, registry.byRole(HatchRole.CONTROL).size());
+        assertEquals(3, registry.byTier(HatchTier.VACUUM).size());
         assertEquals(5, registry.byTier(HatchTier.ULTIMATE).size());
         int ticking = 0;
         for (HatchSpec spec : registry.all()) {
             assertSame(spec, registry.getById(spec.id()));
             TileHatch tile = create(spec);
             assertEquals(spec.requiresTick(), tile instanceof ITickable);
-            boolean expectedTick = spec.id().getPath().startsWith("item_output_")
+            boolean expectedTick = spec.id().getPath().equals("liquid_energizer_hatch_vacuum")
+                    || spec.id().getPath().startsWith("item_output_")
                     || spec.id().getPath().startsWith("item_input_")
                     || spec.id().getPath().startsWith("energy_output_")
                     || spec.id().getPath().startsWith("muffler_hatch_")
@@ -145,7 +146,7 @@ public class HatchSpecAndTileSplitTest {
             }
         }
         System.out.println("Built-in hatches static=" + (registry.size() - ticking) + " ticking=" + ticking);
-        assertEquals(27, ticking);
+        assertEquals(28, ticking);
         assertSame(registry.getById("item_input_big"), registry.getById("modularmachinery:item_input_big"));
         assertThrows(
                 IllegalStateException.class,

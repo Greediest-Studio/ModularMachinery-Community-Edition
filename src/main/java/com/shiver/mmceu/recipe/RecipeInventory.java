@@ -27,6 +27,7 @@ public final class RecipeInventory {
         final String tag;
         final Object handler;
         final boolean shared;
+        net.minecraft.util.math.BlockPos cyclePosition;
 
         Source(int ordinal, HatchRole role, String tag, int group, boolean shared, Object handler) {
             this.ordinal = ordinal;
@@ -100,15 +101,18 @@ public final class RecipeInventory {
                 }
             }
         }
+        for (Source source : builder.sources) source.cyclePosition = bus.cyclePosition(source.handler);
         return new RecipeInventory(registry, builder.sources, bus);
     }
 
     static final class Scope {
         final ResourceTypeRegistry registry;
         final int group, localInputTypes;
+        final List<Source> cycles;
+        private final IdentityHashMap<Object, Boolean> cycleHandlers;
         final ResourceLedgerView[] balances;
         final List<Source> sources;
-        private final List<Object>[] inputs, outputs;
+        private final List<Object>[] inputs, outputs, orderedInputs;
         private final Map<String, List<Object>>[] tagged;
         private final long[][] inputRevisions;
         private final ResourceLedgerView[] frozen;
@@ -133,6 +137,17 @@ public final class RecipeInventory {
             localCounts = shared == null ? null : new int[registry.size()];
             frozenShared = shared == null ? null : new ResourceLedgerView[registry.size()];
             this.group = group;
+            List<Source> ports = new ArrayList<>();
+            IdentityHashMap<Object, Boolean> distinct = null;
+            for (Source source : sources) {
+                if (source.cyclePosition == null || source.role != HatchRole.INPUT) continue;
+                if (distinct == null) distinct = new IdentityHashMap<>();
+                if (distinct.put(source.handler, Boolean.TRUE) == null) ports.add(source);
+            }
+            cycleHandlers = distinct;
+            cycles = ports.isEmpty() ? Collections.emptyList() : ports;
+            // Keep ledger sources local-first so frozen shared suffixes remain reusable.
+            // Only the list used for physical withdrawals is sorted by cycle priority.
             this.sources = sources;
             int mask = 0;
             boolean hasTags = false;
@@ -144,6 +159,7 @@ public final class RecipeInventory {
             }
             localInputTypes = mask;
             inputs = new List[registry.size()];
+            orderedInputs = cycles.isEmpty() ? inputs : new List[inputs.length];
             outputs = new List[inputs.length];
             tagged = hasTags ? new Map[inputs.length * 2] : null;
             balances = new ResourceLedgerView[inputs.length];
@@ -152,6 +168,7 @@ public final class RecipeInventory {
             for (int i = 0; i < inputs.length; i++) {
                 inputs[i] = indexHandlers(i, true);
                 outputs[i] = indexHandlers(i, false);
+                if (orderedInputs != inputs) orderedInputs[i] = prioritize(inputs[i]);
                 ResourceType type = registry.getByOrdinal(i);
                 int count = inputs[i].size();
                 if (shared != null) {
@@ -190,10 +207,47 @@ public final class RecipeInventory {
                 }
             }
             if (byTag != null) {
-                byTag.replaceAll((tag, handlers) -> Collections.unmodifiableList(handlers));
+                byTag.replaceAll((tag, handlers) -> input
+                        ? prioritize(Collections.unmodifiableList(handlers))
+                        : Collections.unmodifiableList(handlers));
                 tagged[ordinal * 2 + (input ? 0 : 1)] = byTag;
             }
             return all == null ? Collections.emptyList() : Collections.unmodifiableList(all);
+        }
+
+        private boolean isCycle(Object handler) {
+            return cycleHandlers != null && cycleHandlers.containsKey(handler);
+        }
+
+        private List<Object> prioritize(List<Object> handlers) {
+            if (cycles.isEmpty() || handlers.size() < 2) return handlers;
+            boolean ordinary = false;
+            for (Object handler : handlers) {
+                if (!isCycle(handler)) ordinary = true;
+                else if (ordinary) {
+                    List<Object> sorted = new ArrayList<>(handlers);
+                    sorted.sort(java.util.Comparator.comparing(h -> !isCycle(h)));
+                    return Collections.unmodifiableList(sorted);
+                }
+            }
+            return handlers;
+        }
+
+        List<Object> ledgerHandlers(int ordinal) {
+            return inputs[ordinal];
+        }
+
+        // Allocation and advanced item matching use ledger indices, not the withdrawal list indices.
+        int[] itemOrder(int ordinal, com.shiver.mmceu.hatch.resource.ItemLedger ledger) {
+            if (orderedInputs[ordinal] == inputs[ordinal]) return null;
+            int[] order = new int[ledger.entryCount()];
+            int cursor = 0;
+            for (int pass = 0; pass < 2; pass++) {
+                for (int i = 0; i < order.length; i++) {
+                    if (isCycle(inputs[ordinal].get(ledger.sourceAt(i))) == (pass == 0)) order[cursor++] = i;
+                }
+            }
+            return order;
         }
 
         private static void addUnique(List<Object> handlers, Object handler) {
@@ -204,7 +258,7 @@ public final class RecipeInventory {
         }
 
         List<Object> handlers(int ordinal, boolean input, String tag) {
-            if (tag.isEmpty()) return (input ? inputs : outputs)[ordinal];
+            if (tag.isEmpty()) return (input ? orderedInputs : outputs)[ordinal];
             Map<String, List<Object>> byTag = tagged == null ? null : tagged[ordinal * 2 + (input ? 0 : 1)];
             return byTag == null ? Collections.emptyList() : byTag.getOrDefault(tag, Collections.emptyList());
         }

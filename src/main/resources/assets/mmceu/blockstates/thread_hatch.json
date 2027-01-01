@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "tier=mk1": {
+      "model": "mmceu:thread_hatch_mk1"
+    },
+    "tier=mk2": {
+      "model": "mmceu:thread_hatch_mk2"
+    },
+    "tier=mk3": {
+      "model": "mmceu:thread_hatch_mk3"
+    },
+    "tier=mk4": {
+      "model": "mmceu:thread_hatch_mk4"
+    },
+    "tier=mk5": {
+      "model": "mmceu:thread_hatch_mk5"
+    },
+    "tier=mk6": {
+      "model": "mmceu:thread_hatch_mk6"
+    }
+  }
+}

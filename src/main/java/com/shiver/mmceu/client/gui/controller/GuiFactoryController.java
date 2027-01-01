@@ -299,13 +299,12 @@ public final class GuiFactoryController extends GuiContainerBase<ControllerConta
             sink.addLine(resolveStatusText(true, state, null, tr));
             return;
         }
-        int running = 0, ordinary = 0;
+        int running = 0, ordinary = diag.ordinarySlots;
         long parallel = 0;
         boolean anyActive = false;
         boolean anyOutputBlocked = state == MachineState.OUTPUT_BLOCKED;
         for (ControllerDiagnosticModel.SlotEntry slot : diag.slotEntries) {
             if (slot.threadName.isEmpty()) {
-                ordinary++;
                 if (slot.active) {
                     running++;
                 }

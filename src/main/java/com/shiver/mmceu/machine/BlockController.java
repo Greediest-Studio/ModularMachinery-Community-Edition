@@ -235,7 +235,8 @@ public final class BlockController extends BlockControllerBase {
         }
         boolean anyActive = false;
         double maxProgress = 0.0;
-        for (com.shiver.mmceu.machine.component.ExecutionSlotPool.Slot slot : ctrl.slots()) {
+        for (int slotIndex = ctrl.nextActiveSlot(0); slotIndex >= 0; slotIndex = ctrl.nextActiveSlot(slotIndex + 1)) {
+            var slot = ctrl.slots().get(slotIndex);
             if (!slot.active()) {
                 continue;
             }
@@ -414,7 +415,7 @@ public final class BlockController extends BlockControllerBase {
         }
         TileEntity tile = world.getTileEntity(pos);
         if (tile instanceof TileController && ((TileController) tile).structure() != null) {
-            ((TileController) tile).setDisabled(world.getStrongPower(pos) > 0);
+            ((TileController) tile).readPower();
         }
     }
 }

@@ -70,7 +70,7 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         if (role != HatchRole.INPUT && role != HatchRole.OUTPUT) {
             throw new IllegalArgumentException("Invalid IO");
         }
-        if (ioRole() == role) {
+        if (spec().fixedRole() || ioRole() == role) {
             return;
         }
         ioOverride = role;
@@ -181,8 +181,12 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         manualColor = machineColor = UNSET;
         behaviors = spec.createBehaviors();
         List<HatchBehavior> ticking = new ArrayList<>();
+        // Bind storage before its consumers, keeping the original behavior indices for NBT.
         for (HatchBehavior behavior : behaviors) {
-            behavior.onAttach(this);
+            if (behavior instanceof com.shiver.mmceu.hatch.behavior.StorageBehavior) behavior.onAttach(this);
+        }
+        for (HatchBehavior behavior : behaviors) {
+            if (!(behavior instanceof com.shiver.mmceu.hatch.behavior.StorageBehavior)) behavior.onAttach(this);
             if (behavior.requiresTick()) {
                 ticking.add(behavior);
             }
@@ -628,6 +632,7 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         } else if (!NamespaceAliases.normalize(spec.id()).equals(NamespaceAliases.parse(id))) {
             throw new IllegalArgumentException("Mismatched saved hatch " + id);
         }
+        if (spec.fixedRole()) ioOverride = null;
         loading = true;
         try {
             manualColor = machineColor = UNSET;

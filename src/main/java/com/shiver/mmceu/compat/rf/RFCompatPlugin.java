@@ -61,7 +61,7 @@ public final class RFCompatPlugin implements ICompatPlugin {
     @Override
     public void registerTiles(HatchRegistry hatches) {
         for (HatchSpec spec : hatches.all()) {
-            if (spec.resources().contains(BuiltinResources.ENERGY)) {
+            if (spec.externalEnergy() && spec.resources().contains(BuiltinResources.ENERGY)) {
                 BlockHatch.registerFactory(
                         spec.id(), spec.requiresTick() ? TileRFEnergyHatchTickable::new : TileRFEnergyHatch::new);
             }

@@ -58,6 +58,23 @@ public class PanelContainer extends Container {
             return;
         }
         if (tile instanceof TileController controller
+                && player.getHeldItemMainhand().getItem() == net.minecraft.init.Items.REDSTONE) {
+            if (!world.isRemote && world.isBlockModifiable(player, pos)) {
+                controller.configureRedstone(player.isSneaking());
+                int level = controller.shutdownThreshold();
+                player.sendStatusMessage(
+                        new net.minecraft.util.text.TextComponentTranslation(
+                                level == 0
+                                        ? "message.mmceu.controller.threshold.off"
+                                        : "message.mmceu.controller.threshold",
+                                level),
+                        true);
+            }
+            event.setCancellationResult(EnumActionResult.SUCCESS);
+            event.setCanceled(true);
+            return;
+        }
+        if (tile instanceof TileController controller
                 && player.getHeldItemMainhand().getItem() == net.minecraft.init.Items.STICK) {
             if (world.isRemote) {
                 int size = controller.structure() == null

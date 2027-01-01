@@ -5,6 +5,12 @@
         "casing=firebox": { "model": "mmceu:blockcasing_firebox" },
         "casing=gearbox": { "model": "mmceu:blockcasing_gearbox" },
         "casing=reinforced": { "model": "mmceu:blockcasing_reinforced" },
-        "casing=circuitry": { "model": "mmceu:blockcasing_circuitry" }
+        "casing=circuitry": { "model": "mmceu:blockcasing_circuitry" },
+        "casing=hydraulic_cylinder": { "model": "mmceu:blockcasing_hydraulic_cylinder" },
+        "casing=servo": { "model": "mmceu:blockcasing_servo" },
+        "casing=computer": { "model": "mmceu:blockcasing_computer" },
+        "casing=quantum_matrix": { "model": "mmceu:blockcasing_quantum_matrix" },
+        "casing=singularity_engine": { "model": "mmceu:blockcasing_singularity_engine" },
+        "casing=spacetime_core": { "model": "mmceu:blockcasing_spacetime_core" }
     }
 }

@@ -22,7 +22,8 @@ public final class EnergySection implements ITopSectionProvider {
             return;
         }
         long input = 0, output = 0;
-        for (var slot : tile.slots()) {
+        for (int slotIndex = tile.nextActiveSlot(0); slotIndex >= 0; slotIndex = tile.nextActiveSlot(slotIndex + 1)) {
+            var slot = tile.slots().get(slotIndex);
             if (!slot.active() || slot.state() == SlotState.OUTPUT_BLOCKED) {
                 continue;
             }

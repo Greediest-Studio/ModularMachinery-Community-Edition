@@ -19,6 +19,8 @@ public final class HatchSpec {
     private final HatchTier tier;
     private final int color, defaultGroupId;
     private final boolean colorable, requiresTick, translucent, preservesNbtOnDrop, readOnlyGuiBuffer;
+    private final boolean comparator, cutoutHollow, fixedRole, externalEnergy;
+    private final float hardness, resistance;
     private final int lightLevel;
     private final String selectorTag;
     private final HatchGuiSchema guiSchema;
@@ -93,6 +95,12 @@ public final class HatchSpec {
         translucent = b.translucent;
         preservesNbtOnDrop = b.preservesNbtOnDrop;
         readOnlyGuiBuffer = b.readOnlyGuiBuffer;
+        fixedRole = b.fixedRole;
+        externalEnergy = b.externalEnergy;
+        hardness = b.hardness;
+        resistance = b.resistance;
+        comparator = b.comparator;
+        cutoutHollow = b.cutoutHollow;
         lightLevel = b.lightLevel;
         defaultGroupId = b.group;
         selectorTag = b.selectorTag;
@@ -150,6 +158,30 @@ public final class HatchSpec {
 
     public boolean readOnlyGuiBuffer() {
         return readOnlyGuiBuffer;
+    }
+
+    public boolean fixedRole() {
+        return fixedRole;
+    }
+
+    public boolean externalEnergy() {
+        return externalEnergy;
+    }
+
+    public float hardness() {
+        return hardness;
+    }
+
+    public float resistance() {
+        return resistance;
+    }
+
+    public boolean comparator() {
+        return comparator;
+    }
+
+    public boolean cutoutHollow() {
+        return cutoutHollow;
     }
 
     public int lightLevel() {
@@ -222,6 +254,35 @@ public final class HatchSpec {
         private boolean translucent;
         private boolean preservesNbtOnDrop;
         private boolean readOnlyGuiBuffer;
+        private boolean comparator = true, cutoutHollow, fixedRole, externalEnergy = true;
+        private float hardness = 3, resistance = 10.0F * 5 / 3;
+
+        public Builder fixedRole() {
+            fixedRole = true;
+            return this;
+        }
+
+        public Builder internalEnergy() {
+            externalEnergy = false;
+            return this;
+        }
+
+        public Builder strength(float hardness, float resistance) {
+            this.hardness = hardness;
+            this.resistance = resistance;
+            return this;
+        }
+
+        public Builder noComparator() {
+            comparator = false;
+            return this;
+        }
+
+        public Builder cutoutHollow() {
+            cutoutHollow = true;
+            return this;
+        }
+
         private int lightLevel;
         private int group;
         private String selectorTag = "";

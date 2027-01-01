@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "size=vacuum": {
+      "model": "mmceu:liquid_energizer_hatch_vacuum"
+    }
+  }
+}

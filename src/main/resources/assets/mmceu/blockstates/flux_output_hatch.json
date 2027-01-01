@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "normal": {
+      "model": "mmceu:flux_output_hatch"
+    }
+  }
+}

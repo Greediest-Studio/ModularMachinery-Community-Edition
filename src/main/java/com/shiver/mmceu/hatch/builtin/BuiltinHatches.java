@@ -12,6 +12,7 @@ import com.shiver.mmceu.hatch.behavior.MaintenanceBehavior;
 import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelBehavior;
 import com.shiver.mmceu.hatch.behavior.ParallelEqualizerBehavior;
+import com.shiver.mmceu.hatch.behavior.ProcessingBehavior;
 import com.shiver.mmceu.hatch.behavior.RedstoneBehavior;
 import com.shiver.mmceu.hatch.behavior.SmartInterfaceBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
@@ -36,6 +37,31 @@ public final class BuiltinHatches {
             energyFamily(registry, tier, cfg.energyHatchSize(tier), cfg.energyHatchLimit(tier));
         }
 
+        var processing = MMCEUConfig.current.processing;
+        String fuel = "liquid_energizer_hatch";
+        registry.register(HatchSpec.builder(fuel + "_vacuum")
+                .tier(HatchTier.VACUUM)
+                .translucent(true)
+                .fixedRole()
+                .internalEnergy()
+                .strength(2, 10)
+                .model(fuel, "size=vacuum", fuel + "_vacuum")
+                .noComparator()
+                .resource(BuiltinResources.ENERGY)
+                .behavior(StorageBehaviors.energy(processing.energyCapacity, 0, processing.energyCapacity)
+                        .internalOnly())
+                .behavior(() -> new com.shiver.mmceu.hatch.behavior.LiquidEnergizerBehavior(processing))
+                .guiSchema(HatchGuiSchema.energyBar())
+                .guiFactoryKey(fuel)
+                .tooltip("tile.mmceu.liquid_energizer_hatch.tip.fluid_capacity", processing.fluidCapacity)
+                .tooltip("tile.mmceu.liquid_energizer_hatch.tip.energy_capacity", processing.energyCapacity)
+                .tooltip("tile.mmceu.liquid_energizer_hatch.tip.conversion")
+                .build());
+        registry.register(selfCycle(false).build());
+        for (int tier = 0; tier < 6; tier++) {
+            processingTier(registry, tier, false);
+            processingTier(registry, tier, true);
+        }
         for (boolean automatic : new boolean[] {false, true}) {
             String id = automatic ? "auto_maintenance_hatch" : "maintenance_hatch";
             registry.register(HatchSpec.builder(id)
@@ -83,6 +109,57 @@ public final class BuiltinHatches {
                         .model("blocksmartinterface", "type=number", "blocksmartinterface_number")
                         .behavior(SmartInterfaceBehavior::new))
                 .guiSchema(HatchGuiSchema.smartInterface())
+                .build());
+    }
+
+    public static HatchSpec.Builder selfCycle(boolean gas) {
+        String id = "self_cycle_assembly_hatch";
+        int capacity = MMCEUConfig.current.processing.cycleTankCapacity;
+        HatchSpec.Builder builder = HatchSpec.builder(id)
+                .tier(HatchTier.HUGE)
+                .noComparator()
+                .fixedRole()
+                .cutoutHollow()
+                .strength(2, 10)
+                .model(id, "tier=huge", id)
+                .guiFactoryKey(id)
+                .guiSchema(HatchGuiSchema.itemGrid(5, 4))
+                .resource(BuiltinResources.ITEM)
+                .resource(BuiltinResources.FLUID)
+                .behavior(com.shiver.mmceu.hatch.behavior.SelfCycleBehavior::new)
+                .behavior(StorageBehaviors.items(20, 64))
+                .behavior(StorageBehaviors.fluids(6, capacity, true))
+                .tooltip("tile.mmceu.self_cycle_assembly_hatch.tip.slots", 20)
+                .tooltip("tile.mmceu.self_cycle_assembly_hatch.tip.fluids", 6, capacity);
+        if (gas) builder.tooltip("tooltip.fluidhatch.tank.mek");
+        return GroupInputBehavior.addTo(builder.tooltip("tile.mmceu.self_cycle_assembly_hatch.tip.cycle")
+                .tooltip("tile.mmceu.self_cycle_assembly_hatch.tip.priority"));
+    }
+
+    private static String decimal(double value) {
+        return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+    }
+
+    private static void processingTier(HatchRegistry registry, int tier, boolean overclock) {
+        var config = MMCEUConfig.current.processing;
+        String family = overclock ? "overclock_hatch" : "thread_hatch";
+        String id = family + "_mk" + (tier + 1);
+        String tip = "tile.mmceu." + family + ".tip";
+        HatchSpec.Builder builder = HatchSpec.builder(id)
+                .role(HatchRole.CONTROL)
+                .fixedRole()
+                .strength(2, 10)
+                .model(family, "tier=mk" + (tier + 1), id)
+                .behavior(new ProcessingBehavior(overclock, tier));
+        if (overclock) {
+            builder.tooltip(tip + ".energy", TextFormatting.GRAY, () -> decimal(config.energy[tier]))
+                    .tooltip(tip + ".duration", TextFormatting.GRAY, () -> decimal(config.duration[tier]));
+        } else {
+            builder.tooltip(tip, TextFormatting.GRAY, () -> decimal(config.threads[tier]))
+                    .tooltip(tip + ".normal_threads_only");
+        }
+        boolean stacking = overclock ? config.stackOverclocks : config.stackThreads;
+        registry.register(builder.tooltip(tip + (stacking ? ".stacking" : ".highest_only"))
                 .build());
     }
 

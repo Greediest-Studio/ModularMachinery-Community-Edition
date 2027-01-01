@@ -8,6 +8,7 @@ import net.minecraft.block.properties.PropertyEnum;
 import net.minecraft.block.state.BlockStateContainer;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.creativetab.CreativeTabs;
+import net.minecraft.entity.Entity;
 import net.minecraft.init.Items;
 import net.minecraft.item.EnumDyeColor;
 import net.minecraft.item.ItemStack;
@@ -15,6 +16,8 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.IStringSerializable;
 import net.minecraft.util.NonNullList;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.Explosion;
 import net.minecraft.world.World;
 import net.minecraftforge.oredict.OreDictionary;
 
@@ -31,13 +34,20 @@ public final class BlockCasing extends Block implements com.shiver.mmceu.api.str
         "dyeLightBlue", "dyeMagenta", "dyeOrange", "dyeWhite"
     };
 
+    // Ordinals are saved as block and item metadata. Append new variants at the end.
     public enum Variant implements IStringSerializable {
         PLAIN,
         VENT,
         FIREBOX,
         GEARBOX,
         REINFORCED,
-        CIRCUITRY;
+        CIRCUITRY,
+        HYDRAULIC_CYLINDER,
+        SERVO,
+        COMPUTER,
+        QUANTUM_MATRIX,
+        SINGULARITY_ENGINE,
+        SPACETIME_CORE;
 
         @Override
         public String getName() {
@@ -56,6 +66,22 @@ public final class BlockCasing extends Block implements com.shiver.mmceu.api.str
         setSoundType(SoundType.METAL);
         setResistance(10.0F * 5 / 3);
         setHarvestLevel("pickaxe", 1);
+    }
+
+    private boolean isMechanical(IBlockState state) {
+        return state.getBlock() == this && state.getValue(CASING).ordinal() >= Variant.HYDRAULIC_CYLINDER.ordinal();
+    }
+
+    @Override
+    public float getBlockHardness(IBlockState state, World world, BlockPos pos) {
+        return isMechanical(state) ? 2.0F : super.getBlockHardness(state, world, pos);
+    }
+
+    @Override
+    public float getExplosionResistance(World world, BlockPos pos, Entity exploder, Explosion explosion) {
+        // The original mechanical casings use setResistance(10), scaled by 3/5 in Block.
+        if (world != null && isMechanical(world.getBlockState(pos))) return 6.0F;
+        return super.getExplosionResistance(world, pos, exploder, explosion);
     }
 
     @Override

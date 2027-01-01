@@ -1,0 +1,7 @@
+{
+  "parent": "mmceu:block/blockmodel_overlay_all",
+  "textures": {
+    "bg_all": "mmceu:blocks/casing_glass",
+    "ov_all": "mmceu:blocks/overlay_machine_glass_transparent"
+  }
+}

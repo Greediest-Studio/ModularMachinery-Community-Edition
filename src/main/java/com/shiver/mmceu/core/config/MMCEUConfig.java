@@ -23,6 +23,37 @@ public final class MMCEUConfig {
     public final ParallelConfig parallel = new ParallelConfig();
     public final FactoryConfig factory = new FactoryConfig();
     public final HatchConfig hatches = new HatchConfig();
+    public final ProcessingConfig processing = new ProcessingConfig();
+
+    public static final class ProcessingConfig {
+        public boolean stackThreads, stackOverclocks;
+        public final double[] threads = {2, 3, 5, 8, 12, 16};
+        public final double[] duration = {.5, .25, .125, .0625, .03125, .015625};
+        public final double[] energy = {4, 16, 64, 256, 1024, 4096};
+        public int cycleTankCapacity = 512000;
+        public long fluidCapacity = 1638400L;
+        public long energyCapacity = 1638400000000000L;
+        public String[] fluidEnergyRatios = {"flux=1000000000"};
+
+        public long ratio(String fluid) {
+            long result = 0;
+            for (String entry : fluidEnergyRatios) {
+                if (entry == null) continue;
+                int split = entry.lastIndexOf('=');
+                if (split <= 0
+                        || split == entry.length() - 1
+                        || !fluid.equals(entry.substring(0, split).trim())) continue;
+                try {
+                    long ratio = Long.parseLong(entry.substring(split + 1).trim());
+                    result = Math.max(0, ratio);
+                } catch (NumberFormatException ignored) {
+                    result = 0;
+                }
+            }
+            return result;
+        }
+    }
+
     public final AdapterConfig adapters = new AdapterConfig();
 
     public static final class AdapterConfig {
@@ -498,7 +529,35 @@ public final class MMCEUConfig {
         return bounded;
     }
 
+    private double multiplier(boolean load, String group, String key, double value) {
+        Property property = file.get(group, key, value);
+        double next = load ? property.getDouble(value) : value;
+        double bounded = Double.isFinite(next) ? Math.max(0, Math.min(1000000, next)) : value;
+        if (!Double.toString(bounded).equals(property.getString())) property.set(bounded);
+        return bounded;
+    }
+
     private void syncMachineHatches(boolean load) {
+        String thread = "general.thread_hatch", clock = "general.overclock_hatch";
+        String fuel = "general.liquid_energizer_hatch";
+        ProcessingConfig p = processing;
+        p.stackThreads = flag(load, thread, "allow_stacking", p.stackThreads);
+        p.stackOverclocks = flag(load, clock, "allow_stacking", p.stackOverclocks);
+        for (int i = 0; i < p.threads.length; i++) {
+            String key = "mk" + (i + 1);
+            p.threads[i] = multiplier(load, thread, key + "_multiplier", p.threads[i]);
+            p.duration[i] = multiplier(load, clock, key + "_duration_multiplier", p.duration[i]);
+            p.energy[i] = multiplier(load, clock, key + "_energy_multiplier", p.energy[i]);
+        }
+        p.cycleTankCapacity =
+                number(load, "general.input_assembly", "huge_capacity", p.cycleTankCapacity, 1, Integer.MAX_VALUE);
+        p.fluidCapacity = longNumber(load, fuel + ".vacuum", "fluid_capacity", p.fluidCapacity, 1, Long.MAX_VALUE);
+        p.energyCapacity = longNumber(load, fuel + ".vacuum", "energy_capacity", p.energyCapacity, 1, Long.MAX_VALUE);
+        Property ratios =
+                file.get(fuel, "fluid_energy_ratios", p.fluidEnergyRatios, "Fluid registry name=energy per mB");
+        if (load) p.fluidEnergyRatios = ratios.getStringList();
+        else ratios.set(p.fluidEnergyRatios);
+
         maintenance.baseDamagePerRecipe =
                 fraction(load, "maintenance", "baseDamagePerRecipe", maintenance.baseDamagePerRecipe);
         maintenance.autoRepairDelayTicks = number(

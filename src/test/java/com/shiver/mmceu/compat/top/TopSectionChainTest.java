@@ -441,7 +441,10 @@ public class TopSectionChainTest {
             NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
             var slots = saved.getTagList("Slots", 10);
             for (int i = 0; i < 8; i++) {
-                var data = slots.getCompoundTagAt(i);
+                var data = new NBTTagCompound();
+                slots.appendTag(data);
+                data.setInteger("Index", i);
+                data.setDouble("TickEnergy", 1);
                 data.setString("Recipe", ControllerFixture.RECIPE.toString());
                 data.setString("State", "ACTIVE_TICK");
                 data.setInteger("Parallel", 2);

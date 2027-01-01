@@ -90,7 +90,7 @@ public class HatchDefaultsAndConfigRegressionTest {
     public void builtinHatchTiersAndDefaultValuesMatchOriginalBaseline() {
         HatchRegistry registry = new HatchRegistry();
         BuiltinHatches.registerAll(registry);
-        assertEquals(69, registry.size());
+        assertEquals(83, registry.size());
 
         HatchTier[] itemTiers = {
             HatchTier.TINY,

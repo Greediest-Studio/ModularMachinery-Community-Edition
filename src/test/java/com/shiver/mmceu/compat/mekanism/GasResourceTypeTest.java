@@ -195,7 +195,7 @@ public class GasResourceTypeTest {
         plugin.registerResources(types);
         plugin.registerHatches(hatches);
         assertSame(TYPE, types.getById(new ResourceLocation("mmceu:gas")));
-        assertEquals(69, hatches.size());
+        assertEquals(83, hatches.size());
         for (HatchTier tier : com.shiver.mmceu.core.config.MMCEUConfig.HatchConfig.FLUID_TIERS) {
             assertNull(hatches.getById("mmceu:gas_input_" + tier.getName()));
             assertNull(hatches.getById("mmceu:gas_output_" + tier.getName()));

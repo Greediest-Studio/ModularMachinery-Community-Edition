@@ -30,6 +30,8 @@ public final class TileController extends ControllerBinding
     private ReloadPolicy policy = com.shiver.mmceu.core.config.MMCEUConfig.current.runtime.reloadPolicy;
     private long generation;
     private int color = 0xffffff;
+    // Unconfigured controllers keep MMCEU's original strong-power check.
+    private int shutdownThreshold = 1;
     private boolean disabled, processing, loading, serviceBlocked;
 
     public TileController() {}
@@ -56,7 +58,8 @@ public final class TileController extends ControllerBinding
     }
 
     private int capacity(MachineDefinition definition) {
-        return Math.addExact(definition.meta.maxExecutionSlots, definition.meta.coreThreads.size());
+        return (int) Math.min(
+                Integer.MAX_VALUE, (long) definition.meta.maxExecutionSlots + definition.meta.coreThreads.size());
     }
 
     void bind(MachineDefinition definition, EnumFacing facing, ResourceTypeRegistry types, RecipeDriver driver) {
@@ -128,7 +131,41 @@ public final class TileController extends ControllerBinding
     }
 
     void readPower() {
-        disabled = world.getStrongPower(pos) > 0;
+        updateRedstone(world.getRedstonePowerFromNeighbors(pos));
+    }
+
+    public void updateRedstone(int signal) {
+        setDisabled(shutdownThreshold > 0 && signal >= shutdownThreshold);
+    }
+
+    public int shutdownThreshold() {
+        return shutdownThreshold;
+    }
+
+    public void configureRedstone(boolean reset) {
+        setShutdownThreshold(reset ? 1 : (shutdownThreshold + 1) % 16);
+    }
+
+    public void setShutdownThreshold(int level) {
+        if (level < 0 || level > 15 || level == shutdownThreshold) return;
+        shutdownThreshold = level;
+        if (world != null && !world.isRemote) {
+            readPower();
+            syncVisual();
+        }
+    }
+
+    @Override
+    protected void writeMetaNbt(NBTTagCompound tag) {
+        super.writeMetaNbt(tag);
+        tag.setInteger("ShutdownThreshold", shutdownThreshold);
+    }
+
+    @Override
+    protected void readMetaNbt(NBTTagCompound tag) {
+        super.readMetaNbt(tag);
+        if (tag.hasKey("ShutdownThreshold"))
+            shutdownThreshold = Math.max(0, Math.min(15, tag.getInteger("ShutdownThreshold")));
     }
 
     public long currentTick() {
@@ -171,6 +208,40 @@ public final class TileController extends ControllerBinding
 
     public int baseExecutionSlots() {
         return pool == null ? 0 : pool.baseCapacity();
+    }
+
+    public int executionCapacity() {
+        return pool == null ? 0 : pool.capacity();
+    }
+
+    public int ordinaryExecutionSlots() {
+        return pool == null ? 0 : Math.max(0, pool.capacity() - structure.definition.meta.coreThreads.size());
+    }
+
+    public int nextVisibleSlot(int from) {
+        if (pool == null) return -1;
+        if (from < structure.definition.meta.coreThreads.size() && from < slots().size()) return from;
+        return pool.nextActive(from);
+    }
+
+    public int extraExecutionSlots() {
+        return pool == null ? 0 : pool.extraCapacity();
+    }
+
+    public boolean ensureExecutionSlot(int index) {
+        return pool != null && pool.ensureSlot(index);
+    }
+
+    public int nextActiveSlot(int from) {
+        return pool == null ? -1 : pool.nextActive(from);
+    }
+
+    public int activeSlotCount() {
+        return pool == null ? 0 : pool.activeCount();
+    }
+
+    public int availableParallelism(int total, int slot, boolean even) {
+        return pool.availableParallelism(total, slot, even);
     }
 
     public void setExtraThreadCount(int extra) {
@@ -270,10 +341,8 @@ public final class TileController extends ControllerBinding
         rememberModes();
         structure.onRegistryReloaded(next, keep ? requested : ReloadPolicy.SAFE_CANCEL, index);
         if (replacement != null) {
-            if (!keep || pool.baseCapacity() != capacity(replacement)) {
-                pool = new ExecutionSlotPool(this, driver, capacity(replacement));
-            }
             if (!keep) {
+                pool = new ExecutionSlotPool(this, driver, capacity(replacement));
                 modes = modesFor(replacement);
             }
             color = replacement.visual.displayColor;
@@ -332,6 +401,7 @@ public final class TileController extends ControllerBinding
             return;
         }
         disabled = next;
+        if (pool == null) return;
         pool.pause(!canRun() || serviceBlocked);
         slotsChanged();
         changed(STATE);
@@ -378,6 +448,11 @@ public final class TileController extends ControllerBinding
 
     @Override
     public void topologyChanged(boolean broken) {
+        if (structure.definition != null && (broken || structure.structureState() == StructureState.FORMED)) {
+            var meta = structure.definition.meta;
+            pool.setBaseCapacity(hatches.capacity(meta.maxExecutionSlots, meta.coreThreads.size()), scheduler);
+            hatches.applyOverclocks(modifiers);
+        }
         checkHatches();
         if (scheduler == null) {
             return;
@@ -624,6 +699,7 @@ public final class TileController extends ControllerBinding
             modes.read(tag);
             structure.read(tag);
             modifiers.read(tag);
+            pool.setBaseCapacity(tag.getInteger("BaseSlots"), scheduler);
             driver.restoreController(tag);
             pool.read(tag);
             driver.restored();

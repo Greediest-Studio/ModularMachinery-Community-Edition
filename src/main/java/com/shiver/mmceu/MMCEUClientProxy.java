@@ -69,6 +69,10 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
 
     @Override
     public void preInit() {
+        com.shiver.mmceu.client.gui.HatchGuiRegistry.register(
+                "liquid_energizer_hatch", com.shiver.mmceu.client.gui.hatch.GuiLiquidEnergizer::new);
+        com.shiver.mmceu.client.gui.HatchGuiRegistry.register(
+                "self_cycle_assembly_hatch", com.shiver.mmceu.client.gui.hatch.GuiSelfCycle::new);
         MinecraftForge.EVENT_BUS.register(this);
         com.shiver.mmceu.machine.ControllerSync.visualListener((tile, attached) -> {
             if (!GeckoSupport.available()) {
@@ -107,8 +111,10 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
                     TileEntity tile = world == null || pos == null ? null : world.getTileEntity(pos);
                     return tile instanceof TileCasing ? resolveColor(((TileCasing) tile).color()) : casingColor();
                 },
-                ModContent.CASING);
-        items.registerItemColorHandler((stack, tint) -> tint == 1 ? casingColor() : -1, ModContent.CASING);
+                ModContent.CASING,
+                ModContent.MACHINE_GLASS);
+        items.registerItemColorHandler(
+                (stack, tint) -> tint == 1 ? casingColor() : -1, ModContent.CASING, ModContent.MACHINE_GLASS);
 
         blocks.registerBlockColorHandler(
                 (state, world, pos, tint) -> tint == 1 ? resolveColor(0xffffff) : -1, ModContent.CONTROLLER);
@@ -181,6 +187,10 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
             ModelLoader.setCustomModelResourceLocation(
                     item, 0, new ModelResourceLocation(item.getRegistryName(), "inventory"));
         }
+        ModelLoader.setCustomModelResourceLocation(
+                Item.getItemFromBlock(ModContent.MACHINE_GLASS),
+                0,
+                new ModelResourceLocation(ModContent.MACHINE_GLASS.getRegistryName(), "inventory"));
         for (BlockCasing.Variant variant : BlockCasing.Variant.values()) {
             ModelLoader.setCustomModelResourceLocation(
                     Item.getItemFromBlock(ModContent.CASING),

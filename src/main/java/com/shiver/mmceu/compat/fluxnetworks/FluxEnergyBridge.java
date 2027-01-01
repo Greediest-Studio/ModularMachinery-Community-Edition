@@ -10,7 +10,9 @@ import sonar.fluxnetworks.api.energy.ITileEnergyHandler;
 
 public final class FluxEnergyBridge implements ITileEnergyHandler {
     private static LongEnergyStorage storage(TileEntity tile, HatchRole direction) {
-        if (!(tile instanceof TileHatch hatch) || tile.isInvalid()) {
+        if (!(tile instanceof TileHatch hatch)
+                || tile.isInvalid()
+                || !hatch.spec().externalEnergy()) {
             return null;
         }
         StorageBehavior<?> behavior = hatch.behavior(StorageBehavior.class);

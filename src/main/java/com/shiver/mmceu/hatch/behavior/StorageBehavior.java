@@ -140,6 +140,7 @@ public class StorageBehavior<H> implements HatchBehavior {
                 if (fluid != null) {
                     tag.setLong("Capacity" + i, tanks.getTankCapacity(i));
                     tag.setString("Fluid" + i, fluid.getFluid().getName());
+                    if (fluid.tag != null) tag.setTag("FluidTag" + i, fluid.tag.copy());
                     tag.setLong("Amount" + i, fluid.amount);
                 } else if (!tag.hasKey("Capacity" + i)) {
                     tag.setLong("Capacity" + i, tanks.getTankCapacity(i));
@@ -156,6 +157,8 @@ public class StorageBehavior<H> implements HatchBehavior {
         if (action.type() != HatchGuiAction.Type.TANK_INTERACT || player == null) {
             return false;
         }
+        // An assembly handles the specific tank selected in its grid.
+        if (ctx.behavior(SelfCycleBehavior.class) != null) return false;
         FlatFluidStorage tanks = manualTank();
         if (tanks == null) {
             return false;
@@ -167,7 +170,7 @@ public class StorageBehavior<H> implements HatchBehavior {
     }
 
     public static boolean interactFluidTank(
-            FlatFluidStorage tanks, InventoryPlayer inventory, @Nullable EntityPlayer player) {
+            IFluidHandler tanks, InventoryPlayer inventory, @Nullable EntityPlayer player) {
         ItemStack carried = inventory.getItemStack();
         if (carried.isEmpty() || FluidUtil.getFluidHandler(carried) == null) {
             return false;

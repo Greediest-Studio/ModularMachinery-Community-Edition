@@ -12,6 +12,7 @@ import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import com.shiver.mmceu.hatch.resource.CycleResource;
 import com.shiver.mmceu.hatch.resource.EnergyRequirementStack;
 import com.shiver.mmceu.hatch.resource.EnergyResourceType;
 import com.shiver.mmceu.hatch.resource.FluidRequirementStack;
@@ -48,6 +49,8 @@ public final class RecipeExecution {
     private long[] extraMasks;
     private boolean inputsRolled, outputsRolled;
     private double durationMultiplier;
+    private double tickEnergy;
+    private CycleLedger cycle;
     private final double[] multipliers;
     private Line[] lines;
     private RecipeInventory.Scope initial;
@@ -108,8 +111,12 @@ public final class RecipeExecution {
     }
 
     RecipeExecution(Match match) {
+        this(match, false);
+    }
+
+    RecipeExecution(Match match, boolean probe) {
         machine = match.query.machine;
-        recipeData = match.recipeData();
+        recipeData = probe ? null : match.recipeData();
         recipe = match.recipe;
         base = match.check == null ? recipe : match.check.base;
         localTime = match.check == null ? 1 : match.check.time;
@@ -120,6 +127,7 @@ public final class RecipeExecution {
         parallelLimit = match.parallelLimit;
         duration = match.duration;
         durationMultiplier = match.durationMultiplier;
+        tickEnergy = match.query.modifiers.tickEnergy;
         group = match.group;
         var ref = match.query.inventory.ref(group);
         providerPos = ref == null ? null : ref.provider.providerPosition();
@@ -170,6 +178,8 @@ public final class RecipeExecution {
         this.parallel = parallel;
         parallelLimit = data.hasKey("ParallelLimit") ? data.getInteger("ParallelLimit") : parallel;
         duration = data.getLong("Duration");
+        cycle = CycleLedger.read(data, types);
+        tickEnergy = data.getDouble("TickEnergy");
         durationMultiplier = data.hasKey("DurationMultiplier") ? data.getDouble("DurationMultiplier") : 1;
         group = data.getInteger("Group");
         providerPos = data.hasKey("ProviderPos") && data.hasKey("ProviderSlot")
@@ -315,6 +325,8 @@ public final class RecipeExecution {
             data.setTag("Adjustments", adjustments.save());
         }
         data.setInteger("ParallelLimit", parallelLimit);
+        if (cycle != null) cycle.save(data);
+        data.setDouble("TickEnergy", tickEnergy);
         data.setDouble("DurationMultiplier", durationMultiplier);
         data.setInteger("Group", group);
         if (providerPos != null) {
@@ -360,6 +372,7 @@ public final class RecipeExecution {
                 1,
                 Math.round((base.durationTicks + localAdd + modifiers.durationAdd) * modifiers.duration * localTime));
         durationMultiplier = durationMultiplier(base, duration);
+        tickEnergy = modifiers.tickEnergy;
         adjustments = CostAdjustments.combine(localAdjustments, modifiers, types);
         recipe = adjustments == null ? base : adjustments.apply(base);
         for (int i = 0; i < multipliers.length; i++) {
@@ -394,7 +407,7 @@ public final class RecipeExecution {
                         b.ordinal,
                         r,
                         i < recipe.inputCount(),
-                        multipliers[i],
+                        ParallelRecipeSolver.tickFactor(r, multipliers[i], i < recipe.inputCount() ? tickEnergy : 1),
                         durationMultiplier,
                         r.isTriggered() ? triggers++ : -1,
                         parallel);
@@ -424,7 +437,8 @@ public final class RecipeExecution {
         if (started || initial == null) {
             return false;
         }
-        if (!ignoreOverflow && transact(initial, false, false, true) != BlockingReason.NONE) {
+        boolean recycle = ParallelRecipeSolver.mayRecycle(recipe, initial);
+        if (!recycle && !ignoreOverflow && transact(initial, false, false, true) != BlockingReason.NONE) {
             return false;
         }
         if (!inputsRolled) {
@@ -434,6 +448,7 @@ public final class RecipeExecution {
             rollBatch(true, source);
             inputsRolled = true;
         }
+        if (recycle && !ignoreOverflow && !fitsCycle()) return false;
         if (transact(initial, true, false, false) != BlockingReason.NONE) {
             return false;
         }
@@ -442,6 +457,55 @@ public final class RecipeExecution {
         items = null;
         inputChance = null;
         return true;
+    }
+
+    boolean fitsCycle() {
+        // A pipe can replenish the inventory between startup and the first tick. Keep both
+        // snapshots independent, but spend their refund credits only once across all outputs.
+        TransactionLog startup = new TransactionLog();
+        TransactionLog ticking = null;
+        try {
+            if (reserveInputs(initial, false, startup, true) != BlockingReason.NONE) return false;
+            CycleLedger batch = new CycleLedger(null);
+            CycleLedger tick = null;
+            for (Line line : lines) {
+                if (line.input
+                        && line.requirement.perTick
+                        && !line.requirement.isTriggered()
+                        && line.requirement.type instanceof CycleResource) {
+                    ticking = new TransactionLog();
+                    if (reserveInputs(initial, true, ticking, true) != BlockingReason.NONE) return false;
+                    tick = new CycleLedger(null);
+                    break;
+                }
+            }
+            for (Line line : lines) {
+                RecipeRequirement r = line.requirement;
+                if (line.input || line.stack == null || r.ignoreOutputCheck || r.isTriggered()) continue;
+                List handlers = initial.handlers(line.ordinal, false, r.selectorTag);
+                int count = r.fixedAmount ? 1 : parallel;
+                if (r.type instanceof CycleResource) {
+                    RecipeStack stack = (RecipeStack) line.stack;
+                    long amount = ResourceAmounts.required(stack.amount(), count);
+                    if (amount < 0) return false;
+                    long left = batch.route(initial, line.ordinal, r.selectorTag, stack, amount, startup);
+                    if (left > 0 && tick != null)
+                        left = tick.route(initial, line.ordinal, r.selectorTag, stack, left, ticking);
+                    if (left > 0 && !r.type.reserveOutput(stack.withAmount(left), 1, handlers, startup)) return false;
+                } else {
+                    Object product = r.perTick && line.stack instanceof EnergyRequirementStack
+                            ? scaled(r, line.multiplier, 1)
+                            : line.stack;
+                    if (!r.type.reserveOutput(product, count, handlers, startup)) return false;
+                }
+            }
+            return true;
+        } catch (TransactionLog.TransferRejected rejected) {
+            return false;
+        } finally {
+            startup.clear();
+            if (ticking != null) ticking.clear();
+        }
     }
 
     public void prepareDynamicOutputs() {
@@ -544,9 +608,13 @@ public final class RecipeExecution {
         List handlers = scope.handlers(ordinal, false, selector);
         for (ItemRequirementStack stack : dynamic) {
             TransactionLog tx = new TransactionLog();
+            CycleLedger trial = CycleLedger.begin(scope, cycle);
             try {
-                BuiltinResources.ITEM.insertAvailable(stack, handlers, tx);
-                tx.commit();
+                long left = trial == null
+                        ? stack.amount()
+                        : trial.route(scope, ordinal, selector, stack, stack.amount(), tx);
+                if (left > 0) BuiltinResources.ITEM.insertAvailable(stack.withAmount(left), handlers, tx);
+                cycle = CycleLedger.commit(scope, tx, trial, cycle);
             } finally {
                 tx.clear();
             }
@@ -635,6 +703,7 @@ public final class RecipeExecution {
             return BlockingReason.MISSING_INPUT;
         }
         TransactionLog tx = new TransactionLog();
+        CycleLedger trial = CycleLedger.begin(scope, cycle);
         try {
             for (Line line : lines) {
                 RecipeRequirement r = line.requirement;
@@ -657,6 +726,10 @@ public final class RecipeExecution {
                 ResourceType type = r.type;
                 List handlers = scope.handlers(line.ordinal, line.input, r.selectorTag);
                 int count = r.fixedAmount || r.perTick && line.stack instanceof EnergyRequirementStack ? 1 : parallel;
+                if (!line.input && trial != null && r.type instanceof CycleResource) {
+                    if (!routeProduct(scope, trial, line, count, handlers, tx, false)) return failure(line);
+                    continue;
+                }
                 boolean skipCheck = !line.input && (ignoreOverflow || r.ignoreOutputCheck);
                 if (skipCheck) {
                     if (line.stack instanceof ItemRequirementStack item) {
@@ -675,7 +748,7 @@ public final class RecipeExecution {
                     return failure(line);
                 }
             }
-            tx.commit();
+            cycle = CycleLedger.commit(scope, tx, trial, cycle);
             for (Line line : lines) {
                 if (due(line, elapsedTick)) {
                     mark(line.triggerIndex, true);
@@ -698,8 +771,64 @@ public final class RecipeExecution {
                 : BlockingReason.MISSING_INPUT;
     }
 
+    private boolean routeProduct(
+            RecipeInventory.Scope scope,
+            CycleLedger trial,
+            Line line,
+            int count,
+            List handlers,
+            TransactionLog tx,
+            boolean probe) {
+        RecipeRequirement r = line.requirement;
+        boolean discard = ignoreOverflow || r.ignoreOutputCheck;
+        if (probe && discard) return true;
+        RecipeStack stack = (RecipeStack) line.stack;
+        long total = ResourceAmounts.required(stack.amount(), count);
+        if (total < 0) return false;
+        long left = trial.route(scope, line.ordinal, r.selectorTag, stack, total, tx);
+        if (left == 0) return true;
+        if (discard) {
+            ((com.shiver.mmceu.hatch.resource.BaseResourceType) r.type)
+                    .insertPartial(stack.withAmount(left), handlers, tx);
+            return true;
+        }
+        return r.type.reserveOutput(stack.withAmount(left), 1, handlers, tx);
+    }
+
+    private BlockingReason reserveInputs(RecipeInventory.Scope scope, boolean tick, TransactionLog tx, boolean probe) {
+        int offset = 0;
+        for (int i = 0; i < recipe.inputCount(); i++) {
+            CompiledRecipe.Bucket b = recipe.input(i);
+            int start = offset;
+            offset += b.size();
+            if (multipliers[i] <= 0 || probe && tick && !(b.type instanceof CycleResource)) continue;
+            AdvancedInputs allocation = items;
+            if (tick && !probe && recipe.hasAdvancedInputs && b.type == BuiltinResources.ITEM)
+                allocation = AdvancedInputs.forTick(b, i, scope, machine, multipliers[i]);
+            if (allocation != null && allocation.bucketIndex == i) {
+                if (!allocation.fits(b, multipliers[i], parallel, tx, lines, start, inputChance, true, tick))
+                    return BlockingReason.MISSING_INPUT;
+            } else if (ItemAllocation.required(b)) {
+                if (tick && !probe) scope.refresh();
+                if (!ItemAllocation.current().reserve(b, scope, multipliers[i], parallel, lines, start, tick, tx))
+                    return BlockingReason.MISSING_INPUT;
+            } else {
+                for (int k = start; k < offset; k++) {
+                    Line line = lines[k];
+                    RecipeRequirement r = line.requirement;
+                    if (r.isTriggered() || line.stack == null || r.perTick != tick) continue;
+                    List handlers = scope.handlers(line.ordinal, true, r.selectorTag);
+                    int count = r.fixedAmount || tick && line.stack instanceof EnergyRequirementStack ? 1 : parallel;
+                    if (!r.type.reserveInput(line.stack, count, handlers, tx)) return failure(line);
+                }
+            }
+        }
+        return BlockingReason.NONE;
+    }
+
     private BlockingReason transact(RecipeInventory.Scope scope, boolean input, boolean tick, boolean probe) {
         TransactionLog tx = new TransactionLog();
+        CycleLedger trial = CycleLedger.begin(scope, cycle);
         try {
             if (tick) {
                 for (Line line : lines) {
@@ -708,41 +837,24 @@ public final class RecipeExecution {
                     }
                 }
             }
-            int allocated = 0;
             if (input) {
-                int offset = 0;
-                for (int i = 0; i < recipe.inputCount(); i++) {
-                    CompiledRecipe.Bucket b = recipe.input(i);
-                    if (!tick && items != null && items.bucketIndex == i) {
-                        if (!items.fits(b, multipliers[i], parallel, tx, lines, offset, inputChance, true)) {
-                            return BlockingReason.MISSING_INPUT;
-                        }
-                        allocated |= 1 << b.ordinal;
-                    } else if (multipliers[i] > 0 && ItemAllocation.required(b)) {
-                        if (!ItemAllocation.current()
-                                .reserve(b, scope, multipliers[i], parallel, lines, offset, tick, tx)) {
-                            return BlockingReason.MISSING_INPUT;
-                        }
-                        allocated |= 1 << b.ordinal;
-                    }
-                    offset += b.size();
-                }
+                BlockingReason reason = reserveInputs(scope, tick, tx, false);
+                if (reason != BlockingReason.NONE) return reason;
             }
             for (Line line : lines) {
                 RecipeRequirement r = line.requirement;
-                if (r.isTriggered()) {
-                    continue;
-                }
-                if (line.input && (allocated & (1 << line.ordinal)) != 0) {
-                    continue;
-                }
-                if (line.stack == null || (!probe && tick != r.perTick) || (!tick && line.input != input)) {
-                    continue;
-                }
+                if (line.input
+                        || r.isTriggered()
+                        || line.stack == null
+                        || (!probe && (tick != r.perTick || input && !tick))) continue;
                 ResourceType type = r.type;
-                List handlers = scope.handlers(line.ordinal, line.input, r.selectorTag);
+                List handlers = scope.handlers(line.ordinal, false, r.selectorTag);
                 int count = r.fixedAmount || r.perTick && line.stack instanceof EnergyRequirementStack ? 1 : parallel;
-                if ((ignoreOverflow || r.ignoreOutputCheck) && !line.input) {
+                if (trial != null && r.type instanceof CycleResource) {
+                    if (!routeProduct(scope, trial, line, count, handlers, tx, probe)) return failure(line);
+                    continue;
+                }
+                if (ignoreOverflow || r.ignoreOutputCheck) {
                     if (probe) {
                         continue;
                     }
@@ -760,15 +872,13 @@ public final class RecipeExecution {
                         : line.stack;
                 if (probe && r.perTick && requested instanceof EnergyRequirementStack)
                     count = r.fixedAmount ? 1 : parallel;
-                boolean accepted = line.input
-                        ? type.reserveInput(requested, count, handlers, tx)
-                        : type.reserveOutput(requested, count, handlers, tx);
-                if (!accepted && (line.input || !(ignoreOverflow || r.ignoreOutputCheck))) {
+                boolean accepted = type.reserveOutput(requested, count, handlers, tx);
+                if (!accepted && !ignoreOverflow && !r.ignoreOutputCheck) {
                     return failure(line);
                 }
             }
             if (!probe) {
-                tx.commit();
+                cycle = CycleLedger.commit(scope, tx, trial, cycle);
             }
             return BlockingReason.NONE;
         } catch (TransactionLog.TransferRejected rejected) {
@@ -792,6 +902,8 @@ public final class RecipeExecution {
             if (!line.requirement.perTick || line.requirement.isTriggered()) {
                 continue;
             }
+            if (!scope.cycles.isEmpty() && line.requirement.type instanceof CycleResource)
+                return transactionalTick(scope);
             if (line.requirement.chance > 0 && line.requirement.chance < 1) {
                 return transactionalTick(scope);
             }

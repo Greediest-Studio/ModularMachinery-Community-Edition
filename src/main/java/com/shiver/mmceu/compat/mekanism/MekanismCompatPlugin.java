@@ -56,6 +56,13 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
     @Override
     public void registerHatches(HatchRegistry registry) {
         MMCEUConfig.HatchConfig cfg = MMCEUConfig.current.hatches;
+        if (registry.getById("self_cycle_assembly_hatch") != null) {
+            registry.replace(com.shiver.mmceu.hatch.builtin.BuiltinHatches.selfCycle(true)
+                    .resource(GAS)
+                    .behavior(gasStorage(6, MMCEUConfig.current.processing.cycleTankCapacity, true))
+                    .behavior(gasCapability())
+                    .build());
+        }
         for (HatchTier tier : MMCEUConfig.HatchConfig.FLUID_TIERS) {
             upgradeFluidFamily(registry, tier, cfg.fluidHatchSize(tier));
         }
@@ -124,6 +131,30 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
             List<IFluidHandler> fluids = new ArrayList<>(1);
             ctx.collectResourceHandlers(BuiltinResources.FLUID, fluids);
             if (!fluids.isEmpty() && fluids.get(0) instanceof FlatFluidStorage fluidStorage) {
+                if (ctx.behavior(com.shiver.mmceu.hatch.behavior.SelfCycleBehavior.class) != null) {
+                    // Each physical tank can hold a fluid or a gas, independently of the other five.
+                    storage.setTankGuard((slot, gas, tx) -> {
+                        var fluidsView = com.shiver.mmceu.hatch.resource.FluidResourceType.view(fluidStorage, tx);
+                        if (fluidsView.getTankDirect(slot) != null) return false;
+                        if (gas.hasFluid()) {
+                            for (int i = 0; i < fluidsView.getTankCount(); i++) {
+                                var f = fluidsView.getTankDirect(i);
+                                if (f != null && f.getFluid() == gas.getFluid()) return false;
+                            }
+                        }
+                        return true;
+                    });
+                    fluidStorage.setTankGuard((slot, fluid, tx) -> {
+                        var gasesView = GasResourceType.view(storage, tx);
+                        if (gasesView.gasAt(slot) != null) return false;
+                        for (int i = 0; i < gasesView.getTankCount(); i++) {
+                            var gas = gasesView.gasAt(i);
+                            if (gas != null && gas.hasFluid() && gas.getFluid() == fluid) return false;
+                        }
+                        return true;
+                    });
+                    return;
+                }
                 Object lock = new Object();
                 fluidStorage.setExclusiveLock(lock);
                 storage.setExclusiveLock(lock);

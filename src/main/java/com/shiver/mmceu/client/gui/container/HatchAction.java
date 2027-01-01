@@ -119,7 +119,7 @@ public final class HatchAction implements IMessage, IMessageHandler<HatchAction,
                 return;
             }
             if (message.kind == Kind.TEXT) {
-                panel.changeText(message.index, message.text);
+                panel.changeText(player, message.index, message.text);
             } else {
                 panel.change(player, message.kind, message.index, message.amount, message.template);
             }

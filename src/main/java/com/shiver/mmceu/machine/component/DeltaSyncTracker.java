@@ -36,11 +36,12 @@ public final class DeltaSyncTracker {
 
     public static final class Progress {
         public final ResourceLocation recipe;
-        public final int parallelism;
+        public final int slotIndex, parallelism;
         public final long start, duration, elapsed;
         public final ExecutionSlotPool.SlotState state;
 
         Progress(ExecutionSlotPool.Slot slot) {
+            slotIndex = slot.slotIndex();
             state = slot.state();
             recipe = slot.recipeId();
             parallelism = slot.parallelism();
@@ -50,6 +51,7 @@ public final class DeltaSyncTracker {
         }
 
         Progress(ByteBuf buf) {
+            slotIndex = Math.toIntExact(PacketBufUtil.readVarLong(buf));
             state = value(ExecutionSlotPool.SlotState.values(), buf.readUnsignedByte());
             if (state == ExecutionSlotPool.SlotState.IDLE) {
                 recipe = null;
@@ -72,6 +74,7 @@ public final class DeltaSyncTracker {
         }
 
         void write(ByteBuf buf) {
+            PacketBufUtil.writeVarLong(buf, slotIndex);
             buf.writeByte(state.ordinal());
             if (recipe == null) {
                 return;
@@ -128,9 +131,10 @@ public final class DeltaSyncTracker {
                 reason = tile.metrics().reason();
             }
             if (has(SLOTS)) {
-                slots = new Progress[tile.slots().size()];
-                for (int i = 0; i < slots.length; i++) {
-                    slots[i] = new Progress(tile.slots().get(i));
+                slots = new Progress[tile.activeSlotCount()];
+                int cursor = 0;
+                for (int i = tile.nextActiveSlot(0); i >= 0; i = tile.nextActiveSlot(i + 1)) {
+                    slots[cursor++] = new Progress(tile.slots().get(i));
                 }
             }
         }

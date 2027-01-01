@@ -307,11 +307,41 @@ public class LocalizationParityTest {
     }
 
     @Test
+    public void casingMetadataKeepsOriginalOrderAndMapsNewNamesAndModels() throws IOException {
+        String[] names = {
+            "plain", "vent", "firebox", "gearbox", "reinforced", "circuitry",
+            "hydraulic_cylinder", "servo", "computer", "quantum_matrix", "singularity_engine", "spacetime_core"
+        };
+        BlockCasing casing = ModContent.CASING;
+        assertEquals(new ResourceLocation("mmceu", "blockcasing"), casing.getRegistryName());
+        Path assets = LANG_DIR.getParent();
+        var variants = new com.google.gson.JsonParser()
+                .parse(new String(
+                        Files.readAllBytes(assets.resolve("blockstates/blockcasing.json")), StandardCharsets.UTF_8))
+                .getAsJsonObject()
+                .getAsJsonObject("variants");
+        for (int meta = 0; meta < names.length; meta++) {
+            var state = casing.getStateFromMeta(meta);
+            String name = state.getValue(BlockCasing.CASING).getName();
+            assertEquals(names[meta], name);
+            assertEquals(meta, casing.getMetaFromState(state));
+            assertEquals(meta, casing.damageDropped(state));
+            assertEquals(meta < 6 ? 3.0F : 2.0F, state.getBlockHardness(null, null), 0.0F);
+            assertEquals(
+                    "mmceu:blockcasing_" + name,
+                    variants.getAsJsonObject("casing=" + name).get("model").getAsString());
+            assertTrue(Files.isRegularFile(assets.resolve("models/block/blockcasing_" + name + ".json")));
+            assertTrue(Files.isRegularFile(assets.resolve("models/item/blockcasing_" + name + ".json")));
+        }
+    }
+
+    @Test
     public void allRegisteredBlocksItemsHatchesAndConditionsExistInBothLangFiles() {
         Set<String> requiredKeys = new TreeSet<>();
 
         requiredKeys.add("itemGroup." + ModContent.TAB.getTabLabel());
 
+        requiredKeys.add(ModContent.MACHINE_GLASS.getTranslationKey() + ".name");
         requiredKeys.add(ModContent.CONTROLLER.getTranslationKey() + ".name");
         for (BlockCasing.Variant variant : BlockCasing.Variant.values()) {
             requiredKeys.add(ModContent.CASING.getTranslationKey() + "." + variant.getName() + ".name");
@@ -358,6 +388,7 @@ public class LocalizationParityTest {
             boolean grouped = id.startsWith("smart_interface")
                     || spec.role() == HatchRole.INPUT
                             && !id.startsWith("energy_")
+                            && !id.equals("liquid_energizer_hatch_vacuum")
                             && !id.equals("me_pattern_mirror_image");
             assertEquals(id, grouped, spec.tooltips().stream().anyMatch(t -> t.key.equals("tooltip.groupinput.block")));
             if (id.equals("maintenance_hatch") || id.equals("auto_maintenance_hatch")) {

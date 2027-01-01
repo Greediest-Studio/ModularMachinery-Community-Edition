@@ -29,7 +29,8 @@ public final class OutputSection implements ITopSectionProvider {
             return;
         }
         Map<Key, ExecutionPreview> products = new LinkedHashMap<>();
-        for (var slot : tile.slots()) {
+        for (int slotIndex = tile.nextActiveSlot(0); slotIndex >= 0; slotIndex = tile.nextActiveSlot(slotIndex + 1)) {
+            var slot = tile.slots().get(slotIndex);
             if (!slot.active()) {
                 continue;
             }

@@ -11,12 +11,13 @@ public final class ModifierLedger {
     public enum Layer {
         STRUCTURE,
         UPGRADE,
-        SCRIPT
+        SCRIPT,
+        OVERCLOCK
     }
 
     public static final class Factor {
         public final int ordinal;
-        public final double input, output, duration, durationAdd;
+        public final double input, output, duration, durationAdd, tickEnergy;
         public final double inputAdd, outputAdd, inputChanceAdd, outputChanceAdd, inputChanceScale, outputChanceScale;
 
         public Factor(int ordinal, double input, double output, double duration) {
@@ -62,6 +63,21 @@ public final class ModifierLedger {
             this.input = input;
             this.output = output;
             this.duration = duration;
+            tickEnergy = 1;
+        }
+
+        private Factor(double duration, double energy) {
+            if (duration < 0 || energy < 0 || !Double.isFinite(duration) || !Double.isFinite(energy))
+                throw new IllegalArgumentException("Invalid overclock");
+            ordinal = -1;
+            input = output = inputChanceScale = outputChanceScale = 1;
+            inputAdd = outputAdd = inputChanceAdd = outputChanceAdd = durationAdd = 0;
+            this.duration = duration;
+            this.tickEnergy = energy;
+        }
+
+        public static Factor overclock(double duration, double energy) {
+            return new Factor(duration, energy);
         }
 
         public boolean adjustsLines() {
@@ -79,6 +95,7 @@ public final class ModifierLedger {
             data.setDouble("Input", input);
             data.setDouble("Output", output);
             data.setDouble("Duration", duration);
+            if (ordinal == -1) data.setDouble("TickEnergy", tickEnergy);
             data.setDouble("DurationAdd", durationAdd);
             data.setDouble("InputAdd", inputAdd);
             data.setDouble("OutputAdd", outputAdd);
@@ -90,6 +107,8 @@ public final class ModifierLedger {
         }
 
         public static Factor read(NBTTagCompound data) {
+            if (data.getInteger("Type") == -1 && data.hasKey("TickEnergy"))
+                return overclock(data.getDouble("Duration"), data.getDouble("TickEnergy"));
             return new Factor(
                     data.getInteger("Type"),
                     data.getDouble("Input"),
@@ -113,6 +132,7 @@ public final class ModifierLedger {
             return ordinal == f.ordinal
                     && input == f.input
                     && output == f.output
+                    && tickEnergy == f.tickEnergy
                     && duration == f.duration
                     && durationAdd == f.durationAdd
                     && inputAdd == f.inputAdd
@@ -127,6 +147,7 @@ public final class ModifierLedger {
         public int hashCode() {
             return Objects.hash(
                     ordinal,
+                    tickEnergy,
                     input,
                     output,
                     duration,
@@ -142,7 +163,7 @@ public final class ModifierLedger {
 
     public static final class ResolvedModifiers {
         private final double[] inputs, outputs;
-        public final double duration, durationAdd;
+        public final double duration, durationAdd, tickEnergy;
         public final java.util.List<Factor> adjustments;
         public final int zeroCostInputResourceMask;
         public final int potentiallyFreeInputMask;
@@ -153,11 +174,16 @@ public final class ModifierLedger {
             outputs = new double[size];
             Arrays.fill(inputs, 1);
             Arrays.fill(outputs, 1);
-            double time = 1, added = 0;
+            double time = 1, added = 0, clockTime = 1, power = 1;
             java.util.List<Factor> costs = new java.util.ArrayList<>();
             int mask = 0;
             for (Map<Long, Factor> layer : layers) {
                 for (Factor f : layer.values()) {
+                    if (f.ordinal == -1) {
+                        clockTime = Math.min(Float.MAX_VALUE, clockTime * f.duration);
+                        power = Math.min(Float.MAX_VALUE, power * f.tickEnergy);
+                        continue;
+                    }
                     inputs[f.ordinal] *= f.input;
                     outputs[f.ordinal] *= f.output;
                     time *= f.duration;
@@ -184,7 +210,8 @@ public final class ModifierLedger {
             adjustments = java.util.Collections.unmodifiableList(costs);
             durationAdd = added;
             potentiallyFreeInputMask = rounded;
-            duration = time;
+            duration = clockTime == 0 ? 0 : time * clockTime;
+            tickEnergy = power;
             zeroCostInputResourceMask = mask;
             modifierVersion = version;
         }
@@ -196,6 +223,12 @@ public final class ModifierLedger {
         public double output(int ordinal) {
             return outputs[ordinal];
         }
+    }
+
+    void replaceOverclocks(Map<Long, Factor> factors) {
+        if (layers.get(Layer.OVERCLOCK).equals(factors)) return;
+        layers.put(Layer.OVERCLOCK, new LinkedHashMap<>(factors));
+        rebuild();
     }
 
     private final Map<Layer, Map<Long, Factor>> layers = new java.util.EnumMap<>(Layer.class);
@@ -224,7 +257,7 @@ public final class ModifierLedger {
     }
 
     public void set(Layer layer, long key, Factor factor) {
-        if (factor != null && factor.ordinal >= size) {
+        if (factor != null && (factor.ordinal >= size || (factor.ordinal == -1) != (layer == Layer.OVERCLOCK))) {
             throw new IllegalArgumentException("Unknown resource");
         }
         Map<Long, Factor> entries = layers.get(layer);
@@ -239,7 +272,7 @@ public final class ModifierLedger {
             return;
         }
         for (Factor f : entries.values()) {
-            if (f.ordinal >= size) {
+            if (f.ordinal < 0 || f.ordinal >= size) {
                 throw new IllegalArgumentException("Unknown resource");
             }
         }
@@ -273,7 +306,7 @@ public final class ModifierLedger {
             for (int i = 0; i < list.tagCount(); i++) {
                 NBTTagCompound data = list.getCompoundTagAt(i);
                 int type = data.getInteger("Type");
-                if (type >= 0 && type < size) {
+                if (layer == Layer.OVERCLOCK ? type == -1 && data.hasKey("TickEnergy") : type >= 0 && type < size) {
                     entries.put(data.getLong("Key"), Factor.read(data));
                 }
             }

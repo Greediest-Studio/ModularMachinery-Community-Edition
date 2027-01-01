@@ -41,6 +41,7 @@ public final class BlockTooltips {
                 event.getToolTip().add(line.color + I18n.format(key, values));
             }
         } else if (item.getBlock() instanceof BlockController && event.getEntityPlayer() != null) {
+            event.getToolTip().add(I18n.format("tile.mmceu.controller.tip.redstone"));
             UUID owner = BlockController.stackOwner(stack);
             if (owner != null) {
                 event.getToolTip()

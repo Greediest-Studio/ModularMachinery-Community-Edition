@@ -28,7 +28,7 @@ final class AdvancedInputs {
     private final ItemResourceType type;
     private final int ordinal;
     private final double initialFactor;
-    private final boolean preview;
+    private final boolean preview, tickOnly;
 
     private static final class Slot {
         final IItemHandler handler;
@@ -89,6 +89,9 @@ final class AdvancedInputs {
         final List<Slot> matches = new ArrayList<>();
         final int wear;
         final float chance;
+        // A self-cycle capacity check and its commit must consume the same rolled alternative.
+        RecipeExecution.Line rollOwner;
+        boolean rolledDebit;
 
         Choice(ItemRequirementStack root, ItemRequirementStack base, List<Object> selected) {
             this.base = base;
@@ -183,14 +186,17 @@ final class AdvancedInputs {
                 int p,
                 TransactionLog tx,
                 ResultChance source,
-                boolean debit) {
+                RecipeExecution.Line execution) {
+            boolean debit = execution != null && execution.stack != null;
+            boolean roll = execution != null && (execution.attempted || tickOnly);
             double remaining = line.fixedAmount || line.chance == 0 ? 1 : p;
             for (Choice choice : choices) {
                 if (choice.template == null) {
                     continue;
                 }
                 ItemRequirementStack cost = choice.template;
-                if (tx != null && choice.base.minAmount() != choice.base.maxAmount()) {
+                boolean replay = roll && choice.rollOwner == execution;
+                if (roll && !replay && choice.base.minAmount() != choice.base.maxAmount()) {
                     long rolled = ItemProducts.roll(choice.base.minAmount(), choice.base.maxAmount());
                     if (rolled != choice.base.maxAmount()) {
                         choice.prepare(root, transformed ? scale(rolled, line, factor) : rolled);
@@ -205,12 +211,19 @@ final class AdvancedInputs {
                     return true;
                 }
                 boolean reusable = line.chance == 0 || choice.chance == 0;
-                boolean consume = debit
-                        && !reusable
-                        && (choice.chance >= 1
-                                || (source == null
-                                        ? ThreadLocalRandom.current().nextFloat() < choice.chance
-                                        : source.canWork(choice.chance)));
+                boolean consume = replay
+                        ? choice.rolledDebit
+                        : debit
+                                && !reusable
+                                && (!roll
+                                        || choice.chance >= 1
+                                        || (source == null
+                                                ? ThreadLocalRandom.current().nextFloat() < choice.chance
+                                                : source.canWork(choice.chance)));
+                if (roll && !replay) {
+                    choice.rollOwner = execution;
+                    choice.rolledDebit = consume;
+                }
                 long target = (long) Math.ceil(remaining * unit - 1e-9);
                 long left = target;
                 for (Slot slot : choice.matches) {
@@ -286,7 +299,7 @@ final class AdvancedInputs {
                 for (Slot slot : inputs.slots) {
                     slot.reset();
                 }
-                return row.spend(line.requirement, line.multiplier, parallel, tx, null, true);
+                return row.spend(line.requirement, line.multiplier, parallel, tx, null, line);
             }
         }
         return false;
@@ -305,23 +318,49 @@ final class AdvancedInputs {
             double factor,
             boolean trigger,
             boolean preview) {
+        this(b, index, scope, machine, factor, trigger, preview, false);
+    }
+
+    static AdvancedInputs forTick(
+            Bucket b, int index, RecipeInventory.Scope scope, MachineHandle machine, double factor) {
+        for (int i = 0; i < b.size(); i++) {
+            if (b.get(i).perTick && b.get(i).advanced() && !b.get(i).isTriggered()) {
+                scope.refresh();
+                return new AdvancedInputs(b, index, scope, machine, factor, false, false, true);
+            }
+        }
+        return null;
+    }
+
+    private AdvancedInputs(
+            Bucket b,
+            int index,
+            RecipeInventory.Scope scope,
+            MachineHandle machine,
+            double factor,
+            boolean trigger,
+            boolean preview,
+            boolean tickOnly) {
         this.preview = preview;
+        this.tickOnly = tickOnly;
         this.machine = machine;
         initialFactor = factor;
         bucketIndex = index;
         type = (ItemResourceType) b.type;
         ordinal = b.ordinal;
         ItemLedger ledger = (ItemLedger) scope.balances[ordinal];
-        List<Object> handlers = scope.handlers(ordinal, true, "");
+        List<Object> handlers = scope.ledgerHandlers(ordinal);
+        int[] order = scope.itemOrder(ordinal, ledger);
         slots = new Slot[ledger.entryCount()];
         for (int i = 0; i < slots.length; i++) {
-            slots[i] = new Slot(
-                    (IItemHandler) handlers.get(ledger.sourceAt(i)), ledger.slotAt(i), (int) ledger.amountAt(i));
+            int entry = order == null ? i : order[i];
+            slots[i] = new Slot((IItemHandler) handlers.get(ledger.sourceAt(entry)), ledger.slotAt(entry), (int)
+                    ledger.amountAt(entry));
         }
         List<Row> batch = new ArrayList<>();
         for (int i = 0; i < b.size(); i++) {
             RecipeRequirement<?, ?, ?> line = b.get(i);
-            if (!trigger && !line.isTriggered()) {
+            if (!trigger && !line.isTriggered() && (!tickOnly || line.perTick)) {
                 batch.add(new Row(i, line, scope));
             }
         }
@@ -332,15 +371,34 @@ final class AdvancedInputs {
                         .thenComparingInt(row -> row.options));
     }
 
+    static AdvancedInputs previewInputs(CompiledRecipe recipe, RecipeInventory.Scope scope, RecipeCheck check) {
+        for (int i = 0; i < recipe.inputCount(); i++) {
+            Bucket b = recipe.input(i);
+            if (b.type instanceof ItemResourceType)
+                return new AdvancedInputs(
+                        b,
+                        i,
+                        scope,
+                        null,
+                        ParallelRecipeSolver.factor(check.query.modifiers, check, b.ordinal, true),
+                        false,
+                        true);
+        }
+        return null;
+    }
+
     static boolean[] preview(Bucket bucket, RecipeInventory.Scope scope, double factor) {
         AdvancedInputs inputs = new AdvancedInputs(bucket, 0, scope, null, factor, false, true);
         boolean[] satisfied = new boolean[bucket.size()];
         for (Slot slot : inputs.slots) {
             slot.reset();
         }
-        for (Row row : inputs.rows) {
-            if (row.enabled) {
-                satisfied[row.index] = row.spend(bucket.get(row.index), factor, 1, null, null, false);
+        for (int phase = 0; phase < 2; phase++) {
+            if (phase == 1) for (Slot slot : inputs.slots) slot.reset();
+            for (Row row : inputs.rows) {
+                if (row.enabled && bucket.get(row.index).perTick == (phase == 1)) {
+                    satisfied[row.index] = row.spend(bucket.get(row.index), factor, 1, null, null, null);
+                }
             }
         }
         return satisfied;
@@ -371,6 +429,8 @@ final class AdvancedInputs {
         return low;
     }
 
+    private RecipeExecution.Line[] prepared;
+
     boolean fits(
             CompiledRecipe.Bucket b,
             double factor,
@@ -380,29 +440,37 @@ final class AdvancedInputs {
             int offset,
             ResultChance source,
             boolean includeCatalysts) {
-        for (Slot slot : slots) {
-            slot.reset();
-        }
-        if (tx != null) {
+        return fits(b, factor, p, tx, lines, offset, source, includeCatalysts, false);
+    }
+
+    boolean fits(
+            CompiledRecipe.Bucket b,
+            double factor,
+            int p,
+            TransactionLog tx,
+            RecipeExecution.Line[] lines,
+            int offset,
+            ResultChance source,
+            boolean includeCatalysts,
+            boolean tick) {
+        if (tx != null && lines != prepared) {
+            prepared = lines;
             for (Row row : rows) {
                 if (row.transformed) {
                     row.prepare(b.get(row.index), factor);
                 }
             }
         }
-        for (Row row : rows) {
-            if (!row.enabled || !includeCatalysts && row.root.optional()) {
-                continue;
-            }
-            RecipeRequirement<?, ?, ?> line = b.get(row.index);
-            if (!row.spend(
-                    line,
-                    factor,
-                    p,
-                    tx,
-                    source,
-                    lines != null && !line.perTick && lines[offset + row.index].stack != null)) {
-                return false;
+        int firstPhase = tick ? 1 : 0;
+        int phases = tx == null ? 2 : 1;
+        for (int phase = firstPhase; phase < firstPhase + phases; phase++) {
+            for (Slot slot : slots) slot.reset();
+            for (Row row : rows) {
+                if (!row.enabled || !includeCatalysts && row.root.optional()) continue;
+                RecipeRequirement<?, ?, ?> line = b.get(row.index);
+                if (line.perTick != (phase == 1)) continue;
+                if (!row.spend(line, factor, p, tx, source, lines == null ? null : lines[offset + row.index]))
+                    return false;
             }
         }
         return true;

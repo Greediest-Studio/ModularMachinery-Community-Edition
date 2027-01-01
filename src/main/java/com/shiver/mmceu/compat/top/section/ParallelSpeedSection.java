@@ -20,17 +20,11 @@ public final class ParallelSpeedSection implements ITopSectionProvider {
     @Override
     public void appendController(TileController tile, TopContext ctx, TopLineSink out) {
         long current = 0;
-        int ordinary = 0, active = 0;
-        for (Slot slot : tile.slots()) {
-            if (slot.active()) {
-                current += slot.parallelism();
-            }
-            if (slot.threadName().isEmpty()) {
-                ordinary++;
-                if (slot.active()) {
-                    active++;
-                }
-            }
+        int ordinary = tile.ordinaryExecutionSlots(), active = 0;
+        for (int i = tile.nextActiveSlot(0); i >= 0; i = tile.nextActiveSlot(i + 1)) {
+            Slot slot = tile.slots().get(i);
+            current += slot.parallelism();
+            if (slot.threadName().isEmpty()) active++;
         }
         boolean equalized = tile.hatches().hasParallelEqualizer();
         TopLineSink summary = out.box();
@@ -54,7 +48,8 @@ public final class ParallelSpeedSection implements ITopSectionProvider {
     private static void threads(TileController tile, TopContext ctx, TopLineSink out) {
         TopLineSink threads = null;
         int shown = 0;
-        for (Slot slot : tile.slots()) {
+        for (int i = tile.nextVisibleSlot(0); i >= 0; i = tile.nextVisibleSlot(i + 1)) {
+            Slot slot = tile.slots().get(i);
             boolean core = !slot.threadName().isEmpty();
             if (!core && !slot.active()) {
                 continue;

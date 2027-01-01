@@ -33,7 +33,11 @@ public final class HatchGuiAction {
     }
 
     public static HatchGuiAction tankInteract() {
-        return new HatchGuiAction(Type.TANK_INTERACT, 0, 0, "");
+        return tankInteract(0);
+    }
+
+    public static HatchGuiAction tankInteract(int index) {
+        return new HatchGuiAction(Type.TANK_INTERACT, index, 0, "");
     }
 
     public static HatchGuiAction setParallel(int value) {

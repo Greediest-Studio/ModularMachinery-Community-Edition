@@ -52,7 +52,7 @@ public class RedstoneParityTest {
     private static final class SignalWorld extends World {
         IBlockState state;
         TileEntity tile;
-        int updates, saves, strong;
+        int updates, saves, adjacent;
 
         SignalWorld(boolean remote) {
             super(null, new WorldInfo(new NBTTagCompound()), new WorldProviderSurface(), new Profiler(), remote);
@@ -111,12 +111,12 @@ public class RedstoneParityTest {
 
         @Override
         public int getRedstonePower(BlockPos pos, EnumFacing side) {
-            return 15;
+            return adjacent;
         }
 
         @Override
         public int getStrongPower(BlockPos pos, EnumFacing side) {
-            return strong;
+            return 0;
         }
     }
 
@@ -224,7 +224,7 @@ public class RedstoneParityTest {
     }
 
     @Test
-    public void controllersReadStrongPowerOnLoadAndNeighborChanges() {
+    public void controllersReadAdjacentPowerOnLoadAndNeighborChanges() {
         for (int initial : new int[] {0, 1}) {
             try (ControllerFixture fixture = new ControllerFixture(1, 1, 6)) {
                 SignalWorld world = new SignalWorld(false);
@@ -235,14 +235,15 @@ public class RedstoneParityTest {
                         fixture.definition, EnumFacing.NORTH, fixture.types, new ControllerFixture.Driver());
                 world.tile = controller;
                 controller.setWorld(world);
-                world.strong = initial;
-                assertTrue(world.isBlockPowered(BlockPos.ORIGIN));
+                world.adjacent = initial;
+                assertEquals(initial > 0, world.isBlockPowered(BlockPos.ORIGIN));
+                assertEquals(0, world.getStrongPower(BlockPos.ORIGIN));
                 controller.readPower();
                 controller.attach(fixture.scheduler, fixture.index, fixture);
                 fixture.form();
                 assertEquals(initial == 0 ? MachineState.SLEEP : MachineState.REDSTONE_DISABLED, controller.state());
                 for (int power : new int[] {15, 0, 1}) {
-                    world.strong = power;
+                    world.adjacent = power;
                     block.neighborChanged(world.state, world, BlockPos.ORIGIN, Blocks.STONE, BlockPos.ORIGIN.east());
                     assertEquals(power == 0, controller.canRun());
                     assertEquals(power == 0 ? MachineState.SLEEP : MachineState.REDSTONE_DISABLED, controller.state());
