@@ -9,14 +9,12 @@ import net.minecraft.item.ItemStack;
 
 public final class ControllerContainer extends PanelContainer {
     private final TileController controller;
-    private final boolean factory;
 
     public ControllerContainer(TileController controller, InventoryPlayer player) {
         super(controller);
         this.controller = controller;
-        this.factory = controller.isFactoryMachine();
 
-        int invX = factory ? 112 : 8;
+        int invX = 112;
         int invY = 131;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
@@ -30,10 +28,6 @@ public final class ControllerContainer extends PanelContainer {
 
     public TileController controller() {
         return controller;
-    }
-
-    public boolean isFactory() {
-        return factory;
     }
 
     @Nonnull

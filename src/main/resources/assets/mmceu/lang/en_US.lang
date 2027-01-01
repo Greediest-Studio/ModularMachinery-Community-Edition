@@ -280,8 +280,6 @@ item.mmceu.itemmodularium.name=Modularium
 item.mmceu.itemconstructtool.name=Construct Selection Tool
 
 tile.mmceu.blockcontroller.name=Machine Controller
-tile.mmceu.machinecontroller.name=%s Controller
-
 item.mmceu.blockfactorycontroller.name=Factory Controller Base
 
 tile.mmceu.machinefactorycontroller.name=%s Integration Controller

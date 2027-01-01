@@ -398,37 +398,26 @@ public class FlowRecipeLayoutTest {
         MachineMeta meta = new MachineMeta(id, "", "Forge", 0, Collections.emptyList(), 2);
         var categories = Arrays.asList(
                 category(id, ""), category(id, "smelting"), category(new ResourceLocation("mmceu:other"), ""));
-        var controllers = com.shiver.mmceu.core.block.ModContent.buildDedicatedControllers(id, "Forge", 0, true, false);
-        assertEquals(2, controllers.size());
-        for (var block : controllers) {
-            assertArrayEquals(
-                    new String[] {
-                        StructurePreviewCategory.uidFor(id),
-                        FlowRecipeCategory.uidFor(id, ""),
-                        FlowRecipeCategory.uidFor(id, "smelting")
-                    },
-                    FlowJeiPlugin.catalystCategories(block.boundMachineId(), categories));
-        }
+        var controller = com.shiver.mmceu.machine.BlockController.dedicated(id, "Forge", 0);
+        assertArrayEquals(
+                new String[] {
+                    StructurePreviewCategory.uidFor(id),
+                    FlowRecipeCategory.uidFor(id, ""),
+                    FlowRecipeCategory.uidFor(id, "smelting")
+                },
+                FlowJeiPlugin.catalystCategories(controller.boundMachineId(), categories));
         assertEquals(StructurePreviewCategory.UID, FlowJeiPlugin.resolvePreviewCategoryUid(id, Collections.emptySet()));
         assertEquals(
                 StructurePreviewCategory.uidFor(id),
                 FlowJeiPlugin.resolvePreviewCategoryUid(
                         id, Collections.singleton(StructurePreviewCategory.uidFor(id))));
-        var otherControllers = com.shiver.mmceu.core.block.ModContent.buildDedicatedControllers(
-                new ResourceLocation("mmceu:other"), "Other", 0, false, false);
-        var allControllers = new ArrayList<com.shiver.mmceu.machine.BlockController>();
-        allControllers.addAll(controllers);
-        allControllers.addAll(otherControllers);
-        var outputs = StructurePreviewWrapper.outputStacks(
-                meta, allControllers, block -> new ItemStack(block.isFactory() ? Items.GOLD_INGOT : Items.IRON_INGOT));
-        assertEquals(2, outputs.size());
-        assertSame(Items.IRON_INGOT, outputs.get(0).getItem());
-        assertSame(Items.GOLD_INGOT, outputs.get(1).getItem());
-        MachineMeta ordinary = new MachineMeta(id, "", "Forge", 0, Collections.emptyList(), 1);
-        assertEquals(
-                1,
-                StructurePreviewWrapper.outputStacks(ordinary, allControllers, block -> new ItemStack(Items.IRON_INGOT))
-                        .size());
+        var otherController =
+                com.shiver.mmceu.machine.BlockController.dedicated(new ResourceLocation("mmceu:other"), "Other", 0);
+        var allControllers = Arrays.asList(controller, otherController);
+        var outputs =
+                StructurePreviewWrapper.outputStacks(meta, allControllers, block -> new ItemStack(Items.GOLD_INGOT));
+        assertEquals(1, outputs.size());
+        assertSame(Items.GOLD_INGOT, outputs.get(0).getItem());
     }
 
     private FlowRecipeCategory category(ResourceLocation id, String sub) {

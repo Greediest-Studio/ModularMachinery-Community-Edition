@@ -50,37 +50,30 @@ public class PreviewDataPipelineTest {
                             2,
                             Collections.emptyList(),
                             Collections.emptyList(),
-                            Collections.emptyMap(),
-                            true,
-                            true),
+                            Collections.emptyMap()),
                     regular.blueprint,
                     regular.behavior,
                     regular.visual);
             Map<ResourceLocation, Block> registry = new HashMap<>();
-            BlockController factory = BlockController.dedicated(meta.id, "Forge", 0, true);
-            BlockController ordinary = BlockController.dedicated(meta.id, "Forge", 0, false);
+            BlockController factory = BlockController.dedicated(meta.id, "Forge", 0);
             assertThrows(
                     IllegalStateException.class,
-                    () -> PreviewStructureBuilder.buildControllerInfo(regular, EnumFacing.WEST, false, registry::get));
+                    () -> PreviewStructureBuilder.buildControllerInfo(regular, EnumFacing.WEST, registry::get));
             registry.put(factory.getRegistryName(), factory);
-            assertThrows(
-                    IllegalStateException.class,
-                    () -> PreviewStructureBuilder.buildControllerInfo(regular, EnumFacing.NORTH, false, registry::get));
-            registry.put(ordinary.getRegistryName(), ordinary);
             for (EnumFacing facing : EnumFacing.Plane.HORIZONTAL) {
                 assertSame(
-                        ordinary.getDefaultState().withProperty(BlockController.FACING, facing),
-                        PreviewStructureBuilder.buildControllerInfo(regular, facing, false, registry::get)
+                        factory.getDefaultState().withProperty(BlockController.FACING, facing),
+                        PreviewStructureBuilder.buildControllerInfo(regular, facing, registry::get)
                                 .representativeState());
                 assertSame(
                         factory.getDefaultState().withProperty(BlockController.FACING, facing),
-                        PreviewStructureBuilder.buildControllerInfo(only, facing, true, registry::get)
+                        PreviewStructureBuilder.buildControllerInfo(only, facing, registry::get)
                                 .representativeState());
             }
             registry.remove(factory.getRegistryName());
             assertThrows(
                     IllegalStateException.class,
-                    () -> PreviewStructureBuilder.buildControllerInfo(only, EnumFacing.WEST, true, registry::get));
+                    () -> PreviewStructureBuilder.buildControllerInfo(only, EnumFacing.WEST, registry::get));
         }
     }
 

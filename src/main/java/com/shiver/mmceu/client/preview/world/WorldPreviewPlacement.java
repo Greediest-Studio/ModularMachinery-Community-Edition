@@ -43,7 +43,6 @@ public final class WorldPreviewPlacement {
 
     private double placingDistance = 20.0;
     private boolean snappedToController = false;
-    private boolean factory;
 
     public WorldPreviewPlacement(
             @Nonnull MachineDefinition machine,
@@ -54,7 +53,6 @@ public final class WorldPreviewPlacement {
             long tickSnap,
             int dimensionId) {
         this.machine = machine;
-        this.factory = machine.meta.factoryOnly;
         this.state = initialState;
         this.originPos = originPos;
         this.facing = facing.getAxis().isHorizontal() ? facing : EnumFacing.NORTH;
@@ -189,13 +187,8 @@ public final class WorldPreviewPlacement {
         this.snappedToController = snappedToController;
     }
 
-    boolean isFactory() {
-        return factory;
-    }
-
     boolean snapTo(com.shiver.mmceu.machine.BlockController controller, EnumFacing facing, BlockPos pos) {
-        boolean changed = factory != controller.isFactory() || this.facing != facing;
-        factory = controller.isFactory();
+        boolean changed = this.facing != facing;
         this.facing = facing;
         originPos = pos;
         snappedToController = true;

@@ -37,9 +37,7 @@ public final class StructurePreviewWrapper implements IRecipeWrapper {
         List<ItemStack> outputs = new ArrayList<>();
         if (dedicatedControllers != null) {
             for (BlockController block : dedicatedControllers) {
-                if (block != null
-                        && meta.id.equals(block.boundMachineId())
-                        && meta.supportsController(block.isFactory())) {
+                if (block != null && meta.id.equals(block.boundMachineId())) {
                     ItemStack controllerStack = controllerStackFactory.apply(block);
                     if (controllerStack != null && !controllerStack.isEmpty()) {
                         outputs.add(controllerStack);

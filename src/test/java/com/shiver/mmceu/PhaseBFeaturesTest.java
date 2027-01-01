@@ -119,18 +119,16 @@ public class PhaseBFeaturesTest {
             byId.put(bc.getRegistryName(), bc);
         }
 
-        assertEquals(5, discovered.size());
-        assertTrue(byId.containsKey(new ResourceLocation("mmceu", "basic_smelter_controller")));
-        assertFalse(byId.containsKey(new ResourceLocation("mmceu", "basic_smelter_factory_controller")));
+        assertEquals(4, discovered.size());
+        assertFalse(byId.containsKey(new ResourceLocation("mmceu", "basic_smelter_controller")));
+        assertTrue(byId.containsKey(new ResourceLocation("mmceu", "basic_smelter_factory_controller")));
         assertEquals(
                 0xFF8800,
-                byId.get(new ResourceLocation("mmceu", "basic_smelter_controller"))
+                byId.get(new ResourceLocation("mmceu", "basic_smelter_factory_controller"))
                         .defaultColor());
 
-        assertTrue(byId.containsKey(new ResourceLocation("mmceu", "dual_reactor_controller")));
+        assertFalse(byId.containsKey(new ResourceLocation("mmceu", "dual_reactor_controller")));
         assertTrue(byId.containsKey(new ResourceLocation("mmceu", "dual_reactor_factory_controller")));
-        assertTrue(byId.get(new ResourceLocation("mmceu", "dual_reactor_factory_controller"))
-                .isFactory());
         assertEquals(
                 0x00CCFF,
                 byId.get(new ResourceLocation("mmceu", "dual_reactor_factory_controller"))
@@ -138,10 +136,10 @@ public class PhaseBFeaturesTest {
 
         assertFalse(byId.containsKey(new ResourceLocation("mmceu", "mega_factory_controller")));
         assertTrue(byId.containsKey(new ResourceLocation("mmceu", "mega_factory_factory_controller")));
-        assertTrue(byId.containsKey(new ResourceLocation("mmceu", "hidden_machine_controller")));
+        assertTrue(byId.containsKey(new ResourceLocation("mmceu", "hidden_machine_factory_controller")));
 
         try (ControllerFixture f = new ControllerFixture(1, 3, 6)) {
-            BlockController dedicated = BlockController.dedicated(f.definition.meta.id, "Test Machine", 0x336699, true);
+            BlockController dedicated = BlockController.dedicated(f.definition.meta.id, "Test Machine", 0x336699);
             TileController early = dedicated.createTileEntity(
                     null, dedicated.getDefaultState().withProperty(BlockController.FACING, EnumFacing.SOUTH));
             assertNull(early.structure());
@@ -156,7 +154,6 @@ public class PhaseBFeaturesTest {
             assertEquals(f.definition.meta.id, early.machineId());
             assertEquals(EnumFacing.SOUTH, early.facing());
             var container = new ControllerContainer(early, new InventoryPlayer(null));
-            assertTrue(container.isFactory());
             assertEquals(36, container.inventorySlots.size());
         }
     }

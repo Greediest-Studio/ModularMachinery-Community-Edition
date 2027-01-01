@@ -37,7 +37,6 @@ public final class BlockController extends BlockControllerBase {
     final MachineDefinition definition;
     final ResourceTypeRegistry types;
     final Supplier<? extends RecipeDriver> drivers;
-    private final boolean factory;
     private final ResourceLocation boundMachineId;
     private final String displayName;
     private final int defaultColor;
@@ -56,41 +55,36 @@ public final class BlockController extends BlockControllerBase {
                 definition,
                 types,
                 drivers,
-                definition.meta.factoryOnly || definition.meta.maxExecutionSlots > 1,
                 definition.meta.id,
                 definition.meta.id,
                 null,
                 definition.visual.displayColor,
-                "mmceu.blockcontroller");
+                "mmceu.machinefactorycontroller");
     }
 
-    public static ResourceLocation registryId(ResourceLocation machineId, boolean factory) {
-        return new ResourceLocation("mmceu", machineId.getPath() + (factory ? "_factory_controller" : "_controller"));
+    public static ResourceLocation registryId(ResourceLocation machineId) {
+        return new ResourceLocation("mmceu", machineId.getPath() + "_factory_controller");
     }
 
-    public static BlockController dedicated(
-            ResourceLocation machineId, String displayName, int color, boolean factory) {
+    public static BlockController dedicated(ResourceLocation machineId, String displayName, int color) {
         ResourceLocation normalized = NamespaceAliases.normalize(machineId);
-        ResourceLocation registryName = registryId(normalized, factory);
+        ResourceLocation registryName = registryId(normalized);
         String label = displayName == null || displayName.isEmpty() ? normalized.getPath() : displayName;
-        String translationKey = factory ? "mmceu.machinefactorycontroller" : "mmceu.machinecontroller";
         return new BlockController(
                 null,
                 ResourceTypeRegistry.GLOBAL,
                 null,
-                factory,
                 registryName,
                 normalized,
                 label,
                 color & 0xffffff,
-                translationKey);
+                "mmceu.machinefactorycontroller");
     }
 
     private BlockController(
             MachineDefinition definition,
             ResourceTypeRegistry types,
             Supplier<? extends RecipeDriver> drivers,
-            boolean factory,
             ResourceLocation registryName,
             ResourceLocation boundMachineId,
             String displayName,
@@ -100,16 +94,11 @@ public final class BlockController extends BlockControllerBase {
         this.definition = definition;
         this.types = types;
         this.drivers = drivers;
-        this.factory = factory;
         this.boundMachineId = boundMachineId;
         this.displayName = displayName;
         this.defaultColor = defaultColor & 0xffffff;
         setDefaultState(
                 blockState.getBaseState().withProperty(FACING, EnumFacing.NORTH).withProperty(FORMED, false));
-    }
-
-    public boolean isFactory() {
-        return factory;
     }
 
     public ResourceLocation boundMachineId() {
@@ -121,7 +110,7 @@ public final class BlockController extends BlockControllerBase {
     }
 
     public boolean supports(MachineDefinition machine) {
-        return boundMachineId.equals(machine.meta.id) && machine.meta.supportsController(factory);
+        return boundMachineId.equals(machine.meta.id);
     }
 
     @SuppressWarnings("deprecation")
@@ -146,7 +135,6 @@ public final class BlockController extends BlockControllerBase {
         ResourceLocation normalized = NamespaceAliases.normalize(id);
         MachineDefinition machine = snapshot == null ? null : snapshot.machines.get(normalized);
         if (machine != null) {
-            if (!machine.meta.supportsController(tile.isFactoryMachine())) return false;
             tile.bind(
                     machine,
                     facing,
@@ -157,7 +145,6 @@ public final class BlockController extends BlockControllerBase {
         Block block = Block.REGISTRY.getObject(normalized);
         if (block instanceof BlockController controller
                 && controller.definition != null
-                && controller.isFactory() == tile.isFactoryMachine()
                 && controller.boundMachineId.equals(normalized)) {
             tile.bind(controller.definition, facing, controller.types, controller.drivers.get());
             return true;
@@ -411,10 +398,9 @@ public final class BlockController extends BlockControllerBase {
     public TileController createTileEntity(World world, IBlockState state) {
         EnumFacing facing = state.getValue(FACING);
         if (definition != null) {
-            return new TileController(definition, facing, types, drivers.get(), factory);
+            return new TileController(definition, facing, types, drivers.get());
         }
         TileController tile = new TileController();
-        tile.controllerKind(factory);
         if (!bind(tile, boundMachineId, facing)) {
             tile.deferDedicatedBinding(boundMachineId, facing, defaultColor);
         }

@@ -32,16 +32,10 @@ public final class ParallelSpeedSection implements ITopSectionProvider {
                 }
             }
         }
-        boolean factory = RuntimeProgressSection.factory(tile, ctx);
         boolean equalized = tile.hatches().hasParallelEqualizer();
-        if (!factory && current <= 1 && !equalized) {
-            return;
-        }
         TopLineSink summary = out.box();
-        if (factory) {
-            summary.line("§a" + active + "§b " + loc("top.factory.thread.running") + "§r / §e" + ordinary + "§6 "
-                    + loc("top.factory.thread.max"));
-        }
+        summary.line("§a" + active + "§b " + loc("top.factory.thread.running") + "§r / §e" + ordinary + "§6 "
+                + loc("top.factory.thread.max"));
         String hint = "[" + loc("top.mmceu.parallel_equalizer") + "]";
         if (current > 1) {
             int limit = tile.hatches().effectiveParallelLimit(tile.structure().definition.behavior);
@@ -49,9 +43,7 @@ public final class ParallelSpeedSection implements ITopSectionProvider {
         } else if (equalized) {
             summary.line("§b" + hint);
         }
-        if (factory) {
-            threads(tile, ctx, out);
-        }
+        threads(tile, ctx, out);
     }
 
     static void parallel(TopLineSink out, long current, int max, String hint) {

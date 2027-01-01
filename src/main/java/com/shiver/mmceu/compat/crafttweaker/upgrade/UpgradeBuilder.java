@@ -40,10 +40,6 @@ abstract class UpgradeBuilder<U extends MachineUpgrade, B> {
         return onPhase(RecipeCheckEvent.class, event -> event.phase, phase, handler);
     }
 
-    final B recipeTick(Phase phase, UpgradeEventHandlerCT handler) {
-        return onPhase(RecipeTickEvent.class, event -> event.phase, phase, handler);
-    }
-
     final B factoryTick(Phase phase, UpgradeEventHandlerCT handler) {
         return onPhase(FactoryRecipeTickEvent.class, event -> event.phase, phase, handler);
     }
@@ -56,12 +52,6 @@ abstract class UpgradeBuilder<U extends MachineUpgrade, B> {
         CraftTweakerAPI.logWarning(
                 "[ModularMachinery] Deprecated method addRecipeCheckHandler()! Consider using addPostRecipeCheckHandler()");
         return on(RecipeCheckEvent.class, handler);
-    }
-
-    final B legacyTick(UpgradeEventHandlerCT handler) {
-        CraftTweakerAPI.logWarning(
-                "[ModularMachinery] Deprecated method addTickHandler()! Consider using addPostTickHandler()");
-        return recipeTick(Phase.END, handler);
     }
 
     final void register() {

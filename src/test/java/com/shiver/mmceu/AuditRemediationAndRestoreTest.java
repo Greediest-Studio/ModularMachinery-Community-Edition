@@ -475,7 +475,6 @@ public class AuditRemediationAndRestoreTest {
                 {
                   "registryname": "bg_machine",
                   "localizedname": "BG Machine",
-                  "controller-gui-background": "mmceu:textures/gui/custom_ctrl.png",
                   "factory-gui-background": "mmceu:textures/gui/custom_factory.png",
                   "parts": [{"x": 1, "y": 0, "z": 0, "elements": "minecraft:stone"}]
                 }
@@ -484,9 +483,6 @@ public class AuditRemediationAndRestoreTest {
         BuiltinResources.registerAll(types);
         DefinitionIRBundle bundle = new ParallelJsonDefinitionLoader(types, 2).loadMachinery(machines);
         assertTrue(bundle.report.diagnostics.toString(), bundle.report.valid());
-        assertEquals(
-                new ResourceLocation("mmceu", "textures/gui/custom_ctrl.png"),
-                bundle.machines.get(0).visual.controllerGuiBackground);
         assertEquals(
                 new ResourceLocation("mmceu", "textures/gui/custom_factory.png"),
                 bundle.machines.get(0).visual.factoryGuiBackground);

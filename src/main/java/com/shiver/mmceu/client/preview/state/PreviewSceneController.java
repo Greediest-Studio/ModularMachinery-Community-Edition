@@ -784,9 +784,7 @@ public final class PreviewSceneController {
                 != com.shiver.mmceu.core.config.MMCEUConfig.current.parallel.maxMachineParallelism) {
             tips.add(I18n.format("gui.preview.button.machine_info.max_parallelism", machine.behavior.maxParallelism));
         }
-        if (machine.meta.hasFactory || machine.meta.factoryOnly) {
-            tips.add(I18n.format("gui.preview.button.machine_info.max_threads", machine.meta.maxExecutionSlots));
-        }
+        tips.add(I18n.format("gui.preview.button.machine_info.max_threads", machine.meta.maxExecutionSlots));
         if (!machine.meta.coreThreads.isEmpty())
             tips.add(I18n.format("gui.preview.button.machine_info.core_threads", machine.meta.coreThreads.size()));
         if (hasDynamicPatterns()) {

@@ -17,26 +17,6 @@ public final class MMEvents {
     }
 
     @ZenMethod
-    public static RecipeStartEvent castToRecipeStartEvent(MachineEvent event) {
-        return event instanceof RecipeStartEvent ? (RecipeStartEvent) event : null;
-    }
-
-    @ZenMethod
-    public static RecipeTickEvent castToRecipeTickEvent(MachineEvent event) {
-        return event instanceof RecipeTickEvent ? (RecipeTickEvent) event : null;
-    }
-
-    @ZenMethod
-    public static RecipeFailureEvent castToRecipeFailureEvent(MachineEvent event) {
-        return event instanceof RecipeFailureEvent ? (RecipeFailureEvent) event : null;
-    }
-
-    @ZenMethod
-    public static RecipeFinishEvent castToRecipeFinishEvent(MachineEvent event) {
-        return event instanceof RecipeFinishEvent ? (RecipeFinishEvent) event : null;
-    }
-
-    @ZenMethod
     public static MachineStructureFormedEvent castToMachineStructureFormedEvent(MachineEvent event) {
         return event instanceof MachineStructureFormedEvent ? (MachineStructureFormedEvent) event : null;
     }

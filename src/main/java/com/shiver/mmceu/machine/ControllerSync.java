@@ -58,15 +58,13 @@ public abstract class ControllerSync extends TileEntity {
         return pendingNbt != null;
     }
 
-    private static boolean matchesController(
-            NBTTagCompound data, ResourceLocation id, EnumFacing facing, boolean factory) {
+    private static boolean matchesController(NBTTagCompound data, ResourceLocation id, EnumFacing facing) {
         return id.equals(NamespaceAliases.parse(data.getString("Machine")))
-                && facing.getHorizontalIndex() == data.getInteger("Facing")
-                && factory == data.getBoolean("FactoryController");
+                && facing.getHorizontalIndex() == data.getInteger("Facing");
     }
 
-    protected boolean pendingMatches(ResourceLocation id, EnumFacing facing, boolean factory) {
-        return pendingNbt != null && matchesController(pendingNbt, id, facing, factory);
+    protected boolean pendingMatches(ResourceLocation id, EnumFacing facing) {
+        return pendingNbt != null && matchesController(pendingNbt, id, facing);
     }
 
     protected void storePendingNbt(NBTTagCompound tag) {
@@ -82,7 +80,6 @@ public abstract class ControllerSync extends TileEntity {
         tag.setString("Machine", NamespaceAliases.normalize(machineId).toString());
         tag.setInteger("Facing", facing.getHorizontalIndex());
         tag.setInteger("Color", color & 0xffffff);
-        tag.setBoolean("FactoryController", ((TileController) this).isFactoryMachine());
         tag.setBoolean("DedicatedFresh", true);
         pendingNbt = tag;
     }
@@ -223,7 +220,6 @@ public abstract class ControllerSync extends TileEntity {
         TileController tile = (TileController) this;
         NBTTagCompound tag = new NBTTagCompound();
         writeBaseNbt(tag);
-        tag.setBoolean("FactoryController", tile.isFactoryMachine());
         if (tile.structure() == null) {
             return tag;
         }
@@ -248,24 +244,15 @@ public abstract class ControllerSync extends TileEntity {
             if (!world.isBlockLoaded(pos)) return;
             IBlockState state = world.getBlockState(pos);
             if (!(state.getBlock() instanceof BlockController block)
-                    || block.isFactory() != tag.getBoolean("FactoryController")
                     || tag.hasKey("Machine")
                             && !matchesController(
-                                    tag,
-                                    block.boundMachineId(),
-                                    state.getValue(BlockController.FACING),
-                                    block.isFactory())) {
+                                    tag, block.boundMachineId(), state.getValue(BlockController.FACING))) {
                 return;
             }
         }
         super.readFromNBT(tag);
         TileController tile = (TileController) this;
         int prevColor = tile.color();
-        if (tag.hasKey("FactoryController")) {
-            boolean factory = tag.getBoolean("FactoryController");
-            if (tile.structure() != null && tile.isFactoryMachine() != factory) tile.releaseMachine();
-            tile.controllerKind(factory);
-        }
         readMetaNbt(tag);
         if (!tag.hasKey("Machine")) {
             clearPendingNbt();

@@ -6,7 +6,6 @@ import com.shiver.mmceu.client.gui.container.ControllerContainer;
 import com.shiver.mmceu.client.gui.container.HatchContainer;
 import com.shiver.mmceu.client.gui.container.PanelContainer;
 import com.shiver.mmceu.client.gui.controller.GuiFactoryController;
-import com.shiver.mmceu.client.gui.controller.GuiMachineController;
 import com.shiver.mmceu.client.gui.hatch.GuiContainerEnergyHatch;
 import com.shiver.mmceu.client.gui.hatch.GuiContainerFluidHatch;
 import com.shiver.mmceu.client.gui.hatch.GuiContainerGroupInputConfig;
@@ -43,7 +42,7 @@ public final class MMCEUGuiHandler implements IGuiHandler {
             return new GuiContainerGroupInputConfig(hatch);
         }
         if (panel instanceof ControllerContainer ctrl) {
-            return ctrl.isFactory() ? new GuiFactoryController(ctrl) : new GuiMachineController(ctrl);
+            return new GuiFactoryController(ctrl);
         }
         if (panel instanceof HatchContainer hatch) {
             return openOriginalHatchGui(hatch);

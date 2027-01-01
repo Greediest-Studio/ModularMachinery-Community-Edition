@@ -1259,8 +1259,8 @@ public final class WorldPreviewManager {
     private void submitAsyncStructureBuild(
             @Nonnull MachineDefinition machine, int dynamicPatternSize, long tickSnap, @Nonnull EnumFacing rotation) {
         int gen = buildGeneration.incrementAndGet();
-        PreviewStructureBuilder.BuildRequest req = new PreviewStructureBuilder.BuildRequest(
-                machine, dynamicPatternSize, false, tickSnap, gen, rotation, placement.isFactory());
+        PreviewStructureBuilder.BuildRequest req =
+                new PreviewStructureBuilder.BuildRequest(machine, dynamicPatternSize, false, tickSnap, gen, rotation);
         this.pendingBuild = PreviewStructureBuilder.submitBuild(req, buildGeneration);
     }
 

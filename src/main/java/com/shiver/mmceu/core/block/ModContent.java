@@ -78,17 +78,13 @@ public final class ModContent {
         return block;
     }
 
-    public static BlockController controller(ResourceLocation machine, boolean factory) {
-        BlockController block = dedicatedById.get(BlockController.registryId(machine, factory));
-        return block != null
-                        && block.isFactory() == factory
-                        && block.boundMachineId().equals(machine)
-                ? block
-                : null;
+    public static BlockController controller(ResourceLocation machine) {
+        BlockController block = dedicatedById.get(BlockController.registryId(machine));
+        return block != null && block.boundMachineId().equals(machine) ? block : null;
     }
 
     public static ItemStack controllerIcon(com.shiver.mmceu.structure.spec.MachineDefinition machine) {
-        BlockController block = controller(machine.meta.id, machine.meta.factoryOnly);
+        BlockController block = controller(machine.meta.id);
         return block == null ? ItemStack.EMPTY : new ItemStack(block);
     }
 
@@ -104,17 +100,14 @@ public final class ModContent {
         return created;
     }
 
-    public static List<BlockController> registerDedicatedController(
-            ResourceLocation machineId, String displayName, int color, boolean hasFactory, boolean factoryOnly) {
+    public static BlockController registerDedicatedController(
+            ResourceLocation machineId, String displayName, int color) {
         if (controllersLocked) {
-            return Collections.emptyList();
+            return null;
         }
-        List<BlockController> created =
-                buildDedicatedControllers(machineId, displayName, color, hasFactory, factoryOnly);
-        for (BlockController block : created) {
-            addDedicatedController(block);
-        }
-        return created;
+        BlockController block = BlockController.dedicated(machineId, displayName, color);
+        addDedicatedController(block);
+        return block;
     }
 
     private static void addDedicatedController(BlockController block) {
@@ -160,15 +153,8 @@ public final class ModContent {
                 ResourceLocation id = NamespaceAliases.parse(rawId.trim());
                 String display = readString(obj, "localizedname", readString(obj, "localizedName", id.getPath()));
                 int color = parseColor(obj);
-                boolean factoryOnly = readBool(obj, "factory-only", false);
-                boolean hasFactory = factoryOnly
-                        || readBool(
-                                obj,
-                                "has-factory",
-                                obj.has("max-threads") || MMCEUConfig.current.factory.enableFactoryControllerByDefault);
-                for (BlockController ctrl : buildDedicatedControllers(id, display, color, hasFactory, factoryOnly)) {
-                    seen.putIfAbsent(ctrl.getRegistryName(), ctrl);
-                }
+                BlockController ctrl = BlockController.dedicated(id, display, color);
+                seen.putIfAbsent(ctrl.getRegistryName(), ctrl);
             } catch (RuntimeException | IOException ignored) {
             }
         }
@@ -176,34 +162,11 @@ public final class ModContent {
         return result;
     }
 
-    public static List<BlockController> buildDedicatedControllers(
-            ResourceLocation machineId, String displayName, int color, boolean hasFactory, boolean factoryOnly) {
-        List<BlockController> list = new ArrayList<>(2);
-        if (!factoryOnly) {
-            list.add(BlockController.dedicated(machineId, displayName, color, false));
-        }
-        if (hasFactory || factoryOnly) {
-            list.add(BlockController.dedicated(machineId, displayName, color, true));
-        }
-        return list;
-    }
-
     private static String readString(JsonObject obj, String key, String fallback) {
         if (!obj.has(key) || !obj.get(key).isJsonPrimitive()) {
             return fallback;
         }
         return obj.get(key).getAsString();
-    }
-
-    private static boolean readBool(JsonObject obj, String key, boolean fallback) {
-        if (!obj.has(key) || !obj.get(key).isJsonPrimitive()) {
-            return fallback;
-        }
-        try {
-            return obj.get(key).getAsBoolean();
-        } catch (RuntimeException ignored) {
-            return fallback;
-        }
     }
 
     private static int parseColor(JsonObject obj) {

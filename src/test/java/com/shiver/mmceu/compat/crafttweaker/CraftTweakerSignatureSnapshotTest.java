@@ -75,7 +75,7 @@ public class CraftTweakerSignatureSnapshotTest {
             Snapshot expected = JSON.fromJson(new String(Files.readAllBytes(SNAPSHOT), UTF_8), Snapshot.class);
             compare(expected, actual);
         }
-        assertEquals("@ZenClass count", 67, names.size());
+        assertEquals("@ZenClass count", 62, names.size());
         assertEquals("@ZenExpansion count", 2, registrations.size() - names.size());
         assertTrue(
                 "Missing RecipePrimer expansion",

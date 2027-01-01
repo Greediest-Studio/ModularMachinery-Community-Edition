@@ -2,7 +2,7 @@ package com.shiver.mmceu.client.jei;
 
 import com.shiver.mmceu.MMCEUMod;
 import com.shiver.mmceu.api.recipe.CompiledRecipe;
-import com.shiver.mmceu.client.gui.controller.GuiMachineController;
+import com.shiver.mmceu.client.gui.controller.GuiFactoryController;
 import com.shiver.mmceu.client.gui.hatch.GuiContainerItemBus;
 import com.shiver.mmceu.client.gui.me.GuiMEFluidBus;
 import com.shiver.mmceu.client.gui.me.GuiMEItemBus;
@@ -390,7 +390,7 @@ public final class FlowJeiPlugin implements IModPlugin, ReloadListener {
                         g -> pageArea(g.getGuiLeft(), g.getGuiTop(), g.getXSize(), g.pages())),
                 extraArea(GuiMEItemBus.class, g -> outputArea(g.getGuiLeft(), g.getGuiTop(), g.isOutput())),
                 extraArea(GuiMEFluidBus.class, g -> outputArea(g.getGuiLeft(), g.getGuiTop(), g.isOutput())),
-                extraArea(GuiMachineController.class, GuiMachineController::popupBounds));
+                extraArea(GuiFactoryController.class, GuiFactoryController::popupBounds));
         registry.addGhostIngredientHandler(
                 GuiMEItemBus.class,
                 gridGhostHandler(

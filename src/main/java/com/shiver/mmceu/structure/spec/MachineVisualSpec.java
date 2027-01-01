@@ -16,9 +16,6 @@ public final class MachineVisualSpec {
     public final int displayColor;
 
     @Nullable
-    public final ResourceLocation controllerGuiBackground;
-
-    @Nullable
     public final ResourceLocation factoryGuiBackground;
 
     public MachineVisualSpec(
@@ -26,7 +23,7 @@ public final class MachineVisualSpec {
             boolean hideStructure,
             @Nullable AxisAlignedBB controllerBounds,
             int displayColor) {
-        this(modelId, hideStructure, controllerBounds, displayColor, null, null);
+        this(modelId, hideStructure, controllerBounds, displayColor, null);
     }
 
     public MachineVisualSpec(
@@ -34,7 +31,6 @@ public final class MachineVisualSpec {
             boolean hideStructure,
             @Nullable AxisAlignedBB controllerBounds,
             int displayColor,
-            @Nullable ResourceLocation controllerGuiBackground,
             @Nullable ResourceLocation factoryGuiBackground) {
         if ((displayColor & 0xff000000) != 0) {
             throw new IllegalArgumentException("Expected RGB");
@@ -43,7 +39,6 @@ public final class MachineVisualSpec {
         this.hideStructure = hideStructure;
         this.controllerBounds = controllerBounds;
         this.displayColor = displayColor;
-        this.controllerGuiBackground = controllerGuiBackground;
         this.factoryGuiBackground = factoryGuiBackground;
     }
 }

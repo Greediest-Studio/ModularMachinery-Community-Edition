@@ -14,7 +14,6 @@ public abstract class ControllerBinding extends ControllerSync {
     protected WorldStructureIndex index;
     protected RegistryHolder registry = RegistryHolder.GLOBAL;
     private StructureAccess access;
-    private boolean factory;
 
     public void attach(MachineRuntimeScheduler scheduler, WorldStructureIndex index, StructureAccess access) {
         attach(scheduler, index, access, RegistryHolder.GLOBAL);
@@ -71,14 +70,10 @@ public abstract class ControllerBinding extends ControllerSync {
         IBlockState state = world.getBlockState(pos);
         if (!(state.getBlock() instanceof BlockController block)) return;
         EnumFacing facing = state.getValue(BlockController.FACING);
-        if (tile.structure() != null
-                && (!block.boundMachineId().equals(tile.machineId())
-                        || facing != tile.facing()
-                        || block.isFactory() != isFactoryMachine())) {
+        if (tile.structure() != null && (!block.boundMachineId().equals(tile.machineId()) || facing != tile.facing())) {
             tile.releaseMachine();
         }
-        controllerKind(block.isFactory());
-        if (tile.structure() == null && !pendingMatches(block.boundMachineId(), facing, block.isFactory())) {
+        if (tile.structure() == null && !pendingMatches(block.boundMachineId(), facing)) {
             deferDedicatedBinding(block.boundMachineId(), facing, block.defaultColor());
         }
         if (tile.structure() == null) {
@@ -121,13 +116,5 @@ public abstract class ControllerBinding extends ControllerSync {
     public void invalidate() {
         detach();
         super.invalidate();
-    }
-
-    void controllerKind(boolean isFactory) {
-        factory = isFactory;
-    }
-
-    public boolean isFactoryMachine() {
-        return factory;
     }
 }

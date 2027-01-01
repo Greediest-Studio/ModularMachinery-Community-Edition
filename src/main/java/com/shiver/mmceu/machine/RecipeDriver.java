@@ -69,8 +69,6 @@ public interface RecipeDriver {
 
     default void machineTick(TileController tile, long tick) {}
 
-    default void beforeRecipeTick(ExecutionSlotView slot) {}
-
     default void beforeFactoryTick(ExecutionSlotView slot) {}
 
     default long recalculate(
@@ -83,8 +81,6 @@ public interface RecipeDriver {
     default void progressChanged(ExecutionSlotView slot) {}
 
     default void recipeTick(TileController tile, ExecutionSlotView slot, long tick) {}
-
-    default void afterRecipeTick(ExecutionSlotView slot) {}
 
     default boolean hasRecipe(ResourceLocation id) {
         return true;

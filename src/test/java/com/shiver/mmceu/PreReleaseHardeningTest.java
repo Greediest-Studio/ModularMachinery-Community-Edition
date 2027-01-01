@@ -176,29 +176,23 @@ public class PreReleaseHardeningTest {
     public void staleControllerUpdatesCannotReplaceTheMachineAtTheSamePosition() {
         try (var fixture = new com.shiver.mmceu.machine.ControllerFixture(1, 2, 0)) {
             var world = new CapturingWorld();
-            var block =
-                    com.shiver.mmceu.machine.BlockController.dedicated(fixture.definition.meta.id, "Test", 0, false);
+            var block = com.shiver.mmceu.machine.BlockController.dedicated(fixture.definition.meta.id, "Test", 0);
             world.state = block.getDefaultState();
             var tile = new com.shiver.mmceu.machine.TileController(
                     fixture.definition,
                     net.minecraft.util.EnumFacing.NORTH,
                     fixture.types,
-                    new com.shiver.mmceu.machine.ControllerFixture.Driver(),
-                    false);
+                    new com.shiver.mmceu.machine.ControllerFixture.Driver());
             tile.setWorld(world);
             var original = tile.structure();
             var tag = tile.getUpdateTag();
             var other = tag.copy();
             other.setString("Machine", "mmceu:another");
             tile.handleUpdateTag(other);
-            var factory = tag.copy();
-            factory.setBoolean("FactoryController", true);
-            tile.handleUpdateTag(factory);
             var west = tag.copy();
             west.setInteger("Facing", net.minecraft.util.EnumFacing.WEST.getHorizontalIndex());
             tile.handleUpdateTag(west);
             assertSame(original, tile.structure());
-            assertFalse(tile.isFactoryMachine());
             assertEquals(net.minecraft.util.EnumFacing.NORTH, tile.facing());
             var owner = java.util.UUID.randomUUID();
             tag.setUniqueId("OwnerUUID", owner);
@@ -215,9 +209,7 @@ public class PreReleaseHardeningTest {
         for (var block : Arrays.asList(
                 new com.shiver.mmceu.machine.BlockControllerBase(),
                 com.shiver.mmceu.machine.BlockController.dedicated(
-                        new ResourceLocation("mmceu:owner_test"), "Test", 0, false),
-                com.shiver.mmceu.machine.BlockController.dedicated(
-                        new ResourceLocation("mmceu:owner_test"), "Test", 0, true))) {
+                        new ResourceLocation("mmceu:owner_test"), "Test", 0))) {
             var item = new net.minecraft.item.ItemBlock(block);
             blockItems.put(block, item);
             try {

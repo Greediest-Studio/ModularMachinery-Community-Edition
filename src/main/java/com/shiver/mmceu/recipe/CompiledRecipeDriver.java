@@ -228,7 +228,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
     @Override
     public boolean recipeEvents(ResourceLocation id) {
         CompiledRecipe recipe = book == null ? null : book.get(id);
-        if (recipe != null && (recipe.recipeTick || recipe.hasTriggerRequirement || recipe.commands.hasProcessing())) {
+        if (recipe != null && (recipe.hasTriggerRequirement || recipe.commands.hasProcessing())) {
             return true;
         }
         for (RecipeExecution exec : running.values()) {

@@ -48,7 +48,6 @@ public final class MachineMeta {
         return modeButtons.getOrDefault(group, ModeButton.DEFAULT);
     }
 
-    public final boolean hasFactory, factoryOnly;
     public final List<JeiCategorySpec> jeiCategories;
     public final List<String> coreThreads;
 
@@ -111,34 +110,6 @@ public final class MachineMeta {
                 jeiCategories,
                 coreThreads,
                 modeLabels,
-                maxExecutionSlots > 1,
-                false);
-    }
-
-    public MachineMeta(
-            ResourceLocation id,
-            String translationKey,
-            String displayName,
-            int color,
-            List<String> modes,
-            int maxExecutionSlots,
-            List<JeiCategorySpec> jeiCategories,
-            List<String> coreThreads,
-            java.util.Map<String, String> modeLabels,
-            boolean hasFactory,
-            boolean factoryOnly) {
-        this(
-                id,
-                translationKey,
-                displayName,
-                color,
-                modes,
-                maxExecutionSlots,
-                jeiCategories,
-                coreThreads,
-                modeLabels,
-                hasFactory,
-                factoryOnly,
                 Collections.emptyMap());
     }
 
@@ -152,12 +123,8 @@ public final class MachineMeta {
             List<JeiCategorySpec> jeiCategories,
             List<String> coreThreads,
             java.util.Map<String, String> modeLabels,
-            boolean hasFactory,
-            boolean factoryOnly,
             java.util.Map<String, ModeButton> modeButtons) {
         this.modeButtons = Collections.unmodifiableMap(new java.util.LinkedHashMap<>(modeButtons));
-        this.hasFactory = hasFactory;
-        this.factoryOnly = factoryOnly;
         this.modeLabels = Collections.unmodifiableMap(new java.util.LinkedHashMap<>(modeLabels));
         if ((color & 0xff000000) != 0 || maxExecutionSlots < 1) {
             throw new IllegalArgumentException("Invalid RGB or slots");
@@ -196,10 +163,6 @@ public final class MachineMeta {
             return I18n.translateToLocal(current);
         }
         return I18n.canTranslate(fallback) ? I18n.translateToLocal(fallback) : fallback;
-    }
-
-    public boolean supportsController(boolean factory) {
-        return factory ? hasFactory || factoryOnly : !factoryOnly;
     }
 
     static List<String> immutableStrings(List<String> values) {

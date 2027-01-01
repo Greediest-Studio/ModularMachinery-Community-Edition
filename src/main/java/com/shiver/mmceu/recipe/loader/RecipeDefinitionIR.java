@@ -26,7 +26,7 @@ public final class RecipeDefinitionIR {
     public final List<RecipeRequirement<?, ?, ?>> requirements;
     public final List<RecipeCondition> conditions;
     public final List<PreCheckHook> preChecks;
-    public final boolean recipeTick, factoryTick, visibleInJei;
+    public final boolean factoryTick, visibleInJei;
     public final List<String> tooltips;
     public final RecipeCommandContainer commands;
 
@@ -43,7 +43,6 @@ public final class RecipeDefinitionIR {
             List<RecipeRequirement<?, ?, ?>> requirements,
             List<RecipeCondition> conditions,
             List<PreCheckHook> preChecks,
-            boolean recipeTick,
             boolean factoryTick,
             String jeiCategory) {
         this(
@@ -57,7 +56,6 @@ public final class RecipeDefinitionIR {
                 requirements,
                 conditions,
                 preChecks,
-                recipeTick,
                 factoryTick,
                 jeiCategory,
                 RecipeCallbacks.EMPTY);
@@ -74,7 +72,6 @@ public final class RecipeDefinitionIR {
             List<RecipeRequirement<?, ?, ?>> requirements,
             List<RecipeCondition> conditions,
             List<PreCheckHook> preChecks,
-            boolean recipeTick,
             boolean factoryTick,
             String jeiCategory,
             RecipeCallbacks callbacks) {
@@ -89,7 +86,6 @@ public final class RecipeDefinitionIR {
                 requirements,
                 conditions,
                 preChecks,
-                recipeTick,
                 factoryTick,
                 jeiCategory,
                 callbacks,
@@ -110,7 +106,6 @@ public final class RecipeDefinitionIR {
             List<RecipeRequirement<?, ?, ?>> requirements,
             List<RecipeCondition> conditions,
             List<PreCheckHook> preChecks,
-            boolean recipeTick,
             boolean factoryTick,
             String jeiCategory,
             RecipeCallbacks callbacks,
@@ -133,7 +128,6 @@ public final class RecipeDefinitionIR {
                 requirements,
                 conditions,
                 preChecks,
-                recipeTick,
                 factoryTick,
                 jeiCategory,
                 callbacks,
@@ -158,7 +152,6 @@ public final class RecipeDefinitionIR {
             List<RecipeRequirement<?, ?, ?>> requirements,
             List<RecipeCondition> conditions,
             List<PreCheckHook> preChecks,
-            boolean recipeTick,
             boolean factoryTick,
             String jeiCategory,
             RecipeCallbacks callbacks,
@@ -181,7 +174,6 @@ public final class RecipeDefinitionIR {
                 requirements,
                 conditions,
                 preChecks,
-                recipeTick,
                 factoryTick,
                 jeiCategory,
                 callbacks,
@@ -208,7 +200,6 @@ public final class RecipeDefinitionIR {
             List<RecipeRequirement<?, ?, ?>> requirements,
             List<RecipeCondition> conditions,
             List<PreCheckHook> preChecks,
-            boolean recipeTick,
             boolean factoryTick,
             String jeiCategory,
             RecipeCallbacks callbacks,
@@ -233,7 +224,6 @@ public final class RecipeDefinitionIR {
                 requirements,
                 conditions,
                 preChecks,
-                recipeTick,
                 factoryTick,
                 jeiCategory,
                 callbacks,
@@ -261,7 +251,6 @@ public final class RecipeDefinitionIR {
             List<RecipeRequirement<?, ?, ?>> requirements,
             List<RecipeCondition> conditions,
             List<PreCheckHook> preChecks,
-            boolean recipeTick,
             boolean factoryTick,
             String jeiCategory,
             RecipeCallbacks callbacks,
@@ -290,7 +279,6 @@ public final class RecipeDefinitionIR {
         this.requirements = DefinitionIRBundle.freeze(requirements);
         this.conditions = DefinitionIRBundle.freeze(conditions);
         this.preChecks = DefinitionIRBundle.freeze(preChecks);
-        this.recipeTick = recipeTick;
         this.factoryTick = factoryTick;
         this.jeiCategory = Objects.requireNonNull(jeiCategory);
         this.visibleInJei = visibleInJei;
@@ -317,7 +305,6 @@ public final class RecipeDefinitionIR {
         requirements = source.requirements;
         conditions = source.conditions;
         preChecks = source.preChecks;
-        recipeTick = source.recipeTick;
         factoryTick = source.factoryTick;
         jeiCategory = source.jeiCategory;
         callbacks = source.callbacks;
@@ -342,7 +329,7 @@ public final class RecipeDefinitionIR {
                 .maintenanceMultiplier(maintenanceMultiplier)
                 .modes(requiredModeMask)
                 .controls(modeSelections, smartInterfaces)
-                .events(recipeTick, factoryTick)
+                .events(factoryTick)
                 .jeiCategory(jeiCategory)
                 .visibleInJei(visibleInJei)
                 .threadName(threadName)

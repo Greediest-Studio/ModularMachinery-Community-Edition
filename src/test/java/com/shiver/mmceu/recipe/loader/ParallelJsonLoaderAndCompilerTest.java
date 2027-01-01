@@ -144,7 +144,6 @@ public class ParallelJsonLoaderAndCompilerTest {
                         })),
                 Collections.emptyList(),
                 false,
-                false,
                 "rolling",
                 RecipeCallbacks.EMPTY);
     }
@@ -226,7 +225,6 @@ public class ParallelJsonLoaderAndCompilerTest {
                         testCondition("biome", ctx -> new ResourceLocation("minecraft:plains").equals(ctx.biome())),
                         testCondition("custom_data", ctx -> "on".equals(ctx.customData("flag")))),
                 Collections.emptyList(),
-                false,
                 false,
                 "");
 
@@ -453,7 +451,7 @@ public class ParallelJsonLoaderAndCompilerTest {
         assertEquals(1, bundle.machines.size());
         assertEquals(ID, bundle.machines.get(0).meta.id);
         var controllers = ModContent.scanDedicatedControllers(root);
-        assertEquals(2, controllers.size());
+        assertEquals(1, controllers.size());
         for (var controller : controllers) assertEquals(ID, controller.boundMachineId());
     }
 
@@ -476,7 +474,6 @@ public class ParallelJsonLoaderAndCompilerTest {
                 Collections.emptyList(),
                 Collections.emptyList(),
                 true,
-                false,
                 "category",
                 RecipeCallbacks.EMPTY,
                 false,
@@ -496,8 +493,7 @@ public class ParallelJsonLoaderAndCompilerTest {
         assertEquals(13, recipe.recipeMaxParallelism);
         assertEquals(2, recipe.maxThreads);
         assertEquals(-3, recipe.priority);
-        assertTrue(recipe.recipeTick);
-        assertFalse(recipe.factoryTick);
+        assertTrue(recipe.factoryTick);
         assertFalse(recipe.visibleInJei);
         assertEquals("thread", recipe.threadName);
         assertEquals("category", recipe.jeiCategory);

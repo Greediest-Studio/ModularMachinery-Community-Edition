@@ -36,16 +36,6 @@ public final class TileController extends ControllerBinding
 
     public TileController(
             MachineDefinition definition, EnumFacing facing, ResourceTypeRegistry types, RecipeDriver driver) {
-        this(definition, facing, types, driver, definition.meta.factoryOnly || definition.meta.maxExecutionSlots > 1);
-    }
-
-    public TileController(
-            MachineDefinition definition,
-            EnumFacing facing,
-            ResourceTypeRegistry types,
-            RecipeDriver driver,
-            boolean factory) {
-        controllerKind(factory);
         bind(definition, facing, types, driver);
     }
 
@@ -66,9 +56,7 @@ public final class TileController extends ControllerBinding
     }
 
     private int capacity(MachineDefinition definition) {
-        return isFactoryMachine()
-                ? Math.addExact(definition.meta.maxExecutionSlots, definition.meta.coreThreads.size())
-                : 1;
+        return Math.addExact(definition.meta.maxExecutionSlots, definition.meta.coreThreads.size());
     }
 
     void bind(MachineDefinition definition, EnumFacing facing, ResourceTypeRegistry types, RecipeDriver driver) {
@@ -186,7 +174,7 @@ public final class TileController extends ControllerBinding
     }
 
     public void setExtraThreadCount(int extra) {
-        if (pool != null && isFactoryMachine()) {
+        if (pool != null) {
             pool.setExtraCapacity(extra, scheduler);
         }
     }
@@ -580,7 +568,6 @@ public final class TileController extends ControllerBinding
         writeBaseNbt(tag);
         rememberModes();
         tag.setTag("MachineModes", modeMemory.copy());
-        tag.setBoolean("FactoryController", isFactoryMachine());
         if (structure == null) {
             writePendingNbt(tag);
             return tag;
@@ -606,7 +593,6 @@ public final class TileController extends ControllerBinding
         super.readFromNBT(tag);
         readMetaNbt(tag);
         modeMemory = tag.getCompoundTag("MachineModes").copy();
-        if (structure == null && tag.hasKey("FactoryController")) controllerKind(tag.getBoolean("FactoryController"));
         clearPendingNbt();
         if (!tag.hasKey("Machine")) {
             return;

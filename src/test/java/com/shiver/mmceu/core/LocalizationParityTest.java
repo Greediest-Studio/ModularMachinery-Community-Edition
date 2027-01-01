@@ -492,8 +492,6 @@ public class LocalizationParityTest {
                 assertFalse(tr.format("gui.smartinterface.header").isEmpty());
                 assertTrue(tr.format("gui.smartinterface.type", "heat").contains("heat"));
                 assertTrue(tr.format("gui.smartinterface.value", "1.25").contains("1.25"));
-                assertTrue(tr.format("tile.mmceu.machinecontroller.name", "Blast Furnace")
-                        .contains("Blast Furnace"));
                 assertTrue(tr.format("tile.mmceu.machinefactorycontroller.name", "Blast Furnace")
                         .contains("Blast Furnace"));
                 assertTrue(

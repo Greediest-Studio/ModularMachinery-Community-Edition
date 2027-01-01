@@ -124,12 +124,6 @@
       "@ZenMethod instance addPostRecipeCheckHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.DynamicMachineUpgradeBuilder",
       "@ZenMethod instance addPreRecipeCheckHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.DynamicMachineUpgradeBuilder",
       "@ZenMethod instance addRecipeCheckHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.DynamicMachineUpgradeBuilder",
-      "@ZenMethod instance addRecipeFailureHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.DynamicMachineUpgradeBuilder",
-      "@ZenMethod instance addRecipeFinishHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.DynamicMachineUpgradeBuilder",
-      "@ZenMethod instance addRecipePostTickHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.DynamicMachineUpgradeBuilder",
-      "@ZenMethod instance addRecipePreTickHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.DynamicMachineUpgradeBuilder",
-      "@ZenMethod instance addRecipeStartHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.DynamicMachineUpgradeBuilder",
-      "@ZenMethod instance addRecipeTickHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.DynamicMachineUpgradeBuilder",
       "@ZenMethod instance addSmartInterfaceUpdateHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.DynamicMachineUpgradeBuilder",
       "@ZenMethod instance addStructureFormedHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.DynamicMachineUpgradeBuilder",
       "@ZenMethod instance addStructureUpdateHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.DynamicMachineUpgradeBuilder",
@@ -270,10 +264,6 @@
       "@ZenMethod static castToMachineStructureUpdateEvent(mods.modularmachinery.MachineEvent) -> mods.modularmachinery.MachineStructureUpdateEvent",
       "@ZenMethod static castToMachineTickEvent(mods.modularmachinery.MachineEvent) -> mods.modularmachinery.MachineTickEvent",
       "@ZenMethod static castToRecipeCheckEvent(mods.modularmachinery.MachineEvent) -> mods.modularmachinery.RecipeCheckEvent",
-      "@ZenMethod static castToRecipeFailureEvent(mods.modularmachinery.MachineEvent) -> mods.modularmachinery.RecipeFailureEvent",
-      "@ZenMethod static castToRecipeFinishEvent(mods.modularmachinery.MachineEvent) -> mods.modularmachinery.RecipeFinishEvent",
-      "@ZenMethod static castToRecipeStartEvent(mods.modularmachinery.MachineEvent) -> mods.modularmachinery.RecipeStartEvent",
-      "@ZenMethod static castToRecipeTickEvent(mods.modularmachinery.MachineEvent) -> mods.modularmachinery.RecipeTickEvent",
       "@ZenMethod static castToSmartInterfaceUpdateEvent(mods.modularmachinery.MachineEvent) -> mods.modularmachinery.SmartInterfaceUpdateEvent",
       "@ZenMethod static onControllerGUIRender(java.lang.String, crafttweaker.util.IEventHandler<mods.modularmachinery.ControllerGUIRenderEvent>) -> void",
       "@ZenMethod static onControllerModelAnimation(java.lang.String, crafttweaker.util.IEventHandler<mods.modularmachinery.ControllerModelAnimationEvent>) -> void",
@@ -305,9 +295,7 @@
       "@ZenMethod instance setColor(int) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod instance setControllerBoundingBox(crafttweaker.api.util.IAxisAlignedBB) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod instance setEvenParallelismDistribution(boolean) -> mods.modularmachinery.MachineBuilder",
-      "@ZenMethod instance setFactoryOnly(boolean) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod instance setFailureAction(mods.modularmachinery.RecipeFailureActions) -> mods.modularmachinery.MachineBuilder",
-      "@ZenMethod instance setHasFactory(boolean) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod instance setInternalParallelism(int) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod instance setMaintenance(boolean) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod instance setMaxParallelism(int) -> mods.modularmachinery.MachineBuilder",
@@ -321,9 +309,7 @@
       "@ZenMethod instance varargs addSingleBlockModifier(int, int, int, java.lang.String, java.lang.String, mods.modularmachinery.RecipeModifier[]) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod static getBuilder(java.lang.String) -> mods.modularmachinery.MachineBuilder",
       "@ZenMethod static registerMachine(java.lang.String, java.lang.String) -> void",
-      "@ZenMethod static registerMachine(java.lang.String, java.lang.String, boolean, boolean) -> void",
-      "@ZenMethod static registerMachine(java.lang.String, java.lang.String, mods.modularmachinery.RecipeFailureActions, int) -> void",
-      "@ZenMethod static registerMachine(java.lang.String, java.lang.String, mods.modularmachinery.RecipeFailureActions, int, boolean, boolean) -> void"
+      "@ZenMethod static registerMachine(java.lang.String, java.lang.String, mods.modularmachinery.RecipeFailureActions, int) -> void"
     ]
   },
   "mods.modularmachinery.MachineController": {
@@ -372,9 +358,6 @@
       "@ZenMethod static setMuffler(java.lang.String, boolean) -> void"
     ]
   },
-  "mods.modularmachinery.MachineRecipeThread": {
-    "ZenClass": []
-  },
   "mods.modularmachinery.MachineRegistry": {
     "ZenClass": [
       "@ZenMethod static getAllRegisteredMachinery() -> java.lang.String[]"
@@ -408,12 +391,6 @@
       "@ZenMethod instance addPostRecipeCheckHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.MachineUpgradeBuilder",
       "@ZenMethod instance addPreRecipeCheckHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.MachineUpgradeBuilder",
       "@ZenMethod instance addRecipeCheckHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.MachineUpgradeBuilder",
-      "@ZenMethod instance addRecipeFailureHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.MachineUpgradeBuilder",
-      "@ZenMethod instance addRecipeFinishHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.MachineUpgradeBuilder",
-      "@ZenMethod instance addRecipePostTickHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.MachineUpgradeBuilder",
-      "@ZenMethod instance addRecipePreTickHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.MachineUpgradeBuilder",
-      "@ZenMethod instance addRecipeStartHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.MachineUpgradeBuilder",
-      "@ZenMethod instance addRecipeTickHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.MachineUpgradeBuilder",
       "@ZenMethod instance addSmartInterfaceUpdateHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.MachineUpgradeBuilder",
       "@ZenMethod instance addStructureFormedHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.MachineUpgradeBuilder",
       "@ZenMethod instance addStructureUpdateHandler(mods.modularmachinery.UpgradeEventHandler) -> mods.modularmachinery.MachineUpgradeBuilder",
@@ -512,16 +489,6 @@
       "@ZenMethod static getFailureAction(java.lang.String) -> mods.modularmachinery.RecipeFailureActions"
     ]
   },
-  "mods.modularmachinery.RecipeFailureEvent": {
-    "ZenClass": [
-      "@ZenGetter(value=\"cause\") instance getCause() -> java.lang.String",
-      "@ZenGetter(value=\"destructRecipe\") instance isDestructRecipe() -> boolean",
-      "@ZenSetter(value=\"destructRecipe\") instance setDestructRecipe(boolean) -> void"
-    ]
-  },
-  "mods.modularmachinery.RecipeFinishEvent": {
-    "ZenClass": []
-  },
   "mods.modularmachinery.RecipeModifier": {
     "ZenClass": []
   },
@@ -552,8 +519,6 @@
       "@ZenMethod instance addFactoryPostTickHandler(crafttweaker.util.IEventHandler<mods.modularmachinery.FactoryRecipeTickEvent>) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addFactoryPreTickHandler(crafttweaker.util.IEventHandler<mods.modularmachinery.FactoryRecipeTickEvent>) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addFactoryStartHandler(crafttweaker.util.IEventHandler<mods.modularmachinery.FactoryRecipeStartEvent>) -> mods.modularmachinery.RecipePrimer",
-      "@ZenMethod instance addFailureHandler(crafttweaker.util.IEventHandler<mods.modularmachinery.RecipeFailureEvent>) -> mods.modularmachinery.RecipePrimer",
-      "@ZenMethod instance addFinishHandler(crafttweaker.util.IEventHandler<mods.modularmachinery.RecipeFinishEvent>) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addFluidInput(crafttweaker.api.liquid.ILiquidStack) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addFluidOutput(crafttweaker.api.liquid.ILiquidStack) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addFluidPerTickInput(crafttweaker.api.liquid.ILiquidStack) -> mods.modularmachinery.RecipePrimer",
@@ -575,13 +540,10 @@
       "@ZenMethod instance addModeSelect(java.lang.String, int) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addOutput(crafttweaker.api.item.IIngredient) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addPostCheckHandler(crafttweaker.util.IEventHandler<mods.modularmachinery.RecipeCheckEvent>) -> mods.modularmachinery.RecipePrimer",
-      "@ZenMethod instance addPostTickHandler(crafttweaker.util.IEventHandler<mods.modularmachinery.RecipeTickEvent>) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addPreCheckHandler(crafttweaker.util.IEventHandler<mods.modularmachinery.RecipeCheckEvent>) -> mods.modularmachinery.RecipePrimer",
-      "@ZenMethod instance addPreTickHandler(crafttweaker.util.IEventHandler<mods.modularmachinery.RecipeTickEvent>) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addRandomItemOutput(mods.modularmachinery.IngredientArrayPrimer) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addSmartInterfaceDataInput(java.lang.String, float) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance addSmartInterfaceDataInput(java.lang.String, float, float) -> mods.modularmachinery.RecipePrimer",
-      "@ZenMethod instance addStartHandler(crafttweaker.util.IEventHandler<mods.modularmachinery.RecipeStartEvent>) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance build() -> void",
       "@ZenMethod instance consumeDurability(int) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod instance setChance(float) -> mods.modularmachinery.RecipePrimer",
@@ -638,9 +600,6 @@
       "@ZenMethod static addWillOutput(mods.modularmachinery.RecipePrimer, java.lang.String, int, int, int) -> mods.modularmachinery.RecipePrimer"
     ]
   },
-  "mods.modularmachinery.RecipeStartEvent": {
-    "ZenClass": []
-  },
   "mods.modularmachinery.RecipeThread": {
     "ZenClass": [
       "@ZenGetter(value=\"activeRecipe\") instance getActiveRecipe() -> mods.modularmachinery.ActiveMachineRecipe",
@@ -651,12 +610,6 @@
       "@ZenMethod instance removeModifier(java.lang.String) -> void",
       "@ZenMethod instance removePermanentModifier(java.lang.String) -> void",
       "@ZenMethod instance setStatusInfo(java.lang.String) -> void"
-    ]
-  },
-  "mods.modularmachinery.RecipeTickEvent": {
-    "ZenClass": [
-      "@ZenMethod instance preventProgressing(java.lang.String) -> void",
-      "@ZenMethod instance setFailed(boolean, java.lang.String) -> void"
     ]
   },
   "mods.modularmachinery.RegistryUpgrade": {

@@ -83,29 +83,20 @@ public final class ReloadCoordinator {
         report.add(next.report);
         for (var machine : next.machines.values()) {
             var meta = machine.meta;
-            for (boolean factory : new boolean[] {false, true}) {
-                if (!meta.supportsController(factory)) continue;
-                ResourceLocation block = BlockController.registryId(meta.id, factory);
-                if (!registered.contains(block)) {
-                    report.error(
-                            meta.id.toString(),
-                            "$",
-                            "Missing dedicated controller " + block
-                                    + ". Declare the machine and controller type before block registration, then restart both client and server.");
-                }
+            ResourceLocation block = BlockController.registryId(meta.id);
+            if (!registered.contains(block)) {
+                report.error(
+                        meta.id.toString(),
+                        "$",
+                        "Missing dedicated controller " + block
+                                + ". Declare the machine before block registration, then restart both client and server.");
             }
         }
         if (live != null) {
             for (var machine : live.machines.values()) {
                 var meta = machine.meta;
-                var replacement = next.machines.get(meta.id);
-                if (replacement == null
-                        || meta.supportsController(false) != replacement.meta.supportsController(false)
-                        || meta.supportsController(true) != replacement.meta.supportsController(true)) {
-                    report.error(
-                            meta.id.toString(),
-                            "$",
-                            "Changing registered controller types or removing a machine requires a client and server restart.");
+                if (!next.machines.containsKey(meta.id)) {
+                    report.error(meta.id.toString(), "$", "Removing a machine requires a client and server restart.");
                 }
             }
         }

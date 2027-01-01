@@ -44,7 +44,7 @@ public final class MachineController implements IMachineController {
     private final Map<String, RecipeModifier> modifiers = new LinkedHashMap<>(), permanent = new LinkedHashMap<>();
     private final Map<String, RecipeModifier> upgradeFactors = new LinkedHashMap<>();
     private final Map<String, Long> ids = new HashMap<>();
-    private RecipeThread[] threads;
+    private FactoryRecipeThread[] threads;
     private IData data = ScriptData.empty();
     private Map<String, RecipeModifier> attempt;
     private int extra;
@@ -127,15 +127,14 @@ public final class MachineController implements IMachineController {
                 : null;
     }
 
-    public RecipeThread thread(int index) {
+    public FactoryRecipeThread thread(int index) {
         if (threads == null || threads.length != tile.slots().size()) {
-            threads = new RecipeThread[tile.slots().size()];
+            threads = new FactoryRecipeThread[tile.slots().size()];
         }
         Slot slot = tile.slots().get(index);
         if (threads[index] == null || threads[index].slot() != slot) {
             String coreName = slot.threadName().isEmpty() ? null : slot.threadName();
-            threads[index] =
-                    !tile.isFactoryMachine() ? new MachineRecipeThread(slot) : new FactoryRecipeThread(slot, coreName);
+            threads[index] = new FactoryRecipeThread(slot, coreName);
         }
         return threads[index];
     }
@@ -193,7 +192,7 @@ public final class MachineController implements IMachineController {
 
     @Override
     public void setExtraThreadCount(int value) {
-        int clamped = tile.isFactoryMachine() ? Math.max(0, value) : 0;
+        int clamped = Math.max(0, value);
         if (extra == clamped && tile.slots().size() == tile.baseExecutionSlots() + clamped) {
             return;
         }

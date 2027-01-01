@@ -47,7 +47,7 @@ public class WorldPreviewPipelineTest {
 
     @Test
     public void onlyDedicatedControllerItemsControlWorldProjection() {
-        var dedicated = BlockController.dedicated(new ResourceLocation("mmceu:column"), "Column", 0, false);
+        var dedicated = BlockController.dedicated(new ResourceLocation("mmceu:column"), "Column", 0);
         assertTrue(WorldPreviewInputHandler.isPreviewToolStack(new ItemStack(new ItemBlock(dedicated))));
         assertFalse(WorldPreviewInputHandler.isPreviewToolStack(new ItemStack(new ItemBlock(ModContent.CONTROLLER))));
         assertFalse(WorldPreviewInputHandler.isPreviewToolStack(new ItemStack(ModContent.FACTORY_CONTROLLER)));
@@ -423,15 +423,14 @@ public class WorldPreviewPipelineTest {
     }
 
     @Test
-    public void projectionRejectsWrongControllerIdentityKindAndFacing() {
+    public void projectionRejectsWrongControllerIdentityAndFacing() {
         StructureBlueprint core = StructureBlueprint.builder()
                 .place(1, 0, 0, BlockMatcher.wildcard(Blocks.STONE))
                 .build();
         MachineDefinition regular = machine("test_regular", core, 1);
         MachineDefinition other = machine("other", core, 1);
-        BlockController normal = BlockController.dedicated(regular.meta.id, "Test", 0, false);
-        BlockController factory = BlockController.dedicated(regular.meta.id, "Test", 0, true);
-        IBlockState north = normal.getDefaultState().withProperty(BlockController.FACING, EnumFacing.NORTH);
+        BlockController factory = BlockController.dedicated(regular.meta.id, "Test", 0);
+        IBlockState north = factory.getDefaultState().withProperty(BlockController.FACING, EnumFacing.NORTH);
         BlockMatcher info = BlockMatcher.of(north);
         assertEquals(
                 WorldSectionCompiler.BlockMatchStatus.CORRECT,
@@ -439,11 +438,17 @@ public class WorldPreviewPipelineTest {
         assertEquals(
                 WorldSectionCompiler.BlockMatchStatus.WRONG_BLOCK,
                 WorldSectionCompiler.classifyBlock(info, null, north, null, null, true, other, EnumFacing.NORTH));
-        for (IBlockState wrong : List.of(factory.getDefaultState(), ModContent.CONTROLLER.getDefaultState())) {
-            assertEquals(
-                    WorldSectionCompiler.BlockMatchStatus.WRONG_BLOCK,
-                    WorldSectionCompiler.classifyBlock(info, null, wrong, null, null, true, regular, EnumFacing.NORTH));
-        }
+        assertEquals(
+                WorldSectionCompiler.BlockMatchStatus.WRONG_BLOCK,
+                WorldSectionCompiler.classifyBlock(
+                        info,
+                        null,
+                        ModContent.CONTROLLER.getDefaultState(),
+                        null,
+                        null,
+                        true,
+                        regular,
+                        EnumFacing.NORTH));
         assertEquals(
                 WorldSectionCompiler.BlockMatchStatus.WRONG_STATE,
                 WorldSectionCompiler.classifyBlock(info, null, north, null, null, true, regular, EnumFacing.SOUTH));
@@ -454,31 +459,25 @@ public class WorldPreviewPipelineTest {
     }
 
     @Test
-    public void snappingBetweenDedicatedVariantsRebuildsTheControllerAndKeepsItsActualType() {
+    public void snappingToDedicatedControllerRebuildsAndUsesFactorySlots() {
         var machine = machine(
                 "snap_dual",
                 StructureBlueprint.builder()
                         .place(1, 0, 0, BlockMatcher.wildcard(Blocks.STONE))
                         .build(),
                 4);
-        var blocks = ModContent.registerDedicatedController(machine.meta.id, "Dual", 0, true, false);
+        var block = ModContent.registerDedicatedController(machine.meta.id, "Dual", 0);
         var placement = new WorldPreviewPlacement(
                 machine, WorldPreviewPlacement.State.PLACING, BlockPos.ORIGIN, EnumFacing.NORTH, 0, 0, 0);
-        for (int type : new int[] {1, 0}) {
-            var block = blocks.get(type);
-            assertTrue(placement.snapTo(block, EnumFacing.NORTH, BlockPos.ORIGIN));
-            assertFalse(placement.snapTo(block, EnumFacing.NORTH, BlockPos.ORIGIN.up()));
-            assertEquals(BlockPos.ORIGIN.up(), placement.getOriginPos());
-            assertEquals(type == 1, placement.isFactory());
-            var request = new PreviewStructureBuilder.BuildRequest(
-                    machine, 0, false, 0, 1, placement.getFacing(), placement.isFactory());
-            var grid = PreviewStructureBuilder.build(request, new java.util.concurrent.atomic.AtomicInteger(1))
-                    .getGrid();
-            assertSame(block, grid.getBlockState(0, 0, 0).getBlock());
-            var tile = (com.shiver.mmceu.machine.TileController) grid.getTileEntity(0, 0, 0);
-            assertEquals(placement.isFactory(), tile.isFactoryMachine());
-            assertEquals(type == 1 ? 4 : 1, tile.baseExecutionSlots());
-        }
+        assertFalse(placement.snapTo(block, EnumFacing.NORTH, BlockPos.ORIGIN));
+        assertTrue(placement.snapTo(block, EnumFacing.EAST, BlockPos.ORIGIN.up()));
+        assertEquals(BlockPos.ORIGIN.up(), placement.getOriginPos());
+        var request = new PreviewStructureBuilder.BuildRequest(machine, 0, false, 0, 1, placement.getFacing());
+        var grid = PreviewStructureBuilder.build(request, new java.util.concurrent.atomic.AtomicInteger(1))
+                .getGrid();
+        assertSame(block, grid.getBlockState(0, 0, 0).getBlock());
+        var tile = (com.shiver.mmceu.machine.TileController) grid.getTileEntity(0, 0, 0);
+        assertEquals(4, tile.baseExecutionSlots());
     }
 
     @Test

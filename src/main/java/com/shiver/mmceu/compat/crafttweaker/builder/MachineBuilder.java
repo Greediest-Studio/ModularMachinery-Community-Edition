@@ -41,7 +41,7 @@ public class MachineBuilder {
     private final BlockArrayBuilder blocks = BlockArrayBuilder.newBuilder();
     private final List<MultiBlockModifierReplacement> modifiers = new ArrayList<>();
     final MachineEdits edits;
-    private boolean factory, onlyFactory, even;
+    private boolean even;
     private boolean parallel = MMCEUConfig.current.parallel.machineParallelizeEnabledByDefault;
     private int color = MMCEUConfig.current.client.generalCasingColor & 0xffffff;
     private RecipeFailureActions failure = RecipeFailureActions.STILL;
@@ -63,9 +63,7 @@ public class MachineBuilder {
                 1,
                 Collections.emptyList(),
                 Collections.emptyList(),
-                Collections.emptyMap(),
-                factory,
-                onlyFactory);
+                Collections.emptyMap());
         MachineBehaviorSpec behavior = new MachineBehaviorSpec(
                 parallel,
                 1,
@@ -80,8 +78,7 @@ public class MachineBuilder {
                 getBlockArray().blueprint(modifiers),
                 behavior,
                 new MachineVisualSpec(null, false, bounds, color));
-        int defaultThreads =
-                factory || onlyFactory ? Math.max(1, MMCEUConfig.current.factory.defaultFactoryMaxThread) : 1;
+        int defaultThreads = Math.max(1, MMCEUConfig.current.factory.defaultFactoryMaxThread);
         return edits.freeze(id).apply(base, defaultThreads);
     }
 
@@ -113,56 +110,25 @@ public class MachineBuilder {
         return color;
     }
 
-    public boolean hasFactory() {
-        return factory;
-    }
-
-    public boolean factoryOnly() {
-        return onlyFactory;
-    }
-
     @ZenMethod
-    public static void registerMachine(
-            String registryName, String localizedName, boolean hasFactory, boolean factoryOnly) {
+    public static void registerMachine(String registryName, String localizedName) {
         registerMachine(
                 registryName,
                 localizedName,
                 RecipeFailureActions.getDefaultAction(),
-                MMCEUConfig.current.client.generalCasingColor & 0xffffff,
-                hasFactory,
-                factoryOnly);
-    }
-
-    @ZenMethod
-    public static void registerMachine(String registryName, String localizedName) {
-        registerMachine(
-                registryName, localizedName, MMCEUConfig.current.factory.enableFactoryControllerByDefault, false);
-    }
-
-    @ZenMethod
-    public static void registerMachine(
-            String registryName,
-            String localizedName,
-            RecipeFailureActions failureAction,
-            int color,
-            boolean hasFactory,
-            boolean factoryOnly) {
-        ResourceLocation id = NamespaceAliases.parse(registryName);
-        MachineBuilder builder =
-                new MachineBuilder(id, localizedName, ScriptBuilders.current().takeEdits(id));
-        builder.setFailureAction(failureAction)
-                .setColor(color)
-                .setHasFactory(hasFactory)
-                .setFactoryOnly(factoryOnly);
-        if (ScriptBuilders.current().machines.putIfAbsent(id, builder) != null) {
-            throw new IllegalArgumentException("Duplicate machine " + id);
-        }
+                MMCEUConfig.current.client.generalCasingColor & 0xffffff);
     }
 
     @ZenMethod
     public static void registerMachine(
             String registryName, String localizedName, RecipeFailureActions failureAction, int color) {
-        registerMachine(registryName, localizedName, failureAction, color, false, false);
+        ResourceLocation id = NamespaceAliases.parse(registryName);
+        MachineBuilder builder =
+                new MachineBuilder(id, localizedName, ScriptBuilders.current().takeEdits(id));
+        builder.setFailureAction(failureAction).setColor(color);
+        if (ScriptBuilders.current().machines.putIfAbsent(id, builder) != null) {
+            throw new IllegalArgumentException("Duplicate machine " + id);
+        }
     }
 
     @ZenMethod
@@ -335,18 +301,6 @@ public class MachineBuilder {
     @ZenMethod
     public MachineBuilder setColor(int color) {
         this.color = color & 0xffffff;
-        return this;
-    }
-
-    @ZenMethod
-    public MachineBuilder setHasFactory(boolean hasFactory) {
-        factory = hasFactory;
-        return this;
-    }
-
-    @ZenMethod
-    public MachineBuilder setFactoryOnly(boolean factoryOnly) {
-        onlyFactory = factoryOnly;
         return this;
     }
 

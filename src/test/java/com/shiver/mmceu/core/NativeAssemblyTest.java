@@ -30,8 +30,8 @@ public class NativeAssemblyTest {
 
     @Test
     public void controllerAlwaysHasTileEntityAndRoundTripsFormedMeta() {
-        var controller = com.shiver.mmceu.machine.BlockController.dedicated(
-                new ResourceLocation("mmceu:press"), "Press", 0, false);
+        var controller =
+                com.shiver.mmceu.machine.BlockController.dedicated(new ResourceLocation("mmceu:press"), "Press", 0);
         for (EnumFacing facing : EnumFacing.HORIZONTALS) {
             net.minecraft.block.state.IBlockState unformed =
                     controller.getDefaultState().withProperty(com.shiver.mmceu.machine.BlockController.FACING, facing);
@@ -74,7 +74,7 @@ public class NativeAssemblyTest {
                 blueprint,
                 new MachineBehaviorSpec(1, MachineBehaviorSpec.FailurePolicy.RESET, Collections.emptyList(), false),
                 new MachineVisualSpec(null, false, null, 0));
-        com.shiver.mmceu.core.block.ModContent.registerDedicatedController(machine.meta.id, "Tower", 0, false, false);
+        com.shiver.mmceu.core.block.ModContent.registerDedicatedController(machine.meta.id, "Tower", 0);
         for (EnumFacing facing : EnumFacing.HORIZONTALS) {
             for (int count : new int[] {0, 2, 5}) {
                 int expected = Math.min(3, Math.max(1, count));

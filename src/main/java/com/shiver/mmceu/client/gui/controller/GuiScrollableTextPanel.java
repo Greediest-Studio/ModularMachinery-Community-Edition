@@ -10,7 +10,7 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.opengl.GL11;
 
-public final class GuiScrollableTextPanel implements GuiMachineController.StatusSink {
+public final class GuiScrollableTextPanel implements GuiFactoryController.StatusSink {
     public static final double FONT_SCALE = 0.72;
 
     private static final int PADDING = 6;

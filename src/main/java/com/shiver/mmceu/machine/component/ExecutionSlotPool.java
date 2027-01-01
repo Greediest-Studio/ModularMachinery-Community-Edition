@@ -136,7 +136,7 @@ public final class ExecutionSlotPool {
             String core = "";
             if (tile != null && tile.structure() != null && tile.structure().definition != null) {
                 List<String> cores = tile.structure().definition.meta.coreThreads;
-                if (tile.isFactoryMachine() && index < cores.size() && cores.get(index) != null) {
+                if (index < cores.size() && cores.get(index) != null) {
                     core = cores.get(index);
                 }
             }
@@ -441,10 +441,7 @@ public final class ExecutionSlotPool {
                 break;
             }
             slot.skipProgress = false;
-            if (slot.recipeEvent) {
-                driver.beforeRecipeTick(slot);
-            }
-            if (!slot.skipProgress && slot.active() && slot.factoryEvent) {
+            if (slot.active() && slot.factoryEvent) {
                 driver.beforeFactoryTick(slot);
             }
             if (slot.skipProgress || slot.state != SlotState.ACTIVE_TICK) {
@@ -464,7 +461,6 @@ public final class ExecutionSlotPool {
             }
             if (slot.skipProgress || slot.state != SlotState.ACTIVE_TICK) continue;
             slot.elapsed++;
-            if (slot.recipeEvent) driver.afterRecipeTick(slot);
             if (slot.active() && slot.factoryEvent) driver.factoryTick(tile, slot, tick);
             if (slot.state == SlotState.ACTIVE_TICK && slot.elapsed >= slot.duration) {
                 completeSlot(slot.index);

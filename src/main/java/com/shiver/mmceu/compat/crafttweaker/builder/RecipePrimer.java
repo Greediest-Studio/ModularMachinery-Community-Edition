@@ -17,10 +17,6 @@ import com.shiver.mmceu.compat.crafttweaker.event.FactoryRecipeStartEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.FactoryRecipeTickEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.Phase;
 import com.shiver.mmceu.compat.crafttweaker.event.RecipeCheckEvent;
-import com.shiver.mmceu.compat.crafttweaker.event.RecipeFailureEvent;
-import com.shiver.mmceu.compat.crafttweaker.event.RecipeFinishEvent;
-import com.shiver.mmceu.compat.crafttweaker.event.RecipeStartEvent;
-import com.shiver.mmceu.compat.crafttweaker.event.RecipeTickEvent;
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import com.shiver.mmceu.compat.magic.MagicResourceType;
 import com.shiver.mmceu.core.config.MMCEUConfig;
@@ -52,7 +48,7 @@ public class RecipePrimer {
     private Float maintenanceMultiplier;
     private int maxThreads = Integer.MAX_VALUE;
     private boolean parallelized = MMCEUConfig.current.parallel.recipeParallelizeEnabledByDefault;
-    private boolean recipeTick, factoryTick;
+    private boolean factoryTick;
     private boolean parallelSet, multipleSet, bonusSet, capSet, maxThreadsSet, visibilitySet;
     protected boolean loadJei = true;
     protected String category = "";
@@ -179,7 +175,7 @@ public class RecipePrimer {
     final void exportRule(AdapterRuleSpec.Builder rule) {
         RecipeDefinitionIR ir = definition();
         ir.requirements.forEach(rule::add);
-        rule.behavior(ir.callbacks, ir.preChecks, ir.conditions, ir.recipeTick, ir.factoryTick)
+        rule.behavior(ir.callbacks, ir.preChecks, ir.conditions, ir.factoryTick)
                 .tooltips(ir.tooltips)
                 .commands(ir.commands);
         rule.controls(ir.modeSelections, ir.smartInterfaces);
@@ -249,7 +245,6 @@ public class RecipePrimer {
                 fixed,
                 conditions,
                 checks,
-                recipeTick,
                 factoryTick,
                 category,
                 callbacks.build(),
@@ -396,46 +391,6 @@ public class RecipePrimer {
     @Deprecated
     public RecipePrimer addCheckHandler(IEventHandler<RecipeCheckEvent> handler) {
         on(RecipeCheckEvent.class, handler);
-        return this;
-    }
-
-    @ZenMethod
-    public RecipePrimer addStartHandler(IEventHandler<RecipeStartEvent> handler) {
-        on(RecipeStartEvent.class, handler);
-        return this;
-    }
-
-    @ZenMethod
-    public RecipePrimer addPreTickHandler(IEventHandler<RecipeTickEvent> handler) {
-        recipeTick = true;
-        on(RecipeTickEvent.class, event -> {
-            if (event.phase == Phase.START) {
-                handler.handle(event);
-            }
-        });
-        return this;
-    }
-
-    @ZenMethod
-    public RecipePrimer addPostTickHandler(IEventHandler<RecipeTickEvent> handler) {
-        recipeTick = true;
-        on(RecipeTickEvent.class, event -> {
-            if (event.phase == Phase.END) {
-                handler.handle(event);
-            }
-        });
-        return this;
-    }
-
-    @ZenMethod
-    public RecipePrimer addFailureHandler(IEventHandler<RecipeFailureEvent> handler) {
-        on(RecipeFailureEvent.class, handler);
-        return this;
-    }
-
-    @ZenMethod
-    public RecipePrimer addFinishHandler(IEventHandler<RecipeFinishEvent> handler) {
-        on(RecipeFinishEvent.class, handler);
         return this;
     }
 
@@ -724,7 +679,7 @@ public class RecipePrimer {
     @ZenMethod
     public void build() {
         if (cancelOnFailure) {
-            addFailureHandler(event -> event.setDestructRecipe(true));
+            addFactoryFailureHandler(event -> event.setDestructRecipe(true));
         }
         CraftTweakerIRBridge.GLOBAL.stage(definition());
     }

@@ -57,8 +57,7 @@ public class GuiFactoryControllerTest {
                     new MachineDefinition(meta, f.definition.blueprint, spec, f.definition.visual),
                     EnumFacing.NORTH,
                     f.types,
-                    driver,
-                    true);
+                    driver);
             tile.attach(f.scheduler, f.index, f);
             f.form();
 
@@ -130,7 +129,7 @@ public class GuiFactoryControllerTest {
 
             ControllerDiagnosticModel diag = ControllerDiagnosticModel.capture(tile);
             List<String> items =
-                    recordPanel(true, "ELYSIA", Arrays.asList("extra-1", "extra-2"), tile.state(), diag, tr, true);
+                    recordPanel(true, "ELYSIA", Arrays.asList("extra-1", "extra-2"), tile.state(), diag, tr);
             assertEquals(
                     Arrays.asList(
                             "gui.controller.structure:[]",
@@ -150,8 +149,7 @@ public class GuiFactoryControllerTest {
             // When probe/metrics reports a recipe failure while idle, keep the red diagnostic message.
             tile.metrics().recipeFailure("mmceu.probe.item");
             ControllerDiagnosticModel probeDiag = ControllerDiagnosticModel.capture(tile);
-            List<String> probeItems =
-                    recordPanel(true, "ELYSIA", Collections.emptyList(), tile.state(), probeDiag, tr, true);
+            List<String> probeItems = recordPanel(true, "ELYSIA", Collections.emptyList(), tile.state(), probeDiag, tr);
             assertEquals("§cmmceu.probe.item", probeItems.get(4));
         }
 
@@ -167,23 +165,21 @@ public class GuiFactoryControllerTest {
 
             ControllerDiagnosticModel busy = ControllerDiagnosticModel.capture(tile);
             List<String> factoryItems =
-                    recordPanel(true, "BusyFactory", Collections.emptyList(), tile.state(), busy, tr, true);
+                    recordPanel(true, "BusyFactory", Collections.emptyList(), tile.state(), busy, tr);
             assertFalse(factoryItems.contains("gui.controller.status"));
             assertTrue(factoryItems.contains("gui.factory.threads:[1, 1]"));
 
-            // Non-factory controller shows two-line status, progress, and timing.
-            List<String> machineItems =
-                    recordPanel(true, "BusyMachine", Collections.emptyList(), tile.state(), busy, tr, false);
-            assertEquals("gui.controller.status", machineItems.get(3));
-            assertEquals("gui.controller.status.crafting", machineItems.get(4));
-            assertTrue(machineItems.stream().anyMatch(s -> s.startsWith("gui.controller.status.crafting.progress:")));
-
-            // Stalled active recipe reports bottleneck in red.
+            // Stalled active recipe forces the status section to show the red bottleneck even with no idle threads.
             tile.metrics().update(MachineState.ACTIVE_TICK, BlockingReason.ENERGY_INSUFFICIENT);
             ControllerDiagnosticModel stalled = ControllerDiagnosticModel.capture(tile);
             assertEquals(
                     "§cgui.diagnostic.bottleneck.energy_insufficient",
-                    GuiMachineController.resolveStatusText(true, stalled.state, stalled, tr));
+                    GuiFactoryController.resolveStatusText(true, stalled.state, stalled, tr));
+            List<String> stalledItems =
+                    recordPanel(true, "BusyFactory", Collections.emptyList(), tile.state(), stalled, tr);
+            assertTrue(stalledItems.contains("gui.controller.status"));
+            assertTrue(stalledItems.contains("§cgui.diagnostic.bottleneck.energy_insufficient"));
+            assertTrue(stalledItems.contains("gui.factory.threads:[1, 1]"));
         }
     }
 
@@ -193,10 +189,9 @@ public class GuiFactoryControllerTest {
             List<String> extra,
             MachineState fallback,
             ControllerDiagnosticModel diag,
-            ControllerDiagnosticModel.Translator tr,
-            boolean factory) {
+            ControllerDiagnosticModel.Translator tr) {
         List<String> recorded = new ArrayList<>();
-        GuiMachineController.StatusSink sink = new GuiMachineController.StatusSink() {
+        GuiFactoryController.StatusSink sink = new GuiFactoryController.StatusSink() {
             @Override
             public void addLine(String text) {
                 recorded.add(text);
@@ -207,7 +202,7 @@ public class GuiFactoryControllerTest {
                 recorded.add("<PARA>");
             }
         };
-        GuiMachineController.populatePanel(sink, formed, name, extra, fallback, diag, tr, factory);
+        GuiFactoryController.populatePanel(sink, formed, name, extra, fallback, diag, tr);
         return recorded;
     }
 }

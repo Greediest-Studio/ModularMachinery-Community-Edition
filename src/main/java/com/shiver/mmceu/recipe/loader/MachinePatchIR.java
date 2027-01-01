@@ -94,8 +94,6 @@ public final class MachinePatchIR {
                 ordered,
                 core,
                 mergedLabels,
-                m.hasFactory,
-                m.factoryOnly,
                 mergedButtons);
 
         MachineBehaviorSpec b = base.behavior;
@@ -121,12 +119,7 @@ public final class MachinePatchIR {
         MachineVisualSpec visual = model == null
                 ? v
                 : new MachineVisualSpec(
-                        model,
-                        v.hideStructure,
-                        v.controllerBounds,
-                        v.displayColor,
-                        v.controllerGuiBackground,
-                        v.factoryGuiBackground);
+                        model, v.hideStructure, v.controllerBounds, v.displayColor, v.factoryGuiBackground);
         return new MachineDefinitionIR(base.sourceLocation, meta, base.blueprint, behavior, visual);
     }
 }

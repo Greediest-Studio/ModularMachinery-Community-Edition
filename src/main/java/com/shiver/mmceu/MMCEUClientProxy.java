@@ -203,7 +203,7 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
             return states;
         });
         for (BlockController dedicated : ModContent.DEDICATED_CONTROLLERS) {
-            String base = dedicated.isFactory() ? "mmceu:blockfactorycontroller" : "mmceu:blockcontroller";
+            String base = "mmceu:blockfactorycontroller";
             ModelLoader.setCustomModelResourceLocation(
                     Item.getItemFromBlock(dedicated), 0, new ModelResourceLocation(base, "inventory"));
             ModelLoader.setCustomStateMapper(dedicated, block -> {

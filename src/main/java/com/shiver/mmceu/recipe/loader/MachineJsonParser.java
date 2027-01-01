@@ -50,12 +50,7 @@ final class MachineJsonParser {
         int color = root.has("color")
                 ? color(root.field("color"))
                 : (MMCEUConfig.current.client.generalCasingColor & 0xffffff);
-        boolean factoryOnly = root.flag("factory-only", false);
-        boolean hasFactory = root.flag(
-                "has-factory", root.has("max-threads") || MMCEUConfig.current.factory.enableFactoryControllerByDefault);
-        boolean factory = factoryOnly || hasFactory;
-        int slots = root.number(
-                "max-threads", factory ? Math.max(1, MMCEUConfig.current.factory.defaultFactoryMaxThread) : 1);
+        int slots = root.number("max-threads", Math.max(1, MMCEUConfig.current.factory.defaultFactoryMaxThread));
         if (slots < 1) {
             throw root.field("max-threads").error("Expected positive slot count");
         }
@@ -77,19 +72,16 @@ final class MachineJsonParser {
                 coreThreads.add(name);
             }
         }
-        int effectiveSlots = factory ? slots : 1;
         MachineMeta meta = new MachineMeta(
                 id,
                 "machine." + id.getNamespace() + "." + id.getPath(),
                 display,
                 color,
                 modes,
-                effectiveSlots,
+                slots,
                 Collections.emptyList(),
                 coreThreads,
-                Collections.emptyMap(),
-                hasFactory,
-                factoryOnly);
+                Collections.emptyMap());
         StructureBlueprint.Builder blueprint = StructureBlueprint.builder();
         placements(root, blueprint);
         for (JsonField slice : root.entries("dynamic-patterns")) {
@@ -146,7 +138,6 @@ final class MachineJsonParser {
                 Collections.emptyList(),
                 root.flag("ignore-output-overflow", false),
                 root.flag("evenParallelismDistribution", root.flag("even-parallelism-distribution", false)));
-        ResourceLocation ctrlBg = optionalTexture(root, "controller-gui-background");
         ResourceLocation factoryBg = optionalTexture(root, "factory-gui-background");
         MachineVisualSpec visual = new MachineVisualSpec(
                 root.has("model") ? root.field("model").id() : null,
@@ -155,7 +146,6 @@ final class MachineJsonParser {
                         false),
                 root.has("controller-bounding-box") ? bounds(root.field("controller-bounding-box")) : null,
                 color,
-                ctrlBg,
                 factoryBg);
         return new MachineDefinitionIR(file, meta, root.field("parts").decode(blueprint::build), behavior, visual);
     }

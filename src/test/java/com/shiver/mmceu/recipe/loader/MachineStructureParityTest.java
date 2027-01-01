@@ -226,12 +226,11 @@ public class MachineStructureParityTest {
 
     private static void registerPreviewController(MachineDefinition machine) {
         var meta = machine.meta;
-        com.shiver.mmceu.core.block.ModContent.registerDedicatedController(
-                meta.id, meta.displayName, meta.color, meta.hasFactory, meta.factoryOnly);
+        com.shiver.mmceu.core.block.ModContent.registerDedicatedController(meta.id, meta.displayName, meta.color);
     }
 
-    private static TileController dedicated(String id, boolean factory, EnumFacing facing) {
-        var block = BlockController.dedicated(new net.minecraft.util.ResourceLocation("mmceu", id), id, 0, factory);
+    private static TileController dedicated(String id, EnumFacing facing) {
+        var block = BlockController.dedicated(new net.minecraft.util.ResourceLocation("mmceu", id), id, 0);
         return block.createTileEntity(null, block.getDefaultState().withProperty(BlockController.FACING, facing));
     }
 
@@ -240,67 +239,43 @@ public class MachineStructureParityTest {
         try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
             String[] machines = {
                 "{'registryname':'first','parts':[{'x':1,'elements':'minecraft:stone'}]}",
-                "{'registryname':'second','has-factory':true,'max-threads':4,'parts':[{'x':1,'elements':'minecraft:stone'}]}",
+                "{'registryname':'second','max-threads':4,'parts':[{'x':1,'elements':'minecraft:stone'}]}",
                 "{'registryname':'other','parts':[{'x':1,'elements':'minecraft:dirt'}]}"
             };
             RegistryHolder holder = registry(f, machines);
             World world = new World();
-            for (boolean factory : new boolean[] {false, true}) {
-                world.put(0, 0, 1, Blocks.STONE);
-                TileController tile = dedicated("second", factory, EnumFacing.EAST);
-                tile.attach(f.scheduler, f.index, world, holder);
-                f.validator.tick(world);
-                assertEquals("second", tile.machineId().getPath());
-                assertEquals(factory, tile.isFactoryMachine());
-                assertEquals(factory ? 4 : 1, tile.baseExecutionSlots());
-                assertTrue(tile.canRun());
-                world.reads = 0;
-                for (int i = 0; i < 1000; i++) assertEquals(0, f.validator.tick(world));
-                assertEquals(0, world.reads);
-                world.put(0, 0, 1, Blocks.DIRT);
-                f.validator.onBlockChanged(world, 0, 0, 1);
-                assertFalse(tile.canRun());
-                f.validator.tick(world);
-                assertEquals(StructureState.UNFORMED, tile.structure().structureState());
-                assertEquals("second", tile.machineId().getPath());
-                holder.swap(registry(f, machines).current());
-                world.put(0, 0, 1, Blocks.STONE);
-                f.validator.onBlockChanged(world, 0, 0, 1);
-                f.validator.tick(world);
-                assertTrue(tile.canRun());
-                assertEquals("second", tile.machineId().getPath());
-                NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
-                tile.detach();
-                TileController restored = dedicated("second", factory, EnumFacing.EAST);
-                restored.readFromNBT(saved);
-                restored.attach(f.scheduler, f.index, world, holder);
-                f.validator.tick(world);
-                assertTrue(restored.canRun());
-                assertEquals("second", restored.machineId().getPath());
-                assertEquals(factory, restored.isFactoryMachine());
-                restored.detach();
-                assertEquals(0, f.index.pendingCount());
-            }
-        }
-    }
-
-    @Test
-    public void pendingControllerCannotBindTheWrongVariant() {
-        try (ControllerFixture f = new ControllerFixture(1, 1, 0)) {
-            RegistryHolder holder = registry(
-                    f,
-                    "{'registryname':'only','factory-only':true,'parts':[{'x':1,'elements':'minecraft:stone'}]}",
-                    "{'registryname':'plain','has-factory':false,'parts':[{'x':1,'elements':'minecraft:stone'}]}");
-            World world = new World();
-            world.put(1, 0, 0, Blocks.STONE);
-            for (String id : new String[] {"only", "plain"}) {
-                var tile = dedicated(id, id.equals("plain"), EnumFacing.NORTH);
-                tile.attach(f.scheduler, f.index, world, holder);
-                assertNull(tile.structure());
-                assertEquals(0, f.validator.tick(world));
-                assertEquals(0, world.reads);
-                tile.detach();
-            }
+            world.put(0, 0, 1, Blocks.STONE);
+            TileController tile = dedicated("second", EnumFacing.EAST);
+            tile.attach(f.scheduler, f.index, world, holder);
+            f.validator.tick(world);
+            assertEquals("second", tile.machineId().getPath());
+            assertEquals(4, tile.baseExecutionSlots());
+            assertTrue(tile.canRun());
+            world.reads = 0;
+            for (int i = 0; i < 1000; i++) assertEquals(0, f.validator.tick(world));
+            assertEquals(0, world.reads);
+            world.put(0, 0, 1, Blocks.DIRT);
+            f.validator.onBlockChanged(world, 0, 0, 1);
+            assertFalse(tile.canRun());
+            f.validator.tick(world);
+            assertEquals(StructureState.UNFORMED, tile.structure().structureState());
+            assertEquals("second", tile.machineId().getPath());
+            holder.swap(registry(f, machines).current());
+            world.put(0, 0, 1, Blocks.STONE);
+            f.validator.onBlockChanged(world, 0, 0, 1);
+            f.validator.tick(world);
+            assertTrue(tile.canRun());
+            assertEquals("second", tile.machineId().getPath());
+            NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
+            tile.detach();
+            TileController restored = dedicated("second", EnumFacing.EAST);
+            restored.readFromNBT(saved);
+            restored.attach(f.scheduler, f.index, world, holder);
+            f.validator.tick(world);
+            assertTrue(restored.canRun());
+            assertEquals("second", restored.machineId().getPath());
+            restored.detach();
+            assertEquals(0, f.index.pendingCount());
         }
     }
 
@@ -313,7 +288,7 @@ public class MachineStructureParityTest {
                     "{'registryname':'other','parts':[{'x':1,'elements':'minecraft:glass'}]}");
             World world = new World();
             for (int x : new int[] {1, 2, 3, 17}) world.put(x, 0, 0, Blocks.STONE);
-            TileController tile = dedicated("line", false, EnumFacing.NORTH);
+            TileController tile = dedicated("line", EnumFacing.NORTH);
             tile.attach(f.scheduler, f.index, world, holder);
             f.validator.tick(world);
             assertEquals("line", tile.machineId().getPath());
@@ -347,7 +322,7 @@ public class MachineStructureParityTest {
                             + "{'x':[17,2],'elements':'minecraft:stone'}]}");
             IncrementalStructureValidator validator = new IncrementalStructureValidator(f.index, 1);
             World world = new World();
-            TileController tile = dedicated("column", false, EnumFacing.NORTH);
+            TileController tile = dedicated("column", EnumFacing.NORTH);
             world.put(2, 0, 0, Blocks.STONE);
             world.put(17, 0, 0, Blocks.STONE);
             world.missing = 1;

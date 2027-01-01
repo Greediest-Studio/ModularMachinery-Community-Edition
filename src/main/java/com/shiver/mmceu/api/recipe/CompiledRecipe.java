@@ -23,11 +23,7 @@ public final class CompiledRecipe {
     public final boolean parallelized;
     public final int multipleParallelism, maxParallelismModifier, recipeMaxParallelism, maxThreads;
     public final float maintenanceMultiplier;
-    public final boolean hasPerTickRequirement,
-            hasTriggerRequirement,
-            hasRecipeOrFactoryTickEvent,
-            recipeTick,
-            factoryTick;
+    public final boolean hasPerTickRequirement, hasTriggerRequirement, factoryTick;
     public final boolean hasAdvancedInputs;
     public final boolean hasPreCheckMutator, hasZeroableInput, hasOverlappingInputs;
     public final RecipeCallbacks callbacks;
@@ -158,9 +154,7 @@ public final class CompiledRecipe {
         initializer = base.initializer;
         preCheck = base.preCheck;
         hasPreCheckMutator = base.hasPreCheckMutator;
-        recipeTick = base.recipeTick;
         factoryTick = base.factoryTick;
-        hasRecipeOrFactoryTickEvent = base.hasRecipeOrFactoryTickEvent;
         conditions = base.conditions;
         hasPerTickRequirement = base.hasPerTickRequirement;
         hasTriggerRequirement = base.hasTriggerRequirement;
@@ -208,9 +202,7 @@ public final class CompiledRecipe {
         initializer = b.initializer;
         preCheck = b.hook;
         hasPreCheckMutator = preCheck != null;
-        recipeTick = b.recipeTick;
         factoryTick = b.factoryTick;
-        hasRecipeOrFactoryTickEvent = recipeTick || factoryTick;
         conditions = b.conditions.toArray(new RecipeCondition[0]);
         inputs = group(b.lines, HatchRole.INPUT, ordinal);
         outputs = group(b.lines, HatchRole.OUTPUT, ordinal);
@@ -309,7 +301,7 @@ public final class CompiledRecipe {
                 .parallelism(parallelized, multipleParallelism, maxParallelismModifier, recipeMaxParallelism)
                 .maxThreads(maxThreads)
                 .maintenanceMultiplier(maintenanceMultiplier)
-                .events(recipeTick, factoryTick)
+                .events(factoryTick)
                 .modes(requiredModeMask)
                 .controls(modeSelections, smartInterfaces)
                 .jeiCategory(jeiCategory)
@@ -351,7 +343,7 @@ public final class CompiledRecipe {
         private int duration = 1, priority, cap = Integer.MAX_VALUE, modes = ~0;
         private boolean parallelized = true;
         private int multipleParallelism = 1, maxParallelismModifier, maxThreads = Integer.MAX_VALUE;
-        private boolean recipeTick, factoryTick;
+        private boolean factoryTick;
         private RecipeCallbacks callbacks = RecipeCallbacks.EMPTY;
         private PreCheckHook hook;
         private Consumer<NBTTagCompound> initializer;
@@ -446,8 +438,7 @@ public final class CompiledRecipe {
             return this;
         }
 
-        public Builder events(boolean recipe, boolean factory) {
-            recipeTick = recipe;
+        public Builder events(boolean factory) {
             factoryTick = factory;
             return this;
         }

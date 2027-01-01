@@ -30,7 +30,7 @@ public final class AdapterRuleSpec {
     final RecipeCallbacks callbacks;
     final List<PreCheckHook> checks;
     final List<RecipeCondition> conditions;
-    final boolean recipeTick, factoryTick;
+    final boolean factoryTick;
     final List<Adjustment> adjustments;
     final boolean remove;
     final double input, output, duration, energy;
@@ -53,7 +53,6 @@ public final class AdapterRuleSpec {
         callbacks = b.callbacks;
         checks = freeze(b.checks);
         conditions = freeze(b.conditions);
-        recipeTick = b.recipeTick;
         factoryTick = b.factoryTick;
         adjustments = freeze(b.adjustments);
         remove = b.remove;
@@ -154,18 +153,16 @@ public final class AdapterRuleSpec {
         private RecipeCallbacks callbacks = RecipeCallbacks.EMPTY;
         private List<PreCheckHook> checks = Collections.emptyList();
         private List<RecipeCondition> conditions = Collections.emptyList();
-        private boolean recipeTick, factoryTick;
+        private boolean factoryTick;
 
         public Builder behavior(
                 RecipeCallbacks callbacks,
                 List<PreCheckHook> checks,
                 List<RecipeCondition> conditions,
-                boolean recipeTick,
                 boolean factoryTick) {
             this.callbacks = callbacks;
             this.checks = checks;
             this.conditions = conditions;
-            this.recipeTick = recipeTick;
             this.factoryTick = factoryTick;
             return this;
         }

@@ -2,7 +2,6 @@ package com.shiver.mmceu.compat.top;
 
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.TileHatch;
-import com.shiver.mmceu.machine.BlockController;
 import com.shiver.mmceu.machine.TileController;
 import java.util.function.Function;
 import mcjty.theoneprobe.api.*;
@@ -39,14 +38,8 @@ public final class MMCEUTopProvider implements IProbeInfoProvider, Function<IThe
         if (!(tile instanceof TileController || tile instanceof TileHatch)) {
             return;
         }
-        boolean factory = state.getBlock() instanceof BlockController block && block.isFactory();
         TopContext context = new TopContext(
-                mode != ProbeMode.NORMAL,
-                player.isSneaking(),
-                false,
-                player.getUniqueID(),
-                factory,
-                Loader::isModLoaded);
+                mode != ProbeMode.NORMAL, player.isSneaking(), false, player.getUniqueID(), Loader::isModLoaded);
         Sink out = new Sink(info);
         if (tile instanceof TileController controller) {
             sections.appendController(controller, context, out);

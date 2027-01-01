@@ -342,7 +342,6 @@ public class AuditCleanupAndNbtDropRegressionTest {
                 Collections.emptyList(),
                 Collections.emptyList(),
                 false,
-                false,
                 "",
                 com.shiver.mmceu.api.recipe.RecipeCallbacks.EMPTY,
                 true,
@@ -407,15 +406,13 @@ public class AuditCleanupAndNbtDropRegressionTest {
             assertTrue(cfg.parallel.machineParallelizeEnabledByDefault);
             assertTrue(cfg.parallel.recipeParallelizeEnabledByDefault);
             assertEquals(2048, cfg.parallel.maxMachineParallelism);
-            assertFalse(cfg.factory.enableFactoryControllerByDefault);
-            assertEquals(10, cfg.factory.defaultFactoryMaxThread);
+            assertEquals(1, cfg.factory.defaultFactoryMaxThread);
 
             cfg.server.enableDurationMultiplier = true;
             cfg.general.enableFluxNetworksIntegration = false;
             cfg.parallel.machineParallelizeEnabledByDefault = false;
             cfg.parallel.recipeParallelizeEnabledByDefault = false;
             cfg.parallel.maxMachineParallelism = 777;
-            cfg.factory.enableFactoryControllerByDefault = true;
             cfg.factory.defaultFactoryMaxThread = 14;
             cfg.client.generalCasingColor = 0x112233;
             cfg.save();
@@ -426,7 +423,6 @@ public class AuditCleanupAndNbtDropRegressionTest {
             assertFalse(reloaded.parallel.machineParallelizeEnabledByDefault);
             assertFalse(reloaded.parallel.recipeParallelizeEnabledByDefault);
             assertEquals(777, reloaded.parallel.maxMachineParallelism);
-            assertTrue(reloaded.factory.enableFactoryControllerByDefault);
             assertEquals(14, reloaded.factory.defaultFactoryMaxThread);
             assertEquals(0x112233, reloaded.client.generalCasingColor);
 
@@ -447,13 +443,12 @@ public class AuditCleanupAndNbtDropRegressionTest {
             assertTrue(bundle.report.diagnostics.toString(), bundle.report.valid());
             var ir = bundle.machines.get(0);
             assertEquals(0x112233, ir.meta.color);
-            assertTrue(ir.meta.hasFactory);
             assertEquals(14, ir.meta.maxExecutionSlots);
             assertFalse(ir.behavior.parallelizable);
             assertEquals(777, ir.behavior.maxParallelism);
 
             List<BlockController> scanned = ModContent.scanDedicatedControllers(machineryDir);
-            assertEquals(2, scanned.size());
+            assertEquals(1, scanned.size());
             assertEquals(0x112233, scanned.get(0).defaultColor());
 
             assertFalse(RecipeBuilder.newBuilder("cfg_recipe", "mmceu:cfg_machine", 20)
@@ -465,7 +460,6 @@ public class AuditCleanupAndNbtDropRegressionTest {
             ctBuilder.getBlockArrayBuilder().addBlock(1, 0, 0, "minecraft:stone");
             var ctIr = ctBuilder.definition();
             assertEquals(0x112233, ctIr.meta.color);
-            assertTrue(ctIr.meta.hasFactory);
             assertEquals(14, ctIr.meta.maxExecutionSlots);
             assertFalse(ctIr.behavior.parallelizable);
             assertEquals(777, ctIr.behavior.maxParallelism);

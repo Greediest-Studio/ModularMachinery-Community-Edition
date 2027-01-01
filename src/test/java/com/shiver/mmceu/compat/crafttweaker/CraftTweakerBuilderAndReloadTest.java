@@ -160,15 +160,15 @@ public class CraftTweakerBuilderAndReloadTest {
                 .addItemOutput(item(Items.EMERALD))
                 .setChance(0.25f)
                 .addPreCheckHandler(e -> checks[version]++)
-                .addStartHandler(e -> starts[version]++)
-                .addFinishHandler(e -> finishes[version]++)
+                .addFactoryStartHandler(e -> starts[version]++)
+                .addFactoryFinishHandler(e -> finishes[version]++)
                 .build();
 
         RecipeAdapterBuilder adapter = RecipeAdapterBuilder.create(LEGACY, "test:ore_processing");
         adapter.forOutput(item(Items.GOLD_INGOT)).remove().build();
         adapter.forInput(item(Item.getItemFromBlock(Blocks.IRON_ORE)))
                 .setJEICategory("iron")
-                .addFinishHandler(event -> furnaceFinishes++)
+                .addFactoryFinishHandler(event -> furnaceFinishes++)
                 .build();
         adapter.addModifier(new RecipeModifier("item", "output", 2, 1, false)).build();
     }
@@ -306,7 +306,7 @@ public class CraftTweakerBuilderAndReloadTest {
     public void scriptModifiersFollowTheWorldAndPublishOnlyChanges() throws Exception {
         setup();
         reload.beforeScripts();
-        MachineBuilder.registerMachine(LEGACY, "Forge", true, false);
+        MachineBuilder.registerMachine(LEGACY, "Forge");
         MachineBuilder machine = MachineBuilder.getBuilder(LEGACY);
         machine.getBlockArrayBuilder().addBlock(1, 0, 0, "minecraft:stone").setTag("feed");
         machine.addSingleBlockModifier(
@@ -330,10 +330,9 @@ public class CraftTweakerBuilderAndReloadTest {
         LoadReport report = reload.afterScripts(true);
         assertTrue(report.diagnostics.toString(), report.valid());
         MachineDefinition def = holder.current().machines.get(MACHINE);
-        assertTrue(def.meta.hasFactory);
         assertEquals(1, def.blueprint.core.size());
         com.shiver.mmceu.core.block.ModContent.registerDedicatedController(
-                def.meta.id, def.meta.displayName, def.meta.color, def.meta.hasFactory, def.meta.factoryOnly);
+                def.meta.id, def.meta.displayName, def.meta.color);
         PreviewStructureBuilder.BuildResult preview = PreviewStructureBuilder.build(
                 new PreviewStructureBuilder.BuildRequest(def, 0, false, 0, 1, EnumFacing.WEST),
                 new java.util.concurrent.atomic.AtomicInteger(1));
@@ -745,7 +744,7 @@ public class CraftTweakerBuilderAndReloadTest {
         setup();
         scripts(1);
         RecipePrimer abandoned = RecipeBuilder.newBuilder("smelt", LEGACY, 20);
-        abandoned.addStartHandler(e -> fail("Unbuilt primer leaked an event"));
+        abandoned.addFactoryStartHandler(e -> fail("Unbuilt primer leaked an event"));
         assertTrue(reload.reload(null).valid());
         attach();
         tick(5);

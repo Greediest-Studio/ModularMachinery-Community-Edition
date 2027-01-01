@@ -122,7 +122,7 @@ public class TopSectionChainTest {
         java.util.UUID owner = java.util.UUID.randomUUID();
         unbound.setOwner(owner, "Alice");
         assertEquals("§b{*top.machine.owner*}§cAlice\n§c{*top.machine.structure.none*}", render(unbound, normal));
-        TopContext self = new TopContext(false, false, false, owner, false, id -> false);
+        TopContext self = new TopContext(false, false, false, owner, id -> false);
         assertTrue(render(unbound, self).startsWith("§b{*top.machine.owner*}§a{*top.machine.owner.self*}"));
         unbound.setOwner(owner, null);
         assertTrue(render(unbound, normal).contains("§e{*top.machine.owner.unknown*}(UUID: " + owner + ")"));
@@ -162,7 +162,7 @@ public class TopSectionChainTest {
                 String working = render(tile, normal);
                 assertTrue(working, working.startsWith("§a{*top.machine.structure.found*}\n§a{*top.machine.working*}"));
                 assertTrue(working, working.contains("{*top.recipe.progress*}:  40%"));
-                assertEquals(slots > 1, working.contains("top.factory.thread.running"));
+                assertTrue(working.contains("top.factory.thread.running"));
                 assertTrue(render(tile, new TopContext(false, true, false)).contains("0.1 s / 0.3 s"));
                 tile.setDisabled(true);
                 assertTrue(render(tile, normal).contains("§c{*gui.controller.status.redstone_stopped*}"));
@@ -267,7 +267,7 @@ public class TopSectionChainTest {
         com.shiver.mmceu.hatch.builtin.BuiltinHatches.registerAll(registry);
         new com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin().registerHatches(registry);
         var tile = new TileHatchStatic(registry.getById("fluid_input_normal"));
-        var ctx = new TopContext(false, false, false, null, false, "mekanism"::equals);
+        var ctx = new TopContext(false, false, false, null, "mekanism"::equals);
         chain.appendHatch(tile, ctx, lines::add);
         assertTrue(lines.isEmpty());
         var gas = new mekanism.api.gas.Gas("test_hatch_gas", 0x123456);
@@ -330,7 +330,7 @@ public class TopSectionChainTest {
                     assertEquals("setChangeListener", method.getName());
                     return null;
                 });
-        TopContext ae = new TopContext(false, false, false, null, false, "appliedenergistics2"::equals);
+        TopContext ae = new TopContext(false, false, false, null, "appliedenergistics2"::equals);
         for (String id :
                 "item_input item_output fluid_input fluid_output gas_input gas_output pattern_provider".split(" ")) {
             HatchSpec spec = registry.getById("me_" + id);
@@ -460,7 +460,7 @@ public class TopSectionChainTest {
             tile.readFromNBT(saved);
             tile.attach(f.scheduler, f.index, f);
             f.form();
-            TopContext mek = new TopContext(false, false, false, null, true, "mekanism"::equals);
+            TopContext mek = new TopContext(false, false, false, null, "mekanism"::equals);
             String text = render(tile, mek);
             assertTrue(text, text.contains("§b{*top.energy.input*}§c50k FE/t"));
             assertTrue(text, text.contains("§b{*top.energy.output*}§c3.2k FE/t"));

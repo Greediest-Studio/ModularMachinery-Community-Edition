@@ -213,8 +213,7 @@ public final class CraftTweakerIRBridge {
     }
 
     public boolean hasRecipeOrFactoryTickEvent(ResourceLocation recipe, Iterable<? extends MachineUpgrade> installed) {
-        return handles(null, recipe, RecipeTickEvent.class, installed)
-                || handles(null, recipe, FactoryRecipeTickEvent.class, installed);
+        return handles(null, recipe, FactoryRecipeTickEvent.class, installed);
     }
 
     boolean handles(

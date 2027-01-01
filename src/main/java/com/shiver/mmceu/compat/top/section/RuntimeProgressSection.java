@@ -20,10 +20,6 @@ public final class RuntimeProgressSection implements ITopSectionProvider {
         return 20;
     }
 
-    static boolean factory(TileController tile, TopContext ctx) {
-        return ctx.factory || tile.slots().size() > 1 || tile.structure().definition.meta.factoryOnly;
-    }
-
     @Override
     public void appendController(TileController tile, TopContext ctx, TopLineSink out) {
         TopLineSink box = out.box();
@@ -48,9 +44,6 @@ public final class RuntimeProgressSection implements ITopSectionProvider {
             state = idle(tile);
         }
         box.line(state);
-        if (running && !factory(tile, ctx)) {
-            progress(tile.slots().get(0), ctx, box, blocked || tile.state() == MachineState.REDSTONE_DISABLED);
-        }
     }
 
     private static String idle(TileController tile) {

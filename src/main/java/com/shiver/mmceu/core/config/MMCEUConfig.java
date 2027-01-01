@@ -84,8 +84,7 @@ public final class MMCEUConfig {
     }
 
     public static final class FactoryConfig {
-        public boolean enableFactoryControllerByDefault = false;
-        public int defaultFactoryMaxThread = 10;
+        public int defaultFactoryMaxThread = 1;
     }
 
     public static final class HatchConfig {
@@ -553,8 +552,6 @@ public final class MMCEUConfig {
                 parallel.maxMachineParallelism,
                 1,
                 Integer.MAX_VALUE);
-        factory.enableFactoryControllerByDefault = flag(
-                load, "factory-system", "enableFactoryControllerByDefault", factory.enableFactoryControllerByDefault);
         factory.defaultFactoryMaxThread =
                 number(load, "factory-system", "defaultFactoryMaxThread", factory.defaultFactoryMaxThread, 1, 100);
         server.enableDurationMultiplier =

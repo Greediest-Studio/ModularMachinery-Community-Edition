@@ -52,7 +52,6 @@ public final class CompiledRulePipeline {
         if (inherited != null) {
             // Accumulate fields that rules can extend instead of replacing.
             mods.controls(inherited.modeSelections, inherited.smartInterfaces);
-            mods.recipeTick = inherited.recipeTick;
             mods.factoryTick = inherited.factoryTick;
             if (inherited.callbacks != RecipeCallbacks.EMPTY) {
                 mods.callbacks = new RecipeCallbacks.Builder();
@@ -112,7 +111,7 @@ public final class CompiledRulePipeline {
         if (strict && ticks <= 0) {
             return null;
         }
-        out.events(mods.recipeTick, mods.factoryTick).duration(Math.max(1, ticks));
+        out.events(mods.factoryTick).duration(Math.max(1, ticks));
         boolean hasProduct = false;
         for (int i = 0; i < p.size(); i++) {
             RecipeRequirement<?, ?, ?> r =
@@ -177,7 +176,7 @@ public final class CompiledRulePipeline {
         final CompiledRecipe.Builder out;
         RecipeCallbacks.Builder callbacks;
         List<PreCheckHook> checks;
-        boolean recipeTick, factoryTick;
+        boolean factoryTick;
 
         Modifiers(CompiledRecipe.Builder out) {
             this.out = out;
@@ -229,7 +228,6 @@ public final class CompiledRulePipeline {
             if (!r.conditions.isEmpty()) {
                 r.conditions.forEach(out::when);
             }
-            recipeTick |= r.recipeTick;
             factoryTick |= r.factoryTick;
             if (!r.adjustments.isEmpty()) {
                 if (adjustments == null) {

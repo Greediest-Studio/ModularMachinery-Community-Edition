@@ -455,28 +455,24 @@ public class TileControllerIntegrationTest {
                     Arrays.asList("A", "B", "C"));
             MachineDefinition second =
                     new MachineDefinition(meta, f.definition.blueprint, f.definition.behavior, f.definition.visual);
-            for (boolean factory : new boolean[] {false, true}) {
-                TileController tile = new TileController();
-                tile.controllerKind(factory);
-                tile.bind(f.definition, EnumFacing.NORTH, f.types, new Driver());
-                assertEquals(factory ? 2 : 1, tile.slots().size());
-                assertTrue(tile.selectMode(1));
-                tile.clearBinding();
-                tile.bind(second, EnumFacing.NORTH, f.types, new Driver());
-                assertEquals(0, tile.mode());
-                assertEquals(factory ? 5 : 1, tile.slots().size());
-                assertEquals(factory ? "A" : "", tile.slots().get(0).threadName());
-                assertEquals("", tile.slots().get(factory ? 3 : 0).threadName());
-                NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
-                TileController loaded = new TileController();
-                loaded.controllerKind(factory);
-                loaded.bind(second, EnumFacing.NORTH, f.types, new Driver());
-                loaded.readFromNBT(saved);
-                assertEquals(0, loaded.mode());
-                loaded.clearBinding();
-                loaded.bind(f.definition, EnumFacing.NORTH, f.types, new Driver());
-                assertEquals(1, loaded.mode());
-            }
+            TileController tile = new TileController();
+            tile.bind(f.definition, EnumFacing.NORTH, f.types, new Driver());
+            assertEquals(2, tile.slots().size());
+            assertTrue(tile.selectMode(1));
+            tile.clearBinding();
+            tile.bind(second, EnumFacing.NORTH, f.types, new Driver());
+            assertEquals(0, tile.mode());
+            assertEquals(5, tile.slots().size());
+            assertEquals("A", tile.slots().get(0).threadName());
+            assertEquals("", tile.slots().get(3).threadName());
+            NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
+            TileController loaded = new TileController();
+            loaded.bind(second, EnumFacing.NORTH, f.types, new Driver());
+            loaded.readFromNBT(saved);
+            assertEquals(0, loaded.mode());
+            loaded.clearBinding();
+            loaded.bind(f.definition, EnumFacing.NORTH, f.types, new Driver());
+            assertEquals(1, loaded.mode());
         }
     }
 
@@ -514,18 +510,15 @@ public class TileControllerIntegrationTest {
     }
 
     @Test
-    public void unboundControllerSyncsOwnerAndActualBlockKindBeforePicking() {
+    public void unboundControllerSyncsOwnerBeforePicking() {
         TileController server = new TileController();
-        server.controllerKind(true);
         java.util.UUID id = java.util.UUID.randomUUID();
         server.setOwner(id, "owner");
         TileController client = new TileController();
         client.handleUpdateTag(server.getUpdateTag());
-        assertTrue(client.isFactoryMachine());
         assertEquals(id, client.ownerUuid());
         assertEquals("owner", client.ownerName());
         client.handleUpdateTag(new TileController().getUpdateTag());
-        assertFalse(client.isFactoryMachine());
         assertNull(client.ownerUuid());
     }
 }

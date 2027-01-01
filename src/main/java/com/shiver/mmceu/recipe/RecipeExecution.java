@@ -217,7 +217,6 @@ public final class RecipeExecution {
                 || recipe.requiredModeMask != next.requiredModeMask
                 || !recipe.modeSelections.equals(next.modeSelections)
                 || recipe.callbacks.dynamicOutputs.size() != next.callbacks.dynamicOutputs.size()
-                || recipe.recipeTick != next.recipeTick
                 || recipe.factoryTick != next.factoryTick
                 || !recipe.threadName.equals(next.threadName)
                 || !recipe.commands.equals(next.commands)

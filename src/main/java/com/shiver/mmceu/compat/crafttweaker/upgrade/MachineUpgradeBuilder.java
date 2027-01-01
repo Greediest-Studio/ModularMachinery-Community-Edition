@@ -8,9 +8,6 @@ import com.shiver.mmceu.compat.crafttweaker.event.FactoryRecipeStartEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.MachineStructureFormedEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.MachineStructureUpdateEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.Phase;
-import com.shiver.mmceu.compat.crafttweaker.event.RecipeFailureEvent;
-import com.shiver.mmceu.compat.crafttweaker.event.RecipeFinishEvent;
-import com.shiver.mmceu.compat.crafttweaker.event.RecipeStartEvent;
 import com.shiver.mmceu.compat.crafttweaker.event.SmartInterfaceUpdateEvent;
 import com.shiver.mmceu.compat.crafttweaker.value.RecipeModifier;
 import crafttweaker.CraftTweakerAPI;
@@ -84,37 +81,6 @@ public class MachineUpgradeBuilder extends UpgradeBuilder<SimpleMachineUpgrade, 
     @ZenMethod
     public MachineUpgradeBuilder addPostRecipeCheckHandler(UpgradeEventHandlerCT handler) {
         return recipeCheck(Phase.END, handler);
-    }
-
-    @ZenMethod
-    public MachineUpgradeBuilder addRecipeStartHandler(UpgradeEventHandlerCT handler) {
-        return on(RecipeStartEvent.class, handler);
-    }
-
-    @ZenMethod
-    public MachineUpgradeBuilder addRecipePreTickHandler(UpgradeEventHandlerCT handler) {
-        return recipeTick(Phase.START, handler);
-    }
-
-    @ZenMethod
-    public MachineUpgradeBuilder addRecipePostTickHandler(UpgradeEventHandlerCT handler) {
-        return recipeTick(Phase.END, handler);
-    }
-
-    @ZenMethod
-    @Deprecated
-    public MachineUpgradeBuilder addRecipeTickHandler(UpgradeEventHandlerCT handler) {
-        return legacyTick(handler);
-    }
-
-    @ZenMethod
-    public MachineUpgradeBuilder addRecipeFailureHandler(UpgradeEventHandlerCT handler) {
-        return on(RecipeFailureEvent.class, handler);
-    }
-
-    @ZenMethod
-    public MachineUpgradeBuilder addRecipeFinishHandler(UpgradeEventHandlerCT handler) {
-        return on(RecipeFinishEvent.class, handler);
     }
 
     @ZenMethod

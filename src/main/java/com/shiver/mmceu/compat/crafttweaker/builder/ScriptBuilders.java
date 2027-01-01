@@ -20,11 +20,7 @@ public final class ScriptBuilders {
         current.components.forEach(com.shiver.mmceu.core.block.ModContent::registerStatedComponent);
         for (MachineBuilder builder : current.machines.values()) {
             com.shiver.mmceu.core.block.ModContent.registerDedicatedController(
-                    builder.id,
-                    builder.localizedName(),
-                    builder.machineColor(),
-                    builder.hasFactory(),
-                    builder.factoryOnly());
+                    builder.id, builder.localizedName(), builder.machineColor());
         }
     }
 

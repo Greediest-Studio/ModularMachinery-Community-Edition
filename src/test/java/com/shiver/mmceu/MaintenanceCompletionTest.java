@@ -148,7 +148,6 @@ public class MaintenanceCompletionTest {
                 Collections.emptyList(),
                 Collections.emptyList(),
                 false,
-                false,
                 "smelting");
 
         DefinitionIRBundle chain = new DefinitionIRBundle.Builder()
@@ -598,10 +597,8 @@ public class MaintenanceCompletionTest {
                 rotor.getDefaultState().getValue(BlockStatedComponent.WORKING_STATE));
 
         int before = ModContent.DEDICATED_CONTROLLERS.size();
-        MachineBuilder.registerMachine("ct_only_press_test", "CT Press", true, false);
+        MachineBuilder.registerMachine("ct_only_press_test", "CT Press");
         MachineBuilder press = MachineBuilder.getBuilder("ct_only_press_test")
-                .setHasFactory(true)
-                .setFactoryOnly(true)
                 .setInternalParallelism(3)
                 .setMaxParallelism(18);
         press.getBlockArrayBuilder().addBlock(1, 0, 0, "minecraft:stone");
@@ -647,14 +644,14 @@ public class MaintenanceCompletionTest {
         MachineController mc = ctDriver.controller();
         assertEquals(1, geoTile.slots().size());
         mc.setExtraThreadCount(2);
-        assertEquals(1, geoTile.slots().size());
-        assertEquals(0, mc.getExtraThreadCount());
+        assertEquals(3, geoTile.slots().size());
+        assertEquals(2, mc.getExtraThreadCount());
         NBTTagCompound savedCtrl = geoTile.writeToNBT(new NBTTagCompound());
         CraftTweakerDriver ctDriver2 = CraftTweakerIRBridge.GLOBAL.driver(emptyBook);
         TileController restoredCtrl = new TileController(geoDef, EnumFacing.NORTH, types, ctDriver2);
         restoredCtrl.readFromNBT(savedCtrl);
-        assertEquals(1, restoredCtrl.slots().size());
-        assertEquals(0, ctDriver2.controller().getExtraThreadCount());
+        assertEquals(3, restoredCtrl.slots().size());
+        assertEquals(2, ctDriver2.controller().getExtraThreadCount());
         ctDriver2.controller().setExtraThreadCount(0);
         assertEquals(1, restoredCtrl.slots().size());
 

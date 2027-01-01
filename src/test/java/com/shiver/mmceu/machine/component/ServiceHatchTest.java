@@ -564,7 +564,7 @@ public class ServiceHatchTest {
                 var recipe = new CompiledRecipe.Builder(def.meta.id, ControllerFixture.RECIPE)
                         .duration(12)
                         .parallel(1)
-                        .events(events, false)
+                        .events(events)
                         .maintenanceMultiplier(0)
                         .build(fixture.types::ordinalOf);
                 var book = new CompiledRecipeBook(fixture.types, def.meta.id, singletonList(recipe));

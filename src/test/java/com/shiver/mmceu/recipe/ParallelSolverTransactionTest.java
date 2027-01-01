@@ -2043,7 +2043,7 @@ public class ParallelSolverTransactionTest {
                 .parallelism(false, 4, 5, 6)
                 .maxThreads(3)
                 .modes(7)
-                .events(false, true)
+                .events(true)
                 .controls(Collections.singletonMap("dial", 1), Collections.emptyList())
                 .threadName("worker")
                 .visibleInJei(false)

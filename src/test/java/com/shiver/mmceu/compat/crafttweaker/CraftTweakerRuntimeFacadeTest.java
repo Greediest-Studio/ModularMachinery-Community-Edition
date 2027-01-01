@@ -169,7 +169,7 @@ public class CraftTweakerRuntimeFacadeTest {
         });
         bridge.onMachine(
                 MACHINE.toString(),
-                RecipeStartEvent.class,
+                FactoryRecipeStartEvent.class,
                 event -> values.add(event.getActiveRecipe().getDataCompound().getFloat("experience")));
         attach(
                 1,
@@ -193,7 +193,7 @@ public class CraftTweakerRuntimeFacadeTest {
                 e.getActiveRecipe().getData().memberSet("post", new DataString("end"));
             }
         });
-        bridge.onMachine(MACHINE.toString(), RecipeStartEvent.class, e -> {
+        bridge.onMachine(MACHINE.toString(), FactoryRecipeStartEvent.class, e -> {
             e.getActiveRecipe().getData().memberSet("started", new DataString("yes"));
             phases.add(
                     "start/" + e.getActiveRecipe().getData().memberGet("token").asString());
@@ -201,7 +201,7 @@ public class CraftTweakerRuntimeFacadeTest {
         });
         bridge.onMachine(
                 MACHINE.toString(),
-                RecipeFinishEvent.class,
+                FactoryRecipeFinishEvent.class,
                 e -> phases.add("finish/"
                         + e.getActiveRecipe().getData().memberGet("token").asString()));
         AtomicInteger calls = new AtomicInteger();
@@ -385,7 +385,7 @@ public class CraftTweakerRuntimeFacadeTest {
                 .addCompatibleMachines(LEGACY)
                 .addModifier(false, "clock", factor("duration", 2))
                 .addMachinePreTickHandler((event, upgrade) -> ticks.incrementAndGet())
-                .addRecipePostTickHandler((event, upgrade) -> recipes.incrementAndGet())
+                .addFactoryRecipePostTickHandler((event, upgrade) -> recipes.incrementAndGet())
                 .buildAndRegister();
         MachineUpgrade upgrade = RegistryUpgrade.getUpgrade("clock");
         assertFalse(bridge.hasMachineTickEvent(MACHINE, Collections.emptyList()));
@@ -688,16 +688,9 @@ public class CraftTweakerRuntimeFacadeTest {
     }
 
     @Test
-    public void preTickCanBlockBothFactoryAndNormalCostsAndPostTickSeesDebit() throws Exception {
+    public void preTickCanBlockFactoryCostsAndPostTickSeesDebit() throws Exception {
         List<String> events = new ArrayList<>();
         AtomicInteger pass = new AtomicInteger();
-        bridge.onRecipe("iron", RecipeTickEvent.class, event -> {
-            events.add(
-                    "r" + event.phase + fixture.hatches[0].storage.getEnergy().getEnergyLong());
-            if (event.phase == Phase.START && pass.getAndIncrement() == 0) {
-                event.preventProgressing("wait");
-            }
-        });
         bridge.onRecipe("iron", FactoryRecipeTickEvent.class, event -> {
             events.add(
                     "f" + event.phase + fixture.hatches[0].storage.getEnergy().getEnergyLong());

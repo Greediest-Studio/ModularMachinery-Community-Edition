@@ -70,7 +70,6 @@ public class ReloadLeakAndConsistencyTest {
                 Collections.emptyList(),
                 Collections.emptyList(),
                 false,
-                false,
                 "");
     }
 

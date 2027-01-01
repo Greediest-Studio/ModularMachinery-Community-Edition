@@ -174,7 +174,7 @@ public class MagicCompatPluginsTest {
         hatches.all().forEach(spec -> {
             TileHatch hatch = spec.requiresTick() ? new TileHatchTickable(spec) : new TileHatchStatic(spec);
             List<String> lines = new ArrayList<>();
-            var context = new TopContext(false, false, false, null, false, "thaumcraft"::equals);
+            var context = new TopContext(false, false, false, null, "thaumcraft"::equals);
             chain.appendHatch(hatch, context, lines::add);
             if (spec.resource() == AspectResourceType.INSTANCE) {
                 assertTrue(lines.toString(), lines.isEmpty());
@@ -922,7 +922,7 @@ public class MagicCompatPluginsTest {
         // Verify TOP probe output through real hatch
         List<String> probe = new ArrayList<>();
         TopSectionChain.defaults()
-                .appendHatch(inTile, new TopContext(false, false, false, null, false, id -> false), probe::add);
+                .appendHatch(inTile, new TopContext(false, false, false, null, id -> false), probe::add);
         assertEquals(Collections.singletonList("{*jei.mmceu.test_virtual_ember*} (ember:core) 5/1000"), probe);
 
         // Execute a real recipe bound to real hatches via RecipePrimer + CompiledRecipeBook
