@@ -176,9 +176,7 @@ public abstract class ControllerSync extends TileEntity {
     }
 
     protected void readVisual(NBTTagCompound tag) {
-        modelDisabled = tag.hasKey("ModelDisabled")
-                ? tag.getBoolean("ModelDisabled")
-                : tag.hasKey("geoModelEnabled") && !tag.getBoolean("geoModelEnabled");
+        modelDisabled = tag.getBoolean("ModelDisabled");
     }
 
     @Override
@@ -232,7 +230,6 @@ public abstract class ControllerSync extends TileEntity {
         tag.setString("Machine", tile.machineId().toString());
         tag.setInteger("Facing", tile.facing().getHorizontalIndex());
         tag.setInteger("Color", tile.color());
-        tag.setInteger("SelectedMode", tile.mode());
         tile.modes().write(tag);
         tag.setBoolean("Running", tile.slots().stream().anyMatch(slot -> slot.active()));
         tile.structure().write(tag);
@@ -297,12 +294,7 @@ public abstract class ControllerSync extends TileEntity {
         long version = tile.structure().version();
         boolean enabled = modelEnabled();
         tile.structure().read(tag);
-        int mode = tag.getInteger("SelectedMode");
-        if (tag.hasKey("ModeGroups")) {
-            tile.modes().read(tag);
-        } else if (mode >= 0 && mode < tile.modes().size()) {
-            tile.selectMode(mode);
-        }
+        tile.modes().read(tag);
         tile.setColor(tag.getInteger("Color") & 0xffffff);
         clientRunning = tag.getBoolean("Running");
         readVisual(tag);

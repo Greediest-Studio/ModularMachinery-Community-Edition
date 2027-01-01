@@ -163,6 +163,10 @@ public class HatchBehaviorsNbtTest {
         assertEquals(1.25F, b.behavior(SmartInterfaceBehavior.class).value(), 0);
         assertEquals(7, b.behavior(GroupInputBehavior.class).groupId());
         assertTrue(b.behavior(GroupInputBehavior.class).isolated());
+        NBTTagCompound missingGroup = a.writeToNBT(new NBTTagCompound());
+        missingGroup.getCompoundTag("Behaviors").getCompoundTag("2").removeTag("Group");
+        b.readFromNBT(missingGroup);
+        assertEquals(5, b.behavior(GroupInputBehavior.class).groupId());
         assertEquals(4, b.behavior(UpgradeBehavior.class).handler().countItemMeta(Items.EMERALD, 0));
         List<IItemHandler> inputs = new ArrayList<>();
         b.collectResourceHandlers(BuiltinResources.ITEM, inputs);

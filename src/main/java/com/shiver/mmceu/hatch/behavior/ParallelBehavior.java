@@ -87,7 +87,6 @@ public final class ParallelBehavior implements HatchBehavior {
 
     @Override
     public void readFromNbt(HatchContext ctx, NBTTagCompound tag) {
-        String key = tag.hasKey("Enabled") ? "Enabled" : "parallelism";
-        enabled = tag.hasKey(key) ? Math.max(0, Math.min(limit, tag.getInteger(key))) : limit;
+        enabled = tag.hasKey("Enabled") ? Math.max(0, Math.min(limit, tag.getInteger("Enabled"))) : limit;
     }
 }

@@ -372,14 +372,19 @@ public class MagicCompatPluginsTest {
             assertEquals(
                     id, 4, parts.getCompoundTag(Integer.toString(groupIndex)).getInteger("Group"));
             assertTrue(id, parts.hasKey(Integer.toString(storageIndex)));
+            TileHatch restored = createHatch(spec);
+            restored.readFromNBT(saved);
+            assertEquals(id, 4, restored.behavior(GroupInputBehavior.class).groupId());
+            assertTrue(id, restored.behavior(GroupInputBehavior.class).isolated());
+            assertNotNull(id, restored.findStorageHandler(MagicBuffer.class));
             parts.removeTag(Integer.toString(groupIndex));
-            TileHatch legacy = createHatch(spec);
-            legacy.readFromNBT(saved);
+            TileHatch defaults = createHatch(spec);
+            defaults.readFromNBT(saved);
             assertEquals(
                     id,
                     spec.defaultGroupId(),
-                    legacy.behavior(GroupInputBehavior.class).groupId());
-            assertNotNull(id, legacy.findStorageHandler(MagicBuffer.class));
+                    defaults.behavior(GroupInputBehavior.class).groupId());
+            assertNotNull(id, defaults.findStorageHandler(MagicBuffer.class));
             HatchSpec output = hatches.getById(id + "_output");
             if (output != null) {
                 assertNull(createHatch(output).behavior(GroupInputBehavior.class));

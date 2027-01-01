@@ -9,7 +9,6 @@ import com.shiver.mmceu.compat.magic.astralsorcery.TileStarlightOutput;
 import com.shiver.mmceu.compat.magic.thaumcraft.ThaumcraftPlugin;
 import com.shiver.mmceu.compat.magic.thaumcraft.TileAspectHatch;
 import com.shiver.mmceu.compat.magic.thaumicaugmentation.ThaumicAugmentationPlugin;
-import com.shiver.mmceu.core.block.HatchTileFix;
 import com.shiver.mmceu.hatch.*;
 import hellfirepvp.astralsorcery.common.auxiliary.link.ILinkableTile;
 import hellfirepvp.astralsorcery.common.data.world.WorldCacheManager;
@@ -313,24 +312,6 @@ public class MagicNetworkHatchesTest {
                 source.getIdentifier(),
                 source.provideEmptySource().getProvider().getIdentifier());
         assertEquals(0F, source.provideEmptySource().produceStarlightTick(world, POS), 0F);
-    }
-
-    @Test
-    public void existingHatchesKeepInventoryAndChangeOnlyTheRequiredTileIds() {
-        HatchTileFix fix = new HatchTileFix();
-        for (String name : new String[] {"impetus_input", "impetus_output", "starlight_input", "starlight_output"}) {
-            var tag = new NBTTagCompound();
-            boolean star = name.startsWith("starlight");
-            tag.setString("id", star ? "mmceu:hatch_tickable" : "mmceu:hatch_static");
-            tag.setString("Hatch", "mmceu:" + name);
-            tag.setLong("Revision", 123L);
-            fix.fixTagCompound(tag);
-            fix.fixTagCompound(tag);
-            assertEquals(
-                    star ? "mmceu:" + name : name.endsWith("input") ? "mmceu:hatch_tickable" : "mmceu:hatch_static",
-                    tag.getString("id"));
-            assertEquals(123L, tag.getLong("Revision"));
-        }
     }
 
     // Forge normally injects these final fields when launching the game.

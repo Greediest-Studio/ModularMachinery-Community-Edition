@@ -23,7 +23,6 @@ import net.minecraftforge.oredict.OreDictionary;
 
 /** 维护仓行为：累积配方磨损、触发随机故障并支持手动/自动修复。 */
 public final class MaintenanceBehavior implements HatchBehavior {
-    private static final int LEGACY_MAINTENANCE_SLOTS = 6;
     private static final String[] DEFAULT_TOOL_IDS = {
         "diamond_sword", "diamond_pickaxe", "diamond_axe", "diamond_shovel", "diamond_hoe", "shears"
     };
@@ -239,22 +238,9 @@ public final class MaintenanceBehavior implements HatchBehavior {
         resize();
         Arrays.fill(needed, false);
 
-        // 兼容当前逐项布尔键及两种历史 NBT 存档格式
-        if (tag.hasKey("maintenanceCount") || tag.hasKey("maintenanceNeeded0")) {
-            int count = tag.hasKey("maintenanceCount") ? tag.getInteger("maintenanceCount") : LEGACY_MAINTENANCE_SLOTS;
-            for (int i = 0; i < Math.min(needed.length, count); i++) {
-                if (tag.hasKey("maintenanceNeeded" + i)) {
-                    needed[i] = tag.getBoolean("maintenanceNeeded" + i);
-                }
-            }
-        } else if (tag.hasKey("needsMaintenance")) {
-            Arrays.fill(
-                    needed, 0, Math.min(needed.length, LEGACY_MAINTENANCE_SLOTS), tag.getBoolean("needsMaintenance"));
-        } else if (tag.hasKey("maintenanceNeeded")) {
-            byte[] flags = tag.getByteArray("maintenanceNeeded");
-            for (int i = 0; i < Math.min(needed.length, flags.length); i++) {
-                needed[i] = flags[i] != 0;
-            }
+        int count = Math.min(needed.length, Math.max(0, tag.getInteger("maintenanceCount")));
+        for (int i = 0; i < count; i++) {
+            needed[i] = tag.getBoolean("maintenanceNeeded" + i);
         }
 
         float value = tag.getFloat("damageAccumulator");

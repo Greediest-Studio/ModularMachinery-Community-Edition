@@ -626,11 +626,6 @@ public class MachineStructureParityTest {
             f.dynamic[1].readFromNBT(saved);
             assertEquals(0x102030, f.dynamic[1].color());
             assertEquals(0x445566, f.dynamic[1].machineColor());
-            saved.removeTag("ManualColor");
-            saved.removeTag("MachineColor");
-            f.dynamic[1].readFromNBT(saved);
-            f.dynamic[1].applyMachineColor(1);
-            assertEquals(0x102030, f.dynamic[1].color());
 
             world.reads = world.tilesRead = world.nbtReads = 0;
             for (int i = 0; i < 1000; i++) {

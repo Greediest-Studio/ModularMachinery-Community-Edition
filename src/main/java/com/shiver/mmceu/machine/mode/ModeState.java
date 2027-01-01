@@ -140,7 +140,6 @@ public final class ModeState {
     }
 
     public void write(NBTTagCompound tag) {
-        tag.setString("Mode", current().id);
         NBTTagCompound values = new NBTTagCompound();
         selected.forEach((name, index) -> values.setString(name, modes[index].id));
         tag.setTag("ModeGroups", values);
@@ -152,7 +151,7 @@ public final class ModeState {
         NBTTagCompound saved = tag.getCompoundTag("ModeGroups");
         for (String name : names) {
             List<Integer> options = groups.get(name);
-            String id = saved.hasKey(name) ? saved.getString(name) : tag.getString("Mode");
+            String id = saved.getString(name);
             selected.put(name, options.get(0));
             for (int index : options) {
                 if (modes[index].id.equals(id)) {

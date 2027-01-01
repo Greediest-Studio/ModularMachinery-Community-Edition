@@ -23,7 +23,6 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 public final class AE2MemoryCardHandler {
     private static final String KEY_CURRENT = "tile.mmceu.me_pattern_provider";
-    private static final String KEY_LEGACY = "tile.modularmachinery.blockmepatternprovider";
     private static boolean registered;
 
     private AE2MemoryCardHandler() {}
@@ -124,7 +123,7 @@ public final class AE2MemoryCardHandler {
                 if (!world.isRemote) {
                     String savedName = card.getSettingsName(held);
                     NBTTagCompound data = card.getData(held);
-                    if ((KEY_CURRENT.equals(savedName) || KEY_LEGACY.equals(savedName)) && data.hasKey("Pos")) {
+                    if (KEY_CURRENT.equals(savedName) && data.hasKey("Pos")) {
                         behavior.setProviderPos(BlockPos.fromLong(data.getLong("Pos")));
                         mirror.markDirty();
                         player.sendMessage(new TextComponentTranslation("message.blockmepatternprovider.load"));

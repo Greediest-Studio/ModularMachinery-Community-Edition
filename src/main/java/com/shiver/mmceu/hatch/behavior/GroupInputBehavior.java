@@ -97,7 +97,9 @@ public final class GroupInputBehavior implements HatchBehavior {
 
     @Override
     public void readFromNbt(HatchContext ctx, NBTTagCompound tag) {
-        groupId = tag.hasKey("Group") ? tag.getInteger("Group") : ctx.spec().defaultGroupId();
+        groupId = tag.hasKey("Group")
+                ? Math.max(0, tag.getInteger("Group"))
+                : ctx.spec().defaultGroupId();
         isolated = tag.getBoolean("Isolated");
     }
 }

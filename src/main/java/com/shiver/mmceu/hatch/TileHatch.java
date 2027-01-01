@@ -574,7 +574,6 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
             tag.setString("IoRole", ioOverride.name());
         }
         tag.setString("Hatch", NamespaceAliases.normalize(spec().id()).toString());
-        tag.setInteger("Color", color());
         tag.setInteger("ManualColor", manualColor);
         tag.setInteger("MachineColor", machineColor);
         tag.setLong("Revision", getRevision());
@@ -633,15 +632,11 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         try {
             manualColor = machineColor = UNSET;
             if (spec.colorable()) {
-                if (tag.hasKey("ManualColor")) {
-                    if (tag.getInteger("ManualColor") != UNSET) {
-                        manualColor = tag.getInteger("ManualColor") & 0xffffff;
-                    }
-                    if (tag.hasKey("MachineColor") && tag.getInteger("MachineColor") != UNSET) {
-                        machineColor = tag.getInteger("MachineColor") & 0xffffff;
-                    }
-                } else if (tag.hasKey("Color") && tag.getInteger("Color") != spec.color()) {
-                    manualColor = tag.getInteger("Color") & 0xffffff;
+                if (tag.hasKey("ManualColor") && tag.getInteger("ManualColor") != UNSET) {
+                    manualColor = tag.getInteger("ManualColor") & 0xffffff;
+                }
+                if (tag.hasKey("MachineColor") && tag.getInteger("MachineColor") != UNSET) {
+                    machineColor = tag.getInteger("MachineColor") & 0xffffff;
                 }
             }
             NBTTagCompound parts = tag.getCompoundTag("Behaviors");

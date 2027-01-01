@@ -5,7 +5,6 @@ import com.shiver.mmceu.compat.adapter.BuiltinAdapterPlugin;
 import com.shiver.mmceu.compat.crafttweaker.CraftTweakerIRBridge;
 import com.shiver.mmceu.compat.crafttweaker.ZenUtilsReloadBridge;
 import com.shiver.mmceu.core.MMCEUGuiHandler;
-import com.shiver.mmceu.core.block.HatchTileFix;
 import com.shiver.mmceu.core.block.ModContent;
 import com.shiver.mmceu.core.command.CommandReload;
 import com.shiver.mmceu.core.command.MMCEUCommands;
@@ -23,10 +22,8 @@ import com.shiver.mmceu.structure.validation.StructureEventHook;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import net.minecraft.util.datafix.FixTypes;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fluids.FluidRegistry;
-import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.SidedProxy;
@@ -85,10 +82,6 @@ public final class MMCEUMod {
         BuiltinHatches.registerAll(hatches);
         plugins = new CompatPluginManager().registerDefaults();
         plugins.load(types, hatches);
-        FMLCommonHandler.instance()
-                .getDataFixer()
-                .init(MMCEUConstants.MODID, 1)
-                .registerFix(FixTypes.BLOCK_ENTITY, new HatchTileFix());
         plugins.failures().forEach((id, error) -> LOG.error("Cannot initialize " + id, error));
         boolean ct = Loader.isModLoaded("crafttweaker");
         java.util.function.Supplier<DefinitionIRBundle> ctSupplier =

@@ -80,23 +80,14 @@ public final class TileCasing extends TileEntity {
         }
         tag.setInteger("ManualColor", manualColor);
         tag.setInteger("MachineColor", machineColor);
-        tag.setInteger("Color", color());
         return tag;
     }
 
     @Override
     public void readFromNBT(NBTTagCompound tag) {
         super.readFromNBT(tag);
-        if (tag.hasKey("ManualColor")) {
-            manualColor = tag.getInteger("ManualColor") & UNDYED;
-            machineColor = tag.hasKey("MachineColor") ? (tag.getInteger("MachineColor") & UNDYED) : UNDYED;
-        } else if (tag.hasKey("Color")) {
-            manualColor = tag.getInteger("Color") & UNDYED;
-            machineColor = UNDYED;
-        } else {
-            manualColor = UNDYED;
-            machineColor = UNDYED;
-        }
+        manualColor = tag.hasKey("ManualColor") ? (tag.getInteger("ManualColor") & UNDYED) : UNDYED;
+        machineColor = tag.hasKey("MachineColor") ? (tag.getInteger("MachineColor") & UNDYED) : UNDYED;
     }
 
     @Override

@@ -38,9 +38,10 @@ public class ControllerGeoModelTest {
                 saved.removeTag("ModelDisabled");
                 restored.readFromNBT(saved);
                 assertTrue(restored.modelEnabled());
-                saved.setBoolean("geoModelEnabled", false);
-                restored.handleUpdateTag(saved);
+                restored.toggleModel();
                 assertFalse(restored.modelEnabled());
+                tile.handleUpdateTag(restored.writeToNBT(new NBTTagCompound()));
+                assertFalse(tile.modelEnabled());
                 restored.toggleModel();
                 tile.handleUpdateTag(restored.writeToNBT(new NBTTagCompound()));
                 assertTrue(tile.modelEnabled());
