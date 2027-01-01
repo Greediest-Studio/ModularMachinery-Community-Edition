@@ -36,7 +36,8 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
 public final class MEHatchTile extends TileHatchTickable implements IGridProxyable, IActionHost {
-    private boolean proxyConfigured;
+    private MEGridNodeBehavior.Connection connection;
+    private AECableType cable = AECableType.SMART;
     private final AENetworkProxy proxy = new AENetworkProxy(this, "proxy", ItemStack.EMPTY, true);
 
     public MEHatchTile() {}
@@ -46,18 +47,16 @@ public final class MEHatchTile extends TileHatchTickable implements IGridProxyab
         configureProxy();
     }
 
-    private boolean isMuffler() {
-        return behavior(MEMufflerBehavior.class) != null;
-    }
-
     private void configureProxy() {
-        if (proxyConfigured) {
+        if (connection != null) {
             return;
         }
-        proxyConfigured = true;
-        if (isMuffler()) {
+        var node = behavior(MEGridNodeBehavior.class);
+        connection = node == null ? MEGridNodeBehavior.Connection.BUS : node.connection();
+        if (!connection.requiresChannel) {
             proxy.setValidSides(EnumSet.allOf(EnumFacing.class));
             proxy.setIdlePowerUsage(0);
+            cable = AECableType.COVERED;
         } else {
             proxy.setFlags(GridFlags.REQUIRE_CHANNEL);
         }
@@ -90,7 +89,7 @@ public final class MEHatchTile extends TileHatchTickable implements IGridProxyab
 
     @Override
     public AECableType getCableConnectionType(AEPartLocation side) {
-        return isMuffler() ? AECableType.COVERED : AECableType.SMART;
+        return cable;
     }
 
     @Override
@@ -125,8 +124,8 @@ public final class MEHatchTile extends TileHatchTickable implements IGridProxyab
                     source,
                     proxy.getStorage().getInventory(storage.getStorageChannel(IItemStorageChannel.class)),
                     proxy.getStorage().getInventory(storage.getStorageChannel(IFluidStorageChannel.class)),
-                    !isMuffler());
-            if (!isMuffler() && net.minecraftforge.fml.common.Loader.isModLoaded("mekeng")) {
+                    connection.poweredInsert);
+            if (connection.gasBridge && net.minecraftforge.fml.common.Loader.isModLoaded("mekeng")) {
                 endpoint = MekEngGasBridge.wrap(endpoint, proxy.getEnergy(), source, proxy.getStorage());
             }
             link.connect(new AE2GridBridge(proxy.getNode(), null), endpoint);
@@ -155,7 +154,7 @@ public final class MEHatchTile extends TileHatchTickable implements IGridProxyab
     public void onLoad() {
         super.onLoad();
         if (world != null && !world.isRemote) {
-            if (isMuffler()) {
+            if (connection.displayBlock) {
                 proxy.setVisualRepresentation(new ItemStack(getBlockType()));
             }
             proxy.onReady();

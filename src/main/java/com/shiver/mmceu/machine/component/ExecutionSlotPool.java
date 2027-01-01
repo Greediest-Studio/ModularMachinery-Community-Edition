@@ -348,6 +348,9 @@ public final class ExecutionSlotPool {
         if (proposal.slotIndex >= slots.length || slots[proposal.slotIndex].active()) {
             return false;
         }
+        if (tile.monitorsHatches()) {
+            tile.checkHatches();
+        }
         Slot slot = slots[proposal.slotIndex];
         if (slot.preset != null && !slot.preset.equals(proposal.recipe)) {
             return false;
@@ -395,9 +398,7 @@ public final class ExecutionSlotPool {
             s.resumed = tile.currentTick();
             s.recipeEvent = driver.recipeEvents(s.recipe);
             s.factoryEvent = driver.factoryEvents(s.recipe);
-            s.state = s.perTick || s.recipeEvent || s.factoryEvent || tile.monitorsHatches()
-                    ? SlotState.ACTIVE_TICK
-                    : SlotState.TIMED_WAIT;
+            s.state = s.perTick || s.recipeEvent || s.factoryEvent ? SlotState.ACTIVE_TICK : SlotState.TIMED_WAIT;
         }
         if (scheduler != null) {
             rebind(scheduler);
@@ -417,7 +418,7 @@ public final class ExecutionSlotPool {
             slot.duration = duration;
             slot.elapsed = Math.min(duration, elapsed);
             slot.resumed = tile.currentTick();
-            if (elapsed >= duration && tile.canRun()) {
+            if (elapsed >= duration && tile.canRun() && !tile.progressPaused()) {
                 completeSlot(slot.index);
             } else if (slot.timedWait()) {
                 if (scheduler != null) {
@@ -432,18 +433,12 @@ public final class ExecutionSlotPool {
 
     public boolean tickActiveSlots(long tick) {
         stalled = BlockingReason.NONE;
-        boolean monitor = tile.monitorsHatches();
-        boolean checked = false;
         for (Slot slot : slots) {
             if (slot.state != SlotState.ACTIVE_TICK || slot.start == tick) {
                 continue;
             }
-            if (monitor && !checked) {
-                tile.hatches().running(tile.structure().definition.behavior);
-                if (!tile.checkHatches()) {
-                    break;
-                }
-                checked = true;
+            if (tile.progressPaused()) {
+                break;
             }
             slot.skipProgress = false;
             if (slot.recipeEvent) {
@@ -473,8 +468,6 @@ public final class ExecutionSlotPool {
             if (slot.active() && slot.factoryEvent) driver.factoryTick(tile, slot, tick);
             if (slot.state == SlotState.ACTIVE_TICK && slot.elapsed >= slot.duration) {
                 completeSlot(slot.index);
-                // 槽位完成后可能填满消声仓或触发维护故障，下一槽位需重新检查
-                checked = false;
             }
         }
         return has(SlotState.ACTIVE_TICK);
@@ -644,9 +637,6 @@ public final class ExecutionSlotPool {
                 continue;
             }
             s.state = SlotState.valueOf(data.getString("State"));
-            if (s.timedWait() && tile.monitorsHatches()) {
-                s.state = SlotState.ACTIVE_TICK;
-            }
             s.recipe = recipeId;
             s.parallel = data.getInteger("Parallel");
             s.start = data.getLong("Start");

@@ -30,7 +30,7 @@ public final class TileController extends ControllerBinding
     private ReloadPolicy policy = com.shiver.mmceu.core.config.MMCEUConfig.current.runtime.reloadPolicy;
     private long generation;
     private int color = 0xffffff;
-    private boolean disabled, processing, loading;
+    private boolean disabled, processing, loading, serviceBlocked;
 
     public TileController() {}
 
@@ -72,10 +72,11 @@ public final class TileController extends ControllerBinding
     }
 
     void bind(MachineDefinition definition, EnumFacing facing, ResourceTypeRegistry types, RecipeDriver driver) {
+        serviceBlocked = false;
         this.driver = driver;
         color = definition.visual.displayColor;
         modes = modesFor(definition);
-        hatches = new HatchBusIndex(types, this::hatchChanged, () -> driver.controlsChanged(this));
+        hatches = new HatchBusIndex(types, this::hatchChanged, () -> driver.controlsChanged(this), this::checkHatches);
         modifiers = new ModifierLedger(types.size(), () -> changed(MODIFIERS));
         structure = new StructureHandle(definition, facing, hatches, modifiers, this);
         pool = new ExecutionSlotPool(this, driver, capacity(definition));
@@ -273,12 +274,12 @@ public final class TileController extends ControllerBinding
         }
         if (resize) {
             hatches.clear();
-            hatches = new HatchBusIndex(types, this::hatchChanged, () -> driver.controlsChanged(this));
+            hatches = new HatchBusIndex(
+                    types, this::hatchChanged, () -> driver.controlsChanged(this), this::checkHatches);
             modifiers = new ModifierLedger(types.size(), () -> changed(MODIFIERS));
             structure.replaceResources(hatches, modifiers);
         }
         rememberModes();
-        boolean monitored = monitorsHatches();
         structure.onRegistryReloaded(next, keep ? requested : ReloadPolicy.SAFE_CANCEL, index);
         if (replacement != null) {
             if (!keep || pool.baseCapacity() != capacity(replacement)) {
@@ -288,9 +289,6 @@ public final class TileController extends ControllerBinding
                 modes = modesFor(replacement);
             }
             color = replacement.visual.displayColor;
-        }
-        if (keep && monitored != monitorsHatches()) {
-            pool.refreshEvents(scheduler);
         }
         topologyChanged(false);
         dirty(ALL);
@@ -346,7 +344,7 @@ public final class TileController extends ControllerBinding
             return;
         }
         disabled = next;
-        pool.pause(!canRun());
+        pool.pause(!canRun() || serviceBlocked);
         slotsChanged();
         changed(STATE);
     }
@@ -397,7 +395,7 @@ public final class TileController extends ControllerBinding
             return;
         }
         driver.invalidateInventory();
-        pool.pause(!canRun());
+        pool.pause(!canRun() || serviceBlocked);
         if (broken) {
             pool.cancelAll(scheduler);
         } else if (structure.structureState() == StructureState.FORMED) {
@@ -405,6 +403,7 @@ public final class TileController extends ControllerBinding
         } else {
             pool.unbind();
         }
+        updateExhaust();
         scheduler.notifyTopologyChanged(this);
         updateState();
         structure.syncComponents(pool, disabled);
@@ -444,7 +443,7 @@ public final class TileController extends ControllerBinding
                 : null;
     }
 
-    // 配方启动前仅检查所需服务仓室是否存在；具体故障在运行 tick 中暂停进度
+    // 缺失仓室阻止启动，已安装仓室的故障仅暂停配方进度。
     public boolean checkHatchPresence() {
         if (!monitorsHatches()) {
             return true;
@@ -456,13 +455,34 @@ public final class TileController extends ControllerBinding
         return failure == null;
     }
 
+    @Override
+    public boolean progressPaused() {
+        return serviceBlocked;
+    }
+
     public boolean checkHatches() {
         String failure = hatchFailure();
         metrics.hatchFailure(failure);
-        return failure == null;
+        boolean blocked = failure != null;
+        if (blocked != serviceBlocked) {
+            serviceBlocked = blocked;
+            pool.pause(!canRun() || blocked);
+            dirty(SLOTS | DIAGNOSTIC);
+            if (scheduler != null) {
+                scheduler.notifyWakeup(this);
+            }
+        }
+        return !blocked;
+    }
+
+    private void updateExhaust() {
+        hatches.setExhaustRunning(canRun()
+                && structure.definition.behavior.muffler
+                && (pool.has(SlotState.ACTIVE_TICK) || pool.has(SlotState.TIMED_WAIT)));
     }
 
     public void slotsChanged() {
+        updateExhaust();
         updateState();
         if (!loading) {
             structure.syncComponents(pool, disabled);
@@ -550,7 +570,7 @@ public final class TileController extends ControllerBinding
 
     @Override
     public void onTimedSlotComplete(int slot, long tick) {
-        if (canRun() && slots().get(slot).timedWait()) {
+        if (canRun() && !serviceBlocked && slots().get(slot).timedWait()) {
             pool.completeSlot(slot);
         }
     }

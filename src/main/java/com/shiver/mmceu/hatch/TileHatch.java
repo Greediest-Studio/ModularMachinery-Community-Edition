@@ -15,13 +15,16 @@ import java.util.List;
 import java.util.Objects;
 import javax.annotation.Nullable;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.InventoryHelper;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.network.play.server.SPacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.EnumHand;
 import net.minecraft.util.ITickable;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
@@ -84,7 +87,7 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         return filters == null ? new NBTTagCompound() : filters.copy();
     }
 
-    public boolean canOpenPanel(net.minecraft.entity.player.EntityPlayer player) {
+    public boolean canOpenPanel(EntityPlayer player) {
         return true;
     }
 
@@ -386,8 +389,15 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
 
     @Override
     public boolean shouldRefresh(World world, BlockPos pos, IBlockState oldState, IBlockState newState) {
-        if (oldState.getBlock() instanceof BlockServiceHatch) {
-            return oldState.getBlock() != newState.getBlock();
+        if (spec != null
+                && spec.indicator() != HatchSpec.Indicator.NONE
+                && oldState.getBlock() == newState.getBlock()) {
+            if (world != null && !world.isRemote && oldState != newState) {
+                for (HatchBehavior behavior : behaviors) {
+                    behavior.onBlockStateChanged(this, oldState, newState);
+                }
+            }
+            return false;
         }
         return super.shouldRefresh(world, pos, oldState, newState);
     }
@@ -456,9 +466,31 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
         }
     }
 
+    public EnumActionResult activate(EntityPlayer player, EnumHand hand) {
+        for (HatchBehavior behavior : behaviors) {
+            var result = behavior.onActivated(this, player, hand);
+            if (result != EnumActionResult.PASS) {
+                return result;
+            }
+        }
+        return EnumActionResult.PASS;
+    }
+
+    public void neighborChanged(BlockPos from) {
+        for (HatchBehavior behavior : behaviors) {
+            behavior.onNeighborChanged(this, from);
+        }
+    }
+
     protected final void tickBehaviors() {
-        if (!isInvalid() && (world == null || !world.isRemote)) {
-            for (HatchBehavior behavior : active) {
+        if (isInvalid()) {
+            return;
+        }
+        boolean client = world != null && world.isRemote;
+        for (HatchBehavior behavior : active) {
+            if (client) {
+                behavior.onClientTick(this);
+            } else {
                 behavior.onTick(this);
             }
         }

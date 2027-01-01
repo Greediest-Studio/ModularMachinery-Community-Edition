@@ -21,6 +21,7 @@ import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
 import com.shiver.mmceu.hatch.builtin.BuiltinHatches;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import net.minecraft.util.text.TextFormatting;
 
 public final class AE2CompatPlugin implements ICompatPlugin {
     private boolean mekanismGasPresent;
@@ -100,7 +101,8 @@ public final class AE2CompatPlugin implements ICompatPlugin {
     @Override
     public void registerHatches(HatchRegistry hatches) {
         hatches.register(BuiltinHatches.muffler(MufflerBehavior.Size.ME)
-                .behavior(MEGridNodeBehavior::new)
+                .tooltip("tooltip.mmceu.me_muffler.network", TextFormatting.AQUA, null)
+                .behavior(() -> new MEGridNodeBehavior(MEGridNodeBehavior.Connection.PASSIVE_ITEM_OUTPUT))
                 .behavior(MEMufflerBehavior::new)
                 .build());
         HatchSpec.Builder providerBuilder = HatchSpec.builder("me_pattern_provider")

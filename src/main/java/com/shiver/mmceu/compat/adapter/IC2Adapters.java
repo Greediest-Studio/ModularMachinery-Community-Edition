@@ -25,7 +25,8 @@ public final class IC2Adapters implements BuiltinAdapterPlugin.Factory {
                     return recipes;
                 },
                 (r, row) -> {
-                    row.choices(r.getInput().getInputs(), r.getInput().getAmount())
+                    row.adaptedPrefix(id.getPath() + "_recipe_")
+                            .choices(r.getInput().getInputs(), r.getInput().getAmount())
                             .duration(300)
                             .energyPerTick(8);
                     r.getOutput().forEach(row::output);

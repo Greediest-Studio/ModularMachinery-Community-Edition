@@ -9,6 +9,16 @@ public interface PrototypeBuilder {
 
     PrototypeBuilder sourceMod(String mod);
 
+    /** Zero-based position among accepted recipes in this source. */
+    default int rowIndex() {
+        return 0;
+    }
+
+    default void priority(int priority) {}
+
+    /** Override the generated recipe name prefix, retaining the source namespace and row index. */
+    default void adaptedPrefix(String prefix) {}
+
     PrototypeBuilder duration(int ticks);
 
     PrototypeBuilder energyTotal(long amount);

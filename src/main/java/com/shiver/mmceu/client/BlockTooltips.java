@@ -2,7 +2,6 @@ package com.shiver.mmceu.client;
 
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.hatch.BlockHatch;
-import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import com.shiver.mmceu.machine.BlockController;
 import java.text.NumberFormat;
 import java.util.Locale;
@@ -21,20 +20,6 @@ public final class BlockTooltips {
             return;
         }
         if (item.getBlock() instanceof BlockHatch hatch) {
-            String path = hatch.spec().id().getPath();
-            if (path.startsWith("muffler_hatch_")) {
-                for (var size : MufflerBehavior.Size.values()) {
-                    if (!size.id().equals(path)) {
-                        continue;
-                    }
-                    event.getToolTip()
-                            .add(TextFormatting.GRAY
-                                    + I18n.format("tooltip.mmceu.muffler.byproduct_chance", size.percentage()));
-                    if (size == MufflerBehavior.Size.ME) {
-                        event.getToolTip().add(TextFormatting.AQUA + I18n.format("tooltip.mmceu.me_muffler.network"));
-                    }
-                }
-            }
             if (stack.hasTagCompound() && stack.getTagCompound().hasKey(BlockHatch.DROP_NBT_KEY, 10)) {
                 String dropKey = hatch.spec().dropNbtTooltipKey();
                 if (dropKey != null) {
@@ -43,7 +28,7 @@ public final class BlockTooltips {
             }
             for (HatchSpec.Tooltip line : hatch.spec().tooltips()) {
                 String key = line.key;
-                Object[] values = line.values.toArray();
+                Object[] values = line.arguments();
                 if (key.startsWith("tooltip.energyhatch.")) {
                     var config = com.shiver.mmceu.core.config.MMCEUConfig.current.client;
                     var unit = config.energyUnit;
@@ -53,7 +38,7 @@ public final class BlockTooltips {
                         numbers.format(unit.display(((Number) values[0]).longValue())) + " " + unit.label()
                     };
                 }
-                event.getToolTip().add(TextFormatting.GRAY + I18n.format(key, values));
+                event.getToolTip().add(line.color + I18n.format(key, values));
             }
         } else if (item.getBlock() instanceof BlockController && event.getEntityPlayer() != null) {
             UUID owner = BlockController.stackOwner(stack);

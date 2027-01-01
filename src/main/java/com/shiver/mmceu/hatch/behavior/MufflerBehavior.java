@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.ToDoubleFunction;
 import net.minecraft.block.BlockDirectional;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.MobEffects;
 import net.minecraft.item.Item;
@@ -23,6 +24,7 @@ import net.minecraft.util.math.BlockPos;
 
 /** 消声仓行为：检测排气口阻挡、收集副产物并输出运行烟雾与负面效果。 */
 public class MufflerBehavior extends StorageBehavior<FlatItemStorage> {
+    private static final int RECHECK_TICKS = 10;
     private static final int RUNNING_COOLDOWN_TICKS = 4;
     private static final int PARTICLE_INTERVAL_TICKS = 2;
     private static final int EFFECT_INTERVAL_TICKS = 20;
@@ -59,6 +61,11 @@ public class MufflerBehavior extends StorageBehavior<FlatItemStorage> {
     public final Size size;
     protected HatchContext host;
 
+    private int runningMachines;
+    private boolean obstructionKnown, blocked, indicatorKnown, lastIndicator, blockWhenFull;
+    private BlockPos front;
+    private long checkedAt;
+    private String[] passableBlocks;
     private int runningCooldown;
     private int effectTicks;
     private boolean clientRunning;
@@ -69,7 +76,13 @@ public class MufflerBehavior extends StorageBehavior<FlatItemStorage> {
 
     public MufflerBehavior(Size size) {
         // 副产物缓存仅面向 GUI 面板与 ME 排气，不作为机器配方物品处理器暴露
-        super(null, () -> new FlatItemStorage(size.slots, 64), StorageBehaviors.ITEMS, ResourceMask.ITEM, false, null);
+        super(
+                null,
+                () -> new FlatItemStorage(size.slots, 64),
+                StorageBehaviors.ITEMS,
+                ResourceMask.ITEM | ResourceMask.SERVICE,
+                false,
+                null);
         this.size = size;
     }
 
@@ -89,11 +102,21 @@ public class MufflerBehavior extends StorageBehavior<FlatItemStorage> {
         host = ctx;
     }
 
-    private EnumFacing facing() {
-        var state = host.world().getBlockState(host.pos());
-        return state.getPropertyKeys().contains(BlockDirectional.FACING)
-                ? state.getValue(BlockDirectional.FACING)
-                : EnumFacing.NORTH;
+    @Override
+    public void onBlockStateChanged(HatchContext ctx, IBlockState before, IBlockState after) {
+        if (before.getValue(BlockDirectional.FACING) != after.getValue(BlockDirectional.FACING)) {
+            obstructionKnown = false;
+        }
+    }
+
+    @Override
+    public void onNeighborChanged(HatchContext ctx, BlockPos from) {
+        if (size != Size.ME && (!obstructionKnown || from.equals(front))) {
+            obstructionKnown = false;
+            if (runningMachines > 0) {
+                refreshIndicator();
+            }
+        }
     }
 
     public boolean obstructed() {
@@ -101,23 +124,56 @@ public class MufflerBehavior extends StorageBehavior<FlatItemStorage> {
         if (size == Size.ME || world == null) {
             return false;
         }
-        BlockPos front = host.pos().offset(facing());
-        if (!world.isBlockLoaded(front)) {
-            return true;
-        }
-        var state = world.getBlockState(front);
-        if (world.isAirBlock(front) || state.getBlock().isReplaceable(world, front)) {
-            return false;
-        }
-        ResourceLocation name = state.getBlock().getRegistryName();
-        if (name != null) {
-            for (String allowed : MMCEUConfig.current.muffler.passableBlocks) {
-                if (allowed.equals(name.toString())) {
-                    return false;
-                }
+        long now = host.currentTick();
+        var config = MMCEUConfig.current.muffler;
+        if (!obstructionKnown
+                || now < checkedAt
+                || now - checkedAt >= RECHECK_TICKS
+                || passableBlocks != config.passableBlocks) {
+            var state = world.getBlockState(host.pos());
+            EnumFacing facing = state.getPropertyKeys().contains(BlockDirectional.FACING)
+                    ? state.getValue(BlockDirectional.FACING)
+                    : EnumFacing.NORTH;
+            front = host.pos().offset(facing);
+            blocked = !world.isBlockLoaded(front);
+            if (!blocked) {
+                var target = world.getBlockState(front);
+                var block = target.getBlock();
+                blocked = !block.isAir(target, world, front)
+                        && !block.isReplaceable(world, front)
+                        && !config.isPassable(block.getRegistryName());
             }
+            checkedAt = now;
+            passableBlocks = config.passableBlocks;
+            obstructionKnown = true;
         }
-        return true;
+        return blocked;
+    }
+
+    private void refreshIndicator() {
+        boolean current = obstructed();
+        boolean stopWhenFull = MMCEUConfig.current.muffler.blockWhenFull;
+        boolean changed = indicatorKnown && (lastIndicator != current || blockWhenFull != stopWhenFull);
+        blockWhenFull = stopWhenFull;
+        if (!indicatorKnown || lastIndicator != current) {
+            indicatorKnown = true;
+            lastIndicator = current;
+            BlockServiceHatch.updateIndicator(host, BlockServiceHatch.OBSTRUCTED, current);
+        }
+        if (changed) {
+            host.notifyContentChanged(ResourceMask.SERVICE);
+        }
+    }
+
+    /** One reference per running controller, regardless of how many factory slots it uses. */
+    public void setMachineRunning(boolean running) {
+        if (running) {
+            if (++runningMachines == 1) {
+                running();
+            }
+        } else {
+            runningMachines--;
+        }
     }
 
     private ItemStack product() {
@@ -183,7 +239,7 @@ public class MufflerBehavior extends StorageBehavior<FlatItemStorage> {
     public void running() {
         boolean starting = runningCooldown == 0;
         runningCooldown = RUNNING_COOLDOWN_TICKS;
-        BlockServiceHatch.updateIndicator(host, BlockServiceHatch.OBSTRUCTED, obstructed());
+        refreshIndicator();
         if (starting) {
             syncRunning();
         }
@@ -212,7 +268,8 @@ public class MufflerBehavior extends StorageBehavior<FlatItemStorage> {
         runningCooldown = clientRunning ? Math.max(0, tag.getInteger("runningCooldown")) : 0;
     }
 
-    public void clientTick() {
+    @Override
+    public void onClientTick(HatchContext ctx) {
         if (!clientRunning) {
             particleTicks = 0;
             return;
@@ -246,13 +303,11 @@ public class MufflerBehavior extends StorageBehavior<FlatItemStorage> {
 
     @Override
     public void onTick(HatchContext ctx) {
-        if (size == Size.ME && online()) {
-            drainBufferToNetwork();
-        }
-        if (runningCooldown <= 0) {
+        if (runningMachines > 0) {
+            running();
+        } else if (runningCooldown <= 0) {
             return;
-        }
-        if (--runningCooldown == 0) {
+        } else if (--runningCooldown == 0) {
             effectTicks = 0;
             syncRunning();
             return;
@@ -264,19 +319,6 @@ public class MufflerBehavior extends StorageBehavior<FlatItemStorage> {
         applyExhaustEffects(ctx);
     }
 
-    private void drainBufferToNetwork() {
-        for (int i = 0; i < size.slots; i++) {
-            ItemStack stack = handler().getSlotDirect(i);
-            if (stack.isEmpty()) {
-                continue;
-            }
-            int moved = pushToNetwork(stack.copy());
-            if (moved > 0) {
-                handler().shrinkSlot(i, Math.min(stack.getCount(), moved));
-            }
-        }
-    }
-
     private void applyExhaustEffects(HatchContext ctx) {
         if (ctx.world() == null) {
             return;
@@ -285,7 +327,7 @@ public class MufflerBehavior extends StorageBehavior<FlatItemStorage> {
         if (!(state.getBlock() instanceof BlockServiceHatch) || state.getValue(BlockServiceHatch.OBSTRUCTED)) {
             return;
         }
-        var front = new AxisAlignedBB(ctx.pos().offset(facing()));
+        var front = new AxisAlignedBB(ctx.pos().offset(state.getValue(BlockDirectional.FACING)));
         for (EntityPlayer player : ctx.world().getEntitiesWithinAABB(EntityPlayer.class, front)) {
             player.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS, EFFECT_DURATION_TICKS));
             player.addPotionEffect(new PotionEffect(MobEffects.POISON, EFFECT_DURATION_TICKS));

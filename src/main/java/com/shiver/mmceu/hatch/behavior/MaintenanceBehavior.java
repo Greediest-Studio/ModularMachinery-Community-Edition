@@ -10,10 +10,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.EnumActionResult;
+import net.minecraft.util.EnumHand;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraftforge.oredict.OreDictionary;
@@ -44,7 +47,7 @@ public final class MaintenanceBehavior implements HatchBehavior {
 
     @Override
     public boolean requiresTick() {
-        return true;
+        return automatic;
     }
 
     @Override
@@ -123,33 +126,31 @@ public final class MaintenanceBehavior implements HatchBehavior {
     }
 
     private void sync() {
-        host.notifyContentChanged(ResourceMask.CONTROL);
+        host.notifyContentChanged(ResourceMask.CONTROL | ResourceMask.SERVICE);
         BlockServiceHatch.updateIndicator(host, BlockServiceHatch.NEEDS_MAINTENANCE, needsMaintenance());
     }
 
     @Override
-    public void onTick(HatchContext ctx) {
-        if (ctx.world() == null || ctx.world().isRemote) {
-            return;
-        }
-        if (!automatic) {
-            syncManualBlockState(ctx);
-            return;
-        }
-        tickAutoRepair(ctx);
+    public EnumActionResult onActivated(HatchContext ctx, EntityPlayer player, EnumHand hand) {
+        return repair(player) ? EnumActionResult.SUCCESS : EnumActionResult.FAIL;
     }
 
-    private void syncManualBlockState(HatchContext ctx) {
-        var state = ctx.world().getBlockState(ctx.pos());
-        if (state.getBlock() instanceof BlockServiceHatch
-                && !state.getValue(BlockServiceHatch.NEEDS_MAINTENANCE)
+    @Override
+    public void onBlockStateChanged(HatchContext ctx, IBlockState before, IBlockState after) {
+        if (!automatic
+                && before.getValue(BlockServiceHatch.NEEDS_MAINTENANCE)
+                && !after.getValue(BlockServiceHatch.NEEDS_MAINTENANCE)
                 && needsMaintenance()) {
             Arrays.fill(needed, false);
-            ctx.notifyContentChanged(ResourceMask.CONTROL);
+            ctx.notifyContentChanged(ResourceMask.CONTROL | ResourceMask.SERVICE);
         }
     }
 
-    private void tickAutoRepair(HatchContext ctx) {
+    @Override
+    public void onTick(HatchContext ctx) {
+        if (!automatic || ctx.world() == null || ctx.world().isRemote) {
+            return;
+        }
         if (!needsMaintenance()) {
             countdown = 0;
         } else if (countdown <= 0) {
@@ -157,8 +158,6 @@ public final class MaintenanceBehavior implements HatchBehavior {
             ctx.markDirty();
         } else if (--countdown == 0) {
             repairAll();
-        } else {
-            ctx.markDirty();
         }
     }
 

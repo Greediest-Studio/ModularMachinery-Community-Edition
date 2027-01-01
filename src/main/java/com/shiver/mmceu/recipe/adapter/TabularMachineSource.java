@@ -108,6 +108,20 @@ public class TabularMachineSource<R> implements RecipeSource<R> {
             this.out = out;
         }
 
+        public int index() {
+            return out.rowIndex();
+        }
+
+        public Row priority(int value) {
+            out.priority(value);
+            return this;
+        }
+
+        public Row adaptedPrefix(String prefix) {
+            out.adaptedPrefix(prefix);
+            return this;
+        }
+
         public Row id(ResourceLocation id) {
             out.recipeId(id);
             return this;

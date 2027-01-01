@@ -9,6 +9,7 @@ import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.text.TextFormatting;
 
 public final class HatchSpec {
     private static final IntSupplier DEFAULT_MAX_FILTER_TARGET = () -> Integer.MAX_VALUE;
@@ -21,6 +22,17 @@ public final class HatchSpec {
     private final int lightLevel;
     private final String selectorTag;
     private final HatchGuiSchema guiSchema;
+    private final Indicator indicator;
+
+    public enum Indicator {
+        NONE,
+        NEEDS_MAINTENANCE,
+        OBSTRUCTED
+    }
+
+    public Indicator indicator() {
+        return indicator;
+    }
 
     @Nullable
     private final ModelSpec modelSpec;
@@ -50,8 +62,17 @@ public final class HatchSpec {
         public final String key;
         public final List<Long> values;
 
-        private Tooltip(String key, long[] values) {
+        public final TextFormatting color;
+        private final Supplier<String> text;
+
+        public Object[] arguments() {
+            return text == null ? values.toArray() : new Object[] {text.get()};
+        }
+
+        private Tooltip(String key, TextFormatting color, Supplier<String> text, long... values) {
             this.key = Objects.requireNonNull(key);
+            this.color = Objects.requireNonNull(color);
+            this.text = text;
             List<Long> copy = new ArrayList<>(values.length);
             for (long value : values) {
                 copy.add(value);
@@ -76,6 +97,7 @@ public final class HatchSpec {
         defaultGroupId = b.group;
         selectorTag = b.selectorTag;
         guiSchema = b.gui;
+        indicator = b.indicator;
         modelSpec = b.modelSpec;
         guiFactoryKey = b.guiFactoryKey;
         dropNbtTooltipKey = b.dropNbtTooltipKey;
@@ -204,6 +226,12 @@ public final class HatchSpec {
         private int group;
         private String selectorTag = "";
         private HatchGuiSchema gui = HatchGuiSchema.none();
+        private Indicator indicator = Indicator.NONE;
+
+        public Builder indicator(Indicator value) {
+            indicator = Objects.requireNonNull(value);
+            return this;
+        }
 
         @Nullable
         private ModelSpec modelSpec;
@@ -307,7 +335,12 @@ public final class HatchSpec {
         }
 
         public Builder tooltip(String key, long... values) {
-            tooltips.add(new Tooltip(key, values));
+            tooltips.add(new Tooltip(key, TextFormatting.GRAY, null, values));
+            return this;
+        }
+
+        public Builder tooltip(String key, TextFormatting color, @Nullable Supplier<String> value) {
+            tooltips.add(new Tooltip(key, color, value));
             return this;
         }
 

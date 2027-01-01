@@ -4,7 +4,7 @@ import static org.junit.Assert.*;
 
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.core.config.MMCEUConfig;
-import com.shiver.mmceu.hatch.TileHatchTickable;
+import com.shiver.mmceu.hatch.TileHatchStatic;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.common.config.Configuration;
@@ -24,7 +24,7 @@ public class MaintenanceBehaviorTest {
             var spec = HatchSpec.builder("maintenance_hatch")
                     .behavior(() -> new MaintenanceBehavior(false))
                     .build();
-            var tile = new TileHatchTickable(spec);
+            var tile = new TileHatchStatic(spec);
             var service = tile.behavior(MaintenanceBehavior.class);
             assertTrue(service.requiredTools().isEmpty());
             var random = new java.util.Random(0) {
@@ -48,7 +48,7 @@ public class MaintenanceBehaviorTest {
             assertTrue(tag.getBoolean("maintenanceNeeded0"));
             assertFalse(tag.getBoolean("maintenanceNeeded1"));
             assertTrue(tag.getBoolean("maintenanceNeeded2"));
-            var restored = new TileHatchTickable(spec);
+            var restored = new TileHatchStatic(spec);
             var loaded = restored.behavior(MaintenanceBehavior.class);
             loaded.readFromNbt(restored, tag);
             assertEquals(service.requiredTools(), loaded.requiredTools());

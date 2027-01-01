@@ -176,8 +176,22 @@ public class ServiceHatchTest {
         final BlockPos origin = new BlockPos(5, 64, 5);
         IBlockState state;
         IBlockState obstacle = Blocks.AIR.getDefaultState();
+        TileHatch placed;
+        int reads;
+        long tick;
         boolean loaded = true;
-        int changes;
+
+        @Override
+        public long getTotalWorldTime() {
+            return tick;
+        }
+
+        void obstacle(IBlockState next) {
+            obstacle = next;
+            placed.neighborChanged(origin.up());
+        }
+
+        int changes, dirty;
 
         HatchWorld() {
             super(null, new WorldInfo(new NBTTagCompound()), new WorldProviderSurface(), new Profiler(), false);
@@ -186,7 +200,7 @@ public class ServiceHatchTest {
         TileHatch place(String name) {
             BlockHatch block = block(name);
             state = block.getDefaultState().withProperty(BlockDirectional.FACING, EnumFacing.UP);
-            var tile = block.createTileEntity(this, state);
+            var tile = placed = block.createTileEntity(this, state);
             tile.setWorld(this);
             tile.setPos(origin);
             tile.onLoad();
@@ -209,13 +223,16 @@ public class ServiceHatchTest {
         }
 
         @Override
-        public void markChunkDirty(BlockPos pos, TileEntity tile) {}
+        public void markChunkDirty(BlockPos pos, TileEntity tile) {
+            dirty++;
+        }
 
         @Override
         public IBlockState getBlockState(BlockPos pos) {
             if (origin.equals(pos)) return state;
             assertEquals(origin.up(), pos);
             assertTrue(loaded);
+            reads++;
             return obstacle;
         }
 
@@ -233,16 +250,48 @@ public class ServiceHatchTest {
     public void newMaintenanceHatchesAreReadyBeforeTheFirstTick() {
         for (String name : new String[] {"maintenance_hatch", "auto_maintenance_hatch"}) {
             var world = new HatchWorld();
-            var tile = (TileHatchTickable) world.place(name);
+            var tile = world.place(name);
+            assertEquals(name.startsWith("auto_"), tile instanceof TileHatchTickable);
             var maintenance = tile.behavior(MaintenanceBehavior.class);
             assertFalse(world.state.getValue(BlockServiceHatch.NEEDS_MAINTENANCE));
             assertFalse(maintenance.needsMaintenance());
             assertTrue(maintenance.requiredTools().isEmpty());
-            tile.update();
+            if (tile instanceof TileHatchTickable ticking) ticking.update();
             assertEquals(0, world.changes);
             assertEquals(0, maintenance.damage(), 0);
             assertFalse(maintenance.needsMaintenance());
         }
+    }
+
+    @Test
+    public void autoRepairOnlyMarksTheCountdownStartAndFinishDirty() {
+        MMCEUConfig.current.maintenance.autoRepairDelayTicks = 200;
+        var world = new HatchWorld();
+        var tile = (TileHatchTickable) world.place("auto_maintenance_hatch");
+        var hatch = tile.behavior(MaintenanceBehavior.class);
+        hatch.completed(4);
+        int before = world.dirty;
+        tile.update();
+        for (int tick = 1; tick < 200; tick++) tile.update();
+        assertEquals(before + 1, world.dirty);
+        assertTrue(hatch.needsMaintenance());
+        tile.update();
+        assertFalse(hatch.needsMaintenance());
+        assertEquals(before + 2, world.dirty);
+    }
+
+    @Test
+    public void manualFaultFlagCanStillBeClearedExternallyWithoutPolling() {
+        var world = new HatchWorld();
+        var tile = world.place("maintenance_hatch");
+        var hatch = tile.behavior(MaintenanceBehavior.class);
+        hatch.completed(4);
+        assertTrue(hatch.needsMaintenance());
+        var old = world.state;
+        world.state = old.withProperty(BlockServiceHatch.NEEDS_MAINTENANCE, false);
+        assertFalse(tile.shouldRefresh(world, world.origin, old, world.state));
+        assertFalse(hatch.needsMaintenance());
+        assertEquals(1.0, hatch.damage(), 0);
     }
 
     @Test
@@ -297,7 +346,7 @@ public class ServiceHatchTest {
         var tile = world.place("muffler_hatch_small");
         var exhaust = tile.behavior(MufflerBehavior.class);
         assertNull(exhaust.failure());
-        world.obstacle = Blocks.STONE.getDefaultState();
+        world.obstacle(Blocks.STONE.getDefaultState());
         assertEquals("error.mmceu.muffler.obstructed", exhaust.failure());
         exhaust.running();
         exhaust.running();
@@ -308,7 +357,40 @@ public class ServiceHatchTest {
         assertFalse(world.state.getValue(BlockServiceHatch.OBSTRUCTED));
         assertEquals(2, world.changes);
         world.loaded = false;
+        world.tick += 10;
         assertTrue(exhaust.obstructed());
+    }
+
+    @Test
+    public void runningExhaustSharesChecksAndRechecksSilentWorldChanges() {
+        var world = new HatchWorld();
+        var tile = (TileHatchTickable) world.place("muffler_hatch_small");
+        var exhaust = tile.behavior(MufflerBehavior.class);
+        exhaust.setMachineRunning(true);
+        exhaust.setMachineRunning(true);
+        for (int tick = 0; tick < 10; tick++) {
+            world.tick = tick;
+            tile.update();
+            assertNull(exhaust.failure());
+            assertFalse(exhaust.obstructed());
+            tile.neighborChanged(world.origin.east());
+        }
+        assertEquals(1, world.reads);
+        world.obstacle = Blocks.STONE.getDefaultState();
+        world.tick++;
+        tile.update();
+        assertTrue(world.state.getValue(BlockServiceHatch.OBSTRUCTED));
+        int checked = world.reads;
+        assertNotNull(exhaust.failure());
+        assertEquals(checked, world.reads);
+        exhaust.setMachineRunning(false);
+        world.obstacle(Blocks.AIR.getDefaultState());
+        assertFalse(world.state.getValue(BlockServiceHatch.OBSTRUCTED));
+        exhaust.setMachineRunning(false);
+        for (int i = 0; i < 4; i++) tile.update();
+        var saved = new NBTTagCompound();
+        exhaust.writeToNbt(tile, saved);
+        assertFalse(saved.getBoolean("isRunning"));
     }
 
     @Test
@@ -474,6 +556,94 @@ public class ServiceHatchTest {
     }
 
     @Test
+    public void maintenanceSuspendsAndResumesBothTimedAndEventRecipes() throws Exception {
+        for (boolean events : new boolean[] {false, true}) {
+            try (var fixture = new ControllerFixture(1, 1, 6)) {
+                var def = fixture.definition;
+                var machine = new MachineDefinition(def.meta, def.blueprint, rules(true, false), def.visual);
+                var recipe = new CompiledRecipe.Builder(def.meta.id, ControllerFixture.RECIPE)
+                        .duration(12)
+                        .parallel(1)
+                        .events(events, false)
+                        .maintenanceMultiplier(0)
+                        .build(fixture.types::ordinalOf);
+                var book = new CompiledRecipeBook(fixture.types, def.meta.id, singletonList(recipe));
+                var controller =
+                        new TileController(machine, EnumFacing.NORTH, fixture.types, new CompiledRecipeDriver(book));
+                controller.attach(fixture.scheduler, fixture.index, fixture);
+                fixture.form();
+                var manual = tile("maintenance_hatch");
+                bind(controller.hatches(), 4, manual);
+                var hatch = manual.behavior(MaintenanceBehavior.class);
+                controller.requestSearch();
+                for (int tick = 1; tick <= 5; tick++) {
+                    fixture.scheduler.tick(tick);
+                    fixture.scheduler.awaitIdle();
+                }
+                var slot = controller.slots().get(0);
+                assertTrue(slot.active());
+                assertEquals(!events, slot.timedWait());
+                assertEquals(events ? 1 : 0, fixture.scheduler.stats().activeTickCount);
+                long elapsed = slot.elapsedTicks();
+                assertTrue(elapsed > 0);
+                hatch.completed(4);
+                assertTrue(controller.progressPaused());
+                long calls = controller.metrics().activeCalls();
+                for (int tick = 6; tick <= 24; tick++) fixture.scheduler.tick(tick);
+                assertEquals(elapsed, slot.elapsedTicks());
+                assertEquals(calls, controller.metrics().activeCalls());
+                hatch.repairAll();
+                assertFalse(controller.progressPaused());
+                long finish = 24 + slot.durationTicks() - elapsed;
+                for (int tick = 25; tick < finish; tick++) fixture.scheduler.tick(tick);
+                assertEquals(11, slot.elapsedTicks());
+                fixture.scheduler.tick(finish);
+                assertFalse(slot.active());
+                controller.detach();
+            }
+        }
+    }
+
+    @Test
+    public void fullExhaustBeforeLaunchParksTimerUntilSpaceIsFreed() throws Exception {
+        try (var fixture = new ControllerFixture(1, 1, 6)) {
+            var def = fixture.definition;
+            var machine = new MachineDefinition(def.meta, def.blueprint, rules(false, true), def.visual);
+            var recipe = new CompiledRecipe.Builder(def.meta.id, ControllerFixture.RECIPE)
+                    .duration(8)
+                    .parallel(1)
+                    .build(fixture.types::ordinalOf);
+            var book = new CompiledRecipeBook(fixture.types, def.meta.id, singletonList(recipe));
+            var controller =
+                    new TileController(machine, EnumFacing.NORTH, fixture.types, new CompiledRecipeDriver(book));
+            controller.attach(fixture.scheduler, fixture.index, fixture);
+            fixture.form();
+            var tile = tile("muffler_hatch_small");
+            var buffer = tile.behavior(MufflerBehavior.class).handler();
+            for (int i = 0; i < 4; ++i) buffer.setStackInSlot(i, new ItemStack(Items.COAL, 64));
+            bind(controller.hatches(), 4, tile);
+            controller.requestSearch();
+            for (int tick = 1; tick <= 15; tick++) {
+                fixture.scheduler.tick(tick);
+                fixture.scheduler.awaitIdle();
+            }
+            var slot = controller.slots().get(0);
+            assertTrue(slot.timedWait());
+            assertEquals(0, slot.elapsedTicks());
+            buffer.extractItem(0, 1, false);
+            assertFalse(controller.progressPaused());
+            for (int tick = 16; tick < 23; tick++) fixture.scheduler.tick(tick);
+            assertEquals(7, slot.elapsedTicks());
+            fixture.scheduler.tick(23);
+            assertFalse(slot.active());
+            assertTrue(controller.progressPaused());
+            assertEquals(64, buffer.getSlotDirect(0).getCount());
+            assertEquals(0, controller.metrics().activeCalls());
+            controller.detach();
+        }
+    }
+
+    @Test
     public void factoryPausesTimedWorkAndSettlesEachFinishedSlotOnce() throws Exception {
         try (var fixture = new ControllerFixture(1, 2, 6)) {
             var def = fixture.definition;
@@ -502,13 +672,14 @@ public class ServiceHatchTest {
             var slots = controller.slots();
             assertTrue(slots.get(0).active());
             assertTrue(slots.get(1).active());
-            assertFalse(slots.get(0).timedWait());
+            assertTrue(slots.get(0).timedWait());
+            assertTrue(slots.get(1).timedWait());
             long elapsed = slots.get(0).elapsedTicks();
-            world.obstacle = Blocks.STONE.getDefaultState();
+            world.obstacle(Blocks.STONE.getDefaultState());
             for (int tick = 6; tick <= 16; tick++) fixture.scheduler.tick(tick);
             assertEquals(elapsed, slots.get(0).elapsedTicks());
             assertEquals("error.mmceu.muffler.obstructed", controller.hatchFailure());
-            world.obstacle = Blocks.AIR.getDefaultState();
+            world.obstacle(Blocks.AIR.getDefaultState());
             for (int tick = 17; tick <= 24; tick++) {
                 fixture.scheduler.tick(tick);
                 fixture.scheduler.awaitIdle();

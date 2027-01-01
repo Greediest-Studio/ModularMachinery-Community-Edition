@@ -63,18 +63,8 @@ public final class SharedRecipePrototype {
         initializer = b.initializer;
         recipeId = b.id;
         idText = recipeId.toString();
-        String prefix = switch (b.source.toString()) {
-            case "ic2:te_compressor", "ic2:te_macerator" -> b.source.getPath() + "_recipe_";
-            case "thaumcraft:infusion_matrix" -> "auto_infusion";
-            default -> b.source.getPath() + "_";
-        };
-        adaptedId = new ResourceLocation(b.source.getNamespace(), prefix + b.row);
-        // 兼容 WhimCraft：坩埚与注魔矩阵按源注册顺序分配相反的优先级
-        priority = switch (b.source.toString()) {
-            case "thaumcraft:crucible" -> Integer.MAX_VALUE - b.row;
-            case "thaumcraft:infusion_matrix_research" -> b.row;
-            default -> 0;
-        };
+        adaptedId = new ResourceLocation(b.source.getNamespace(), b.prefix + b.row);
+        priority = b.priority;
         sourceModId = b.mod;
         baseDuration = b.duration;
         if (b.energy > 0) {
@@ -245,6 +235,24 @@ public final class SharedRecipePrototype {
         private ResourceLocation id;
         private final ResourceLocation source;
         private final int row;
+        private String prefix;
+        private int priority;
+
+        @Override
+        public int rowIndex() {
+            return row;
+        }
+
+        @Override
+        public void priority(int value) {
+            priority = value;
+        }
+
+        @Override
+        public void adaptedPrefix(String value) {
+            prefix = Objects.requireNonNull(value);
+        }
+
         private String mod;
         private int duration = 1;
         private long energy;
@@ -297,6 +305,7 @@ public final class SharedRecipePrototype {
         Builder(ResourceLocation source, int row) {
             this.source = source;
             this.row = row;
+            prefix = source.getPath() + "_";
             id = new ResourceLocation(source.getNamespace(), source.getPath() + "/" + row);
             mod = source.getNamespace();
         }

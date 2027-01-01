@@ -30,29 +30,22 @@ public abstract class BlockServiceHatch extends BlockHatch {
     }
 
     public static BlockHatch create(HatchSpec spec) {
-        if (!"mmceu".equals(spec.id().getNamespace())) {
-            return new BlockHatch(spec);
-        }
-        return switch (spec.id().getPath()) {
-            case "maintenance_hatch", "auto_maintenance_hatch" ->
+        return switch (spec.indicator()) {
+            case NONE -> new BlockHatch(spec);
+            case NEEDS_MAINTENANCE ->
                 new BlockServiceHatch(spec) {
                     @Override
                     protected PropertyBool indicator() {
                         return NEEDS_MAINTENANCE;
                     }
                 };
-            case "muffler_hatch_small",
-                    "muffler_hatch_medium",
-                    "muffler_hatch_large",
-                    "muffler_hatch_huge",
-                    "muffler_hatch_me" ->
+            case OBSTRUCTED ->
                 new BlockServiceHatch(spec) {
                     @Override
                     protected PropertyBool indicator() {
                         return OBSTRUCTED;
                     }
                 };
-            default -> new BlockHatch(spec);
         };
     }
 

@@ -18,6 +18,7 @@ import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
 import com.shiver.mmceu.hatch.behavior.UpgradeBehavior;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import java.util.Locale;
+import net.minecraft.util.text.TextFormatting;
 
 public final class BuiltinHatches {
     private BuiltinHatches() {}
@@ -39,6 +40,7 @@ public final class BuiltinHatches {
             String id = automatic ? "auto_maintenance_hatch" : "maintenance_hatch";
             registry.register(HatchSpec.builder(id)
                     .role(HatchRole.CONTROL)
+                    .indicator(HatchSpec.Indicator.NEEDS_MAINTENANCE)
                     .model(id, "facing=north,needs_maintenance=false", id)
                     .behavior(() -> new MaintenanceBehavior(automatic))
                     .build());
@@ -88,7 +90,9 @@ public final class BuiltinHatches {
         return HatchSpec.builder(size.id())
                 .role(HatchRole.OUTPUT)
                 .model(size.id(), "facing=north,obstructed=false", size.id())
-                .guiSchema(HatchGuiSchema.itemGrid(4, size.slots / 4));
+                .indicator(HatchSpec.Indicator.OBSTRUCTED)
+                .tooltip("tooltip.mmceu.muffler.byproduct_chance", TextFormatting.GRAY, size::percentage)
+                .guiSchema(HatchGuiSchema.muffler(size.slots / 4));
     }
 
     private static void parallelTier(HatchRegistry registry, String name, HatchTier tier, int maxParallel) {

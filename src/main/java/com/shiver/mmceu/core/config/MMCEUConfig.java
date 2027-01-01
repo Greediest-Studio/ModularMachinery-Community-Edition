@@ -5,7 +5,10 @@ import com.shiver.mmceu.core.registry.ReloadPolicy;
 import com.shiver.mmceu.structure.validation.IncrementalStructureValidator;
 import java.io.File;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
+import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.common.config.Property;
 
@@ -51,6 +54,21 @@ public final class MMCEUConfig {
         public double hugeByproductChance = 0.45;
         public double meByproductChance = 0.50;
         public String[] passableBlocks = {};
+        private String[] indexedBlocks;
+        private final Set<ResourceLocation> passable = new HashSet<>();
+
+        public boolean isPassable(ResourceLocation name) {
+            if (indexedBlocks != passableBlocks) {
+                passable.clear();
+                for (String text : passableBlocks) {
+                    if (text == null || text.isEmpty()) continue;
+                    var id = new ResourceLocation(text);
+                    if (id.toString().equals(text)) passable.add(id);
+                }
+                indexedBlocks = passableBlocks;
+            }
+            return passable.contains(name);
+        }
     }
 
     private Configuration file;

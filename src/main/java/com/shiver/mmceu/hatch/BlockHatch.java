@@ -4,8 +4,6 @@ import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.resource.ResourceHandler;
 import com.shiver.mmceu.core.registry.NamespaceAliases;
-import com.shiver.mmceu.hatch.behavior.MaintenanceBehavior;
-import com.shiver.mmceu.hatch.behavior.RedstoneBehavior;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.hatch.storage.FlatItemStorage;
@@ -29,6 +27,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.stats.StatList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockRenderLayer;
+import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.NonNullList;
@@ -266,9 +265,9 @@ public class BlockHatch extends BlockHorizontal implements com.shiver.mmceu.api.
             float hitZ) {
         var held = player.getHeldItem(hand);
         if (world.getTileEntity(pos) instanceof TileHatch tile) {
-            var maintenance = tile.behavior(MaintenanceBehavior.class);
-            if (maintenance != null) {
-                return maintenance.repair(player);
+            var result = tile.activate(player, hand);
+            if (result != EnumActionResult.PASS) {
+                return result == EnumActionResult.SUCCESS;
             }
         }
         if (!player.isSneaking()
@@ -320,11 +319,8 @@ public class BlockHatch extends BlockHorizontal implements com.shiver.mmceu.api.
             return;
         }
         TileEntity tile = world.getTileEntity(pos);
-        if (tile instanceof TileHatch) {
-            RedstoneBehavior gate = ((TileHatch) tile).behavior(RedstoneBehavior.class);
-            if (gate != null) {
-                gate.setPowered(world.isBlockPowered(pos));
-            }
+        if (tile instanceof TileHatch hatch) {
+            hatch.neighborChanged(from);
         }
     }
 

@@ -42,7 +42,11 @@ public final class ThaumcraftAdapters implements BuiltinAdapterPlugin.Factory {
             int duration = r.recipe.instability <= 0
                     ? 300
                     : (int) Math.min(Integer.MAX_VALUE, (long) r.recipe.instability * 1000);
-            row.id(r.id).duration(duration).choices(Arrays.asList(r.core), 1).output(r.output);
+            row.adaptedPrefix("auto_infusion")
+                    .id(r.id)
+                    .duration(duration)
+                    .choices(Arrays.asList(r.core), 1)
+                    .output(r.output);
             r.recipe.getComponents().forEach(i -> row.choices(Arrays.asList(i.getMatchingStacks()), 1));
             aspects(row, r.recipe.getAspects());
         });
@@ -65,7 +69,8 @@ public final class ThaumcraftAdapters implements BuiltinAdapterPlugin.Factory {
                     }
 
                     ItemStack[] cores = recipe.getRecipeInput().getMatchingStacks();
-                    row.modifierMode(ModifierMode.REQUIRE_POSITIVE_INPUT_AND_OUTPUT)
+                    row.priority(row.index())
+                            .modifierMode(ModifierMode.REQUIRE_POSITIVE_INPUT_AND_OUTPUT)
                             .id(entry.getKey())
                             .duration(ticks)
                             .choices(Arrays.asList(cores), 1);
@@ -187,7 +192,8 @@ public final class ThaumcraftAdapters implements BuiltinAdapterPlugin.Factory {
                             || "1xitem.nugget@9".equals(catalysts[0].toString())) {
                         return;
                     }
-                    row.modifierMode(ModifierMode.REQUIRE_POSITIVE_INPUT)
+                    row.priority(Integer.MAX_VALUE - row.index())
+                            .modifierMode(ModifierMode.REQUIRE_POSITIVE_INPUT)
                             .id(entry.getKey())
                             .duration(MMCEUConfig.current.adapters.crucibleTime)
                             .choices(Arrays.asList(catalysts), 1)

@@ -1,5 +1,6 @@
 package com.shiver.mmceu.hatch.behavior;
 
+import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.api.hatch.RevisionListener;
 import java.util.Arrays;
 import java.util.Objects;
@@ -63,7 +64,7 @@ public final class RevisionBus {
             lastTick = tick;
             sent = 0;
         }
-        int fresh = mask & (~sent | com.shiver.mmceu.api.hatch.ResourceMask.UPGRADE);
+        int fresh = mask & (~sent | ResourceMask.UPGRADE | ResourceMask.SERVICE);
         if (fresh == 0) {
             return;
         }

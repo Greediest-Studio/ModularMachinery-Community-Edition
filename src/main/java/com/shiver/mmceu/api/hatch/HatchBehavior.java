@@ -3,10 +3,15 @@ package com.shiver.mmceu.api.hatch;
 import com.shiver.mmceu.api.resource.ResourceType;
 import java.util.List;
 import javax.annotation.Nullable;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.EnumHand;
+import net.minecraft.util.math.BlockPos;
 import net.minecraftforge.common.capabilities.Capability;
 
 public interface HatchBehavior {
@@ -25,6 +30,17 @@ public interface HatchBehavior {
     default void onPlaced(HatchContext ctx, net.minecraft.entity.EntityLivingBase placer) {}
 
     default void onTick(HatchContext ctx) {}
+
+    default void onClientTick(HatchContext ctx) {}
+
+    /** PASS delegates to the remaining behaviors and normal block interaction. */
+    default EnumActionResult onActivated(HatchContext ctx, EntityPlayer player, EnumHand hand) {
+        return EnumActionResult.PASS;
+    }
+
+    default void onNeighborChanged(HatchContext ctx, BlockPos from) {}
+
+    default void onBlockStateChanged(HatchContext ctx, IBlockState before, IBlockState after) {}
 
     default void onUnload(HatchContext ctx) {}
 

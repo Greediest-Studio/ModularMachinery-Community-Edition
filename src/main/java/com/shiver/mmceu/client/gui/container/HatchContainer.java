@@ -4,7 +4,6 @@ import com.shiver.mmceu.api.hatch.HatchGuiAction;
 import com.shiver.mmceu.api.hatch.HatchGuiSchema;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.hatch.TileHatch;
-import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehavior;
 import com.shiver.mmceu.hatch.storage.FlatFluidStorage;
 import com.shiver.mmceu.machine.component.StructureHandle;
@@ -42,7 +41,7 @@ public final class HatchContainer extends PanelContainer {
         this.hatch = hatch;
         schema = hatch.spec().guiSchema();
         readOnlyBuffer = hatch.spec().readOnlyGuiBuffer();
-        muffler = hatch.behavior(MufflerBehavior.class) != null;
+        muffler = schema.kind() == HatchGuiSchema.Kind.MUFFLER;
         filterCount = schema.filterCount();
         filters = new GhostFilterModel<>(
                 filterCount,
@@ -77,8 +76,8 @@ public final class HatchContainer extends PanelContainer {
         if (muffler) {
             int[][] positions = new int[itemSlots][2];
             for (int i = 0; i < itemSlots; i++) {
-                positions[i][0] = 52 + 18 * (i % 4);
-                positions[i][1] = 35 + 18 * (i / 4);
+                positions[i][0] = 52 + 18 * (i % schema.columns());
+                positions[i][1] = 35 + 18 * (i / schema.columns());
             }
             positionOriginal(positions, 0, 8, 84 + 18 * (schema.rows() - 1));
         }

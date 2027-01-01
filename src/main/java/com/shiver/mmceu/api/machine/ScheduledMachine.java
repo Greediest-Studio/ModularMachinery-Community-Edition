@@ -12,6 +12,11 @@ public interface ScheduledMachine {
 
     boolean canRun();
 
+    /** Temporarily suspend recipe progress without disabling searches or output retries. */
+    default boolean progressPaused() {
+        return false;
+    }
+
     boolean needsRecipeSearch();
 
     SearchVersionSnapshot.HatchVersions hatchVersions();

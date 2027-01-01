@@ -221,6 +221,63 @@ public class MEHatchTransferBehaviorTest {
     }
 
     @Test
+    public void rejectedMufflerWaitsForLocalStorageOrGridChanges() {
+        var tile = connect(new MEHatchTile(SPECS.getById("mmceu:muffler_hatch_me")));
+        var node = tile.behavior(MEGridNodeBehavior.class);
+        var exhaust = tile.behavior(MEMufflerBehavior.class);
+        assertTrue(exhaust.online());
+        assertEquals(appeng.api.util.AECableType.COVERED, tile.getCableConnectionType(null));
+        assertFalse(node.connection().poweredInsert);
+        assertFalse(node.connection().gasBridge);
+        var buffer = exhaust.handler();
+        for (int slot = 0; slot < buffer.getSlots(); ++slot) {
+            buffer.setStackInSlot(slot, new ItemStack(Items.COAL, 64));
+        }
+        network.limit = 0;
+        for (int i = 0; i < 200; ++i) tile.update();
+        assertEquals(16, network.queries);
+        assertTrue(exhaust.full());
+        buffer.extractItem(0, 1, false);
+        tile.update();
+        assertEquals(32, network.queries);
+        network.limit = 1;
+        network.listener.run();
+        tile.update();
+        assertEquals(16, network.itemsSent);
+        tile.update();
+        assertEquals(32, network.itemsSent);
+        node.onChannelsChanged(false);
+        tile.update();
+        assertFalse(exhaust.online());
+        assertEquals(32, network.itemsSent);
+        node.onChannelsChanged(true);
+        network.limit = 64;
+        tile.update();
+        assertEquals(16 * 64 - 1, network.itemsSent);
+        assertEquals(80, network.queries);
+        network.listener.run();
+        tile.update();
+        node.disconnect();
+        tile.update();
+        assertFalse(exhaust.online());
+        assertEquals(80, network.queries);
+    }
+
+    @Test
+    public void missingGridBehaviorKeepsTheMufflerBufferIntact() {
+        var spec = com.shiver.mmceu.hatch.builtin.BuiltinHatches.muffler(
+                        com.shiver.mmceu.hatch.behavior.MufflerBehavior.Size.ME)
+                .behavior(MEMufflerBehavior::new)
+                .build();
+        var tile = new TileHatchTickable(spec);
+        var exhaust = tile.behavior(MEMufflerBehavior.class);
+        assertFalse(exhaust.online());
+        exhaust.handler().setStackInSlot(0, new ItemStack(Items.COAL, 8));
+        tile.update();
+        assertEquals(8, exhaust.handler().getSlotDirect(0).getCount());
+    }
+
+    @Test
     public void ghostFilterAndRoleApplyWithoutAnotherNetworkEvent() {
         TileHatchTickable tile = bus("item_input");
         FlatItemStorage items =

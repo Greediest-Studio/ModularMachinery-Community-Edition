@@ -138,15 +138,14 @@ public class HatchSpecAndTileSplitTest {
                     || spec.id().getPath().startsWith("item_input_")
                     || spec.id().getPath().startsWith("energy_output_")
                     || spec.id().getPath().startsWith("muffler_hatch_")
-                    || spec.id().getPath().equals("auto_maintenance_hatch")
-                    || spec.id().getPath().equals("maintenance_hatch");
+                    || spec.id().getPath().equals("auto_maintenance_hatch");
             assertEquals("Unexpected tick policy for " + spec.id(), expectedTick, spec.requiresTick());
             if (tile instanceof ITickable) {
                 ticking++;
             }
         }
         System.out.println("Built-in hatches static=" + (registry.size() - ticking) + " ticking=" + ticking);
-        assertEquals(28, ticking);
+        assertEquals(27, ticking);
         assertSame(registry.getById("item_input_big"), registry.getById("modularmachinery:item_input_big"));
         assertThrows(
                 IllegalStateException.class,

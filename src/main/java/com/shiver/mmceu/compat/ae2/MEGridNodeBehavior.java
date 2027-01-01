@@ -8,6 +8,33 @@ import javax.annotation.Nullable;
 import net.minecraft.nbt.NBTTagCompound;
 
 public final class MEGridNodeBehavior implements HatchBehavior {
+    public enum Connection {
+        BUS(true, true, true, false),
+        PASSIVE_ITEM_OUTPUT(false, false, false, true);
+        public final boolean requiresChannel, poweredInsert, gasBridge, displayBlock;
+
+        Connection(boolean requiresChannel, boolean poweredInsert, boolean gasBridge, boolean displayBlock) {
+            this.requiresChannel = requiresChannel;
+            this.poweredInsert = poweredInsert;
+            this.gasBridge = gasBridge;
+            this.displayBlock = displayBlock;
+        }
+    }
+
+    private final Connection connection;
+
+    public MEGridNodeBehavior() {
+        this(Connection.BUS);
+    }
+
+    public MEGridNodeBehavior(Connection connection) {
+        this.connection = java.util.Objects.requireNonNull(connection);
+    }
+
+    public Connection connection() {
+        return connection;
+    }
+
     private HatchContext host;
     private MEGridBridge bridge;
     private MENetworkTransferEndpoint endpoint;
@@ -16,7 +43,7 @@ public final class MEGridNodeBehavior implements HatchBehavior {
 
     @Override
     public MEGridNodeBehavior newInstance() {
-        return new MEGridNodeBehavior();
+        return new MEGridNodeBehavior(connection);
     }
 
     @Override

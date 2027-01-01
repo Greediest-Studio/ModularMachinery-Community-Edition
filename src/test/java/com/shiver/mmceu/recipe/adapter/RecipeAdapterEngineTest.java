@@ -84,6 +84,22 @@ public class RecipeAdapterEngineTest {
     }
 
     @Test
+    public void adapterControlsPriorityAndPrefixUsingOnlyAcceptedRows() {
+        sources.register(new TabularMachineSource<>(SOURCE, () -> Arrays.asList(1, 2, 3), (i, row) -> {
+            if (i == 2) return;
+            row.adaptedPrefix("custom_")
+                    .priority(42 - row.index())
+                    .input(dye(i))
+                    .output(new ItemStack(Items.COAL));
+        }));
+        var rows = engine.adapt(binding().build());
+        assertEquals(2, rows.size());
+        assertEquals(42, rows.get(0).priority);
+        assertEquals(41, rows.get(1).priority);
+        assertEquals(new ResourceLocation("test:custom_1"), rows.get(1).id);
+    }
+
+    @Test
     public void scriptAdapterInheritsGlobalOptionsAndAppliesOnlyExplicitRuleOverrides() {
         table();
         CraftTweakerIRBridge bridge = CraftTweakerIRBridge.GLOBAL;

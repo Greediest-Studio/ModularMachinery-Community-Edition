@@ -15,7 +15,6 @@ import com.shiver.mmceu.client.gui.hatch.GuiContainerParallelController;
 import com.shiver.mmceu.client.gui.hatch.GuiContainerSmartInterface;
 import com.shiver.mmceu.client.gui.hatch.GuiContainerUpgradeBus;
 import com.shiver.mmceu.client.gui.hatch.GuiMufflerHatch;
-import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
@@ -58,11 +57,9 @@ public final class MMCEUGuiHandler implements IGuiHandler {
         if (custom != null) {
             return custom;
         }
-        if (hatch.hatch().behavior(MufflerBehavior.class) != null) {
-            return new GuiMufflerHatch(hatch);
-        }
         HatchGuiSchema.Kind kind = hatch.schema().kind();
         return switch (kind) {
+            case MUFFLER -> new GuiMufflerHatch(hatch);
             case PARALLEL -> new GuiContainerParallelController(hatch);
             case SMART -> new GuiContainerSmartInterface(hatch);
             case UPGRADES -> new GuiContainerUpgradeBus(hatch);

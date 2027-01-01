@@ -329,9 +329,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
     private static final class Launch extends Start {
         final RecipeExecution execution;
 
-        private final boolean monitorHatches;
-
-        Launch(Pending pending, Match match, RecipeDriver driver, boolean monitorHatches) {
+        Launch(Pending pending, Match match, RecipeDriver driver) {
             super(
                     pending.versions,
                     pending.slotIndex,
@@ -344,12 +342,6 @@ public class CompiledRecipeDriver implements RecipeDriver {
                             || match.recipe.commands.hasProcessing(),
                     driver.factoryEvents(match.recipe.id));
             execution = match.execution();
-            this.monitorHatches = monitorHatches;
-        }
-
-        @Override
-        public boolean timedWait() {
-            return !monitorHatches && super.timedWait();
         }
     }
 
@@ -495,7 +487,7 @@ public class CompiledRecipeDriver implements RecipeDriver {
             }
             return null;
         }
-        return new Launch(pending, match, this, tile.monitorsHatches());
+        return new Launch(pending, match, this);
     }
 
     private static boolean empty(long[][] candidates) {
@@ -609,7 +601,6 @@ public class CompiledRecipeDriver implements RecipeDriver {
         // 仅在输出提交成功时记为一次完成（涵盖工厂多槽位与阻塞重试）
         if (tile.monitorsHatches()) {
             tile.hatches().completed(tile.structure().definition.behavior, execution.recipe.maintenanceMultiplier);
-            tile.checkHatches();
         }
         if (!execution.recipe.commands.finishCommands.isEmpty()) {
             com.shiver.mmceu.machine.ControllerCommandSender.execute(tile, execution.recipe.commands.finishCommands);

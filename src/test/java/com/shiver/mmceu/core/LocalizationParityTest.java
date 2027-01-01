@@ -348,7 +348,7 @@ public class LocalizationParityTest {
             for (var tip : spec.tooltips()) {
                 requiredKeys.add(tip.key);
                 for (Map<String, String> lang : Arrays.asList(enMap, zhMap)) {
-                    String line = String.format(Locale.ROOT, lang.get(tip.key), tip.values.toArray());
+                    String line = String.format(Locale.ROOT, lang.get(tip.key), tip.arguments());
                     assertFalse(spec.id().toString(), line.isEmpty());
                     for (long rating : tip.values) {
                         assertTrue(line, line.contains(Long.toString(rating)));

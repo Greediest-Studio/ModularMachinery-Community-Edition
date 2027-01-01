@@ -5,6 +5,7 @@ import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import java.util.Objects;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.math.BlockPos;
 
 public final class RedstoneBehavior implements HatchBehavior {
     public enum Mode {
@@ -42,6 +43,11 @@ public final class RedstoneBehavior implements HatchBehavior {
         if (ctx.world() != null && !ctx.world().isRemote) {
             setPowered(ctx.world().isBlockPowered(ctx.pos()));
         }
+    }
+
+    @Override
+    public void onNeighborChanged(HatchContext ctx, BlockPos from) {
+        setPowered(ctx.world().isBlockPowered(ctx.pos()));
     }
 
     public Mode mode() {

@@ -9,6 +9,7 @@ public final class HatchGuiSchema {
         PARALLEL,
         UPGRADES,
         SMART,
+        MUFFLER,
         NONE
     }
 
@@ -47,6 +48,10 @@ public final class HatchGuiSchema {
 
     public static HatchGuiSchema itemGrid(int cols, int rows) {
         return new HatchGuiSchema(Kind.ITEM_GRID, cols, rows, Math.multiplyExact(cols, rows));
+    }
+
+    public static HatchGuiSchema muffler(int rows) {
+        return new HatchGuiSchema(Kind.MUFFLER, 4, rows, Math.multiplyExact(4, rows));
     }
 
     public static HatchGuiSchema itemSlots(int slots) {

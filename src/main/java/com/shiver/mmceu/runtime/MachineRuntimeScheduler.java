@@ -194,7 +194,8 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
 
     private void wake(Entry entry) {
         entry.token.next();
-        boolean paused = !entry.machine.canRun();
+        boolean canRun = entry.machine.canRun();
+        boolean paused = !canRun || entry.machine.progressPaused();
         if (paused != entry.paused) {
             entry.paused = paused;
             for (Timer timer : entry.timers.values()) {
@@ -207,7 +208,7 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
             }
         }
         refresh(entry);
-        if (!entry.queued && !paused) {
+        if (!entry.queued && canRun) {
             entry.queued = true;
             wakeups.addLast(entry);
         }
@@ -421,7 +422,11 @@ public final class MachineRuntimeScheduler implements AutoCloseable {
             if (result.timedWait() && !entry.timers.containsKey(result.slotIndex)) {
                 Timer timer = new Timer(entry, result.slotIndex);
                 entry.timers.put(timer.slot, timer);
-                wheel.schedule(finish, timer);
+                if (entry.paused) {
+                    timer.remaining = result.durationTicks;
+                } else {
+                    wheel.schedule(finish, timer);
+                }
             } else if (!result.timedWait()) {
                 entry.activeSlots = true;
             }

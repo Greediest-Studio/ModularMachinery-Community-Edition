@@ -8,5 +8,8 @@ public final class ResourceMask {
     public static final int UPGRADE = 1 << 4;
     public static final int CUSTOM = 1 << 5;
 
+    /** A blocking condition changed. A repair can follow a failure within the same tick. */
+    public static final int SERVICE = 1 << 6;
+
     private ResourceMask() {}
 }

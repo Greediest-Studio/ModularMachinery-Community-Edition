@@ -59,9 +59,17 @@ public final class HatchBusIndex {
         }
     }
 
+    private boolean exhaustRunning;
+    private final Runnable serviceChanged;
     private final Runnable controlsChanged;
 
     public HatchBusIndex(ResourceTypeRegistry registry, Runnable wakeup, Runnable controlsChanged) {
+        this(registry, wakeup, controlsChanged, () -> {});
+    }
+
+    public HatchBusIndex(
+            ResourceTypeRegistry registry, Runnable wakeup, Runnable controlsChanged, Runnable serviceChanged) {
+        this.serviceChanged = serviceChanged;
         this.controlsChanged = controlsChanged;
         this.registry = registry;
         this.wakeup = wakeup;
@@ -116,6 +124,9 @@ public final class HatchBusIndex {
                 if (previousSig != isolatedSig || previousLayout != isolatedLayout) isolatedVersion++;
             }
             versions.set(index, revision);
+            if ((mask & ResourceMask.SERVICE) != 0) {
+                serviceChanged.run();
+            }
             if ((mask & ResourceMask.UPGRADE) != 0) {
                 controlsChanged();
             }
@@ -164,6 +175,7 @@ public final class HatchBusIndex {
         bindings.clear();
         maintenance = null;
         maintenanceCount = 0;
+        setExhaustRunning(false);
         mufflers.clear();
         live = new Binding[0];
         ids = new long[0];
@@ -253,8 +265,10 @@ public final class HatchBusIndex {
             }
         }
         buckets = result.toArray(new Bucket[0]);
+        boolean wasRunning = exhaustRunning;
         maintenance = null;
         maintenanceCount = 0;
+        setExhaustRunning(false);
         mufflers.clear();
         List<ParallelBehavior> parallels = new ArrayList<>();
         List<ParallelEqualizerBehavior> equalizers = new ArrayList<>();
@@ -302,6 +316,7 @@ public final class HatchBusIndex {
         upgradeBuses = upgrades.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(upgrades);
         smartInterfaces = smarts.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(smarts);
         smartInterfaceTiles = smartTiles.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(smartTiles);
+        setExhaustRunning(wasRunning);
         isolatedProviders = isolated.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(isolated);
     }
 
@@ -339,11 +354,13 @@ public final class HatchBusIndex {
         return null;
     }
 
-    public void running(MachineBehaviorSpec spec) {
-        if (spec.muffler) {
-            for (int i = 0; i < mufflers.size(); i++) {
-                mufflers.get(i).running();
-            }
+    public void setExhaustRunning(boolean running) {
+        if (exhaustRunning == running) {
+            return;
+        }
+        exhaustRunning = running;
+        for (int i = 0; i < mufflers.size(); i++) {
+            mufflers.get(i).setMachineRunning(running);
         }
     }
 
