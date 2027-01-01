@@ -313,7 +313,6 @@ public class LocalizationParityTest {
         requiredKeys.add("itemGroup." + ModContent.TAB.getTabLabel());
 
         requiredKeys.add(ModContent.CONTROLLER.getTranslationKey() + ".name");
-        requiredKeys.add(ModContent.FACTORY_CONTROLLER.getTranslationKey() + ".name");
         for (BlockCasing.Variant variant : BlockCasing.Variant.values()) {
             requiredKeys.add(ModContent.CASING.getTranslationKey() + "." + variant.getName() + ".name");
         }

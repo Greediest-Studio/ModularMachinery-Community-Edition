@@ -72,10 +72,6 @@ public class PhaseBFeaturesTest {
 
     @Test
     public void b1FactoryControllerAndDedicatedControllerDiscoveryWork() throws Exception {
-        assertEquals(
-                new ResourceLocation("mmceu", "blockfactorycontroller"),
-                ModContent.FACTORY_CONTROLLER.getRegistryName());
-        assertFalse(ModContent.FACTORY_CONTROLLER instanceof net.minecraft.item.ItemBlock);
         assertFalse(ModContent.CONTROLLER.hasTileEntity(ModContent.CONTROLLER.getDefaultState()));
 
         Path tmp = Files.createTempDirectory("mmceu-b1-dedicated");

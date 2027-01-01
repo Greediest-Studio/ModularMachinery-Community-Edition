@@ -36,9 +36,6 @@ public final class ModContent {
     public static final MMCEUCreativeTab TAB = new MMCEUCreativeTab();
     public static final BlockCasing CASING = new BlockCasing();
     public static final BlockControllerBase CONTROLLER = new BlockControllerBase();
-    public static final Item FACTORY_CONTROLLER = new Item()
-            .setTranslationKey("mmceu.blockfactorycontroller")
-            .setRegistryName("mmceu", "blockfactorycontroller");
     private static final List<BlockController> dedicatedControllers = new ArrayList<>();
     private static final Map<ResourceLocation, BlockController> dedicatedById = new LinkedHashMap<>();
     private static boolean controllersLocked;
@@ -53,7 +50,7 @@ public final class ModContent {
             Collections.unmodifiableMap(statedById);
     public static final List<BlockHatch> HATCHES = new ArrayList<>();
     public static final ItemModularium MODULARIUM = new ItemModularium();
-    public static final Item[] TOOLS = {MODULARIUM, new ItemConstructTool(), FACTORY_CONTROLLER};
+    public static final Item[] TOOLS = {MODULARIUM, new ItemConstructTool()};
 
     @Nullable
     private final CompatPluginManager plugins;

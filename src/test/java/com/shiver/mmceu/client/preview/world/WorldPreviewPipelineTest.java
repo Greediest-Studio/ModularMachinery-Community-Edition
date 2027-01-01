@@ -50,7 +50,6 @@ public class WorldPreviewPipelineTest {
         var dedicated = BlockController.dedicated(new ResourceLocation("mmceu:column"), "Column", 0);
         assertTrue(WorldPreviewInputHandler.isPreviewToolStack(new ItemStack(new ItemBlock(dedicated))));
         assertFalse(WorldPreviewInputHandler.isPreviewToolStack(new ItemStack(new ItemBlock(ModContent.CONTROLLER))));
-        assertFalse(WorldPreviewInputHandler.isPreviewToolStack(new ItemStack(ModContent.FACTORY_CONTROLLER)));
         assertFalse(WorldPreviewInputHandler.isPreviewToolStack(new ItemStack(new ItemConstructTool())));
     }
 

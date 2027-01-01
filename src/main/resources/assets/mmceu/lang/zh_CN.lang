@@ -98,8 +98,8 @@ gui.preview.button.machine_info.xyz.1=§c%s§f - §a%s§f - §9%s§f
 gui.preview.button.machine_info.controller_y_pos=控制器 Y 轴位置：§6%s§f
 gui.preview.button.machine_info.internal_parallelism=内置并行数：§2%s§f
 gui.preview.button.machine_info.max_parallelism=最大并行数：§a%s§f
-gui.preview.button.machine_info.max_threads=基础线程数（仅工厂控制器）：§b%s§f
-gui.preview.button.machine_info.core_threads=特殊线程数（仅工厂控制器）：§9%s§f
+gui.preview.button.machine_info.max_threads=基础线程数：§b%s§f
+gui.preview.button.machine_info.core_threads=特殊线程数：§9%s§f
 gui.preview.button.machine_info.dynamic_pattern=§e存在动态结构。
 gui.preview.button.toggle_layer_render.tip=点击切换至片式预览模式。
 gui.preview.button.toggle_3d_render.tip=点击切换至 3D 预览模式。
@@ -282,9 +282,8 @@ item.mmceu.itemconstructtool.name=建造选择工具
 
 
 tile.mmceu.blockcontroller.name=机械控制器
-item.mmceu.blockfactorycontroller.name=工厂控制器基件
 
-tile.mmceu.machinefactorycontroller.name=%s工厂控制器
+tile.mmceu.machinefactorycontroller.name=%s控制器
 
 tile.mmceu.blockcasing.plain.name=机械外壳
 tile.mmceu.blockcasing.vent.name=机械通风口

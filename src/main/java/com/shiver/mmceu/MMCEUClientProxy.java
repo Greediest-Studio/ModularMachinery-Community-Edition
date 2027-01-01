@@ -113,9 +113,7 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
         blocks.registerBlockColorHandler(
                 (state, world, pos, tint) -> tint == 1 ? resolveColor(0xffffff) : -1, ModContent.CONTROLLER);
         items.registerItemColorHandler(
-                (stack, tint) -> tint == 1 ? resolveColor(0xffffff) : -1,
-                Item.getItemFromBlock(ModContent.CONTROLLER),
-                ModContent.FACTORY_CONTROLLER);
+                (stack, tint) -> tint == 1 ? resolveColor(0xffffff) : -1, Item.getItemFromBlock(ModContent.CONTROLLER));
         for (BlockController dedicated : ModContent.DEDICATED_CONTROLLERS) {
             registerControllerColors(blocks, items, dedicated);
         }
