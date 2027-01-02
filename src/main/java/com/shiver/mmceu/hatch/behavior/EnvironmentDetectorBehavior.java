@@ -354,8 +354,10 @@ public final class EnvironmentDetectorBehavior {
             long nextTime = world.getWorldTime();
             boolean nextDay = world.isDaytime();
             int nextMoon = world.provider == null ? 0 : world.provider.getMoonPhase(nextTime);
-            boolean nextRain = world.getWorldInfo() != null && world.getWorldInfo().isRaining();
-            boolean nextThunder = world.getWorldInfo() != null && world.getWorldInfo().isThundering();
+            boolean nextRain =
+                    world.getWorldInfo() != null && world.getWorldInfo().isRaining();
+            boolean nextThunder =
+                    world.getWorldInfo() != null && world.getWorldInfo().isThundering();
             boolean nextSnow = world.canSnowAt(context.pos(), false);
             boolean persistentChanged = nextDim != dimension
                     || !Objects.equals(nextBiome, biome)

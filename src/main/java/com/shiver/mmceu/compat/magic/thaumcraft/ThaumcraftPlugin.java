@@ -355,13 +355,14 @@ public final class ThaumcraftPlugin extends MagicPlugin {
 
         @Override
         public EnumActionResult onActivated(HatchContext ctx, EntityPlayer player, EnumHand hand) {
-            if (!(ctx instanceof TileAspectHatch tile) || !player.isSneaking() || !player.getHeldItem(hand).isEmpty()) {
+            if (!(ctx instanceof TileAspectHatch tile)
+                    || !player.isSneaking()
+                    || !player.getHeldItem(hand).isEmpty()) {
                 return EnumActionResult.PASS;
             }
             if (ctx.world() != null) {
                 if (ctx.world().isRemote) {
-                    ctx.world()
-                            .playSound(player, ctx.pos(), SoundsTC.jar, SoundCategory.BLOCKS, 0.4F, 1.0F);
+                    ctx.world().playSound(player, ctx.pos(), SoundsTC.jar, SoundCategory.BLOCKS, 0.4F, 1.0F);
                     ctx.world()
                             .playSound(
                                     player, ctx.pos(), SoundEvents.ITEM_BOTTLE_EMPTY, SoundCategory.BLOCKS, 0.5F, 1.0F);

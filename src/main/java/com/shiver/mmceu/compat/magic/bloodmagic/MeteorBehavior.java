@@ -101,7 +101,10 @@ public final class MeteorBehavior implements HatchBehavior, MeteorResourceType.H
             pendingEntityResolve = false;
             return null;
         }
-        if (currentMeteorUuid != null && !pendingEntityResolve && context != null && context.world() instanceof WorldServer server) {
+        if (currentMeteorUuid != null
+                && !pendingEntityResolve
+                && context != null
+                && context.world() instanceof WorldServer server) {
             Entity entity = server.getEntityFromUuid(currentMeteorUuid);
             if (entity instanceof EntityImprovedMeteor meteor && !meteor.isDead) {
                 currentMeteor = meteor;
@@ -196,8 +199,8 @@ public final class MeteorBehavior implements HatchBehavior, MeteorResourceType.H
         World world = context.world();
         BlockPos pos = context.pos();
         BlockPos target = spawnPosition != null ? spawnPosition : pos;
-        EntityImprovedMeteor meteor = new EntityImprovedMeteor(
-                world, pos.getX() + 0.5D, pos.getZ() + 0.5D, target, pos, () -> {
+        EntityImprovedMeteor meteor =
+                new EntityImprovedMeteor(world, pos.getX() + 0.5D, pos.getZ() + 0.5D, target, pos, () -> {
                     currentMeteor = null;
                     currentMeteorUuid = null;
                     scheduler.recordSuccess();

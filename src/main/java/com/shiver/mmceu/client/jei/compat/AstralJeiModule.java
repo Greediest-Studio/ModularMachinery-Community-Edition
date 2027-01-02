@@ -93,13 +93,13 @@ public final class AstralJeiModule implements JeiResourceRegistry.Module {
         if (name == null || name.isEmpty()) {
             return null;
         }
-        IConstellation resolved =
-                ConstellationRegistry.getConstellationByName("astralsorcery.constellation." + name);
+        IConstellation resolved = ConstellationRegistry.getConstellationByName("astralsorcery.constellation." + name);
         if (resolved != null) {
             return resolved;
         }
         for (IConstellation c : ConstellationRegistry.getAllConstellations()) {
-            if (c.getSimpleName().equalsIgnoreCase(name) || c.getUnlocalizedName().endsWith("." + name)) {
+            if (c.getSimpleName().equalsIgnoreCase(name)
+                    || c.getUnlocalizedName().endsWith("." + name)) {
                 return c;
             }
         }

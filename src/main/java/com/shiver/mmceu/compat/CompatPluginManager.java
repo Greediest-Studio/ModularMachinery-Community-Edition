@@ -46,7 +46,9 @@ public final class CompatPluginManager {
                 .register("botania", "com.shiver.mmceu.compat.magic.botania.BotaniaPlugin")
                 .register("thaumcraft", "com.shiver.mmceu.compat.magic.thaumcraft.ThaumcraftPlugin")
                 .register("naturesaura", "com.shiver.mmceu.compat.magic.naturesaura.NaturesAuraPlugin")
-                .register("thaumicaugmentation", "com.shiver.mmceu.compat.magic.thaumicaugmentation.ThaumicAugmentationPlugin")
+                .register(
+                        "thaumicaugmentation",
+                        "com.shiver.mmceu.compat.magic.thaumicaugmentation.ThaumicAugmentationPlugin")
                 .register("theoneprobe", "com.shiver.mmceu.compat.top.TopCompatPlugin")
                 .register("fluxnetworks", "com.shiver.mmceu.compat.fluxnetworks.FluxNetworksCompatPlugin")
                 .register("redstoneflux", "com.shiver.mmceu.compat.rf.RFCompatPlugin")
@@ -72,7 +74,8 @@ public final class CompatPluginManager {
             } catch (RuntimeException | LinkageError ex) {
                 failures.putIfAbsent(entry.getKey(), ex);
                 if (com.shiver.mmceu.MMCEUMod.LOG != null) {
-                    com.shiver.mmceu.MMCEUMod.LOG.error("Compat plugin {} failed during registerTiles", entry.getKey(), ex);
+                    com.shiver.mmceu.MMCEUMod.LOG.error(
+                            "Compat plugin {} failed during registerTiles", entry.getKey(), ex);
                 }
             }
         }
@@ -85,7 +88,8 @@ public final class CompatPluginManager {
             } catch (RuntimeException | LinkageError ex) {
                 failures.putIfAbsent(entry.getKey(), ex);
                 if (com.shiver.mmceu.MMCEUMod.LOG != null) {
-                    com.shiver.mmceu.MMCEUMod.LOG.error("Compat plugin {} failed during registerClient", entry.getKey(), ex);
+                    com.shiver.mmceu.MMCEUMod.LOG.error(
+                            "Compat plugin {} failed during registerClient", entry.getKey(), ex);
                 }
             }
         }

@@ -28,8 +28,7 @@ public final class AdaptiveRefreshScheduler {
         this(clockMs, () -> minIntervalMs, () -> maxIntervalMs);
     }
 
-    public AdaptiveRefreshScheduler(
-            LongSupplier clockMs, LongSupplier minIntervalMs, LongSupplier maxIntervalMs) {
+    public AdaptiveRefreshScheduler(LongSupplier clockMs, LongSupplier minIntervalMs, LongSupplier maxIntervalMs) {
         this.clockMs = Objects.requireNonNull(clockMs);
         this.minIntervalMs = Objects.requireNonNull(minIntervalMs);
         this.maxIntervalMs = Objects.requireNonNull(maxIntervalMs);

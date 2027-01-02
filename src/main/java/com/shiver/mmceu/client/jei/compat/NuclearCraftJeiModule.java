@@ -30,17 +30,15 @@ public final class NuclearCraftJeiModule implements JeiResourceRegistry.Module {
 
     @Override
     public void register(JeiResourceRegistry registry) {
-        IIngredientRenderer<RadiationIngredient> renderer = JeiMagicWidgets.textureRenderer(
-                () -> TEX_RAD,
-                ing -> {
-                    String amountText = ing.scrubber()
-                            ? I18n.format("jei.tooltip.mmceu.scrubber_special")
-                            : BigDecimal.valueOf(ing.amount()).stripTrailingZeros().toPlainString();
-                    return Arrays.asList(
-                            EnvironmentJeiAdapters.formatPair(I18n.format("jei.tooltip.mmceu.radiation"), amountText),
-                            EnvironmentJeiAdapters.formatPair(
-                                    I18n.format("jei.tooltip.mmceu.chunk_range"), Integer.toString(ing.chunkRange())));
-                });
+        IIngredientRenderer<RadiationIngredient> renderer = JeiMagicWidgets.textureRenderer(() -> TEX_RAD, ing -> {
+            String amountText = ing.scrubber()
+                    ? I18n.format("jei.tooltip.mmceu.scrubber_special")
+                    : BigDecimal.valueOf(ing.amount()).stripTrailingZeros().toPlainString();
+            return Arrays.asList(
+                    EnvironmentJeiAdapters.formatPair(I18n.format("jei.tooltip.mmceu.radiation"), amountText),
+                    EnvironmentJeiAdapters.formatPair(
+                            I18n.format("jei.tooltip.mmceu.chunk_range"), Integer.toString(ing.chunkRange())));
+        });
 
         registry.register(new JeiResourceAdapter<RadiationIngredient>() {
             @Override
@@ -65,7 +63,9 @@ public final class NuclearCraftJeiModule implements JeiResourceRegistry.Module {
                     return null;
                 }
                 return RecipeJeiEntry.simple(
-                        req, this, Collections.singletonList(new RadiationIngredient(cost.amount, cost.chunkRange, false)));
+                        req,
+                        this,
+                        Collections.singletonList(new RadiationIngredient(cost.amount, cost.chunkRange, false)));
             }
 
             @Override

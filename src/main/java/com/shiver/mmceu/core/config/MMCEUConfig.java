@@ -506,8 +506,8 @@ public final class MMCEUConfig {
                 number(load, "upgrade-bus.ultimate", "max-upgrade-slot", hatches.upgradeUltimate, 1, 18);
 
         hatches.aspectCapacity = number(load, "magic", "aspectCapacity", hatches.aspectCapacity, 1, Integer.MAX_VALUE);
-        hatches.aspectOutputMaxStorage = number(
-                load, "magic", "aspectOutputMaxStorage", hatches.aspectOutputMaxStorage, 1, Integer.MAX_VALUE);
+        hatches.aspectOutputMaxStorage =
+                number(load, "magic", "aspectOutputMaxStorage", hatches.aspectOutputMaxStorage, 1, Integer.MAX_VALUE);
         Property aspectAction = file.get(
                 "magic",
                 "aspectOutputFullAction",
@@ -538,8 +538,7 @@ public final class MMCEUConfig {
                 hatches.lifeEssenceCapacityOverride,
                 0,
                 Integer.MAX_VALUE);
-        hatches.laserCapacity =
-                longNumber(load, "compat", "laserCapacity", hatches.laserCapacity, 1L, Long.MAX_VALUE);
+        hatches.laserCapacity = longNumber(load, "compat", "laserCapacity", hatches.laserCapacity, 1L, Long.MAX_VALUE);
         hatches.potentialEnergyCapacity = number(
                 load, "compat", "potentialEnergyCapacity", hatches.potentialEnergyCapacity, 1, Integer.MAX_VALUE);
         hatches.dragonBreathCapacity =

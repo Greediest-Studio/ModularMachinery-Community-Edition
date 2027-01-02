@@ -122,7 +122,8 @@ public final class BloodMagicJeiModule implements JeiResourceRegistry.Module {
                 reg.register(
                         DemonWill.class,
                         Collections.emptyList(),
-                        JeiMagicWidgets.simpleHelper("demonwill", i -> i.willType().getName()),
+                        JeiMagicWidgets.simpleHelper(
+                                "demonwill", i -> i.willType().getName()),
                         willRenderer);
             }
 
@@ -132,8 +133,8 @@ public final class BloodMagicJeiModule implements JeiResourceRegistry.Module {
             }
         });
 
-        IIngredientRenderer<MeteorIngredient> meteorRenderer = JeiMagicWidgets.textureRenderer(
-                () -> TEX_METEOR, BloodMagicJeiModule::buildMeteorTooltip);
+        IIngredientRenderer<MeteorIngredient> meteorRenderer =
+                JeiMagicWidgets.textureRenderer(() -> TEX_METEOR, BloodMagicJeiModule::buildMeteorTooltip);
         registry.register(new JeiResourceAdapter<MeteorIngredient>() {
             @Override
             public ResourceLocation resourceId() {

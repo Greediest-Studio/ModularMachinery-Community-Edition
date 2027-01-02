@@ -165,7 +165,10 @@ public final class MeteorResourceType
 
     @Override
     protected long stage(Handler handler, Cost cost, long requested, boolean output, TransactionLog tx) {
-        if (!output || requested <= 0L || !handler.canSpawnMeteor() || !handler.isValidCatalyst(cost.catalystItemName)) {
+        if (!output
+                || requested <= 0L
+                || !handler.canSpawnMeteor()
+                || !handler.isValidCatalyst(cost.catalystItemName)) {
             return 0L;
         }
         if (tx.find(handler, SpawnAction.class) != null) {

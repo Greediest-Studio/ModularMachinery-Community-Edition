@@ -327,8 +327,7 @@ public final class AstralSorceryPlugin implements ICompatPlugin {
             tag.setInteger("StarlightMax", tier.maxStorage);
             tag.setInteger("StarlightReq", lastRequirement);
             tag.setString(
-                    "Constellation",
-                    focusedConstellation == null ? "" : focusedConstellation.getUnlocalizedName());
+                    "Constellation", focusedConstellation == null ? "" : focusedConstellation.getUnlocalizedName());
         }
 
         @Override

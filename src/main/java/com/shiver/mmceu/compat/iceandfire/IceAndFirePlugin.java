@@ -1,7 +1,5 @@
 package com.shiver.mmceu.compat.iceandfire;
 
-import static com.shiver.mmceu.compat.top.TopLang.loc;
-
 import com.github.alexthe666.iceandfire.entity.EntityDragonBase;
 import com.github.alexthe666.iceandfire.item.IafItemRegistry;
 import com.shiver.mmceu.api.hatch.HatchContext;
@@ -173,7 +171,10 @@ public final class IceAndFirePlugin extends MagicPlugin {
                 if (dragon.burningTarget != null && !dragon.burningTarget.equals(pos)) {
                     continue;
                 }
-                if (full || dragon.isDead || dragon.isSleeping() || dragon.getDistanceSq(pos) >= DRAGON_BURN_MAX_DIST_SQ) {
+                if (full
+                        || dragon.isDead
+                        || dragon.isSleeping()
+                        || dragon.getDistanceSq(pos) >= DRAGON_BURN_MAX_DIST_SQ) {
                     resetBurningTarget(dragon, pos);
                     luredUntilTick.remove(id);
                     continue;
@@ -305,7 +306,8 @@ public final class IceAndFirePlugin extends MagicPlugin {
                 return;
             }
             IBlockState state = world.getBlockState(pos);
-            if (state.getBlock() instanceof BlockDragonBreathHatch && state.getValue(BlockDragonBreathHatch.DRAGON_TYPE) != type) {
+            if (state.getBlock() instanceof BlockDragonBreathHatch
+                    && state.getValue(BlockDragonBreathHatch.DRAGON_TYPE) != type) {
                 world.setBlockState(pos, state.withProperty(BlockDragonBreathHatch.DRAGON_TYPE, type), 3);
             } else {
                 world.notifyBlockUpdate(pos, state, state, 3);
@@ -323,9 +325,9 @@ public final class IceAndFirePlugin extends MagicPlugin {
             typeLocked = tag.getBoolean("typeLocked");
             type = DragonBreathType.parse(tag.getString("type"));
             if (type == DragonBreathType.EMPTY && buffer != null && buffer.amount() > 0L) {
-                for (DragonBreathType candidate : new DragonBreathType[] {
-                    DragonBreathType.FIRE, DragonBreathType.ICE, DragonBreathType.LIGHTNING
-                }) {
+                for (DragonBreathType candidate :
+                        new DragonBreathType[] {DragonBreathType.FIRE, DragonBreathType.ICE, DragonBreathType.LIGHTNING
+                        }) {
                     if (buffer.stored(candidate.getName()) > 0L) {
                         type = candidate;
                         break;

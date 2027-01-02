@@ -161,9 +161,11 @@ public class Phase3CompatAndEnvironmentTest {
         var dimLedger = BuiltinResources.DIMENSION.createLedgerView();
         BuiltinResources.DIMENSION.accumulateIntoLedger(restoredDimDetector, dimLedger);
         assertEquals(
-                4, BuiltinResources.DIMENSION.computeMaxInputParallel(BuiltinResources.DIMENSION.cost(-1), 4, dimLedger));
+                4,
+                BuiltinResources.DIMENSION.computeMaxInputParallel(BuiltinResources.DIMENSION.cost(-1), 4, dimLedger));
         assertEquals(
-                0, BuiltinResources.DIMENSION.computeMaxInputParallel(BuiltinResources.DIMENSION.cost(0), 4, dimLedger));
+                0,
+                BuiltinResources.DIMENSION.computeMaxInputParallel(BuiltinResources.DIMENSION.cost(0), 4, dimLedger));
     }
 
     @Test
@@ -275,11 +277,14 @@ public class Phase3CompatAndEnvironmentTest {
         assertTrue(sunny.matches(sensor));
         raining[0] = true;
         assertFalse(sunny.matches(sensor));
-        assertTrue(EnvironmentRequirementStack.weather(EnvironmentRequirementStack.Weather.RAINING).matches(sensor));
+        assertTrue(EnvironmentRequirementStack.weather(EnvironmentRequirementStack.Weather.RAINING)
+                .matches(sensor));
         snowing[0] = true;
-        assertTrue(EnvironmentRequirementStack.weather(EnvironmentRequirementStack.Weather.SNOWING).matches(sensor));
+        assertTrue(EnvironmentRequirementStack.weather(EnvironmentRequirementStack.Weather.SNOWING)
+                .matches(sensor));
         thundering[0] = true;
-        assertTrue(EnvironmentRequirementStack.weather(EnvironmentRequirementStack.Weather.THUNDERING).matches(sensor));
+        assertTrue(EnvironmentRequirementStack.weather(EnvironmentRequirementStack.Weather.THUNDERING)
+                .matches(sensor));
         assertThrows(IllegalArgumentException.class, () -> EnvironmentRequirementStack.Weather.parse("acid_rain"));
 
         // ByteBuf round-trip for every kind
@@ -416,8 +421,8 @@ public class Phase3CompatAndEnvironmentTest {
         EmberResourceType.INSTANCE.accumulateIntoLedger(tinyA, tinyLedger);
         EmberResourceType.INSTANCE.accumulateIntoLedger(tinyB, tinyLedger);
         assertEquals(0, EmberResourceType.INSTANCE.computeMaxInputParallel(cost500, 4, tinyLedger));
-        assertFalse(EmberResourceType.INSTANCE.reserveInput(
-                cost500, 1, Arrays.asList(tinyA, tinyB), new TransactionLog()));
+        assertFalse(
+                EmberResourceType.INSTANCE.reserveInput(cost500, 1, Arrays.asList(tinyA, tinyB), new TransactionLog()));
 
         // Adding a SMALL hatch meets minimum tier and lets combined ember (400 + 200 = 600 >= 500) succeed
         var mixedLedger = EmberResourceType.INSTANCE.createLedgerView();
@@ -511,9 +516,11 @@ public class Phase3CompatAndEnvironmentTest {
             public void setChangeListener(Runnable callback) {}
         };
         MeteorResourceType.Cost cost = MeteorResourceType.INSTANCE.cost("minecraft:diamond");
-        assertEquals(0, MeteorResourceType.INSTANCE.computeMaxOutputParallel(cost, 4, Collections.singletonList(handler)));
+        assertEquals(
+                0, MeteorResourceType.INSTANCE.computeMaxOutputParallel(cost, 4, Collections.singletonList(handler)));
         canSpawn[0] = true;
-        assertEquals(1, MeteorResourceType.INSTANCE.computeMaxOutputParallel(cost, 4, Collections.singletonList(handler)));
+        assertEquals(
+                1, MeteorResourceType.INSTANCE.computeMaxOutputParallel(cost, 4, Collections.singletonList(handler)));
 
         TransactionLog failing = new TransactionLog();
         assertTrue(MeteorResourceType.INSTANCE.reserveOutput(cost, 1, Collections.singletonList(handler), failing));
@@ -531,7 +538,8 @@ public class Phase3CompatAndEnvironmentTest {
         assertTrue(MeteorResourceType.INSTANCE.reserveOutput(cost, 1, Collections.singletonList(handler), ok));
         ok.commit();
         assertTrue(spawned[0]);
-        assertEquals(0, MeteorResourceType.INSTANCE.computeMaxOutputParallel(cost, 4, Collections.singletonList(handler)));
+        assertEquals(
+                0, MeteorResourceType.INSTANCE.computeMaxOutputParallel(cost, 4, Collections.singletonList(handler)));
     }
 
     @Test
@@ -599,7 +607,8 @@ public class Phase3CompatAndEnvironmentTest {
         // Right after success, interval starts at minIntervalMs (500ms) and increases logarithmically
         assertEquals(500L, scheduler.computeIntervalMs(0L));
         long midInterval = scheduler.computeIntervalMs(5_000L);
-        assertTrue("Expected logarithmic backoff between 500 and 30000, got " + midInterval,
+        assertTrue(
+                "Expected logarithmic backoff between 500 and 30000, got " + midInterval,
                 midInterval > 500L && midInterval < 30_000L);
         clock.set(1499L);
         assertFalse(scheduler.isRefreshDue());
@@ -684,7 +693,8 @@ public class Phase3CompatAndEnvironmentTest {
         visBackend.set(-1, -1, 5.0D);
         visBackend.set(0, 0, 20.0D);
         visBackend.set(1, 1, 50.0D);
-        MultiChunkResourceType.SnapshotBuffer visBuf = new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.VIS);
+        MultiChunkResourceType.SnapshotBuffer visBuf =
+                new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.VIS);
         visBuf.attach(visBackend);
         visBuf.refresh(); // initial range 0 -> only chunk (0,0)
 
@@ -732,7 +742,8 @@ public class Phase3CompatAndEnvironmentTest {
         willBuf.ensureRange(1);
         willBuf.refresh();
 
-        // Output 40 with maxPerChunk=100: water-filling raises (0,0) from 10->30 (uses 20), then splits remaining 20 equally -> both become 40!
+        // Output 40 with maxPerChunk=100: water-filling raises (0,0) from 10->30 (uses 20), then splits remaining 20
+        // equally -> both become 40!
         MultiChunkResourceType.Cost willOut = CompatResourceTypes.WILL.cost("raw", 40.0D, 1, 0.0D, 100.0D);
         TransactionLog eqTx = new TransactionLog();
         assertTrue(CompatResourceTypes.WILL.reserveOutput(willOut, 1, Collections.singletonList(willBuf), eqTx));
@@ -906,7 +917,9 @@ public class Phase3CompatAndEnvironmentTest {
                 "gugu-utils:aspecthatch",
                 "gugu-utils:starlightinputhatch",
                 "gugu-utils:sparkmanahatch")) {
-            assertTrue("Missing legacy alias: " + legacy, LegacyBlockAliases.isLegacyBlockId(new ResourceLocation(legacy)));
+            assertTrue(
+                    "Missing legacy alias: " + legacy,
+                    LegacyBlockAliases.isLegacyBlockId(new ResourceLocation(legacy)));
         }
         assertTrue(LegacyBlockAliases.isLegacyBlockId(new ResourceLocation("mmceu:starlight_input")));
         assertTrue(LegacyBlockAliases.isLegacyBlockId(new ResourceLocation("mmceu:blockstarlightproviderinput")));
@@ -930,7 +943,8 @@ public class Phase3CompatAndEnvironmentTest {
                 new com.shiver.mmceu.compat.iceandfire.BlockDragonBreathHatch(spec);
         assertEquals(
                 DragonBreathType.EMPTY,
-                block.getDefaultState().getValue(com.shiver.mmceu.compat.iceandfire.BlockDragonBreathHatch.DRAGON_TYPE));
+                block.getDefaultState()
+                        .getValue(com.shiver.mmceu.compat.iceandfire.BlockDragonBreathHatch.DRAGON_TYPE));
         assertEquals(
                 DragonBreathType.LIGHTNING,
                 block.getStateFromMeta(-1)
@@ -947,6 +961,7 @@ public class Phase3CompatAndEnvironmentTest {
         final int[] unloadedReads = {0};
         MultiChunkResourceType.Backend visBackend = new MultiChunkResourceType.Backend() {
             final Map<Long, Double> vals = new HashMap<>();
+
             {
                 vals.put(ChunkRangeReader.pack(0, 0), 0.0D);
                 vals.put(ChunkRangeReader.pack(1, 0), 50.0D);
@@ -996,7 +1011,8 @@ public class Phase3CompatAndEnvironmentTest {
             }
         };
 
-        MultiChunkResourceType.SnapshotBuffer visBuf = new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.VIS);
+        MultiChunkResourceType.SnapshotBuffer visBuf =
+                new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.VIS);
         visBuf.attach(visBackend);
         visBuf.refresh(); // range 0 -> center is 0.0
 
@@ -1015,13 +1031,19 @@ public class Phase3CompatAndEnvironmentTest {
 
         // Calling computeMaxInputParallel on frozen snapshot requests range expansion to 1
         MultiChunkResourceType.Cost visCost = CompatResourceTypes.VIS.cost("", 20.0D, 1, 0.0D, 32766.0D);
-        assertEquals(0, CompatResourceTypes.VIS.computeMaxInputParallel(visCost, 4, (com.shiver.mmceu.api.resource.ResourceLedgerView) ledger));
+        assertEquals(
+                0,
+                CompatResourceTypes.VIS.computeMaxInputParallel(
+                        visCost, 4, (com.shiver.mmceu.api.resource.ResourceLedgerView) ledger));
         assertTrue(visBuf.needsRangeExpansion());
         visBuf.refresh();
         assertEquals("Unloaded chunk must never be read", 0, unloadedReads[0]);
 
         // After refresh, frozen snapshot still sees old data (isolation!), new snapshot sees 50.0 -> parallel=2
-        assertEquals(0, CompatResourceTypes.VIS.computeMaxInputParallel(visCost, 4, (com.shiver.mmceu.api.resource.ResourceLedgerView) ledger));
+        assertEquals(
+                0,
+                CompatResourceTypes.VIS.computeMaxInputParallel(
+                        visCost, 4, (com.shiver.mmceu.api.resource.ResourceLedgerView) ledger));
         var freshLedger = CompatResourceTypes.VIS.createLedgerView();
         CompatResourceTypes.VIS.accumulateIntoLedger(visBuf, freshLedger);
         assertEquals(2, CompatResourceTypes.VIS.computeMaxInputParallel(visCost, 4, freshLedger));
@@ -1045,12 +1067,14 @@ public class Phase3CompatAndEnvironmentTest {
         coldOut.refresh(); // coveredRange == 0
         MultiChunkResourceType.Cost outCost = CompatResourceTypes.VIS.cost("", 100.0D, 1, 0.0D, 100.0D);
         // 8 loaded chunks in range 1 (one is unloaded!): total room = 7*100 + (100-50) = 750 -> parallel = 7 (not 8!)
-        assertEquals(7, CompatResourceTypes.VIS.computeMaxOutputParallel(outCost, 10, Collections.singletonList(coldOut)));
+        assertEquals(
+                7, CompatResourceTypes.VIS.computeMaxOutputParallel(outCost, 10, Collections.singletonList(coldOut)));
         assertEquals(0, unloadedReads[0]);
 
         // 5) EQUALIZE water-filling handles a partially-rejecting chunk without spurious rollback
         MultiChunkResourceType.Backend partialWill = new MultiChunkResourceType.Backend() {
             final Map<Long, Double> vals = new HashMap<>();
+
             {
                 ChunkRangeReader.forEachChunk(0, 0, 1, (x, z) -> vals.put(ChunkRangeReader.pack(x, z), 100.0D));
                 vals.put(ChunkRangeReader.pack(0, 0), 0.0D); // rejects inserts above 10
@@ -1094,7 +1118,8 @@ public class Phase3CompatAndEnvironmentTest {
                 return a;
             }
         };
-        MultiChunkResourceType.SnapshotBuffer willBuf = new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.WILL);
+        MultiChunkResourceType.SnapshotBuffer willBuf =
+                new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.WILL);
         willBuf.attach(partialWill);
         willBuf.ensureRange(1);
         willBuf.refresh();
@@ -1112,24 +1137,25 @@ public class Phase3CompatAndEnvironmentTest {
     @Test
     public void scrubberMultiRangeLeasesRollbackAndUnloadSafetyWork() {
         ScrubberResourceType.ScrubberBehavior scrubber = new ScrubberResourceType.ScrubberBehavior();
-        net.minecraft.world.World world = new net.minecraft.world.World(
-                null,
-                new net.minecraft.world.storage.WorldInfo(new NBTTagCompound()),
-                new net.minecraft.world.WorldProviderSurface(),
-                new net.minecraft.profiler.Profiler(),
-                false) {
-            protected net.minecraft.world.chunk.IChunkProvider createChunkProvider() {
-                return null;
-            }
+        net.minecraft.world.World world =
+                new net.minecraft.world.World(
+                        null,
+                        new net.minecraft.world.storage.WorldInfo(new NBTTagCompound()),
+                        new net.minecraft.world.WorldProviderSurface(),
+                        new net.minecraft.profiler.Profiler(),
+                        false) {
+                    protected net.minecraft.world.chunk.IChunkProvider createChunkProvider() {
+                        return null;
+                    }
 
-            protected boolean isChunkLoaded(int x, int z, boolean allowEmpty) {
-                return true;
-            }
+                    protected boolean isChunkLoaded(int x, int z, boolean allowEmpty) {
+                        return true;
+                    }
 
-            public boolean isBlockLoaded(net.minecraft.util.math.BlockPos pos) {
-                return true;
-            }
-        };
+                    public boolean isBlockLoaded(net.minecraft.util.math.BlockPos pos) {
+                        return true;
+                    }
+                };
         HatchRegistry hatches = new HatchRegistry();
         new NuclearCraftPlugin().registerHatches(hatches);
         TileHatchTickable tile = new TileHatchTickable(hatches.getById("scrubber_input"));
@@ -1221,7 +1247,8 @@ public class Phase3CompatAndEnvironmentTest {
         // Output capability rejects external storeAura, allows drainAura and updates revision.
         var inCap = inTile.behavior(com.shiver.mmceu.compat.magic.naturesaura.NaturesAuraPlugin.AuraHatchBehavior.class)
                 .capabilityContainer();
-        var outCap = outTile.behavior(com.shiver.mmceu.compat.magic.naturesaura.NaturesAuraPlugin.AuraHatchBehavior.class)
+        var outCap = outTile.behavior(
+                        com.shiver.mmceu.compat.magic.naturesaura.NaturesAuraPlugin.AuraHatchBehavior.class)
                 .capabilityContainer();
         long inRev = inHandler.getRevision();
         assertEquals(500, inCap.storeAura(500, false));
@@ -1240,31 +1267,105 @@ public class Phase3CompatAndEnvironmentTest {
         int[] worldAura = {1000};
         int[] bufA = {200}, bufB = {300};
         AuraResourceType.Handler hA = new AuraResourceType.Handler() {
-            public int storedAura() { return bufA[0]; }
-            public int maxAura() { return 500; }
-            public int drainBuffered(int a, boolean sim) { int m = Math.min(a, bufA[0]); if (!sim) bufA[0] -= m; return m; }
-            public int storeBuffered(int a, boolean sim) { int m = Math.min(a, 500 - bufA[0]); if (!sim) bufA[0] += m; return m; }
-            public boolean canForceDrain() { return true; }
-            public void forceDrainWorld(int a) { worldAura[0] -= a; }
-            public void forceRestoreWorld(int a) { worldAura[0] += a; }
-            public long amount() { return bufA[0]; }
-            public long capacity() { return 500; }
-            public String unit() { return "aura"; }
-            public long getRevision() { return 1L; }
+            public int storedAura() {
+                return bufA[0];
+            }
+
+            public int maxAura() {
+                return 500;
+            }
+
+            public int drainBuffered(int a, boolean sim) {
+                int m = Math.min(a, bufA[0]);
+                if (!sim) bufA[0] -= m;
+                return m;
+            }
+
+            public int storeBuffered(int a, boolean sim) {
+                int m = Math.min(a, 500 - bufA[0]);
+                if (!sim) bufA[0] += m;
+                return m;
+            }
+
+            public boolean canForceDrain() {
+                return true;
+            }
+
+            public void forceDrainWorld(int a) {
+                worldAura[0] -= a;
+            }
+
+            public void forceRestoreWorld(int a) {
+                worldAura[0] += a;
+            }
+
+            public long amount() {
+                return bufA[0];
+            }
+
+            public long capacity() {
+                return 500;
+            }
+
+            public String unit() {
+                return "aura";
+            }
+
+            public long getRevision() {
+                return 1L;
+            }
+
             public void setChangeListener(Runnable c) {}
         };
         AuraResourceType.Handler hB = new AuraResourceType.Handler() {
-            public int storedAura() { return bufB[0]; }
-            public int maxAura() { return 500; }
-            public int drainBuffered(int a, boolean sim) { int m = Math.min(a, bufB[0]); if (!sim) bufB[0] -= m; return m; }
-            public int storeBuffered(int a, boolean sim) { int m = Math.min(a, 500 - bufB[0]); if (!sim) bufB[0] += m; return m; }
-            public boolean canForceDrain() { return true; }
-            public void forceDrainWorld(int a) { worldAura[0] -= a; }
-            public void forceRestoreWorld(int a) { worldAura[0] += a; }
-            public long amount() { return bufB[0]; }
-            public long capacity() { return 500; }
-            public String unit() { return "aura"; }
-            public long getRevision() { return 1L; }
+            public int storedAura() {
+                return bufB[0];
+            }
+
+            public int maxAura() {
+                return 500;
+            }
+
+            public int drainBuffered(int a, boolean sim) {
+                int m = Math.min(a, bufB[0]);
+                if (!sim) bufB[0] -= m;
+                return m;
+            }
+
+            public int storeBuffered(int a, boolean sim) {
+                int m = Math.min(a, 500 - bufB[0]);
+                if (!sim) bufB[0] += m;
+                return m;
+            }
+
+            public boolean canForceDrain() {
+                return true;
+            }
+
+            public void forceDrainWorld(int a) {
+                worldAura[0] -= a;
+            }
+
+            public void forceRestoreWorld(int a) {
+                worldAura[0] += a;
+            }
+
+            public long amount() {
+                return bufB[0];
+            }
+
+            public long capacity() {
+                return 500;
+            }
+
+            public String unit() {
+                return "aura";
+            }
+
+            public long getRevision() {
+                return 1L;
+            }
+
             public void setChangeListener(Runnable c) {}
         };
         TransactionLog tx = new TransactionLog();
@@ -1289,21 +1390,43 @@ public class Phase3CompatAndEnvironmentTest {
     public void starlightZeroAmountConstellationStillValidatesAndBotaniaIsFixedRole() {
         var starType = com.shiver.mmceu.compat.magic.astralsorcery.StarlightResourceType.INSTANCE;
         var wrongConst = new com.shiver.mmceu.compat.magic.astralsorcery.StarlightResourceType.Handler() {
-            public int starlightStored() { return 0; }
-            public int maxStarlight() { return 2000; }
-            public String focusedConstellationKey() { return "armara"; }
+            public int starlightStored() {
+                return 0;
+            }
+
+            public int maxStarlight() {
+                return 2000;
+            }
+
+            public String focusedConstellationKey() {
+                return "armara";
+            }
+
             public void recordRequirement(int r, boolean c) {}
-            public long amount() { return 0; }
-            public long capacity() { return 2000; }
-            public String unit() { return "starlight"; }
-            public long getRevision() { return 1L; }
+
+            public long amount() {
+                return 0;
+            }
+
+            public long capacity() {
+                return 2000;
+            }
+
+            public String unit() {
+                return "starlight";
+            }
+
+            public long getRevision() {
+                return 1L;
+            }
+
             public void setChangeListener(Runnable cb) {}
         };
         // 0 starlight + discidia MUST fail on armara hatch and on empty handler list!
         assertFalse(starType.reserveInput(
                 starType.cost(0, "discidia"), 1, Collections.singletonList(wrongConst), new TransactionLog()));
-        assertFalse(starType.reserveInput(
-                starType.cost(0, "discidia"), 1, Collections.emptyList(), new TransactionLog()));
+        assertFalse(
+                starType.reserveInput(starType.cost(0, "discidia"), 1, Collections.emptyList(), new TransactionLog()));
         assertTrue(starType.reserveInput(
                 starType.cost(0, "armara"), 1, Collections.singletonList(wrongConst), new TransactionLog()));
 
@@ -1340,7 +1463,8 @@ public class Phase3CompatAndEnvironmentTest {
                 new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.RADIATION);
         radBuf.attach(emptyRad);
         radBuf.refresh();
-        MultiChunkResourceType.Cost tinyRad = CompatResourceTypes.RADIATION.cost("", 5.0E-7D, 0, 0.0D, Double.MAX_VALUE);
+        MultiChunkResourceType.Cost tinyRad =
+                CompatResourceTypes.RADIATION.cost("", 5.0E-7D, 0, 0.0D, Double.MAX_VALUE);
         var radLedger = CompatResourceTypes.RADIATION.createLedgerView();
         CompatResourceTypes.RADIATION.accumulateIntoLedger(radBuf, radLedger);
         assertEquals(0, CompatResourceTypes.RADIATION.computeMaxInputParallel(tinyRad, 4, radLedger));
@@ -1365,7 +1489,8 @@ public class Phase3CompatAndEnvironmentTest {
         ChunkRangeReader.forEachChunk(0, 0, 1, (x, z) -> twoChunk.set(x, z, 100.0D));
         twoChunk.set(0, 0, 50.0D);
         twoChunk.set(0, 1, 0.0D);
-        MultiChunkResourceType.SnapshotBuffer visBuf = new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.VIS);
+        MultiChunkResourceType.SnapshotBuffer visBuf =
+                new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.VIS);
         visBuf.attach(twoChunk);
         visBuf.ensureRange(1);
         visBuf.refresh();
@@ -1385,8 +1510,7 @@ public class Phase3CompatAndEnvironmentTest {
 
         // 3) Negative minPerChunk rejected in Cost constructor, clamped in cost()
         assertThrows(
-                IllegalArgumentException.class,
-                () -> new MultiChunkResourceType.Cost("", 10.0D, 0, -5.0D, 100.0D));
+                IllegalArgumentException.class, () -> new MultiChunkResourceType.Cost("", 10.0D, 0, -5.0D, 100.0D));
         assertEquals(0.0D, CompatResourceTypes.VIS.cost("", 10.0D, 0, -5.0D, 100.0D).minPerChunk, 0.0D);
 
         // 4) MeteorBehavior preserves persisted meteor UUID across onLoad() before first tick

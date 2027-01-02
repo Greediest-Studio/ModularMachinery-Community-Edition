@@ -17,9 +17,7 @@ import net.minecraftforge.fml.relauncher.Side;
 public final class RadiationEventHandler {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (!NCConfig.radiation_enabled_public
-                || event.side == Side.CLIENT
-                || event.phase == TickEvent.Phase.END) {
+        if (!NCConfig.radiation_enabled_public || event.side == Side.CLIENT || event.phase == TickEvent.Phase.END) {
             return;
         }
         EntityPlayer player = event.player;

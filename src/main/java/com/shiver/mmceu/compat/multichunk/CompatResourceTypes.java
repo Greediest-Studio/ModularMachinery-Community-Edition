@@ -38,25 +38,24 @@ public final class CompatResourceTypes {
                 }
             });
 
-    public static final MagicResourceType POTENTIAL_ENERGY = MagicResourceType.create(
-            MagicResourceType.Spec.builder("potential_energy")
+    public static final MagicResourceType POTENTIAL_ENERGY =
+            MagicResourceType.create(MagicResourceType.Spec.builder("potential_energy")
                     .scale(1000)
                     .mode(MagicResourceType.Mode.STORED)
                     .build());
 
-    public static final MagicResourceType DRAGON_BREATH = MagicResourceType.create(
-            MagicResourceType.Spec.builder("dragon_breath")
+    public static final MagicResourceType DRAGON_BREATH =
+            MagicResourceType.create(MagicResourceType.Spec.builder("dragon_breath")
                     .mode(MagicResourceType.Mode.STORED)
                     .variantLabeler(key -> loc("dragon.type." + key))
                     .build());
 
-    public static final MagicResourceType SEASON = MagicResourceType.create(
-            MagicResourceType.Spec.builder("season")
-                    .mode(MagicResourceType.Mode.DETECTOR)
-                    .defaultUnaffected(true)
-                    .normalizer(com.shiver.mmceu.compat.sereneseasons.SeasonName::normalize)
-                    .variantLabeler(key -> loc("season.mmceu." + key))
-                    .build());
+    public static final MagicResourceType SEASON = MagicResourceType.create(MagicResourceType.Spec.builder("season")
+            .mode(MagicResourceType.Mode.DETECTOR)
+            .defaultUnaffected(true)
+            .normalizer(com.shiver.mmceu.compat.sereneseasons.SeasonName::normalize)
+            .variantLabeler(key -> loc("season.mmceu." + key))
+            .build());
 
     private CompatResourceTypes() {}
 }

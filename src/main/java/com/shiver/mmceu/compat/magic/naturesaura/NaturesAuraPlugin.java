@@ -322,9 +322,8 @@ public final class NaturesAuraPlugin implements ICompatPlugin {
             }
             World world = context.world();
             BlockPos pos = context.pos();
-            BlockPos spot = spotObj instanceof BlockPos saved
-                    ? saved
-                    : IAuraChunk.getLowestSpot(world, pos, WORLD_RADIUS, pos);
+            BlockPos spot =
+                    spotObj instanceof BlockPos saved ? saved : IAuraChunk.getLowestSpot(world, pos, WORLD_RADIUS, pos);
             IAuraChunk.getAuraChunk(world, spot).storeAura(spot, amount);
         }
 

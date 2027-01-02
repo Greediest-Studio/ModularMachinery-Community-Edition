@@ -513,7 +513,8 @@ public class HatchDefaultsAndConfigRegressionTest {
 
         TileAspectHatch aspect = new TileAspectHatch(hatches.getById("aspect_input"));
         assertEquals(
-                10_000_000L, aspect.findStorageHandler(ResourceHandler.Gauge.class).capacity());
+                10_000_000L,
+                aspect.findStorageHandler(ResourceHandler.Gauge.class).capacity());
         assertEquals(500, aspect.addEssentia(Aspect.FIRE, 500, EnumFacing.UP));
 
         assertEquals(

@@ -1,13 +1,13 @@
 package com.shiver.mmceu.compat.magic.bloodmagic;
 
 import WayofTime.bloodmagic.entity.projectile.EntityMeteor;
+import com.shiver.mmceu.hatch.TileHatch;
 import javax.annotation.Nullable;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.world.World;
-import com.shiver.mmceu.hatch.TileHatch;
 
 public final class EntityImprovedMeteor extends EntityMeteor {
     public static final double SPAWN_Y = 260.0D;

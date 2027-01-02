@@ -113,8 +113,7 @@ public final class EnvironmentRequirementStack implements RecipeStack<Environmen
     }
 
     public static EnvironmentRequirementStack weather(Weather weather) {
-        return new EnvironmentRequirementStack(
-                Kind.WEATHER, 0, 0, null, null, null, Objects.requireNonNull(weather));
+        return new EnvironmentRequirementStack(Kind.WEATHER, 0, 0, null, null, null, Objects.requireNonNull(weather));
     }
 
     public boolean matches(Sensor sensor) {
@@ -164,12 +163,13 @@ public final class EnvironmentRequirementStack implements RecipeStack<Environmen
                 int t = Math.floorMod((int) (sensor.worldTime() % 24000L), 24000);
                 yield begin <= end ? (t >= begin && t <= end) : (t >= begin || t <= end);
             }
-            case WEATHER -> switch (weather) {
-                case SUNNY -> !sensor.isRaining() && !sensor.isThundering();
-                case RAINING -> sensor.isRaining();
-                case SNOWING -> (sensor.isRaining() || sensor.isThundering()) && sensor.canSnowAt();
-                case THUNDERING -> sensor.isThundering();
-            };
+            case WEATHER ->
+                switch (weather) {
+                    case SUNNY -> !sensor.isRaining() && !sensor.isThundering();
+                    case RAINING -> sensor.isRaining();
+                    case SNOWING -> (sensor.isRaining() || sensor.isThundering()) && sensor.canSnowAt();
+                    case THUNDERING -> sensor.isThundering();
+                };
         };
     }
 

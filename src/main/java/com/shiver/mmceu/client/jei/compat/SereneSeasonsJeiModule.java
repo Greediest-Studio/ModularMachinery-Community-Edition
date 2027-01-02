@@ -21,8 +21,8 @@ import net.minecraft.util.ResourceLocation;
 public final class SereneSeasonsJeiModule implements JeiResourceRegistry.Module {
     private static final ResourceLocation TEX_SEASON =
             new ResourceLocation(MMCEUConstants.MODID, "textures/blocks/overlay_season_detector_hatch.png");
-    private static final SlotLayout SEASON_LAYOUT = new SlotLayout(
-            18, 18, 1, 1, 0, 0, 450, count -> 1, () -> RecipeLayoutHelper.PART_INVENTORY_CELL);
+    private static final SlotLayout SEASON_LAYOUT =
+            new SlotLayout(18, 18, 1, 1, 0, 0, 450, count -> 1, () -> RecipeLayoutHelper.PART_INVENTORY_CELL);
 
     @Desugar
     public record SeasonIngredient(SeasonName season) {}
@@ -83,7 +83,8 @@ public final class SereneSeasonsJeiModule implements JeiResourceRegistry.Module 
 
         @Override
         public List<String> getTooltip(Minecraft mc, SeasonIngredient ingredient, ITooltipFlag flag) {
-            String localizedSeason = I18n.format("season.mmceu." + ingredient.season().key());
+            String localizedSeason =
+                    I18n.format("season.mmceu." + ingredient.season().key());
             return Collections.singletonList(I18n.format("jei.mmceu.season.required", localizedSeason));
         }
     }

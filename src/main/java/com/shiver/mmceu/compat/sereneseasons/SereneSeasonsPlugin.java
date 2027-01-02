@@ -1,7 +1,5 @@
 package com.shiver.mmceu.compat.sereneseasons;
 
-import static com.shiver.mmceu.compat.top.TopLang.loc;
-
 import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.api.hatch.HatchGuiSchema;
 import com.shiver.mmceu.api.hatch.HatchRole;
@@ -38,7 +36,8 @@ public final class SereneSeasonsPlugin extends MagicPlugin {
                 .resource(type)
                 .model("season_detector_hatch")
                 .guiSchema(HatchGuiSchema.none())
-                .behavior(StorageBehaviors.custom(type, () -> type.createBuffer(1L), com.shiver.mmceu.compat.magic.MagicBuffer.CODEC))
+                .behavior(StorageBehaviors.custom(
+                        type, () -> type.createBuffer(1L), com.shiver.mmceu.compat.magic.MagicBuffer.CODEC))
                 .behavior(SeasonDetector::new);
         GroupInputBehavior.addTo(spec);
         registry.register(spec.build());
@@ -77,7 +76,8 @@ public final class SereneSeasonsPlugin extends MagicPlugin {
             if (season == null) {
                 detector.detect(Collections.emptyList());
             } else {
-                detector.detect(Collections.singletonList(SeasonName.parse(season.name()).key()));
+                detector.detect(Collections.singletonList(
+                        SeasonName.parse(season.name()).key()));
             }
         }
     }

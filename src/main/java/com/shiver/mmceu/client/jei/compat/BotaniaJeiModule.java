@@ -83,7 +83,8 @@ public final class BotaniaJeiModule implements JeiResourceRegistry.Module {
         @Override
         public List<String> getTooltip(Minecraft minecraft, Mana ingredient, ITooltipFlag tooltipFlag) {
             if (ingredient.perTick()) {
-                return Collections.singletonList(I18n.format("tooltips.mmceu.mana_amount.tick", ingredient.manaAmount()));
+                return Collections.singletonList(
+                        I18n.format("tooltips.mmceu.mana_amount.tick", ingredient.manaAmount()));
             }
             return Collections.singletonList(I18n.format("tooltips.mmceu.mana_amount", ingredient.manaAmount()));
         }

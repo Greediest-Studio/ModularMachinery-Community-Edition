@@ -12,7 +12,8 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.util.ResourceLocation;
 
 public final class AbyssalCraftJeiModule implements JeiResourceRegistry.Module {
-    private static final ResourceLocation TEX_PE = new ResourceLocation("abyssalcraft", "textures/items/necronomicon.png");
+    private static final ResourceLocation TEX_PE =
+            new ResourceLocation("abyssalcraft", "textures/items/necronomicon.png");
     private static final SlotLayout PE_LAYOUT = SlotLayout.simple(16, 8, 0);
 
     @Desugar

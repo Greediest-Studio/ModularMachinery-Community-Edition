@@ -96,14 +96,17 @@ public final class HatchResourceSection implements ITopSectionProvider {
 
     private static final class DragonBreath {
         static void append(TileHatch tile, TopLineSink out) {
-            var behavior = tile.behavior(com.shiver.mmceu.compat.iceandfire.IceAndFirePlugin.DragonBreathBehavior.class);
+            var behavior =
+                    tile.behavior(com.shiver.mmceu.compat.iceandfire.IceAndFirePlugin.DragonBreathBehavior.class);
             if (behavior == null) {
                 return;
             }
-            out.line(loc(behavior.isTypeLocked()
-                    ? "top.mmceu.dragon_breath.locked.true"
-                    : "top.mmceu.dragon_breath.locked.false"));
-            out.line(loc("top.mmceu.dragon_breath.type") + " " + loc("dragon.type." + behavior.type().getName()));
+            out.line(loc(
+                    behavior.isTypeLocked()
+                            ? "top.mmceu.dragon_breath.locked.true"
+                            : "top.mmceu.dragon_breath.locked.false"));
+            out.line(loc("top.mmceu.dragon_breath.type") + " "
+                    + loc("dragon.type." + behavior.type().getName()));
             out.line(loc("top.mmceu.dragon_breath.quantity") + " " + behavior.charges());
             out.line(loc("top.mmceu.next_refresh") + " " + behavior.secondsUntilNextRefresh());
         }

@@ -48,15 +48,15 @@ public final class EnvironmentJeiAdapters {
     private EnvironmentJeiAdapters() {}
 
     static void register(JeiResourceRegistry registry) {
-        IIngredientRenderer<BiomeIngredient> biomeRenderer = JeiMagicWidgets.textureRenderer(
-                () -> TEX_BIOME,
-                ing -> {
-                    Biome biome = Biome.REGISTRY.getObject(new ResourceLocation(ing.registryName()));
-                    String display = biome != null && biome.getBiomeName() != null && !biome.getBiomeName().isEmpty()
-                            ? biome.getBiomeName()
-                            : ing.registryName();
-                    return Collections.singletonList(formatPair(I18n.format("jei.tooltip.mmceu.biome"), display));
-                });
+        IIngredientRenderer<BiomeIngredient> biomeRenderer = JeiMagicWidgets.textureRenderer(() -> TEX_BIOME, ing -> {
+            Biome biome = Biome.REGISTRY.getObject(new ResourceLocation(ing.registryName()));
+            String display = biome != null
+                            && biome.getBiomeName() != null
+                            && !biome.getBiomeName().isEmpty()
+                    ? biome.getBiomeName()
+                    : ing.registryName();
+            return Collections.singletonList(formatPair(I18n.format("jei.tooltip.mmceu.biome"), display));
+        });
         registry.register(new JeiResourceAdapter<BiomeIngredient>() {
             @Override
             public ResourceLocation resourceId() {
@@ -99,9 +99,8 @@ public final class EnvironmentJeiAdapters {
             }
         });
 
-        IIngredientRenderer<DimensionIngredient> dimRenderer = JeiMagicWidgets.textureRenderer(
-                () -> TEX_DIMENSION,
-                ing -> {
+        IIngredientRenderer<DimensionIngredient> dimRenderer =
+                JeiMagicWidgets.textureRenderer(() -> TEX_DIMENSION, ing -> {
                     String display = resolveDimensionName(ing.dimensionId());
                     return Collections.singletonList(formatPair(I18n.format("jei.tooltip.mmceu.dimension"), display));
                 });
@@ -220,8 +219,7 @@ public final class EnvironmentJeiAdapters {
         private final ItemStack clockStack = new ItemStack(Items.CLOCK);
 
         @Override
-        public void render(
-                Minecraft mc, int x, int y, @Nullable EnvironmentRequirementStack ingredient) {
+        public void render(Minecraft mc, int x, int y, @Nullable EnvironmentRequirementStack ingredient) {
             if (ingredient == null) {
                 return;
             }
@@ -244,8 +242,7 @@ public final class EnvironmentJeiAdapters {
                     mc.getTextureManager().bindTexture(TEX_RECIPES_UI);
                     int phase = ingredient.intValues.length == 0
                             ? 0
-                            : ingredient.intValues[
-                                    (int) Math.floorMod(worldTime / 30L, ingredient.intValues.length)];
+                            : ingredient.intValues[(int) Math.floorMod(worldTime / 30L, ingredient.intValues.length)];
                     int clamped = Math.max(0, Math.min(7, phase));
                     Gui.drawModalRectWithCustomSizedTexture(x, y, 106 + clamped * 16, 0, 16, 16, 256.0F, 256.0F);
                 }
@@ -275,15 +272,16 @@ public final class EnvironmentJeiAdapters {
         }
 
         @Override
-        public List<String> getTooltip(
-                Minecraft mc, EnvironmentRequirementStack ing, ITooltipFlag tooltipFlag) {
+        public List<String> getTooltip(Minecraft mc, EnvironmentRequirementStack ing, ITooltipFlag tooltipFlag) {
             List<String> lines = new ArrayList<>();
             switch (ing.kind) {
                 case ALTITUDE -> lines.add(I18n.format("tooltips.mmceu.environment.altitude", ing.begin, ing.end));
-                case TIME -> lines.add(I18n.format(
-                        "tooltips.mmceu.environment.time", formatWorldTime(ing.begin), formatWorldTime(ing.end)));
-                case WEATHER -> lines.add(I18n.format(
-                        "tooltips.mmceu.environment.weather." + ing.weather.name().toLowerCase(Locale.ROOT)));
+                case TIME ->
+                    lines.add(I18n.format(
+                            "tooltips.mmceu.environment.time", formatWorldTime(ing.begin), formatWorldTime(ing.end)));
+                case WEATHER ->
+                    lines.add(I18n.format("tooltips.mmceu.environment.weather."
+                            + ing.weather.name().toLowerCase(Locale.ROOT)));
                 case DIMENSION -> {
                     lines.add(I18n.format("tooltips.mmceu.environment.dimension"));
                     for (int dim : ing.intValues) {

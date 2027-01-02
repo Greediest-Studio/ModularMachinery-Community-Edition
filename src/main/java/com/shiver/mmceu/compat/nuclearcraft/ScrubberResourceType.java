@@ -146,7 +146,9 @@ public final class ScrubberResourceType
             if (!loaded) {
                 return 0;
             }
-            if (context != null && context.world() != null && context.pos() != null
+            if (context != null
+                    && context.world() != null
+                    && context.pos() != null
                     && !context.world().isBlockLoaded(context.pos())) {
                 return 0;
             }

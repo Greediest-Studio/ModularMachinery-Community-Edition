@@ -4,7 +4,6 @@ import com.shiver.mmceu.api.hatch.HatchGuiSchema;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.compat.magic.MagicBuffer;
-import com.shiver.mmceu.compat.magic.MagicPlugin;
 import com.shiver.mmceu.compat.magic.MagicResourceType;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.BlockHatch;
@@ -33,7 +32,8 @@ public final class AbyssalCraftPlugin implements com.shiver.mmceu.compat.ICompat
     }
 
     public static void registerTiles() {
-        BlockHatch.registerFactory(new ResourceLocation("mmceu", "potential_energy_input"), TilePotentialEnergyHatch::new);
+        BlockHatch.registerFactory(
+                new ResourceLocation("mmceu", "potential_energy_input"), TilePotentialEnergyHatch::new);
         BlockHatch.registerFactory(
                 new ResourceLocation("mmceu", "potential_energy_output"), TilePotentialEnergyHatch::new);
         GameRegistry.registerTileEntity(
@@ -55,7 +55,8 @@ public final class AbyssalCraftPlugin implements com.shiver.mmceu.compat.ICompat
                     .model(input ? "blockpotentialenergyproviderinput" : "blockpotentialenergyprovideroutput")
                     .resource(type)
                     .guiSchema(HatchGuiSchema.none())
-                    .behavior(StorageBehaviors.custom(type, () -> type.createBuffer(scaledCapacity), MagicBuffer.CODEC));
+                    .behavior(
+                            StorageBehaviors.custom(type, () -> type.createBuffer(scaledCapacity), MagicBuffer.CODEC));
             if (input) {
                 GroupInputBehavior.addTo(builder);
             }

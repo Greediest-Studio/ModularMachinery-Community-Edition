@@ -37,6 +37,7 @@ public final class MultiChunkResourceType
     private static double tol(double value) {
         return Math.min(EPSILON, Math.abs(value) * 1.0E-9D);
     }
+
     private final ResourceLocation resourceId;
 
     public enum DistributionMode {
@@ -182,8 +183,7 @@ public final class MultiChunkResourceType
      * Immutable flat-array snapshot of a multi-chunk square, safe for lock-free reads from async recipe search threads.
      */
     public static final class Snapshot {
-        public static final Snapshot EMPTY =
-                new Snapshot(null, 0, 0, -1, new String[0], new boolean[0], new double[0]);
+        public static final Snapshot EMPTY = new Snapshot(null, 0, 0, -1, new String[0], new boolean[0], new double[0]);
 
         @Nullable
         public final Object worldKey;
@@ -806,9 +806,8 @@ public final class MultiChunkResourceType
             buffer.ensureRange(cost.chunkRange);
             Object sharedKey = new SharedWorldKey(this, backend.worldKey());
             PendingWorldTransfer pending = tx.findShared(sharedKey, PendingWorldTransfer.class);
-            double capacity = output
-                    ? liveOutputRoom(backend, cost, pending)
-                    : liveInputAvailable(backend, cost, pending);
+            double capacity =
+                    output ? liveOutputRoom(backend, cost, pending) : liveInputAvailable(backend, cost, pending);
             if (capacity + tol(total) >= total) {
                 if (pending == null) {
                     pending = new PendingWorldTransfer(sharedKey);
@@ -993,9 +992,8 @@ public final class MultiChunkResourceType
                         }
                         double nextLevel = groupEnd < active.size() ? Math.min(active.get(groupEnd).value, cap) : cap;
                         double diff = nextLevel - minVal;
-                        double targetPerChunk = diff > 0.0D
-                                ? Math.min(diff, remaining / groupEnd)
-                                : (remaining / groupEnd);
+                        double targetPerChunk =
+                                diff > 0.0D ? Math.min(diff, remaining / groupEnd) : (remaining / groupEnd);
                         if (targetPerChunk <= 0.0D) {
                             break;
                         }
@@ -1163,9 +1161,7 @@ public final class MultiChunkResourceType
                 }
                 double nextLevel = groupEnd < active.size() ? Math.min(active.get(groupEnd).value, cap) : cap;
                 double diff = nextLevel - minVal;
-                double targetPerChunk = diff > 0.0D
-                        ? Math.min(diff, remaining / groupEnd)
-                        : (remaining / groupEnd);
+                double targetPerChunk = diff > 0.0D ? Math.min(diff, remaining / groupEnd) : (remaining / groupEnd);
                 if (targetPerChunk <= 0.0D) {
                     break;
                 }
@@ -1302,11 +1298,7 @@ public final class MultiChunkResourceType
     @Override
     public Cost readStack(ByteBuf buf) {
         return new Cost(
-                PacketBufUtil.readUtf8(buf),
-                buf.readDouble(),
-                buf.readInt(),
-                buf.readDouble(),
-                buf.readDouble());
+                PacketBufUtil.readUtf8(buf), buf.readDouble(), buf.readInt(), buf.readDouble(), buf.readDouble());
     }
 
     @Override
@@ -1334,9 +1326,7 @@ public final class MultiChunkResourceType
                     continue;
                 }
                 String key = snap.variants[vi];
-                String label = key.isEmpty()
-                        ? resourceLabel
-                        : resourceLabel + " (" + variantLabeler.apply(key) + ")";
+                String label = key.isEmpty() ? resourceLabel : resourceLabel + " (" + variantLabeler.apply(key) + ")";
                 String formatted = BigDecimal.valueOf(Math.round(totals[vi] * 100.0D) / 100.0D)
                         .stripTrailingZeros()
                         .toPlainString();

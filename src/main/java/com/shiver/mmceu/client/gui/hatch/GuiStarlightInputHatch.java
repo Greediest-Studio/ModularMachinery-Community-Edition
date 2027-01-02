@@ -70,8 +70,7 @@ public final class GuiStarlightInputHatch extends GuiContainerBase<HatchContaine
             Tuple<Double, Double> uv = sprite.getUVOffset(ClientScheduler.getClientTick());
             double u = uv.key;
             double v = uv.value;
-            drawTexturedQuad(
-                    x, y, fillWidth, height, u, v, u + sprite.getULength() * ratio, v + sprite.getVLength());
+            drawTexturedQuad(x, y, fillWidth, height, u, v, u + sprite.getULength() * ratio, v + sprite.getVLength());
         }
 
         if (required > stored) {
@@ -111,8 +110,7 @@ public final class GuiStarlightInputHatch extends GuiContainerBase<HatchContaine
 
         if (constellationName != null && !constellationName.isEmpty()) {
             IConstellation constellation = ConstellationRegistry.getConstellationByName(constellationName);
-            if (constellation != null
-                    && ResearchManager.clientProgress.hasConstellationDiscovered(constellation)) {
+            if (constellation != null && ResearchManager.clientProgress.hasConstellationDiscovered(constellation)) {
                 starRandom.setSeed(0x61FF25A5B7C24109L);
                 RenderConstellation.renderConstellationIntoGUI(
                         constellation,

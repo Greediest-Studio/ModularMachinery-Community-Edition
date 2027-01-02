@@ -113,7 +113,9 @@ public final class ThaumcraftJeiModule implements JeiResourceRegistry.Module {
                 ing -> Arrays.asList(
                         EnvironmentJeiAdapters.formatPair(
                                 I18n.format("jei.tooltip.mmceu.vis"),
-                                BigDecimal.valueOf(ing.amount()).stripTrailingZeros().toPlainString()),
+                                BigDecimal.valueOf(ing.amount())
+                                        .stripTrailingZeros()
+                                        .toPlainString()),
                         EnvironmentJeiAdapters.formatPair(
                                 I18n.format("jei.tooltip.mmceu.chunk_range"), Integer.toString(ing.chunkRange()))));
         registry.register(new JeiResourceAdapter<VisIngredient>() {
@@ -163,7 +165,9 @@ public final class ThaumcraftJeiModule implements JeiResourceRegistry.Module {
                 ing -> Arrays.asList(
                         TextFormatting.DARK_PURPLE + I18n.format("jei.tooltip.mmceu.flux") + " "
                                 + TextFormatting.GRAY + ": " + TextFormatting.DARK_PURPLE
-                                + BigDecimal.valueOf(ing.amount()).stripTrailingZeros().toPlainString(),
+                                + BigDecimal.valueOf(ing.amount())
+                                        .stripTrailingZeros()
+                                        .toPlainString(),
                         TextFormatting.DARK_PURPLE + I18n.format("jei.tooltip.mmceu.chunk_range") + " "
                                 + TextFormatting.GRAY + ": " + TextFormatting.DARK_PURPLE + ing.chunkRange()));
         registry.register(new JeiResourceAdapter<FluxIngredient>() {
@@ -248,8 +252,7 @@ public final class ThaumcraftJeiModule implements JeiResourceRegistry.Module {
             if (ingredient.getAspects().length > 0 && ingredient.getAspects()[0] != null) {
                 Aspect aspect = ingredient.getAspects()[0];
                 return Arrays.asList(
-                        TextFormatting.AQUA + aspect.getName(),
-                        TextFormatting.GRAY + aspect.getLocalizedDescription());
+                        TextFormatting.AQUA + aspect.getName(), TextFormatting.GRAY + aspect.getLocalizedDescription());
             }
             return Collections.emptyList();
         }

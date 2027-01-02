@@ -191,11 +191,7 @@ public class MagicPrimer {
     @ZenMethod
     public static RecipePrimer addMeteorOutput(RecipePrimer primer, String catalystItemName) {
         return primer.appendRequirement(
-                MeteorResourceType.INSTANCE,
-                OUTPUT,
-                MeteorResourceType.INSTANCE.cost(catalystItemName),
-                false,
-                true);
+                MeteorResourceType.INSTANCE, OUTPUT, MeteorResourceType.INSTANCE.cost(catalystItemName), false, true);
     }
 
     @ZenMethod
@@ -449,7 +445,11 @@ public class MagicPrimer {
                 CompatResourceTypes.VIS,
                 INPUT,
                 CompatResourceTypes.VIS.cost(
-                        "", (double) amount, chunkRange, (double) minPerChunk, CompatResourceTypes.THAUMCRAFT_CHUNK_CAP),
+                        "",
+                        (double) amount,
+                        chunkRange,
+                        (double) minPerChunk,
+                        CompatResourceTypes.THAUMCRAFT_CHUNK_CAP),
                 false,
                 false);
     }
@@ -490,7 +490,11 @@ public class MagicPrimer {
                 CompatResourceTypes.FLUX,
                 INPUT,
                 CompatResourceTypes.FLUX.cost(
-                        "", (double) amount, chunkRange, (double) minPerChunk, CompatResourceTypes.THAUMCRAFT_CHUNK_CAP),
+                        "",
+                        (double) amount,
+                        chunkRange,
+                        (double) minPerChunk,
+                        CompatResourceTypes.THAUMCRAFT_CHUNK_CAP),
                 false,
                 false);
     }

@@ -19,8 +19,7 @@ import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import net.minecraft.util.ResourceLocation;
 
-public final class AuraResourceType
-        implements ResourceType<String, AuraResourceType.Cost, AuraResourceType.Handler> {
+public final class AuraResourceType implements ResourceType<String, AuraResourceType.Cost, AuraResourceType.Handler> {
     public static final String KEY = "aura";
     public static final AuraResourceType INSTANCE = new AuraResourceType();
     private static final ResourceLocation ID = new ResourceLocation(MMCEUConstants.MODID, "aura");

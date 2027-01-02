@@ -26,7 +26,6 @@ import com.shiver.mmceu.hatch.TileHatch;
 import com.shiver.mmceu.hatch.TileHatchStatic;
 import com.shiver.mmceu.hatch.TileHatchTickable;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
-import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
 import com.shiver.mmceu.loader.RecipeDefinitionIR;
 import com.shiver.mmceu.machine.component.ModifierLedger;
 import com.shiver.mmceu.recipe.*;
@@ -34,14 +33,8 @@ import java.nio.file.*;
 import java.util.*;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.profiler.Profiler;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraft.world.WorldProviderSurface;
-import net.minecraft.world.chunk.IChunkProvider;
-import net.minecraft.world.storage.WorldInfo;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import thaumcraft.api.aspects.Aspect;
@@ -164,9 +157,13 @@ public class MagicCompatPluginsTest {
                 assertSame(type, isolated.getById(name));
                 assertNotNull(type.topFormatter());
                 if ("starlight".equals(id)) {
-                    assertTrue(hatches.getById("starlight_input_basic").resources().contains(type));
-                    assertTrue(hatches.getById("starlight_input_trait").resources().contains(type));
-                    assertTrue(hatches.getById("starlight_input_brilliant").resources().contains(type));
+                    assertTrue(
+                            hatches.getById("starlight_input_basic").resources().contains(type));
+                    assertTrue(
+                            hatches.getById("starlight_input_trait").resources().contains(type));
+                    assertTrue(hatches.getById("starlight_input_brilliant")
+                            .resources()
+                            .contains(type));
                 } else if ("meteor".equals(id)) {
                     assertTrue(hatches.getById("meteor_output").resources().contains(type));
                 } else {
@@ -200,12 +197,10 @@ public class MagicCompatPluginsTest {
                 chain.appendHatch(hatch, context, lines::add);
                 assertEquals(java.util.Collections.singletonList("{*tc.aspect.ignis*} ×5"), lines);
             } else if (spec.resource() == AuraResourceType.INSTANCE) {
-                assertEquals(
-                        Collections.singletonList("{*jei.mmceu.aura*} 0/" + NaturesAuraPlugin.MAX_AURA), lines);
+                assertEquals(Collections.singletonList("{*jei.mmceu.aura*} 0/" + NaturesAuraPlugin.MAX_AURA), lines);
             } else if (spec.resource() == StarlightResourceType.INSTANCE) {
                 var handler = hatch.findStorageHandler(StarlightResourceType.Handler.class);
-                assertEquals(
-                        Collections.singletonList("{*jei.mmceu.starlight*} 0/" + handler.maxStarlight()), lines);
+                assertEquals(Collections.singletonList("{*jei.mmceu.starlight*} 0/" + handler.maxStarlight()), lines);
             } else if (spec.resource() == MeteorResourceType.INSTANCE
                     || spec.resource() instanceof MultiChunkResourceType) {
                 assertFalse(spec.id().toString(), lines.isEmpty());
@@ -214,9 +209,7 @@ public class MagicCompatPluginsTest {
                 MagicResourceType type = (MagicResourceType) spec.resource();
                 String label = "{*jei.mmceu." + type.id().getPath() + "*} ";
                 var buffer = hatch.findStorageHandler(MagicBuffer.class);
-                assertEquals(
-                        java.util.Collections.singletonList(label + "0/" + type.format(buffer.capacity())),
-                        lines);
+                assertEquals(java.util.Collections.singletonList(label + "0/" + type.format(buffer.capacity())), lines);
                 lines.clear();
                 if ("life_essence".equals(type.id().getPath())) {
                     assertEquals(0L, buffer.capacity());
@@ -360,8 +353,10 @@ public class MagicCompatPluginsTest {
                 return a;
             }
         };
-        MultiChunkResourceType.SnapshotBuffer willIn = new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.WILL);
-        MultiChunkResourceType.SnapshotBuffer willOut = new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.WILL);
+        MultiChunkResourceType.SnapshotBuffer willIn =
+                new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.WILL);
+        MultiChunkResourceType.SnapshotBuffer willOut =
+                new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.WILL);
         willIn.attach(willBackend);
         willOut.attach(willBackend);
         willIn.refresh();
@@ -592,7 +587,8 @@ public class MagicCompatPluginsTest {
         assertEquals(5, aura.computeMaxInputParallel(aura.cost(200, true), 5, ledger));
 
         // Non-force rejects > buffered
-        assertFalse(aura.reserveInput(aura.cost(500, false), 1, Collections.singletonList(handler), new TransactionLog()));
+        assertFalse(
+                aura.reserveInput(aura.cost(500, false), 1, Collections.singletonList(handler), new TransactionLog()));
         // Force drains buffer + world remainder, and rolls back both on downstream failure
         TransactionLog tx = new TransactionLog();
         assertTrue(aura.reserveInput(aura.cost(500, true), 1, Collections.singletonList(handler), tx));
