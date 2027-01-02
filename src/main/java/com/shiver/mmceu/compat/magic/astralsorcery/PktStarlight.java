@@ -50,15 +50,10 @@ public final class PktStarlight implements IMessage, IMessageHandler<PktStarligh
                     return;
                 }
                 if (mc.world.getTileEntity(msg.pos) instanceof TileHatch hatch) {
-                    AstralSorceryPlugin.Sky sky = hatch.behavior(AstralSorceryPlugin.Sky.class);
-                    if (sky != null && !sky.buffer.type.detector) {
-                        long delta = msg.amount - sky.buffer.amount();
-                        if (delta > 0) {
-                            sky.buffer.fill("", delta, false);
-                        }
-                        if (delta < 0) {
-                            sky.buffer.drain("", -delta, false);
-                        }
+                    AstralSorceryPlugin.StarlightBehavior behavior =
+                            hatch.behavior(AstralSorceryPlugin.StarlightBehavior.class);
+                    if (behavior != null) {
+                        behavior.setClientStarlight((int) Math.min(Integer.MAX_VALUE, msg.amount));
                     }
                 }
             });

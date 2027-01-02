@@ -78,9 +78,10 @@ public class CompatPluginManagerTest {
         assertEquals(manager.failures().toString(), 2, manager.failures().size());
         assertEquals(2, manager.active().size());
         assertNull(hatches.getById("mmceu:partial"));
-        assertEquals(4, resources.size());
+        assertEquals(8, resources.size());
         assertNotNull(resources.getById(new ResourceLocation("mmceu:gas")));
-        assertEquals(92, hatches.size());
+        assertNotNull(resources.getById(new ResourceLocation("mmceu:laser")));
+        assertEquals(98, hatches.size());
         assertNotNull(hatches.getById("mmceu:muffler_hatch_me"));
         assertNull(hatches.getById("mmceu:gas_input_normal"));
         assertTrue(hatches.getById("mmceu:fluid_input_vacuum")
@@ -104,12 +105,12 @@ public class CompatPluginManagerTest {
             assertTrue(manager.failures().toString(), manager.failures().isEmpty());
             assertEquals(1, manager.active().size());
             assertTrue(manager.active().containsKey(mod));
-            assertEquals(mod.equals("mekanism") ? 83 : 90, hatches.size());
+            assertEquals(mod.equals("mekanism") ? 89 : 95, hatches.size());
             assertEquals(mod.equals("appliedenergistics2"), hatches.getById("mmceu:muffler_hatch_me") != null);
             assertNull(hatches.getById("mmceu:me_gas_input"));
             assertNull(hatches.getById("mmceu:me_gas_output"));
             assertSame(BuiltinResources.ITEM, types.getByOrdinal(0));
-            assertEquals(mod.equals("mekanism") ? 4 : 3, types.size());
+            assertEquals(mod.equals("mekanism") ? 8 : 6, types.size());
         }
     }
 

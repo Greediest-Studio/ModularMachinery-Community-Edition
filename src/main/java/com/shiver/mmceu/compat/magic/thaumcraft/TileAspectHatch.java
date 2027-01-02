@@ -4,32 +4,24 @@ import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.api.resource.ResourceHandler;
+import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.TileHatchTickable;
 import javax.annotation.Nullable;
 import net.minecraft.block.state.IBlockState;
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import thaumcraft.api.aspects.Aspect;
 import thaumcraft.api.aspects.AspectList;
 import thaumcraft.api.aspects.IAspectContainer;
 import thaumcraft.api.aspects.IEssentiaTransport;
+import thaumcraft.api.aura.AuraHelper;
 
 public final class TileAspectHatch extends TileHatchTickable implements IAspectContainer, IEssentiaTransport {
-    private Aspect aspectFilter;
-    private boolean blocked;
+    public static final int GUGU_SUCTION = 128;
 
-    public boolean isBlocked() {
-        return blocked;
-    }
+    @Nullable
+    private Aspect currentSuction;
 
-    public void attachBrace() {
-        blocked = true;
-        notifyContentChanged(ResourceMask.CONTROL);
-    }
-
-    private int labelFacing = -1;
-    private String lastSyncedPrimary = "";
-    private int lastSyncedAmount;
+    private int existTime;
 
     public TileAspectHatch() {}
 
@@ -37,9 +29,133 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
         super(spec);
     }
 
+    public boolean isOutput() {
+        return ioRole() == HatchRole.OUTPUT;
+    }
+
     @Nullable
     public AspectList aspectList() {
         return findStorageHandler(AspectList.class);
+    }
+
+    @Nullable
+    public ThaumcraftPlugin.Tank tank() {
+        return findStorageHandler(ThaumcraftPlugin.Tank.class);
+    }
+
+    public int capacity() {
+        ResourceHandler.Gauge gauge = findStorageHandler(ResourceHandler.Gauge.class);
+        return gauge != null
+                ? (int) Math.min(Integer.MAX_VALUE, Math.max(1L, gauge.capacity()))
+                : ThaumcraftPlugin.defaultOutputCapacity();
+    }
+
+    public int room() {
+        AspectList tank = aspectList();
+        return tank == null ? 0 : Math.max(0, capacity() - tank.visSize());
+    }
+
+    public void tickEssentia() {
+        if (world == null || world.isRemote || pos == null) {
+            return;
+        }
+        existTime++;
+        if (isOutput()) {
+            String action = MMCEUConfig.current.hatches.aspectOutputFullAction;
+            if (!"halt".equals(action) && !"spill_all".equals(action)) {
+                AspectList list = aspectList();
+                if (list != null && list.visSize() > capacity()) {
+                    spillRandom();
+                }
+            }
+            return;
+        }
+        if (existTime % 5 == 0 && room() > 0) {
+            fillFromNeighbors();
+        }
+    }
+
+    private void fillFromNeighbors() {
+        AspectList list = aspectList();
+        if (list == null || room() <= 0) {
+            return;
+        }
+        for (EnumFacing face : EnumFacing.VALUES) {
+            if (room() <= 0) {
+                return;
+            }
+            if (!(neighbor(face) instanceof IEssentiaTransport transport)) {
+                continue;
+            }
+            EnumFacing opp = face.getOpposite();
+            if (!transport.isConnectable(opp)
+                    || transport.getEssentiaAmount(opp) <= 0
+                    || transport.getSuctionAmount(opp) >= GUGU_SUCTION
+                    || GUGU_SUCTION < transport.getMinimumSuction()) {
+                continue;
+            }
+            Aspect target = currentSuction != null ? currentSuction : transport.getEssentiaType(opp);
+            if (target == null) {
+                continue;
+            }
+            int taken = transport.takeEssentia(target, 1, opp);
+            if (taken > 0) {
+                addToContainer(target, taken);
+            }
+        }
+    }
+
+    public void spillRandom() {
+        AspectList list = aspectList();
+        if (list == null || list.size() == 0) {
+            return;
+        }
+        Aspect[] all = list.getAspects();
+        if (all.length == 0) {
+            return;
+        }
+        int idx = world != null ? world.rand.nextInt(all.length) : 0;
+        Aspect chosen = all[idx];
+        if (chosen == null || list.getAmount(chosen) <= 0) {
+            return;
+        }
+        list.reduce(chosen, 1);
+        if (world != null && !world.isRemote && pos != null) {
+            AuraHelper.polluteAura(world, pos, chosen == Aspect.FLUX ? 1.0F : 0.25F, true);
+        }
+        syncUpdate();
+    }
+
+    public void spillAll() {
+        AspectList list = aspectList();
+        if (list == null || list.visSize() <= 0) {
+            return;
+        }
+        int total = list.visSize();
+        int flux = list.getAmount(Aspect.FLUX);
+        if (world != null && !world.isRemote && pos != null) {
+            AuraHelper.polluteAura(world, pos, total * 0.25F, true);
+            if (flux > 0) {
+                AuraHelper.polluteAura(world, pos, flux * 0.75F, false);
+            }
+        }
+        list.aspects.clear();
+        notifyContentChanged(ResourceMask.CUSTOM);
+        syncUpdate();
+    }
+
+    void polluteOverflow(Aspect aspect, int overflow) {
+        if (overflow > 0 && world != null && !world.isRemote && pos != null) {
+            AuraHelper.polluteAura(world, pos, overflow * (aspect == Aspect.FLUX ? 1.0F : 0.25F), true);
+        }
+    }
+
+    private void syncUpdate() {
+        markDirty();
+        if (world != null && !world.isRemote && pos != null) {
+            IBlockState state = world.getBlockState(pos);
+            world.notifyBlockUpdate(pos, state, state, 3);
+        }
     }
 
     @Override
@@ -55,16 +171,10 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
             return;
         }
         AspectList next = new AspectList();
-        int room = capacity();
         if (contents != null) {
             for (Aspect aspect : contents.getAspects()) {
-                if (aspect == null || room == 0) {
-                    continue;
-                }
-                int n = Math.min(room, contents.getAmount(aspect));
-                if (n > 0) {
-                    next.add(aspect, n);
-                    room -= n;
+                if (aspect != null && contents.getAmount(aspect) > 0) {
+                    next.add(aspect, contents.getAmount(aspect));
                 }
             }
         }
@@ -74,79 +184,54 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
         tank.aspects.clear();
         tank.aspects.putAll(next.aspects);
         notifyContentChanged(ResourceMask.CUSTOM);
-    }
-
-    @Override
-    public boolean isConnectable(EnumFacing side) {
-        return true;
-    }
-
-    @Override
-    public boolean canInputFrom(EnumFacing side) {
-        return ioRole() != HatchRole.OUTPUT;
-    }
-
-    @Override
-    public boolean canOutputTo(EnumFacing side) {
-        return ioRole() != HatchRole.INPUT;
-    }
-
-    @Override
-    public void setSuction(Aspect aspect, int amount) {}
-
-    @Override
-    public Aspect getSuctionType(EnumFacing side) {
-        return aspectFilter != null ? aspectFilter : getEssentiaType(side);
-    }
-
-    @Override
-    public int getMinimumSuction() {
-        return 0;
-    }
-
-    @Override
-    public int getSuctionAmount(EnumFacing side) {
-        return canInputFrom(side) && room() > 0 ? (aspectFilter == null ? 32 : 64) : 0;
-    }
-
-    private int capacity() {
-        ResourceHandler.Gauge gauge = findStorageHandler(ResourceHandler.Gauge.class);
-        return gauge != null
-                ? (int) Math.min(Integer.MAX_VALUE, Math.max(1L, gauge.capacity()))
-                : ThaumcraftPlugin.defaultCapacity();
-    }
-
-    public int room() {
-        AspectList tank = aspectList();
-        return tank == null ? 0 : Math.max(0, capacity() - tank.visSize());
+        syncUpdate();
     }
 
     @Override
     public boolean doesContainerAccept(Aspect aspect) {
-        return aspect != null && (aspectFilter == null || aspectFilter == aspect) && canInputFrom(null) && room() > 0;
+        return aspect != null && !isOutput() && room() > 0;
     }
 
     @Override
     public int addToContainer(Aspect aspect, int amount) {
-        return Math.max(0, amount) - addEssentia(aspect, amount, null);
+        if (amount <= 0 || aspect == null || isOutput()) {
+            return Math.max(0, amount);
+        }
+        int added = Math.min(amount, room());
+        if (added > 0) {
+            aspectList().add(aspect, added);
+            syncUpdate();
+        }
+        return amount - added;
     }
 
     @Override
-    public int addEssentia(Aspect aspect, int amount, EnumFacing side) {
-        if (amount <= 0 || !doesContainerAccept(aspect)) {
-            return 0;
+    public boolean takeFromContainer(Aspect aspect, int amount) {
+        if (!isOutput() || aspect == null || amount <= 0 || !doesContainerContainAmount(aspect, amount)) {
+            return false;
         }
-        int moved = Math.min(amount, room());
-        if (moved > 0) {
-            aspectList().add(aspect, moved);
+        boolean ok = aspectList().reduce(aspect, amount);
+        if (ok) {
+            syncUpdate();
         }
-        return moved;
+        return ok;
     }
 
     @Override
-    public int containerContains(Aspect aspect) {
+    public boolean takeFromContainer(AspectList request) {
+        if (!isOutput() || request == null || !doesContainerContain(request)) {
+            return false;
+        }
         AspectList tank = aspectList();
-        return tank == null || aspect == null ? 0 : tank.getAmount(aspect);
+        batchChanges(() -> {
+            for (Aspect aspect : request.getAspects()) {
+                if (aspect != null && request.getAmount(aspect) > 0) {
+                    tank.reduce(aspect, request.getAmount(aspect));
+                }
+            }
+        });
+        syncUpdate();
+        return true;
     }
 
     @Override
@@ -168,106 +253,80 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
     }
 
     @Override
-    public boolean takeFromContainer(Aspect aspect, int amount) {
-        return canOutputTo(null)
-                && amount > 0
-                && doesContainerContainAmount(aspect, amount)
-                && aspectList().reduce(aspect, amount);
+    public int containerContains(Aspect aspect) {
+        AspectList tank = aspectList();
+        return tank == null || aspect == null ? 0 : tank.getAmount(aspect);
     }
 
     @Override
-    public boolean takeFromContainer(AspectList request) {
-        if (!canOutputTo(null) || !doesContainerContain(request)) {
-            return false;
-        }
-        AspectList tank = aspectList();
-        batchChanges(() -> {
-            for (Aspect aspect : request.getAspects()) {
-                if (aspect != null && request.getAmount(aspect) > 0) {
-                    tank.reduce(aspect, request.getAmount(aspect));
-                }
-            }
-        });
+    public boolean isConnectable(EnumFacing face) {
         return true;
     }
 
     @Override
-    public int takeEssentia(Aspect aspect, int amount, EnumFacing side) {
-        if (amount <= 0 || !canOutputTo(side)) {
-            return 0;
-        }
-        int moved = Math.min(amount, containerContains(aspect));
-        return moved > 0 && aspectList().reduce(aspect, moved) ? moved : 0;
+    public boolean canInputFrom(EnumFacing face) {
+        return !isOutput();
     }
 
     @Override
-    public Aspect getEssentiaType(EnumFacing side) {
+    public boolean canOutputTo(EnumFacing face) {
+        return isOutput();
+    }
+
+    @Override
+    public void setSuction(Aspect aspect, int amount) {
+        if (!isOutput()) {
+            currentSuction = aspect;
+        }
+    }
+
+    @Override
+    @Nullable
+    public Aspect getSuctionType(EnumFacing face) {
+        return isOutput() ? null : currentSuction;
+    }
+
+    @Override
+    public int getSuctionAmount(EnumFacing face) {
+        return !isOutput() && room() > 0 ? GUGU_SUCTION : 0;
+    }
+
+    @Override
+    public int getMinimumSuction() {
+        return 0;
+    }
+
+    @Override
+    public int takeEssentia(Aspect aspect, int amount, EnumFacing face) {
+        if (amount <= 0 || !canOutputTo(face)) {
+            return 0;
+        }
+        int moved = Math.min(amount, containerContains(aspect));
+        return moved > 0 && takeFromContainer(aspect, moved) ? moved : 0;
+    }
+
+    @Override
+    public int addEssentia(Aspect aspect, int amount, EnumFacing face) {
+        if (amount <= 0 || !canInputFrom(face)) {
+            return 0;
+        }
+        return amount - addToContainer(aspect, amount);
+    }
+
+    @Override
+    @Nullable
+    public Aspect getEssentiaType(EnumFacing face) {
         AspectList tank = aspectList();
         if (tank == null || tank.size() == 0) {
             return null;
         }
-        Aspect[] sorted = tank.getAspectsSortedByAmount();
-        return sorted.length == 0 || containerContains(sorted[0]) <= 0 ? null : sorted[0];
+        Aspect[] aspects = tank.getAspectsSortedByAmount();
+        return aspects.length == 0 || containerContains(aspects[0]) <= 0 ? null : aspects[0];
     }
 
     @Override
-    public int getEssentiaAmount(EnumFacing side) {
-        return containerContains(getEssentiaType(side));
-    }
-
-    public boolean hasLabel() {
-        return aspectFilter != null;
-    }
-
-    public boolean isLabelFace(@Nullable EnumFacing side) {
-        return side != null && side.getIndex() == labelFacing;
-    }
-
-    public void setLabel(@Nullable Aspect aspect, EnumFacing side) {
-        if (!side.getAxis().isHorizontal()) {
-            return;
-        }
-        aspectFilter = aspect;
-        labelFacing = aspect == null ? -1 : side.getIndex();
-        notifyContentChanged(ResourceMask.CONTROL);
-    }
-
-    @Override
-    public NBTTagCompound writeToNBT(NBTTagCompound tag) {
-        super.writeToNBT(tag);
-        tag.setBoolean("blocked", blocked);
-        tag.setString("aspectFilter", aspectFilter == null ? "" : aspectFilter.getTag());
-        tag.setInteger("labelFacing", labelFacing);
-        return tag;
-    }
-
-    @Override
-    public void readFromNBT(NBTTagCompound tag) {
-        super.readFromNBT(tag);
-        blocked = tag.getBoolean("blocked");
-        int face = tag.getInteger("labelFacing");
-        aspectFilter = face >= 2 && face < 6 ? Aspect.getAspect(tag.getString("aspectFilter")) : null;
-        labelFacing = aspectFilter == null ? -1 : face;
-    }
-
-    @Override
-    public void notifyContentChanged(int mask) {
-        super.notifyContentChanged(mask);
-        if (world == null || world.isRemote || pos == null) {
-            return;
-        }
-        AspectList tank = aspectList();
-        if (tank == null) {
-            return;
-        }
-        Aspect primary = getEssentiaType(null);
-        String current = primary == null ? "" : primary.getTag();
-        int amount = tank.visSize();
-        if ((mask & ResourceMask.CONTROL) != 0 || !current.equals(lastSyncedPrimary) || amount != lastSyncedAmount) {
-            lastSyncedAmount = amount;
-            lastSyncedPrimary = current;
-            IBlockState state = world.getBlockState(pos);
-            world.notifyBlockUpdate(pos, state, state, 2);
-        }
+    public int getEssentiaAmount(EnumFacing face) {
+        Aspect primary = getEssentiaType(face);
+        return primary == null ? 0 : containerContains(primary);
     }
 }

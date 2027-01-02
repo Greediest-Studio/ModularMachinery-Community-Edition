@@ -14,6 +14,7 @@ import com.shiver.mmceu.client.renderer.HatchModelMapper;
 import com.shiver.mmceu.compat.CompatPluginManager;
 import com.shiver.mmceu.compat.magic.MagicBuffer;
 import com.shiver.mmceu.compat.magic.astralsorcery.AstralSorceryPlugin;
+import com.shiver.mmceu.compat.magic.astralsorcery.StarlightResourceType;
 import com.shiver.mmceu.compat.magic.bloodmagic.BloodMagicPlugin;
 import com.shiver.mmceu.compat.magic.botania.BotaniaPlugin;
 import com.shiver.mmceu.compat.magic.thaumcraft.ThaumcraftPlugin;
@@ -22,6 +23,8 @@ import com.shiver.mmceu.compat.magic.thaumicaugmentation.ThaumicAugmentationPlug
 import com.shiver.mmceu.compat.mekanism.FlatGasStorage;
 import com.shiver.mmceu.compat.mekanism.GasRequirementStack;
 import com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin;
+import com.shiver.mmceu.compat.multichunk.CompatResourceTypes;
+import com.shiver.mmceu.compat.multichunk.MultiChunkHatchBehavior;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.LegacyBlockAliases;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
@@ -90,7 +93,7 @@ public class HatchDefaultsAndConfigRegressionTest {
     public void builtinHatchTiersAndDefaultValuesMatchOriginalBaseline() {
         HatchRegistry registry = new HatchRegistry();
         BuiltinHatches.registerAll(registry);
-        assertEquals(83, registry.size());
+        assertEquals(88, registry.size());
 
         HatchTier[] itemTiers = {
             HatchTier.TINY,
@@ -238,12 +241,19 @@ public class HatchDefaultsAndConfigRegressionTest {
             custom.hatches.parallelUltimate = 2048;
             custom.hatches.upgradeUltimate = 15;
             custom.hatches.aspectCapacity = 777;
+            custom.hatches.aspectOutputMaxStorage = 777;
+            custom.hatches.aspectOutputFullAction = "halt";
             custom.hatches.manaCapacity = 250000;
             custom.hatches.impetusCapacity = 3333;
             custom.hatches.starlightCapacity = 44444;
             custom.hatches.willCapacity = 55555;
             custom.hatches.lifeEssenceOrbCacheDivisor = 5;
             custom.hatches.lifeEssenceCapacityOverride = 88888;
+            custom.hatches.laserCapacity = 999999L;
+            custom.hatches.potentialEnergyCapacity = 750000;
+            custom.hatches.dragonBreathCapacity = 35;
+            custom.hatches.multiChunkMinIntervalMs = 250;
+            custom.hatches.multiChunkMaxIntervalMs = 15000;
             custom.hatches.meFluidBusCapacity = 64000;
             custom.hatches.meFluidBusDefaultTarget = 4000;
             custom.hatches.meGasBusCapacity = 48000;
@@ -268,12 +278,19 @@ public class HatchDefaultsAndConfigRegressionTest {
             assertEquals(2048, reloaded.hatches.parallelUltimate);
             assertEquals(15, reloaded.hatches.upgradeUltimate);
             assertEquals(777, reloaded.hatches.aspectCapacity);
+            assertEquals(777, reloaded.hatches.aspectOutputMaxStorage);
+            assertEquals("halt", reloaded.hatches.aspectOutputFullAction);
             assertEquals(250000, reloaded.hatches.manaCapacity);
             assertEquals(3333, reloaded.hatches.impetusCapacity);
             assertEquals(44444, reloaded.hatches.starlightCapacity);
             assertEquals(55555, reloaded.hatches.willCapacity);
             assertEquals(5, reloaded.hatches.lifeEssenceOrbCacheDivisor);
             assertEquals(88888, reloaded.hatches.lifeEssenceCapacityOverride);
+            assertEquals(999999L, reloaded.hatches.laserCapacity);
+            assertEquals(750000, reloaded.hatches.potentialEnergyCapacity);
+            assertEquals(35, reloaded.hatches.dragonBreathCapacity);
+            assertEquals(250, reloaded.hatches.multiChunkMinIntervalMs);
+            assertEquals(15000, reloaded.hatches.multiChunkMaxIntervalMs);
             assertEquals(64000, reloaded.hatches.meFluidBusCapacity);
             assertEquals(4000, reloaded.hatches.meFluidBusDefaultTarget);
             assertEquals(48000, reloaded.hatches.meGasBusCapacity);
@@ -357,15 +374,26 @@ public class HatchDefaultsAndConfigRegressionTest {
                             .findStorageHandler(MagicBuffer.class)
                             .capacity());
             assertEquals(
-                    10000L * 1_000_000L,
-                    createTile(hatches.getById("starlight_input"))
-                            .findStorageHandler(MagicBuffer.class)
+                    2000L,
+                    createTile(hatches.getById("starlight_input_basic"))
+                            .findStorageHandler(StarlightResourceType.Handler.class)
                             .capacity());
             assertEquals(
-                    55555L * 1_000_000L,
-                    createTile(hatches.getById("will_input"))
-                            .findStorageHandler(MagicBuffer.class)
+                    8000L,
+                    createTile(hatches.getById("starlight_input_trait"))
+                            .findStorageHandler(StarlightResourceType.Handler.class)
                             .capacity());
+            assertEquals(
+                    32000L,
+                    createTile(hatches.getById("starlight_input_brilliant"))
+                            .findStorageHandler(StarlightResourceType.Handler.class)
+                            .capacity());
+            assertSame(
+                    CompatResourceTypes.WILL,
+                    createTile(hatches.getById("will_input"))
+                            .behavior(MultiChunkHatchBehavior.class)
+                            .buffer()
+                            .type);
             assertEquals(
                     88888L,
                     createTile(hatches.getById("life_essence_input"))
@@ -485,11 +513,11 @@ public class HatchDefaultsAndConfigRegressionTest {
 
         TileAspectHatch aspect = new TileAspectHatch(hatches.getById("aspect_input"));
         assertEquals(
-                250L, aspect.findStorageHandler(ResourceHandler.Gauge.class).capacity());
-        assertEquals(250, aspect.addEssentia(Aspect.FIRE, 500, EnumFacing.UP));
+                10_000_000L, aspect.findStorageHandler(ResourceHandler.Gauge.class).capacity());
+        assertEquals(500, aspect.addEssentia(Aspect.FIRE, 500, EnumFacing.UP));
 
         assertEquals(
-                100000L,
+                1_000_000L,
                 createTile(hatches.getById("mana_input"))
                         .findStorageHandler(MagicBuffer.class)
                         .capacity());
@@ -499,15 +527,21 @@ public class HatchDefaultsAndConfigRegressionTest {
                         .findStorageHandler(MagicBuffer.class)
                         .capacity());
         assertEquals(
-                10000L * 1_000_000L,
-                createTile(hatches.getById("starlight_input"))
-                        .findStorageHandler(MagicBuffer.class)
+                2000L,
+                createTile(hatches.getById("starlight_input_basic"))
+                        .findStorageHandler(StarlightResourceType.Handler.class)
                         .capacity());
         assertEquals(
-                10000L * 1_000_000L,
-                createTile(hatches.getById("will_input"))
-                        .findStorageHandler(MagicBuffer.class)
+                32000L,
+                createTile(hatches.getById("starlight_input_brilliant"))
+                        .findStorageHandler(StarlightResourceType.Handler.class)
                         .capacity());
+        assertSame(
+                CompatResourceTypes.WILL,
+                createTile(hatches.getById("will_input"))
+                        .behavior(MultiChunkHatchBehavior.class)
+                        .buffer()
+                        .type);
 
         TileHatchTickable life = new TileHatchTickable(hatches.getById("life_essence_input"));
         MagicBuffer lifeBuf = life.findStorageHandler(MagicBuffer.class);

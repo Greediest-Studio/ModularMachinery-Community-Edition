@@ -10,9 +10,14 @@ import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.compat.CompatPluginManager;
 import com.shiver.mmceu.compat.crafttweaker.builder.*;
+import com.shiver.mmceu.compat.magic.astralsorcery.StarlightResourceType;
+import com.shiver.mmceu.compat.magic.bloodmagic.MeteorResourceType;
+import com.shiver.mmceu.compat.magic.naturesaura.AuraResourceType;
 import com.shiver.mmceu.compat.magic.naturesaura.NaturesAuraPlugin;
 import com.shiver.mmceu.compat.magic.thaumcraft.AspectResourceType;
 import com.shiver.mmceu.compat.magic.thaumcraft.TileAspectHatch;
+import com.shiver.mmceu.compat.multichunk.CompatResourceTypes;
+import com.shiver.mmceu.compat.multichunk.MultiChunkResourceType;
 import com.shiver.mmceu.compat.top.TopContext;
 import com.shiver.mmceu.compat.top.TopSectionChain;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
@@ -140,11 +145,11 @@ public class MagicCompatPluginsTest {
     }
 
     @Test
-    public void sixIndependentPluginsEightResourcesAndFifteenHatches() throws Exception {
-        String[] groups = {"starlight constellation", "life_essence will", "mana", "aspect", "aura", "impetus"};
+    public void sixIndependentPluginsTenResourcesAndTwentyHatches() throws Exception {
+        String[] groups = {"starlight", "life_essence will meteor", "mana", "aspect vis flux", "aura", "impetus"};
         load();
-        assertEquals(8, types.size());
-        assertEquals(15, hatches.size());
+        assertEquals(10, types.size());
+        assertEquals(20, hatches.size());
         for (int i = 0; i < groups.length; i++) {
             ResourceTypeRegistry isolated = new ResourceTypeRegistry();
             CompatPluginManager manager = new CompatPluginManager(MODS.get(i)::equals).registerDefaults();
@@ -158,13 +163,25 @@ public class MagicCompatPluginsTest {
                 ResourceType<?, ?, ?> type = types.getById(name);
                 assertSame(type, isolated.getById(name));
                 assertNotNull(type.topFormatter());
-                assertTrue(hatches.getById(id + "_input").resources().contains(type));
-                if (!id.equals("constellation")) {
+                if ("starlight".equals(id)) {
+                    assertTrue(hatches.getById("starlight_input_basic").resources().contains(type));
+                    assertTrue(hatches.getById("starlight_input_trait").resources().contains(type));
+                    assertTrue(hatches.getById("starlight_input_brilliant").resources().contains(type));
+                } else if ("meteor".equals(id)) {
+                    assertTrue(hatches.getById("meteor_output").resources().contains(type));
+                } else {
+                    assertTrue(hatches.getById(id + "_input").resources().contains(type));
                     assertTrue(hatches.getById(id + "_output").resources().contains(type));
                 }
             }
         }
         assertSame(AspectResourceType.INSTANCE, types.getById(new ResourceLocation("mmceu:aspect")));
+        assertSame(AuraResourceType.INSTANCE, types.getById(new ResourceLocation("mmceu:aura")));
+        assertSame(StarlightResourceType.INSTANCE, types.getById(new ResourceLocation("mmceu:starlight")));
+        assertSame(MeteorResourceType.INSTANCE, types.getById(new ResourceLocation("mmceu:meteor")));
+        assertSame(CompatResourceTypes.WILL, types.getById(new ResourceLocation("mmceu:will")));
+        assertSame(CompatResourceTypes.VIS, types.getById(new ResourceLocation("mmceu:vis")));
+        assertSame(CompatResourceTypes.FLUX, types.getById(new ResourceLocation("mmceu:flux")));
     }
 
     @Test
@@ -182,37 +199,27 @@ public class MagicCompatPluginsTest {
                         .add(thaumcraft.api.aspects.Aspect.FIRE, 5);
                 chain.appendHatch(hatch, context, lines::add);
                 assertEquals(java.util.Collections.singletonList("{*tc.aspect.ignis*} ×5"), lines);
+            } else if (spec.resource() == AuraResourceType.INSTANCE) {
+                assertEquals(
+                        Collections.singletonList("{*jei.mmceu.aura*} 0/" + NaturesAuraPlugin.MAX_AURA), lines);
+            } else if (spec.resource() == StarlightResourceType.INSTANCE) {
+                var handler = hatch.findStorageHandler(StarlightResourceType.Handler.class);
+                assertEquals(
+                        Collections.singletonList("{*jei.mmceu.starlight*} 0/" + handler.maxStarlight()), lines);
+            } else if (spec.resource() == MeteorResourceType.INSTANCE
+                    || spec.resource() instanceof MultiChunkResourceType) {
+                assertFalse(spec.id().toString(), lines.isEmpty());
+                assertTrue(spec.id() + ": " + lines, lines.get(0).startsWith("{*top.mmceu.next_refresh*}"));
             } else {
                 MagicResourceType type = (MagicResourceType) spec.resource();
                 String label = "{*jei.mmceu." + type.id().getPath() + "*} ";
                 var buffer = hatch.findStorageHandler(MagicBuffer.class);
                 assertEquals(
-                        java.util.Collections.singletonList(label
-                                + (type.detector
-                                        ? "{*top.mmceu.magic.inactive*}"
-                                        : "0/" + type.format(buffer.capacity()))),
+                        java.util.Collections.singletonList(label + "0/" + type.format(buffer.capacity())),
                         lines);
                 lines.clear();
-                if (buffer instanceof LiveMagicBuffer liveBuffer) {
-                    liveBuffer.attach(new LiveMagicBuffer.LiveBackend() {
-                        public String variant() {
-                            return "naturesaura:overworld";
-                        }
-
-                        public long balance() {
-                            return 1;
-                        }
-
-                        public void change(long delta) {
-                            fail("Probe changed world aura");
-                        }
-                    });
-                    liveBuffer.sample();
-                    label += "({*top.mmceu.aura.overworld*}) ";
-                } else if (buffer instanceof DetectorMagicBuffer detectorBuffer) {
-                    detectorBuffer.detect(Collections.singleton(""));
-                } else if ("life_essence".equals(type.id().getPath()) || buffer instanceof SharedWorldMagicBuffer) {
-                    if (!(buffer instanceof SharedWorldMagicBuffer)) assertEquals(0L, buffer.capacity());
+                if ("life_essence".equals(type.id().getPath())) {
+                    assertEquals(0L, buffer.capacity());
                     assertEquals(0L, buffer.fill("", type.scale, false));
                 } else {
                     assertEquals(type.scale, buffer.fill("", type.scale, false));
@@ -220,44 +227,32 @@ public class MagicCompatPluginsTest {
                 chain.appendHatch(hatch, context, lines::add);
                 assertEquals(
                         Collections.singletonList(label
-                                + (type.detector
-                                        ? "{*top.mmceu.magic.active*}"
-                                        : ("life_essence".equals(type.id().getPath())
-                                                                || buffer instanceof SharedWorldMagicBuffer
-                                                        ? "0"
-                                                        : "1")
-                                                + "/" + type.format(buffer.capacity()))),
+                                + ("life_essence".equals(type.id().getPath()) ? "0" : "1")
+                                + "/" + type.format(buffer.capacity())),
                         lines);
             }
         });
     }
 
     @Test
-    public void seventeenExpansionsAreExecutableThroughTheRegisteredTypes() throws Exception {
+    public void magicExpansionsAreExecutableThroughTheRegisteredTypes() throws Exception {
         load();
         RecipePrimer p = RecipeBuilder.newBuilder("arcane", "mmceu:test", 2)
                 .setParallelized(true)
                 .setMaxParallelism(4);
-        MagicPrimer.addAuraInput(p, "naturesaura:overworld", 1);
-        MagicPrimer.addAuraOutput(p, "overworld", 2);
-        MagicPrimer.addAuraInput(p, "nether", 3, 20, 1);
-        MagicPrimer.addAuraOutput(p, "nether", 4, 20, 1);
-        MagicPrimer.addConstellationInput(p, "armara");
+        MagicPrimer.addAuraInput(p, 100);
+        MagicPrimer.addAuraOutput(p, 50);
+        MagicPrimer.addStarlightInput(p, 500, "armara");
         MagicPrimer.addLifeEssenceInput(p, 9, false);
         MagicPrimer.addLifeEssenceOutput(p, 10, false);
-        MagicPrimer.addStarlightInput(p, 11.5f);
-        MagicPrimer.addStarlightOutput(p, 12.5f);
-        MagicPrimer.addWillInput(p, "raw", 13);
-        MagicPrimer.addWillOutput(p, "raw", 14);
-        MagicPrimer.addWillInput(p, "raw", 15, 0, 40);
-        MagicPrimer.addWillOutput(p, "raw", 16, 0, 40);
+        MagicPrimer.addWillInput(p, 0, 10, 0, 100, "raw");
+        MagicPrimer.addWillOutput(p, 0, 5, 0, 100, "raw");
         MagicPrimer.addManaInput(p, 17, false);
         MagicPrimer.addManaOutput(p, 18, false);
         MagicPrimer.addImpetusInput(p, 19);
         MagicPrimer.addImpetusOutput(p, 20);
-        String[] expected = ("aura aura aura aura constellation life_essence life_essence "
-                        + "starlight starlight will will will will mana mana impetus impetus")
-                .split(" ");
+        String[] expected =
+                "aura aura starlight life_essence life_essence will will mana mana impetus impetus".split(" ");
         RecipeDefinitionIR ir = p.definition();
         assertEquals(expected.length, ir.requirements.size());
         for (int i = 0; i < expected.length; i++) {
@@ -267,53 +262,129 @@ public class MagicCompatPluginsTest {
         CompiledRecipeBook book =
                 new CompiledRecipeBook(types, ir.machineId, Collections.singletonList(ir.compile(types)));
         RecipeInventory.Builder inventory = new RecipeInventory.Builder(types);
+
+        // MagicResourceType buffers (life_essence, mana, impetus)
         Map<String, MagicBuffer> in = new HashMap<>(), out = new HashMap<>();
-        for (String id : new HashSet<>(Arrays.asList(expected))) {
+        for (String id : Arrays.asList("life_essence", "mana", "impetus")) {
             MagicResourceType type = MagicResourceType.of(id);
-            MagicBuffer inBuf =
-                    type.mode() == MagicResourceType.Mode.LIVE || type.mode() == MagicResourceType.Mode.SHARED_WORLD
-                            ? new StoredMagicBuffer(type, 100000000)
-                            : type.createBuffer(100000000);
+            MagicBuffer inBuf = type.createBuffer(100000000);
+            MagicBuffer outBuf = type.createBuffer(100000000);
+            inBuf.fill("", 100, false);
             in.put(id, inBuf);
+            out.put(id, outBuf);
             inventory.add(type, HatchRole.INPUT, "", 0, inBuf);
-            if (!type.detector) {
-                MagicBuffer outBuf =
-                        type.mode() == MagicResourceType.Mode.LIVE || type.mode() == MagicResourceType.Mode.SHARED_WORLD
-                                ? new StoredMagicBuffer(type, 100000000)
-                                : type.createBuffer(100000000);
-                out.put(id, outBuf);
-                inventory.add(type, HatchRole.OUTPUT, "", 0, outBuf);
+            inventory.add(type, HatchRole.OUTPUT, "", 0, outBuf);
+        }
+
+        // Gugu Aura buffers
+        TileHatch auraInTile = createHatch(hatches.getById("aura_input"));
+        TileHatch auraOutTile = createHatch(hatches.getById("aura_output"));
+        AuraResourceType.Handler auraIn = auraInTile.findStorageHandler(AuraResourceType.Handler.class);
+        AuraResourceType.Handler auraOut = auraOutTile.findStorageHandler(AuraResourceType.Handler.class);
+        auraIn.storeBuffered(5000, false);
+        inventory.add(AuraResourceType.INSTANCE, HatchRole.INPUT, "", 0, auraIn);
+        inventory.add(AuraResourceType.INSTANCE, HatchRole.OUTPUT, "", 0, auraOut);
+
+        // Gugu Starlight buffer
+        final String[] starConst = {null};
+        final int[] starAmt = {1000};
+        StarlightResourceType.Handler starIn = new StarlightResourceType.Handler() {
+            private long rev = 1;
+
+            public int starlightStored() {
+                return starAmt[0];
             }
-        }
-        for (String key : Arrays.asList("life_essence", "mana", "impetus")) {
-            in.get(key).fill("", 100, false);
-        }
-        in.get("aura").fill("overworld", 10, false);
-        in.get("aura").fill("nether", 10, false);
-        in.get("will").fill("default", 35_000_000, false);
-        in.get("starlight").fill("", 23000000, false);
+
+            public int maxStarlight() {
+                return 2000;
+            }
+
+            public String focusedConstellationKey() {
+                return starConst[0];
+            }
+
+            public void recordRequirement(int required, boolean consuming) {}
+
+            public long amount() {
+                return starAmt[0];
+            }
+
+            public long capacity() {
+                return 2000;
+            }
+
+            public String unit() {
+                return "starlight";
+            }
+
+            public long getRevision() {
+                return rev;
+            }
+
+            public void setChangeListener(Runnable callback) {}
+        };
+        inventory.add(StarlightResourceType.INSTANCE, HatchRole.INPUT, "", 0, starIn);
+
+        // Multi-chunk Will backend
+        double[] chunkWill = {35.0D};
+        MultiChunkResourceType.Backend willBackend = new MultiChunkResourceType.Backend() {
+            public Object worldKey() {
+                return "test";
+            }
+
+            public int centerChunkX() {
+                return 0;
+            }
+
+            public int centerChunkZ() {
+                return 0;
+            }
+
+            public Iterable<String> variants() {
+                return Collections.singletonList("default");
+            }
+
+            public double readChunk(int cx, int cz, String variant) {
+                return chunkWill[0];
+            }
+
+            public double drainChunk(int cx, int cz, String variant, double amount) {
+                double d = Math.min(chunkWill[0], amount);
+                chunkWill[0] -= d;
+                return d;
+            }
+
+            public double addChunk(int cx, int cz, String variant, double amount, double maxPerChunk) {
+                double a = Math.min(amount, Math.max(0.0D, maxPerChunk - chunkWill[0]));
+                chunkWill[0] += a;
+                return a;
+            }
+        };
+        MultiChunkResourceType.SnapshotBuffer willIn = new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.WILL);
+        MultiChunkResourceType.SnapshotBuffer willOut = new MultiChunkResourceType.SnapshotBuffer(CompatResourceTypes.WILL);
+        willIn.attach(willBackend);
+        willOut.attach(willBackend);
+        willIn.refresh();
+        willOut.refresh();
+        inventory.add(CompatResourceTypes.WILL, HatchRole.INPUT, "", 0, willIn);
+        inventory.add(CompatResourceTypes.WILL, HatchRole.OUTPUT, "", 0, willOut);
+
         RecipeInventory inv = inventory.build();
         RecipeQuery query = new RecipeQuery(
                 inv, 0, 0, new ModifierLedger(types.size(), () -> {}).resolved(), 4, false, ConditionContext.EMPTY);
         assertNull(book.find(query, null));
-        ((DetectorMagicBuffer) in.get("constellation")).detect(Collections.singleton("constellation.armara"));
+        starConst[0] = "armara";
         ParallelRecipeSolver.Match match = book.find(query, null);
         assertNotNull(match);
-        assertEquals(1, match.parallel);
+        assertEquals(3, match.parallel);
         RecipeExecution execution = match.execution();
         assertTrue(execution.start());
-        assertEquals(0L, out.get("starlight").amount());
-        var tick = RecipeExecution.class.getDeclaredMethod("bind", RecipeInventory.class);
-        tick.setAccessible(true);
-        var cost = (com.shiver.mmceu.machine.component.ExecutionSlotPool.TickCost) tick.invoke(execution, inv);
-        assertEquals("NONE", cost.debit().name());
+        assertEquals(5.0D, chunkWill[0], 1.0E-6D);
         assertTrue(execution.finish(inv));
-        assertEquals(7_000_000, in.get("will").stored("raw"));
-        assertEquals(30_000_000, out.get("will").stored("raw"));
-        assertEquals(1, in.get("constellation").amount());
-        assertEquals(23000000, in.get("starlight").amount());
-        assertEquals(12500000, out.get("starlight").amount());
-        assertEquals(4, out.get("aura").stored("nether"));
+        assertEquals(20.0D, chunkWill[0], 1.0E-6D);
+        assertEquals(30, out.get("life_essence").stored(""));
+        assertEquals(54, out.get("mana").stored(""));
+        assertEquals(60, out.get("impetus").stored(""));
     }
 
     @Test
@@ -355,41 +426,29 @@ public class MagicCompatPluginsTest {
     }
 
     @Test
-    public void magicInputGroupsAppendAfterTheOriginalStorageAndExchange() {
+    public void magicInputGroupsPersistAndOutputsRemainUngrouped() {
         load();
-        for (String id : "starlight constellation life_essence will mana aura impetus".split(" ")) {
+        for (String id : "life_essence mana impetus aura aspect will vis flux".split(" ")) {
             HatchSpec spec = hatches.getById(id + "_input");
-            int storageIndex = id.equals("life_essence") ? 1 : 0;
-            int groupIndex = storageIndex + 2;
-            assertEquals(id, groupIndex + 1, spec.createBehaviors().length);
-            assertTrue(id, spec.createBehaviors()[groupIndex] instanceof GroupInputBehavior);
             TileHatch tile = createHatch(spec);
             GroupInputBehavior group = tile.behavior(GroupInputBehavior.class);
+            assertNotNull(id, group);
             group.setGroupId(4);
             group.setIsolated(true);
             NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
-            NBTTagCompound parts = saved.getCompoundTag("Behaviors");
-            assertEquals(
-                    id, 4, parts.getCompoundTag(Integer.toString(groupIndex)).getInteger("Group"));
-            assertTrue(id, parts.hasKey(Integer.toString(storageIndex)));
             TileHatch restored = createHatch(spec);
             restored.readFromNBT(saved);
             assertEquals(id, 4, restored.behavior(GroupInputBehavior.class).groupId());
             assertTrue(id, restored.behavior(GroupInputBehavior.class).isolated());
-            assertNotNull(id, restored.findStorageHandler(MagicBuffer.class));
-            parts.removeTag(Integer.toString(groupIndex));
-            TileHatch defaults = createHatch(spec);
-            defaults.readFromNBT(saved);
-            assertEquals(
-                    id,
-                    spec.defaultGroupId(),
-                    defaults.behavior(GroupInputBehavior.class).groupId());
-            assertNotNull(id, defaults.findStorageHandler(MagicBuffer.class));
             HatchSpec output = hatches.getById(id + "_output");
             if (output != null) {
-                assertNull(createHatch(output).behavior(GroupInputBehavior.class));
+                assertNull(id, createHatch(output).behavior(GroupInputBehavior.class));
             }
         }
+        for (String id : new String[] {"starlight_input_basic", "starlight_input_trait", "starlight_input_brilliant"}) {
+            assertNotNull(id, createHatch(hatches.getById(id)).behavior(GroupInputBehavior.class));
+        }
+        assertNull(createHatch(hatches.getById("meteor_output")).behavior(GroupInputBehavior.class));
     }
 
     @Test
@@ -426,21 +485,18 @@ public class MagicCompatPluginsTest {
         assertTrue(pipe.isConnectable(face));
         assertTrue(pipe.canInputFrom(face));
         assertFalse(pipe.canOutputTo(face));
-        assertEquals(32, pipe.getSuctionAmount(face));
+        assertEquals(128, pipe.getSuctionAmount(face));
         assertTrue(container.doesContainerAccept(Aspect.FIRE));
         long revision = in.getRevision();
         assertEquals(244, pipe.addEssentia(Aspect.FIRE, 244, face));
         assertEquals(revision + 1, in.getRevision());
-        assertEquals(4, container.addToContainer(Aspect.WATER, 10));
-        assertEquals(0, pipe.getSuctionAmount(face));
-        assertEquals(0, pipe.addEssentia(Aspect.FIRE, 1, face));
+        assertEquals(0, container.addToContainer(Aspect.WATER, 10));
+        assertEquals(244, container.containerContains(Aspect.FIRE));
+        assertEquals(10, container.containerContains(Aspect.WATER));
         assertEquals(0, pipe.takeEssentia(Aspect.FIRE, 1, face));
         assertFalse(container.takeFromContainer(Aspect.FIRE, 1));
         assertSame(Aspect.FIRE, pipe.getEssentiaType(face));
         assertEquals(244, pipe.getEssentiaAmount(face));
-        assertEquals(revision + 2, in.getRevision());
-        container.getAspects().reduce(Aspect.FIRE, 1);
-        assertEquals(244, container.containerContains(Aspect.FIRE));
 
         assertTrue(out.isConnectable(face));
         assertTrue(out.canOutputTo(face));
@@ -450,7 +506,7 @@ public class MagicCompatPluginsTest {
         assertEquals(3, out.addToContainer(Aspect.FIRE, 3));
         assertEquals(0, out.addEssentia(Aspect.FIRE, 10, face));
         out.setAspects(in.getAspects());
-        AspectList request = new AspectList().add(Aspect.FIRE, 20).add(Aspect.WATER, 7);
+        AspectList request = new AspectList().add(Aspect.FIRE, 20).add(Aspect.WATER, 11);
         assertFalse(out.doesContainerContain(request));
         assertFalse(out.takeFromContainer(request));
         assertEquals(244, out.containerContains(Aspect.FIRE));
@@ -466,348 +522,144 @@ public class MagicCompatPluginsTest {
         assertEquals(revision + 3, out.getRevision());
     }
 
-    private static final class AuraSource extends NaturesAuraPlugin.AuraSource {
-        int raw = 300_001;
-        int drains, stores, samples, lastDrain, lastStore;
-        int drainLimit = Integer.MAX_VALUE;
-        String type = "naturesaura:overworld";
-
-        public String variant() {
-            return type;
-        }
-
-        @Override
-        protected int rawBalance() {
-            samples++;
-            return raw;
-        }
-
-        @Override
-        protected int drainAura(int amount) {
-            drains++;
-            lastDrain = Math.min(amount, drainLimit);
-            raw -= lastDrain;
-            return lastDrain;
-        }
-
-        @Override
-        protected int storeAura(int amount) {
-            stores++;
-            raw += amount;
-            return lastStore = amount;
-        }
-    }
-
-    private static TileHatchTickable auraHatch(HatchRole role, AuraSource source) {
-        MagicResourceType aura = MagicResourceType.of("aura");
-        HatchSpec spec = HatchSpec.builder("live_aura")
-                .role(role)
-                .resource(aura)
-                .behavior(StorageBehaviors.custom(aura, () -> aura.createBuffer(1000), MagicBuffer.CODEC))
-                .behavior(() -> new NaturesAuraPlugin.Ambient(source))
-                .build();
-        return tickingHatch(spec);
-    }
-
-    private static TileHatchTickable tickingHatch(HatchSpec spec) {
-        TileHatchTickable hatch = new TileHatchTickable(spec);
-        hatch.setWorld(
-                new World(
-                        null, new WorldInfo(new NBTTagCompound()), new WorldProviderSurface(), new Profiler(), false) {
-                    @Override
-                    protected IChunkProvider createChunkProvider() {
-                        return null;
-                    }
-
-                    @Override
-                    protected boolean isChunkLoaded(int x, int z, boolean allowEmpty) {
-                        return true;
-                    }
-
-                    @Override
-                    public net.minecraft.block.state.IBlockState getBlockState(net.minecraft.util.math.BlockPos pos) {
-                        return net.minecraft.init.Blocks.AIR.getDefaultState();
-                    }
-
-                    @Override
-                    public void markChunkDirty(
-                            net.minecraft.util.math.BlockPos pos, net.minecraft.tileentity.TileEntity tile) {}
-                });
-        return hatch;
-    }
-
     @Test
-    public void idleAuraOnlySamplesAndCommitHonorsNegativeFloorAndRollback() {
-        MagicResourceType aura = MagicResourceType.of("aura");
-        AuraSource source = new AuraSource();
-        TileHatchTickable hatch = auraHatch(HatchRole.INPUT, source);
-        LiveMagicBuffer buffer = (LiveMagicBuffer) hatch.findStorageHandler(MagicBuffer.class);
-        for (int t = 0; t < 1000; t++) {
-            hatch.getWorld().setTotalWorldTime(t);
-            hatch.update();
-        }
-        assertEquals(100, source.samples);
-        assertEquals(0, source.drains + source.stores);
-        assertEquals(1, buffer.getRevision());
-        assertEquals(3, buffer.stored("overworld"));
-        NBTTagCompound saved = new NBTTagCompound();
-        MagicBuffer.CODEC.write(buffer, saved);
-        assertFalse(saved.hasKey("Balances"));
-        MagicResourceType.Cost plain = aura.cost("overworld", 1, Integer.MIN_VALUE, Integer.MAX_VALUE);
-        MagicResourceType.Cost bounded = aura.cost("overworld", 1, -2, Integer.MAX_VALUE);
+    public void guguAuraHonorsForceDrainAndRollback() {
+        AuraResourceType aura = AuraResourceType.INSTANCE;
+        int[] worldAura = {1000};
+        int[] buf = {300};
+        long[] rev = {1};
+        AuraResourceType.Handler handler = new AuraResourceType.Handler() {
+            public int storedAura() {
+                return buf[0];
+            }
+
+            public int maxAura() {
+                return 500_000;
+            }
+
+            public int drainBuffered(int amount, boolean simulate) {
+                int moved = Math.min(amount, buf[0]);
+                if (!simulate && moved > 0) {
+                    buf[0] -= moved;
+                    rev[0]++;
+                }
+                return moved;
+            }
+
+            public int storeBuffered(int amount, boolean simulate) {
+                int moved = Math.min(amount, maxAura() - buf[0]);
+                if (!simulate && moved > 0) {
+                    buf[0] += moved;
+                    rev[0]++;
+                }
+                return moved;
+            }
+
+            public boolean canForceDrain() {
+                return true;
+            }
+
+            public void forceDrainWorld(int amount) {
+                worldAura[0] -= amount;
+            }
+
+            public void forceRestoreWorld(int amount) {
+                worldAura[0] += amount;
+            }
+
+            public long amount() {
+                return buf[0];
+            }
+
+            public long capacity() {
+                return maxAura();
+            }
+
+            public String unit() {
+                return "aura";
+            }
+
+            public long getRevision() {
+                return rev[0];
+            }
+
+            public void setChangeListener(Runnable callback) {}
+        };
+
         var ledger = aura.createLedgerView();
-        aura.accumulateIntoLedger(buffer, ledger);
-        assertEquals(3, aura.computeMaxInputParallel(plain, 20, ledger));
-        assertEquals(5, aura.computeMaxInputParallel(bounded, 20, ledger));
-        MagicResourceType.Cost wide = aura.cost("overworld", 1, -100_000, 100_000);
-        assertEquals(21_474, aura.computeMaxInputParallel(wide, 100_000, ledger));
-        assertEquals(21_471, aura.computeMaxOutputParallel(wide, 100_000, Collections.singletonList(buffer)));
-        var copy = aura.createLedgerView();
-        ledger.copyResidualsTo(copy);
-        assertTrue(copy.tryDeduct(bounded, 5));
-        assertFalse(copy.tryDeduct(bounded, 1));
-        List<MagicBuffer> handlers = Collections.singletonList(buffer);
+        aura.accumulateIntoLedger(handler, ledger);
+        assertEquals(1, aura.computeMaxInputParallel(aura.cost(200, false), 5, ledger));
+        assertEquals(5, aura.computeMaxInputParallel(aura.cost(200, true), 5, ledger));
+
+        // Non-force rejects > buffered
+        assertFalse(aura.reserveInput(aura.cost(500, false), 1, Collections.singletonList(handler), new TransactionLog()));
+        // Force drains buffer + world remainder, and rolls back both on downstream failure
         TransactionLog tx = new TransactionLog();
-        assertTrue(aura.reserveInput(bounded, 5, handlers, tx));
-        assertEquals(0, source.drains);
-        tx.rollback();
-        assertEquals(0, source.drains + source.stores);
-        tx.clear();
-        assertTrue(aura.reserveInput(bounded, 5, handlers, tx));
-        tx.commit();
-        assertEquals(1, source.drains);
-        assertEquals(500_000, source.lastDrain);
-        assertEquals(-199_999, source.raw);
-        assertEquals(-2, buffer.stored("overworld"));
-        tx.clear();
-        assertFalse(aura.reserveInput(bounded, 1, handlers, tx));
-        source.raw = 100_000;
-        buffer.sample();
-        tx.clear();
-        assertTrue(aura.reserveInput(bounded, 2, handlers, tx));
+        assertTrue(aura.reserveInput(aura.cost(500, true), 1, Collections.singletonList(handler), tx));
         tx.record(new TransactionLog.Action() {
             public void commit() {
-                throw new IllegalStateException("later resource failed");
+                throw new IllegalStateException("downstream failed");
             }
 
             public void rollback() {}
         });
         assertThrows(IllegalStateException.class, tx::commit);
-        assertEquals(100_000, source.raw);
-        assertEquals(200_000, source.lastStore);
-        assertEquals(1, buffer.stored("overworld"));
-        assertEquals(2, source.drains);
-        assertEquals(1, source.stores);
-        tx.clear();
-        assertTrue(aura.reserveInput(bounded, 1, handlers, tx));
-        source.raw = -200_000;
-        assertThrows(IllegalStateException.class, tx::commit);
-        assertEquals(2, source.drains);
-        long revision = buffer.getRevision();
-        MagicBuffer.CODEC.read(buffer, saved);
-        assertTrue(buffer.getRevision() > revision);
-        assertTrue(buffer.balances().isEmpty());
+        assertEquals(300, buf[0]);
+        assertEquals(1000, worldAura[0]);
+
+        // Successful force commit
+        TransactionLog ok = new TransactionLog();
+        assertTrue(aura.reserveInput(aura.cost(500, true), 1, Collections.singletonList(handler), ok));
+        ok.commit();
+        assertEquals(0, buf[0]);
+        assertEquals(800, worldAura[0]);
     }
 
     @Test
-    public void liveAuraOutputRejectsWrongTypeAndWritesOnlyAtCommit() {
-        MagicResourceType aura = MagicResourceType.of("aura");
-        AuraSource source = new AuraSource();
-        TileHatchTickable hatch = auraHatch(HatchRole.OUTPUT, source);
-        hatch.update();
-        MagicBuffer buffer = hatch.findStorageHandler(MagicBuffer.class);
-        MagicResourceType.Cost cost = aura.cost("overworld", 2, -2, 9);
-        List<MagicBuffer> handlers = Collections.singletonList(buffer);
-        assertEquals(3, aura.computeMaxOutputParallel(cost, 100, handlers));
-        TransactionLog tx = new TransactionLog();
-        assertTrue(aura.reserveOutput(cost, 3, handlers, tx));
-        assertEquals(0, source.stores);
-        tx.commit();
-        assertEquals(600_000, source.lastStore);
-        assertEquals(900_001, source.raw);
-        assertEquals(1, source.stores);
-        source.type = "naturesaura:nether";
-        hatch.update();
-        assertEquals(9, buffer.stored("nether"));
-        assertEquals(0, aura.computeMaxOutputParallel(cost, 1, handlers));
-        assertEquals(1, source.stores);
-    }
-
-    @Test
-    public void partialAuraDebitIsCompensatedInRawUnits() {
-        MagicResourceType aura = MagicResourceType.of("aura");
-        AuraSource source = new AuraSource();
-        source.drainLimit = 51_234;
-        TileHatchTickable hatch = auraHatch(HatchRole.INPUT, source);
-        hatch.update();
-        MagicBuffer buffer = hatch.findStorageHandler(MagicBuffer.class);
-        TransactionLog tx = new TransactionLog();
-        assertTrue(aura.reserveInput(aura.cost("overworld", 2, 0, 5), 1, Collections.singletonList(buffer), tx));
-        assertThrows(IllegalStateException.class, tx::commit);
-        assertEquals(1, source.drains);
-        assertEquals(1, source.stores);
-        assertEquals(51_234, source.lastStore);
-        assertEquals(300_001, source.raw);
-        assertEquals(3, buffer.stored("overworld"));
-    }
-
-    @Test
-    public void idleWillSamplesOnTheStaggeredExchangeTickAndReusesChunkAddresses() {
-        load();
-        var hatch = tickingHatch(hatches.getById("will_input"));
-        var backend = (SharedWorldMagicBuffer.SharedWorldBackend) hatch.behavior(MagicPlugin.Exchange.class);
-        var buffer = (SharedWorldMagicBuffer) hatch.findStorageHandler(MagicBuffer.class);
-        hatch.setPos(new BlockPos(3201, 7, -512));
-        var address = backend.location();
-        hatch.setPos(new BlockPos(3202, 9, -511));
-        assertSame(address, backend.location());
-        hatch.setPos(new BlockPos(3216, 9, -511));
-        assertNotEquals(address, backend.location());
-        hatch.setPos(new BlockPos(3201, 7, -512));
-        assertEquals(address, backend.location());
-
-        class Probe implements SharedWorldMagicBuffer.SharedWorldBackend {
-            int samples;
-            List<String> keys = Arrays.asList(" RAW ", "vengeful");
-
-            public Object location() {
-                return backend.location();
+    public void guguStarlightChecksConstellationAndThresholdWithoutSpending() {
+        StarlightResourceType type = StarlightResourceType.INSTANCE;
+        StarlightResourceType.Handler a = new StarlightResourceType.Handler() {
+            public int starlightStored() {
+                return 2300;
             }
 
-            public Iterable<String> variants() {
-                samples++;
-                return keys;
+            public int maxStarlight() {
+                return 8000;
             }
 
-            public long balance(String key) {
-                return 1_000_000;
+            public String focusedConstellationKey() {
+                return "armara";
             }
 
-            public long move(String key, long delta, boolean execute) {
-                throw new AssertionError();
-            }
-        }
-        var probe = new Probe();
-        buffer.attach(probe);
-        for (int tick = 0; tick < 1000; tick++) {
-            int previous = probe.samples;
-            hatch.getWorld().setTotalWorldTime(tick);
-            hatch.update();
-            assertEquals((tick + hatch.getPos().toLong()) % 10 == 0 ? 1 : 0, probe.samples - previous);
-        }
-        assertEquals(100, probe.samples);
-        assertEquals(1, buffer.getRevision());
-        assertEquals(1_000_000, buffer.stored("default"));
-        probe.keys = Collections.singletonList("vengeful");
-        buffer.sample();
-        assertEquals(0, buffer.stored("default"));
-        assertEquals(2, buffer.getRevision());
-    }
+            public void recordRequirement(int required, boolean consuming) {}
 
-    @Test
-    public void willBalancesAreLiveTypedAndRecheckedWithCompensation() {
-        MagicResourceType type = MagicResourceType.of("will");
-        class WorldWill implements SharedWorldMagicBuffer.SharedWorldBackend {
-            long raw = 3_000_000, vengeful = 2_500_000;
-            boolean partial;
-
-            public Object location() {
-                return this;
+            public long amount() {
+                return 2300;
             }
 
-            public Iterable<String> variants() {
-                return Arrays.asList("default", "vengeful");
+            public long capacity() {
+                return 8000;
             }
 
-            public long balance(String key) {
-                return key.equals("default") ? raw : vengeful;
+            public String unit() {
+                return "starlight";
             }
 
-            public long move(String key, long change, boolean execute) {
-                if (execute) {
-                    if (partial) {
-                        change /= 2;
-                        partial = false;
-                    }
-                    if (key.equals("default")) raw += change;
-                    else vengeful += change;
-                }
-                return change;
+            public long getRevision() {
+                return 1L;
             }
-        }
-        WorldWill world = new WorldWill();
-        SharedWorldMagicBuffer a = new SharedWorldMagicBuffer(type, 20_000_000);
-        SharedWorldMagicBuffer b = new SharedWorldMagicBuffer(type, 20_000_000);
-        a.attach(world, Arrays.asList("default", "vengeful"));
-        b.attach(world);
-        a.sample();
-        var published = a.values;
-        for (int i = 0; i < 20; i++) {
-            a.sample();
-            b.sample();
-        }
-        assertSame(published, a.values);
-        assertEquals(1, a.getRevision());
+
+            public void setChangeListener(Runnable callback) {}
+        };
         var ledger = type.createLedgerView();
         type.accumulateIntoLedger(a, ledger);
-        type.accumulateIntoLedger(b, ledger);
-        assertEquals(3_000_000, ledger.available("default"));
-        assertEquals(2_500_000, ledger.available("vengeful"));
-        List<MagicBuffer> handlers = Arrays.asList(a, b);
-        var cost = type.cost("raw", 2, 1, 10);
-        assertFalse(type.reserveInput(type.cost("vengeful", 2, 1, 10), 1, handlers, new TransactionLog()));
+        assertEquals(4, type.computeMaxInputParallel(type.cost(2000, "armara"), 4, ledger));
+        assertEquals(0, type.computeMaxInputParallel(type.cost(2000, "discidia"), 4, ledger));
+        assertEquals(0, type.computeMaxInputParallel(type.cost(2500, null), 4, ledger));
         TransactionLog tx = new TransactionLog();
-        assertTrue(type.reserveInput(cost, 1, handlers, tx));
+        assertTrue(type.reserveInput(type.cost(2000, "armara"), 2, Collections.singletonList(a), tx));
         tx.commit();
-        assertEquals(1_000_000, world.raw);
-        assertEquals(1_000_000, a.stored("raw"));
-        assertEquals(3_000_000L, (long) published.get("default"));
-        assertEquals(2_500_000, world.vengeful);
-        world.raw = 8_000_000;
-        tx.clear();
-        assertTrue(type.reserveOutput(cost, 1, handlers, tx));
-        world.raw = 9_000_000;
-        assertThrows(TransactionLog.TransferRejected.class, tx::commit);
-        assertFalse(type.reserveOutput(cost, 1, handlers, new TransactionLog()));
-        assertEquals(9_000_000, world.raw);
-        world.raw = 8_000_000;
-        tx.clear();
-        assertTrue(type.reserveOutput(cost, 1, handlers, tx));
-        world.partial = true;
-        assertThrows(TransactionLog.TransferRejected.class, tx::commit);
-        assertEquals(8_000_000, world.raw);
-        tx.clear();
-        assertTrue(type.reserveOutput(cost, 1, handlers, tx));
-        tx.commit();
-        assertEquals(10_000_000, world.raw);
-        var highBalance = type.createLedgerView();
-        type.accumulateIntoLedger(a, highBalance);
-        var input = type.cost("raw", 2, 1, 4);
-        assertEquals(1, type.computeMaxInputParallel(input, 1, highBalance));
-        tx.clear();
-        assertTrue(type.reserveInput(input, 1, handlers, tx));
-        tx.commit();
-        assertEquals(8_000_000, world.raw);
-        assertEquals(0, MagicResourceType.of("aura").cost("overworld", 2, 1, 4).debit(10, 2, 0));
-    }
-
-    @Test
-    public void starlightThresholdAdmitsOnlyParallelismSupportedByOneHatchWithoutSpending() {
-        MagicResourceType type = MagicResourceType.of("starlight");
-        PulseMagicBuffer a = new PulseMagicBuffer(type, 100_000_000);
-        PulseMagicBuffer b = new PulseMagicBuffer(type, 100_000_000);
-        a.fill("", 23_000_000, false);
-        b.fill("", 10_000_000, false);
-        var ledger = type.createLedgerView();
-        type.accumulateIntoLedger(a, ledger);
-        type.accumulateIntoLedger(b, ledger);
-        var cost = type.cost("", 11, Integer.MIN_VALUE, Integer.MAX_VALUE);
-        assertEquals(2, type.computeMaxInputParallel(cost, 4, ledger));
-        assertFalse(ledger.tryDeduct(cost, 3));
-        assertTrue(ledger.tryDeduct(cost, 2));
-        assertTrue(ledger.tryDeduct(cost, 2));
-        assertEquals(23_000_000, a.amount());
-        assertEquals(10_000_000, b.amount());
+        assertEquals(2300, a.starlightStored());
     }
 
     public static final class FailingMagicPlugin extends MagicPlugin {

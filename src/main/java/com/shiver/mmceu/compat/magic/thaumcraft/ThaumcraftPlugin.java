@@ -1,35 +1,39 @@
 package com.shiver.mmceu.compat.magic.thaumcraft;
 
-import com.shiver.mmceu.api.hatch.*;
+import com.shiver.mmceu.api.hatch.ChangeSource;
+import com.shiver.mmceu.api.hatch.HatchBehavior;
+import com.shiver.mmceu.api.hatch.HatchContext;
+import com.shiver.mmceu.api.hatch.HatchGuiSchema;
+import com.shiver.mmceu.api.hatch.HatchRole;
+import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.resource.ResourceHandler;
 import com.shiver.mmceu.compat.magic.MagicPlugin;
+import com.shiver.mmceu.compat.multichunk.CompatResourceTypes;
+import com.shiver.mmceu.compat.multichunk.MultiChunkHatchBehavior;
+import com.shiver.mmceu.compat.multichunk.MultiChunkResourceType;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.HatchRegistry;
+import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
-import net.minecraft.block.Block;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.SoundEvents;
-import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumActionResult;
-import net.minecraft.util.EnumFacing;
+import net.minecraft.util.EnumHand;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.SoundCategory;
-import net.minecraft.util.SoundEvent;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.fml.common.eventhandler.EventPriority;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.GameRegistry;
-import thaumcraft.api.aspects.*;
+import thaumcraft.api.aspects.Aspect;
+import thaumcraft.api.aspects.AspectList;
 import thaumcraft.api.aura.AuraHelper;
-import thaumcraft.api.items.ItemsTC;
-import thaumcraft.common.items.consumables.ItemPhial;
 import thaumcraft.common.lib.SoundsTC;
 
 public final class ThaumcraftPlugin extends MagicPlugin {
@@ -37,25 +41,13 @@ public final class ThaumcraftPlugin extends MagicPlugin {
         super("thaumcraft");
     }
 
-    public static int defaultCapacity() {
-        return Math.max(1, MMCEUConfig.current.hatches.aspectCapacity);
+    public static int defaultOutputCapacity() {
+        return Math.max(1, MMCEUConfig.current.hatches.aspectOutputMaxStorage);
     }
 
     @Override
     public void registerTiles(HatchRegistry hatches) {
         registerTiles();
-    }
-
-    @Override
-    public void registerClient() {
-        ClientHooks.register();
-    }
-
-    private static final class ClientHooks {
-        static void register() {
-            net.minecraftforge.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(
-                    TileAspectHatch.class, new com.shiver.mmceu.client.renderer.magic.TileAspectProviderRenderer());
-        }
     }
 
     public static void registerTiles() {
@@ -72,152 +64,184 @@ public final class ThaumcraftPlugin extends MagicPlugin {
         } else if (types.getById(type.id()) != type) {
             throw new IllegalStateException("Conflicting aspect resource");
         }
+        if (types.ordinalOf(CompatResourceTypes.VIS) < 0) {
+            types.register(CompatResourceTypes.VIS);
+        }
+        if (types.ordinalOf(CompatResourceTypes.FLUX) < 0) {
+            types.register(CompatResourceTypes.FLUX);
+        }
     }
 
     @Override
     public void registerHatches(HatchRegistry registry) {
         AspectResourceType type = AspectResourceType.INSTANCE;
         StorageBehavior.NbtCodec<AspectList> codec = new StorageBehavior.NbtCodec<AspectList>() {
+            @Override
             public void write(AspectList list, NBTTagCompound tag) {
                 list.writeToNBT(tag);
             }
 
+            @Override
             public void read(AspectList list, NBTTagCompound tag) {
                 list.readFromNBT(tag);
             }
         };
-        int capacity = defaultCapacity();
+        int capacity = defaultOutputCapacity();
         for (HatchRole role : new HatchRole[] {HatchRole.INPUT, HatchRole.OUTPUT}) {
-            HatchSpec.Builder builder = HatchSpec.builder(role == HatchRole.INPUT ? "aspect_input" : "aspect_output")
+            boolean output = role == HatchRole.OUTPUT;
+            HatchSpec.Builder builder = HatchSpec.builder(output ? "aspect_output" : "aspect_input")
                     .role(role)
-                    .model(role == HatchRole.INPUT ? "blockaspectproviderinput" : "blockaspectprovideroutput")
-                    .translucent(true)
+                    .fixedRole()
+                    .strength(2.0F, 10.0F)
+                    .model(output ? "aspectoutputhatch" : "aspectinputhatch")
                     .resource(type)
-                    .behavior(StorageBehaviors.custom(type, () -> new Tank(capacity), codec))
-                    .behavior(Transport::new)
-                    .guiSchema(HatchGuiSchema.singleBarWithHeader());
-            if (role == HatchRole.INPUT) {
-                com.shiver.mmceu.hatch.behavior.GroupInputBehavior.addTo(builder);
+                    .behavior(StorageBehaviors.custom(type, () -> new Tank(capacity, output), codec))
+                    .behavior(GuguAspectBehavior::new)
+                    .guiSchema(HatchGuiSchema.none());
+            if (!output) {
+                GroupInputBehavior.addTo(builder);
+            }
+            registry.register(builder.build());
+        }
+
+        registerAuraMultiChunkPair(registry, "vis", CompatResourceTypes.VIS, true);
+        registerAuraMultiChunkPair(registry, "flux", CompatResourceTypes.FLUX, false);
+    }
+
+    private static void registerAuraMultiChunkPair(
+            HatchRegistry registry, String id, MultiChunkResourceType type, boolean vis) {
+        for (HatchRole role : new HatchRole[] {HatchRole.INPUT, HatchRole.OUTPUT}) {
+            boolean input = role == HatchRole.INPUT;
+            HatchSpec.Builder builder = HatchSpec.builder(id + (input ? "_input" : "_output"))
+                    .role(role)
+                    .fixedRole()
+                    .strength(2.0F, 10.0F)
+                    .model("block" + id + "provider" + (input ? "input" : "output"))
+                    .resource(type)
+                    .guiSchema(HatchGuiSchema.none())
+                    .behavior(() -> new MultiChunkHatchBehavior(type, ctx -> new ThaumcraftAuraBackend(ctx, vis)));
+            if (input) {
+                GroupInputBehavior.addTo(builder);
             }
             registry.register(builder.build());
         }
     }
 
-    @Override
-    public void init() {
-        if (net.minecraft.launchwrapper.Launch.classLoader != null) {
-            MinecraftForge.EVENT_BUS.register(ThaumcraftPlugin.class);
-        }
-    }
+    private static final class ThaumcraftAuraBackend implements MultiChunkResourceType.Backend {
+        private final HatchContext ctx;
+        private final boolean vis;
 
-    @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void interact(PlayerInteractEvent.RightClickBlock event) {
-        EntityPlayer player = event.getEntityPlayer();
-        World world = event.getWorld();
-        BlockPos pos = event.getPos();
-        EnumFacing face = event.getFace();
-        ItemStack held = event.getItemStack();
-        if (player.isSpectator() || !(world.getTileEntity(pos) instanceof TileAspectHatch hatch)) {
-            return;
+        ThaumcraftAuraBackend(HatchContext ctx, boolean vis) {
+            this.ctx = ctx;
+            this.vis = vis;
         }
-        SoundEvent sound;
-        if (held.getItem() instanceof com.shiver.mmceu.core.item.ItemConstructTool) return;
-        if (!hatch.isBlocked() && held.getItem() == ItemsTC.jarBrace) {
-            if (!world.isRemote) {
-                hatch.attachBrace();
-                held.shrink(1);
-            }
-            sound = SoundsTC.key;
-        } else if (player.isSneaking() && hatch.isLabelFace(face)) {
-            if (!world.isRemote) {
-                hatch.setLabel(null, face);
-                Block.spawnAsEntity(world, pos, new ItemStack(ItemsTC.label));
-            }
-            sound = SoundsTC.page;
-        } else if (held.getItem() instanceof ItemPhial phial) {
-            ItemStack result = exchangePhial(hatch, phial.getAspects(held), world.isRemote);
-            if (result.isEmpty()) {
-                return;
-            }
-            if (!world.isRemote) {
-                held.shrink(1);
-                if (!player.inventory.addItemStackToInventory(result)) {
-                    player.dropItem(result, false);
-                }
-                player.inventoryContainer.detectAndSendChanges();
-            }
-            sound = SoundEvents.ITEM_BOTTLE_FILL;
-        } else if (held.getItem() == ItemsTC.label
-                && !hatch.hasLabel()
-                && face != null
-                && face.getAxis().isHorizontal()) {
-            AspectList contents = ((IEssentiaContainerItem) held.getItem()).getAspects(held);
-            Aspect aspect =
-                    contents == null || contents.size() == 0 ? hatch.getEssentiaType(null) : contents.getAspects()[0];
-            if (aspect == null) {
-                return;
-            }
-            if (!world.isRemote) {
-                hatch.setLabel(aspect, face);
-                held.shrink(1);
-            }
-            sound = SoundsTC.jar;
-        } else if (player.isSneaking() && held.isEmpty() && !hatch.hasLabel()) {
-            int total = hatch.aspectList().visSize();
-            if (total <= 0) {
-                return;
-            }
-            if (!world.isRemote) {
-                hatch.setAspects(null);
-                AuraHelper.polluteAura(world, pos, total, true);
-            }
-            sound = SoundsTC.jar;
-        } else {
-            return;
-        }
-        if (!world.isRemote) {
-            world.playSound(null, pos, sound, SoundCategory.BLOCKS, 0.5F, 1.0F);
-        }
-        event.setCancellationResult(EnumActionResult.SUCCESS);
-        event.setCanceled(true);
-    }
 
-    public static ItemStack exchangePhial(TileAspectHatch hatch, AspectList contents, boolean simulate) {
-        if (contents == null || contents.size() == 0) {
-            Aspect aspect = hatch.getEssentiaType(null);
-            if (!hatch.doesContainerContainAmount(aspect, 10)) {
-                return ItemStack.EMPTY;
+        @Override
+        public Object worldKey() {
+            return ctx.world();
+        }
+
+        @Override
+        public int centerChunkX() {
+            return ctx.pos() == null ? 0 : ctx.pos().getX() >> 4;
+        }
+
+        @Override
+        public int centerChunkZ() {
+            return ctx.pos() == null ? 0 : ctx.pos().getZ() >> 4;
+        }
+
+        @Override
+        public Iterable<String> variants() {
+            return Collections.singletonList("");
+        }
+
+        private static BlockPos chunkPos(int cx, int cz) {
+            return new BlockPos(cx << 4, 0, cz << 4);
+        }
+
+        @Override
+        public double readChunk(int cx, int cz, String variant) {
+            World world = ctx.world();
+            if (world == null) {
+                return 0.0D;
             }
-            ItemStack filled = ItemPhial.makeFilledPhial(aspect);
-            // Manual bottling is allowed on both roles, unlike automated extraction.
-            if (!simulate) {
-                hatch.aspectList().reduce(aspect, 10);
+            BlockPos pos = chunkPos(cx, cz);
+            return vis ? Math.max(0.0F, AuraHelper.getVis(world, pos)) : Math.max(0.0F, AuraHelper.getFlux(world, pos));
+        }
+
+        @Override
+        public double drainChunk(int cx, int cz, String variant, double amount) {
+            World world = ctx.world();
+            if (world == null || amount <= 0.0D) {
+                return 0.0D;
             }
-            return filled;
+            BlockPos pos = chunkPos(cx, cz);
+            return vis
+                    ? AuraHelper.drainVis(world, pos, (float) amount, false)
+                    : AuraHelper.drainFlux(world, pos, (float) amount, false);
         }
-        if (contents.size() != 1 || hatch.room() < 10) {
-            return ItemStack.EMPTY;
+
+        @Override
+        public double addChunk(int cx, int cz, String variant, double amount, double maxPerChunk) {
+            World world = ctx.world();
+            if (world == null || amount <= 0.0D) {
+                return 0.0D;
+            }
+            BlockPos pos = chunkPos(cx, cz);
+            double curr = readChunk(cx, cz, variant);
+            double cap = Math.min(CompatResourceTypes.THAUMCRAFT_CHUNK_CAP, maxPerChunk);
+            double add = Math.min(amount, Math.max(0.0D, cap - curr));
+            if (add <= 0.0D) {
+                return 0.0D;
+            }
+            if (vis) {
+                AuraHelper.addVis(world, pos, (float) add);
+            } else {
+                AuraHelper.polluteAura(world, pos, (float) add, true);
+            }
+            return add;
         }
-        Aspect aspect = contents.getAspects()[0];
-        if (!hatch.doesContainerAccept(aspect) || contents.getAmount(aspect) != 10) {
-            return ItemStack.EMPTY;
-        }
-        if (!simulate) {
-            hatch.addEssentia(aspect, 10, null);
-        }
-        return new ItemStack(ItemsTC.phial, 1, 0);
     }
 
     static final class Tank extends AspectList implements ChangeSource, ResourceHandler, ResourceHandler.Gauge {
-        // AspectList exposes its map directly. Bulk replacement, NBT loads and transaction
-        // rollback can all bypass add/reduce. Compare the actual contents when polled.
-        private final java.util.Map<Aspect, Integer> observed = new java.util.HashMap<>();
+        private final Map<Aspect, Integer> observed = new HashMap<>();
         private long revision;
         private final int capacity;
+        private final boolean output;
         private transient Runnable listener;
+        private transient TileAspectHatch ownerTile;
 
-        Tank(int capacity) {
+        Tank(int capacity, boolean output) {
             this.capacity = Math.max(1, capacity);
+            this.output = output;
+        }
+
+        void bindTile(TileAspectHatch tile) {
+            this.ownerTile = tile;
+        }
+
+        boolean blocksOnFull() {
+            return !output || "halt".equals(MMCEUConfig.current.hatches.aspectOutputFullAction);
+        }
+
+        void addOutput(Aspect aspect, int amount) {
+            if (amount <= 0) {
+                return;
+            }
+            if (output && "spill_all".equals(MMCEUConfig.current.hatches.aspectOutputFullAction)) {
+                int space = Math.max(0, capacity - visSize());
+                int keep = Math.min(amount, space);
+                int overflow = amount - keep;
+                if (keep > 0) {
+                    add(aspect, keep);
+                }
+                if (overflow > 0 && ownerTile != null) {
+                    ownerTile.polluteOverflow(aspect, overflow);
+                }
+                return;
+            }
+            add(aspect, amount);
         }
 
         @Override
@@ -235,14 +259,17 @@ public final class ThaumcraftPlugin extends MagicPlugin {
             listener = sink;
         }
 
+        @Override
         public long amount() {
             return visSize();
         }
 
+        @Override
         public long capacity() {
             return capacity;
         }
 
+        @Override
         public String unit() {
             return "aspect";
         }
@@ -269,57 +296,52 @@ public final class ThaumcraftPlugin extends MagicPlugin {
         }
     }
 
-    private static final class Transport implements HatchBehavior {
+    private static final class GuguAspectBehavior implements HatchBehavior {
         @Override
         public boolean requiresTick() {
             return true;
         }
 
         @Override
+        public void onAttach(HatchContext ctx) {
+            if (ctx instanceof TileAspectHatch tile) {
+                Tank tank = tile.tank();
+                if (tank != null) {
+                    tank.bindTile(tile);
+                }
+            }
+        }
+
+        @Override
         public void onTick(HatchContext ctx) {
-            if (ctx.world() == null || ctx.world().isRemote || !(ctx instanceof TileAspectHatch hatch)) {
-                return;
+            if (ctx instanceof TileAspectHatch tile) {
+                tile.tickEssentia();
             }
-            boolean input = ctx.ioRole() == HatchRole.INPUT;
-            AspectList tank = hatch.aspectList();
-            if (input ? hatch.room() == 0 : tank.size() == 0) {
-                return;
+        }
+
+        @Override
+        public EnumActionResult onActivated(HatchContext ctx, EntityPlayer player, EnumHand hand) {
+            if (!(ctx instanceof TileAspectHatch tile) || !player.isSneaking() || !player.getHeldItem(hand).isEmpty()) {
+                return EnumActionResult.PASS;
             }
-            for (EnumFacing side : EnumFacing.VALUES) {
-                EnumFacing face = side.getOpposite();
-                if (!(ctx.neighbor(side) instanceof IEssentiaTransport pipe) || !pipe.isConnectable(face)) {
-                    continue;
+            if (ctx.world() != null) {
+                if (ctx.world().isRemote) {
+                    ctx.world()
+                            .playSound(player, ctx.pos(), SoundsTC.jar, SoundCategory.BLOCKS, 0.4F, 1.0F);
+                    ctx.world()
+                            .playSound(
+                                    player, ctx.pos(), SoundEvents.ITEM_BOTTLE_EMPTY, SoundCategory.BLOCKS, 0.5F, 1.0F);
+                } else {
+                    tile.spillAll();
                 }
-                if (input) {
-                    int suction = hatch.getSuctionAmount(side);
-                    if (!pipe.canOutputTo(face)
-                            || pipe.getSuctionAmount(face) >= suction
-                            || suction < pipe.getMinimumSuction()
-                            || pipe.getEssentiaAmount(face) <= 0) {
-                        continue;
-                    }
-                    Aspect aspect = hatch.getSuctionType(side);
-                    if (aspect == null) {
-                        aspect = pipe.getEssentiaType(face);
-                    }
-                    if (hatch.doesContainerAccept(aspect) && pipe.takeEssentia(aspect, 1, face) == 1) {
-                        tank.add(aspect, 1);
-                        if (hatch.room() == 0) {
-                            return;
-                        }
-                    }
-                } else if (pipe.canInputFrom(face) && pipe.getSuctionAmount(face) > hatch.getSuctionAmount(side)) {
-                    Aspect requested = pipe.getSuctionType(face);
-                    Aspect aspect = requested == null ? hatch.getSuctionType(side) : requested;
-                    if ((!hatch.hasLabel() || aspect == hatch.getSuctionType(side))
-                            && hatch.containerContains(aspect) > 0
-                            && pipe.addEssentia(aspect, 1, face) == 1) {
-                        tank.reduce(aspect, 1);
-                        if (tank.size() == 0) {
-                            return;
-                        }
-                    }
-                }
+            }
+            return EnumActionResult.SUCCESS;
+        }
+
+        @Override
+        public void onBroken(HatchContext ctx) {
+            if (ctx instanceof TileAspectHatch tile && ctx.world() != null && !ctx.world().isRemote) {
+                tile.spillAll();
             }
         }
     }

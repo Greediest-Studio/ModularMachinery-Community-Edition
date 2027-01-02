@@ -154,6 +154,7 @@ public final class BuiltinJeiAdapters {
         registry.register(ITEM);
         registry.register(FLUID);
         registry.register(ENERGY);
+        EnvironmentJeiAdapters.register(registry);
     }
 
     public static int tankColumns(int partAmount) {

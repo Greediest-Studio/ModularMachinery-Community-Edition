@@ -1,0 +1,4 @@
+{
+  "parent": "item/generated",
+  "textures": {"layer0": "mmceu:items/mechanical_binding_tool"}
+}

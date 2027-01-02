@@ -242,7 +242,11 @@ public final class AspectResourceType extends BaseResourceType<Aspect, AspectRes
         int old = t.after.getOrDefault(key, 0);
         long room = Integer.MAX_VALUE - (long) old;
         if (h instanceof com.shiver.mmceu.api.resource.ResourceHandler.Gauge gauge) {
-            room = Math.min(room, gauge.capacity() - t.total);
+            if (output && h instanceof ThaumcraftPlugin.Tank tank && !tank.blocksOnFull()) {
+                room = Integer.MAX_VALUE - (long) old;
+            } else {
+                room = Math.min(room, gauge.capacity() - t.total);
+            }
         }
         long limit = output ? room : t.inputs.getOrDefault(key, 0);
         int n = (int) Math.min(requested, Math.max(0, limit));
@@ -288,7 +292,11 @@ public final class AspectResourceType extends BaseResourceType<Aspect, AspectRes
             after.forEach((a, n) -> {
                 int delta = n - list.getAmount(a);
                 if (delta > 0) {
-                    list.add(a, delta);
+                    if (list instanceof ThaumcraftPlugin.Tank tank) {
+                        tank.addOutput(a, delta);
+                    } else {
+                        list.add(a, delta);
+                    }
                 }
                 if (delta < 0 && !list.reduce(a, -delta)) {
                     throw new IllegalStateException("Aspect debit failed");

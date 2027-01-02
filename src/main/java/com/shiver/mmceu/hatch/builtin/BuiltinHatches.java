@@ -7,6 +7,7 @@ import com.shiver.mmceu.api.hatch.HatchTier;
 import com.shiver.mmceu.core.config.MMCEUConfig;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.AutoIOBehavior;
+import com.shiver.mmceu.hatch.behavior.EnvironmentDetectorBehavior;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
 import com.shiver.mmceu.hatch.behavior.LiquidEnergizerBehavior;
 import com.shiver.mmceu.hatch.behavior.MaintenanceBehavior;
@@ -112,6 +113,47 @@ public final class BuiltinHatches {
                         .model("blocksmartinterface", "type=number", "blocksmartinterface_number")
                         .behavior(SmartInterfaceBehavior::new))
                 .guiSchema(HatchGuiSchema.smartInterface())
+                .build());
+
+        registry.register(GroupInputBehavior.addTo(HatchSpec.builder("biome_input")
+                        .role(HatchRole.INPUT)
+                        .fixedRole()
+                        .resource(BuiltinResources.BIOME)
+                        .model("blockbiomeproviderinput")
+                        .behavior(() -> new EnvironmentDetectorBehavior.BiomeBehavior(false)))
+                .guiSchema(HatchGuiSchema.none())
+                .build());
+        registry.register(GroupInputBehavior.addTo(HatchSpec.builder("configurable_biome_input")
+                        .role(HatchRole.INPUT)
+                        .fixedRole()
+                        .resource(BuiltinResources.BIOME)
+                        .model("configurable_biome_provider")
+                        .behavior(() -> new EnvironmentDetectorBehavior.BiomeBehavior(true)))
+                .guiSchema(HatchGuiSchema.none())
+                .build());
+        registry.register(GroupInputBehavior.addTo(HatchSpec.builder("dimension_input")
+                        .role(HatchRole.INPUT)
+                        .fixedRole()
+                        .resource(BuiltinResources.DIMENSION)
+                        .model("blockdimensionproviderinput")
+                        .behavior(() -> new EnvironmentDetectorBehavior.DimensionBehavior(false)))
+                .guiSchema(HatchGuiSchema.none())
+                .build());
+        registry.register(GroupInputBehavior.addTo(HatchSpec.builder("configurable_dimension_input")
+                        .role(HatchRole.INPUT)
+                        .fixedRole()
+                        .resource(BuiltinResources.DIMENSION)
+                        .model("configurable_dimension_provider")
+                        .behavior(() -> new EnvironmentDetectorBehavior.DimensionBehavior(true)))
+                .guiSchema(HatchGuiSchema.none())
+                .build());
+        registry.register(GroupInputBehavior.addTo(HatchSpec.builder("environment_hatch")
+                        .role(HatchRole.INPUT)
+                        .fixedRole()
+                        .resource(BuiltinResources.ENVIRONMENT)
+                        .model("environmenthatch")
+                        .behavior(EnvironmentDetectorBehavior.SensorBehavior::new))
+                .guiSchema(HatchGuiSchema.none())
                 .build());
     }
 

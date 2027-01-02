@@ -51,11 +51,29 @@ public class BlockHatch extends BlockHorizontal implements com.shiver.mmceu.api.
     private final boolean comparatorEnabled;
     private static final java.util.Map<ResourceLocation, java.util.function.Function<HatchSpec, TileHatch>> FACTORIES =
             new java.util.HashMap<>();
+    private static final java.util.Map<ResourceLocation, java.util.function.Function<HatchSpec, BlockHatch>>
+            BLOCK_FACTORIES = new java.util.HashMap<>();
 
     public static void registerFactory(ResourceLocation id, java.util.function.Function<HatchSpec, TileHatch> factory) {
         if (FACTORIES.putIfAbsent(id, factory) != null) {
             throw new IllegalStateException("Duplicate hatch factory " + id);
         }
+    }
+
+    public static void registerBlockFactory(
+            ResourceLocation id, java.util.function.Function<HatchSpec, BlockHatch> factory) {
+        if (BLOCK_FACTORIES.putIfAbsent(id, factory) != null) {
+            throw new IllegalStateException("Duplicate hatch block factory " + id);
+        }
+    }
+
+    public static BlockHatch createBlock(HatchSpec spec) {
+        java.util.function.Function<HatchSpec, BlockHatch> factory = BLOCK_FACTORIES.get(spec.id());
+        return factory != null ? factory.apply(spec) : BlockServiceHatch.create(spec);
+    }
+
+    public boolean usesDefaultStateMapper() {
+        return false;
     }
 
     public BlockHatch(HatchSpec spec) {

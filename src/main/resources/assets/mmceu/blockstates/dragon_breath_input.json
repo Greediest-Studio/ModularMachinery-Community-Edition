@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "dragon_type=empty": {
+      "model": "mmceu:blockdragonbreathinput_empty"
+    },
+    "dragon_type=fire": {
+      "model": "mmceu:blockdragonbreathinput_fire"
+    },
+    "dragon_type=ice": {
+      "model": "mmceu:blockdragonbreathinput_ice"
+    },
+    "dragon_type=lightning": {
+      "model": "mmceu:blockdragonbreathinput_lightning"
+    }
+  }
+}

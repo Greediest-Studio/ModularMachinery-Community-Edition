@@ -370,6 +370,11 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
                 return type.cast(storage.handler());
             }
         }
+        for (HatchBehavior behavior : behaviors) {
+            if (type.isInstance(behavior)) {
+                return type.cast(behavior);
+            }
+        }
         return null;
     }
 

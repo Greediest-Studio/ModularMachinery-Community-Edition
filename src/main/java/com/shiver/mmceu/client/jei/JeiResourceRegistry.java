@@ -27,6 +27,11 @@ public final class JeiResourceRegistry {
         {"naturesaura", "com.shiver.mmceu.client.jei.compat.NaturesAuraJeiModule"},
         {"botania", "com.shiver.mmceu.client.jei.compat.BotaniaJeiModule"},
         {"thaumicaugmentation", "com.shiver.mmceu.client.jei.compat.ThaumicAugJeiModule"},
+        {"sereneseasons", "com.shiver.mmceu.client.jei.compat.SereneSeasonsJeiModule"},
+        {"abyssalcraft", "com.shiver.mmceu.client.jei.compat.AbyssalCraftJeiModule"},
+        {"embers", "com.shiver.mmceu.client.jei.compat.EmbersJeiModule"},
+        {"iceandfire", "com.shiver.mmceu.client.jei.compat.IceAndFireJeiModule"},
+        {"nuclearcraft", "com.shiver.mmceu.client.jei.compat.NuclearCraftJeiModule"},
     };
 
     private static final JeiResourceRegistry GLOBAL = new JeiResourceRegistry();

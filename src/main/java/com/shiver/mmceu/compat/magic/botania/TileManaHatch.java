@@ -9,7 +9,9 @@ import javax.annotation.Nullable;
 import net.minecraft.entity.Entity;
 import net.minecraft.item.EnumDyeColor;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.AxisAlignedBB;
+import vazkii.botania.api.mana.IManaCollector;
 import vazkii.botania.api.mana.IManaPool;
 import vazkii.botania.api.mana.IManaReceiver;
 import vazkii.botania.api.mana.ManaNetworkEvent;
@@ -111,6 +113,25 @@ public class TileManaHatch extends TileHatchTickable implements ISparkAttachable
             super.update();
             if (world != null && !isInvalid() && !ManaNetworkHandler.instance.isPoolIn(this))
                 ManaNetworkEvent.addPool(this);
+            if (world != null && !world.isRemote && !isInvalid()) {
+                int current = getCurrentMana();
+                if (current > 0) {
+                    for (EnumFacing side : EnumFacing.VALUES) {
+                        if (neighbor(side) instanceof IManaCollector collector && !collector.isFull()) {
+                            int space = Math.max(0, collector.getMaxMana() - collector.getCurrentMana());
+                            int transfer = Math.min(current, space);
+                            if (transfer > 0) {
+                                collector.recieveMana(transfer);
+                                recieveMana(-transfer);
+                                current -= transfer;
+                                if (current <= 0) {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         private void removePool() {

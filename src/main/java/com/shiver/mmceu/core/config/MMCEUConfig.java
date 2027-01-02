@@ -172,12 +172,20 @@ public final class MMCEUConfig {
         public int upgradeUltimate = 18;
 
         public int aspectCapacity = 250;
-        public int manaCapacity = 100000;
+        public int aspectOutputMaxStorage = 10_000_000;
+        public String aspectOutputFullAction = "spill_random";
+        public int manaCapacity = 1_000_000;
         public int impetusCapacity = 1000;
         public int starlightCapacity = 10000;
         public int willCapacity = 10000;
         public int lifeEssenceOrbCacheDivisor = 10;
         public int lifeEssenceCapacityOverride = 0;
+
+        public long laserCapacity = Long.MAX_VALUE;
+        public int potentialEnergyCapacity = 1_000_000;
+        public int dragonBreathCapacity = 20;
+        public int multiChunkMinIntervalMs = 500;
+        public int multiChunkMaxIntervalMs = 30_000;
 
         public int meFluidBusCapacity = Integer.MAX_VALUE;
         public int meFluidBusDefaultTarget = 8000;
@@ -498,6 +506,23 @@ public final class MMCEUConfig {
                 number(load, "upgrade-bus.ultimate", "max-upgrade-slot", hatches.upgradeUltimate, 1, 18);
 
         hatches.aspectCapacity = number(load, "magic", "aspectCapacity", hatches.aspectCapacity, 1, Integer.MAX_VALUE);
+        hatches.aspectOutputMaxStorage = number(
+                load, "magic", "aspectOutputMaxStorage", hatches.aspectOutputMaxStorage, 1, Integer.MAX_VALUE);
+        Property aspectAction = file.get(
+                "magic",
+                "aspectOutputFullAction",
+                hatches.aspectOutputFullAction,
+                "Actions when an aspect output hatch is full: spill_random, spill_all, or halt.");
+        if (load) {
+            String rawAction = aspectAction.getString().trim().toLowerCase(Locale.ROOT);
+            hatches.aspectOutputFullAction =
+                    "halt".equals(rawAction) || "spill_all".equals(rawAction) || "spill_random".equals(rawAction)
+                            ? rawAction
+                            : "spill_random";
+        }
+        if (!hatches.aspectOutputFullAction.equals(aspectAction.getString())) {
+            aspectAction.set(hatches.aspectOutputFullAction);
+        }
         hatches.manaCapacity = number(load, "magic", "manaCapacity", hatches.manaCapacity, 1, Integer.MAX_VALUE);
         hatches.impetusCapacity =
                 number(load, "magic", "impetusCapacity", hatches.impetusCapacity, 1, Integer.MAX_VALUE);
@@ -512,6 +537,21 @@ public final class MMCEUConfig {
                 "lifeEssenceCapacityOverride",
                 hatches.lifeEssenceCapacityOverride,
                 0,
+                Integer.MAX_VALUE);
+        hatches.laserCapacity =
+                longNumber(load, "compat", "laserCapacity", hatches.laserCapacity, 1L, Long.MAX_VALUE);
+        hatches.potentialEnergyCapacity = number(
+                load, "compat", "potentialEnergyCapacity", hatches.potentialEnergyCapacity, 1, Integer.MAX_VALUE);
+        hatches.dragonBreathCapacity =
+                number(load, "compat", "dragonBreathCapacity", hatches.dragonBreathCapacity, 1, Integer.MAX_VALUE);
+        hatches.multiChunkMinIntervalMs = number(
+                load, "compat", "multiChunkMinIntervalMs", hatches.multiChunkMinIntervalMs, 50, Integer.MAX_VALUE);
+        hatches.multiChunkMaxIntervalMs = number(
+                load,
+                "compat",
+                "multiChunkMaxIntervalMs",
+                hatches.multiChunkMaxIntervalMs,
+                hatches.multiChunkMinIntervalMs,
                 Integer.MAX_VALUE);
 
         hatches.meFluidBusCapacity =

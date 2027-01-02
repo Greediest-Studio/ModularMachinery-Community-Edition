@@ -32,7 +32,7 @@ public class RecipeDiagnosticProbeTest {
     private final ResourceTypeRegistry types = new ResourceTypeRegistry();
     private final RecipeDiagnosticProbe probe = new RecipeDiagnosticProbe();
     private final FlatItemStorage items = new FlatItemStorage(1), output = new FlatItemStorage(1);
-    private final ModifierLedger modifiers = new ModifierLedger(4, () -> {});
+    private final ModifierLedger modifiers;
     private final RecipeInventory inventory;
     private final MagicResourceType mana = MagicResourceType.of("mana");
     private final AtomicInteger time = new AtomicInteger();
@@ -45,6 +45,7 @@ public class RecipeDiagnosticProbeTest {
     public RecipeDiagnosticProbeTest() {
         BuiltinResources.registerAll(types);
         types.register(mana);
+        modifiers = new ModifierLedger(types.size(), () -> {});
         inventory = new RecipeInventory.Builder(types)
                 .add(ITEM, INPUT, "", 0, items)
                 .add(ITEM, OUTPUT, "", 0, output)

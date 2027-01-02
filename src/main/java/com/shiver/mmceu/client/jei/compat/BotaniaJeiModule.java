@@ -15,13 +15,14 @@ import mezz.jei.api.ingredients.IIngredientRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
+import net.minecraft.client.resources.I18n;
 import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.opengl.GL11;
 
 public final class BotaniaJeiModule implements JeiResourceRegistry.Module {
     @Desugar
-    public record Mana(int manaAmount) {}
+    public record Mana(int manaAmount, boolean perTick) {}
 
     private static final SlotLayout MANA_LAYOUT = SlotLayout.of(5, 63, 4, 4, 1, 900);
 
@@ -30,7 +31,7 @@ public final class BotaniaJeiModule implements JeiResourceRegistry.Module {
         registry.register(JeiMagicWidgets.magicAdapter(
                 "mana", Mana.class, MANA_LAYOUT, "mana", m -> "Mana", new ManaRenderer(), req -> {
                     MagicResourceType.Cost cost = (MagicResourceType.Cost) req.stack;
-                    return new Mana(RecipeJeiEntry.clampInt(cost.amount()));
+                    return new Mana(RecipeJeiEntry.clampInt(cost.amount()), req.perTick);
                 }));
     }
 
@@ -58,7 +59,8 @@ public final class BotaniaJeiModule implements JeiResourceRegistry.Module {
             GlStateManager.color(1F, 1F, 1F, 1F);
             manaBar.draw(minecraft, xPosition, yPosition);
 
-            int manaPercentage = Math.max(0, (int) ((double) ingredient.manaAmount() / 10000.0 * 61));
+            double scaleMax = ingredient.manaAmount() <= 100_000 ? 100_000.0 : 1_000_000.0;
+            int manaPercentage = Math.max(0, (int) ((double) ingredient.manaAmount() / scaleMax * 61.0));
             if (manaPercentage == 0 && ingredient.manaAmount() > 0) {
                 manaPercentage = 1;
             }
@@ -80,7 +82,10 @@ public final class BotaniaJeiModule implements JeiResourceRegistry.Module {
 
         @Override
         public List<String> getTooltip(Minecraft minecraft, Mana ingredient, ITooltipFlag tooltipFlag) {
-            return Collections.singletonList("Mana");
+            if (ingredient.perTick()) {
+                return Collections.singletonList(I18n.format("tooltips.mmceu.mana_amount.tick", ingredient.manaAmount()));
+            }
+            return Collections.singletonList(I18n.format("tooltips.mmceu.mana_amount", ingredient.manaAmount()));
         }
     }
 }

@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 import net.minecraft.nbt.NBTTagCompound;
 
 public abstract class MagicBuffer implements ResourceHandler, ResourceHandler.Gauge, ChangeSource {
-    static final StorageBehavior.NbtCodec<MagicBuffer> CODEC = new StorageBehavior.NbtCodec<MagicBuffer>() {
+    public static final StorageBehavior.NbtCodec<MagicBuffer> CODEC = new StorageBehavior.NbtCodec<MagicBuffer>() {
         @Override
         public void write(MagicBuffer b, NBTTagCompound tag) {
             b.writeNbt(tag);

@@ -719,3 +719,146 @@ gui.mmceu.self_cycle_assembly_hatch.fluids=流体
 gui.mmceu.self_cycle_assembly_hatch.empty=空
 gui.mmceu.self_cycle_assembly_hatch.amount.fluid=%s mb / %s mb
 gui.mmceu.self_cycle_assembly_hatch.amount.gas=%s / %s（气体）
+
+# 阶段三：统一环境检测与第三方 Mod 联动仓室
+tile.mmceu.biome_input.name=生物群系仓
+tile.mmceu.configurable_biome_input.name=可配置生物群系检测仓
+tile.mmceu.dimension_input.name=维度仓
+tile.mmceu.configurable_dimension_input.name=可配置维度检测仓
+tile.mmceu.environment_hatch.name=环境传感器
+tile.mmceu.season_input.name=季节检测仓
+
+item.mmceu.mechanical_binding_tool.name=机械绑定工具
+item.mmceu.mechanical_binding_tool.tooltip=潜行右键记录当前维度和生物群系，再右键可配置检测仓写入数据。
+item.mmceu.mechanical_binding_tool.unbound=未绑定
+item.mmceu.mechanical_binding_tool.bound=已记录当前维度和生物群系
+item.mmceu.mechanical_binding_tool.applied=绑定数据已写入
+item.mmceu.mechanical_binding_tool.empty=请先记录维度和生物群系
+item.mmceu.mechanical_binding_tool.dimension=维度：%s
+item.mmceu.mechanical_binding_tool.biome=生物群系：%s
+
+top.mmceu.detector.unbound=绑定：无（使用实际位置）
+top.mmceu.detector.dimension=绑定维度：
+top.mmceu.detector.biome=绑定生物群系：
+
+season.mmceu.spring=春季
+season.mmceu.summer=夏季
+season.mmceu.autumn=秋季
+season.mmceu.winter=冬季
+jei.mmceu.season=季节
+jei.mmceu.season.required=需要季节：%s
+
+tile.mmceu.laser_input.name=激光输入仓
+tile.mmceu.potential_energy_input.name=位能输入仓
+tile.mmceu.potential_energy_output.name=位能输出仓
+tile.mmceu.dragon_breath_input.name=龙息输入仓
+tile.mmceu.meteor_output.name=坠星仓
+tile.mmceu.radiation_input.name=辐射输入仓
+tile.mmceu.radiation_output.name=辐射输出仓
+tile.mmceu.scrubber_input.name=洗涤仓
+tile.mmceu.vis_input.name=魔力输入仓
+tile.mmceu.vis_output.name=魔力输出仓
+tile.mmceu.flux_input.name=咒波输入仓
+tile.mmceu.flux_output.name=咒波输出仓
+
+tile.mmceu.ember_input_tiny.name=微型灰烬能量输入仓
+tile.mmceu.ember_input_small.name=小型灰烬能量输入仓
+tile.mmceu.ember_input_medium.name=中型灰烬能量输入仓
+tile.mmceu.ember_input_reinforced.name=强化灰烬能量输入仓
+tile.mmceu.ember_input_big.name=大型灰烬能量输入仓
+tile.mmceu.ember_input_huge.name=巨型灰烬能量输入仓
+tile.mmceu.ember_input_ludicrous.name=超级灰烬能量输入仓
+tile.mmceu.ember_input_extreme.name=极限灰烬能量输入仓
+
+tile.mmceu.starlight_input_basic.name=基础星辉输入仓
+tile.mmceu.starlight_input_trait.name=五彩星辉输入仓
+tile.mmceu.starlight_input_brilliant.name=闪耀星辉输入仓
+message.mmceu.starlightinputhatch=最大星能：%s
+
+tooltip.mmceu.dragonbreath=手持龙心点击，可将其锁定为对应的龙息类型。空手点击解除锁定
+tooltip.mmceu.scrubber=在配方切换或世界重启后的短暂时间窗口内仍可能会发生辐射泄漏。洗涤你的基地！
+
+message.mmceu.dragonbreathhatch.locked=龙息仓类型已锁定为%s
+message.mmceu.dragonbreathhatch.unlocked=龙息仓已成功解锁
+dragon.type.fire=火
+dragon.type.ice=冰
+dragon.type.lightning=电
+dragon.type.empty=无
+
+jei.mmceu.ember=灰烬能量
+jei.mmceu.potential_energy=位能
+jei.mmceu.dragon_breath=龙息
+jei.mmceu.radiation=辐射
+jei.mmceu.vis=魔力
+jei.mmceu.flux=咒波
+
+jei.tooltip.mmceu.flux=咒波
+jei.tooltip.mmceu.vis=魔力
+jei.tooltip.mmceu.radiation=辐射
+jei.tooltip.mmceu.chunk_range=区块范围
+jei.tooltip.mmceu.dimension=维度
+jei.tooltip.mmceu.biome=生物群系
+jei.tooltip.mmceu.meteor_contents=陨石内容
+jei.tooltip.mmceu.scrubber_special=无穷无尽！
+jei.tooltip.mmceu.breath_type=龙息类型
+jei.tooltip.mmceu.breath_amount=数量
+jei.tooltip.mmceu.potential_energy=位能
+jei.tooltip.mmceu.laser=激光能量
+
+top.mmceu.potential_energy=已储存位能：
+top.mmceu.dragon_breath.locked.true=已锁定：是
+top.mmceu.dragon_breath.locked.false=已锁定：否
+top.mmceu.dragon_breath.type=类型：
+top.mmceu.dragon_breath.quantity=已储存：
+top.mmceu.next_refresh=状态刷新倒计时：
+top.mmceu.laser=已储存：
+
+tooltips.mmceu.mana_amount=魔力：%s Mana
+tooltips.mmceu.mana_amount.tick=魔力：%s Mana/t
+tooltips.mmceu.mana_amount.total=总计：%s Mana
+tooltips.mmceu.starlight=星能：%s
+tooltips.mmceu.starlight.constellation= §9需要星座：%s
+tooltips.mmceu.ember_amount=灰烬能量：%s
+tooltips.mmceu.ember_minimum_hatch=需要 %s 或其他更高等级的输入仓
+tooltips.mmceu.aura_amount.tick=灵气：%s Aura/t
+tooltips.mmceu.aura_amount.total=总计：%s 灵气
+tooltips.mmceu.aura.force=§4可能耗尽区块内的所有灵气！
+tooltips.mmceu.environment.altitude=当 Y >= %s 并且 Y <= %s 时工作
+tooltips.mmceu.environment.time=在 %s 到 %s 期间工作
+tooltips.mmceu.environment.biome=在以下生物群系工作
+tooltips.mmceu.environment.biome.type=§9包含标签 %s
+tooltips.mmceu.environment.dimension=在以下维度工作
+tooltips.mmceu.environment.weather.sunny=在晴天工作
+tooltips.mmceu.environment.weather.raining=在雨天工作
+tooltips.mmceu.environment.weather.snowing=在雪天工作
+tooltips.mmceu.environment.weather.thundering=在雷雨天工作
+tooltips.mmceu.environment.moonphase.desc=在以下月相工作
+tooltips.mmceu.environment.moonphase.0=满月
+tooltips.mmceu.environment.moonphase.1=亏凸月
+tooltips.mmceu.environment.moonphase.2=下弦月
+tooltips.mmceu.environment.moonphase.3=残月
+tooltips.mmceu.environment.moonphase.4=新月
+tooltips.mmceu.environment.moonphase.5=娥眉月
+tooltips.mmceu.environment.moonphase.6=上弦月
+tooltips.mmceu.environment.moonphase.7=盈凸月
+
+error.mmceu.requirement.missing.biome=生物群系仓所在群系错误
+error.mmceu.requirement.missing.dimension=维度仓所在维度错误
+error.mmceu.requirement.missing.laser.input=未满足激光需求
+error.mmceu.requirement.missing.meteor=视线受阻（最多允许1个方块的障碍物）
+error.mmceu.requirement.missing.meteor.alive=存在已有陨石
+error.mmceu.requirement.missing.multichunk.input=未满足多区块输入需求
+error.mmceu.requirement.missing.multichunk.output=没有足够的空间用于多区块输出
+error.mmceu.component.invalid.scrubber=没有找到洗涤仓
+
+craftcheck.failure.mmceu.aura.input=输入灵气不足！
+craftcheck.failure.mmceu.ember.input=余烬能量不足！
+craftcheck.failure.mmceu.starlight.input=输入星能不足！
+craftcheck.failure.mmceu.starlight.input.wrong_constellation=输入星能的星座不正确！
+craftcheck.failure.mmceu.environment.altitude=无法在当前海拔下工作！
+craftcheck.failure.mmceu.environment.dimensions=无法在当前维度下工作！
+craftcheck.failure.mmceu.environment.biomes=无法在当前生物群系工作！
+craftcheck.failure.mmceu.environment.time=当前时间段无法工作！
+craftcheck.failure.mmceu.environment.weather=机器需要在正确的天气下！
+craftcheck.failure.mmceu.environment.moonphase=今晚的月相不满足工作条件！
+jei.mmceu.starlight.amt.desc=所需星能等级：

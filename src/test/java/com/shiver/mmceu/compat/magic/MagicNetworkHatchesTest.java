@@ -4,8 +4,9 @@ import static org.junit.Assert.*;
 
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.compat.magic.astralsorcery.AstralSorceryPlugin;
+import com.shiver.mmceu.compat.magic.astralsorcery.StarlightResourceType;
 import com.shiver.mmceu.compat.magic.astralsorcery.TileStarlightInput;
-import com.shiver.mmceu.compat.magic.astralsorcery.TileStarlightOutput;
+import com.shiver.mmceu.compat.magic.naturesaura.NaturesAuraPlugin;
 import com.shiver.mmceu.compat.magic.thaumcraft.ThaumcraftPlugin;
 import com.shiver.mmceu.compat.magic.thaumcraft.TileAspectHatch;
 import com.shiver.mmceu.compat.magic.thaumicaugmentation.ThaumicAugmentationPlugin;
@@ -15,9 +16,7 @@ import hellfirepvp.astralsorcery.common.data.world.WorldCacheManager;
 import hellfirepvp.astralsorcery.common.data.world.data.LightNetworkBuffer;
 import hellfirepvp.astralsorcery.common.event.StarlightNetworkEvent;
 import hellfirepvp.astralsorcery.common.starlight.IStarlightReceiver;
-import hellfirepvp.astralsorcery.common.starlight.IStarlightSource;
 import hellfirepvp.astralsorcery.common.starlight.WorldNetworkHandler;
-import hellfirepvp.astralsorcery.common.starlight.transmission.registry.SourceClassRegistry;
 import hellfirepvp.astralsorcery.common.starlight.transmission.registry.TransmissionClassRegistry;
 import java.util.Collections;
 import java.util.HashMap;
@@ -25,8 +24,6 @@ import java.util.Map;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.profiler.Profiler;
 import net.minecraft.tileentity.TileEntity;
@@ -44,8 +41,6 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import thaumcraft.api.aspects.Aspect;
 import thaumcraft.api.aspects.AspectList;
-import thaumcraft.api.items.ItemGenericEssentiaContainer;
-import thaumcraft.api.items.ItemsTC;
 import thecodex6824.thaumicaugmentation.api.impetus.CapabilityImpetusStorage;
 import thecodex6824.thaumicaugmentation.api.impetus.IImpetusStorage;
 import thecodex6824.thaumicaugmentation.api.impetus.node.*;
@@ -63,6 +58,7 @@ public class MagicNetworkHatchesTest {
     @Before
     public void setup() {
         new ThaumcraftPlugin().registerHatches(hatches);
+        new NaturesAuraPlugin().registerHatches(hatches);
         new ThaumicAugmentationPlugin().registerHatches(hatches);
         new AstralSorceryPlugin().registerHatches(hatches);
         world = new TestWorld();
@@ -76,7 +72,7 @@ public class MagicNetworkHatchesTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> HatchSpec.builder("invalid").lightLevel(16));
-        for (String name : new String[] {"aspect_input", "aspect_output", "impetus_input", "impetus_output"}) {
+        for (String name : new String[] {"aura_input", "aura_output", "impetus_input", "impetus_output"}) {
             HatchSpec spec = hatches.getById(name);
             assertTrue(spec.translucent());
             BlockHatch block = new BlockHatch(spec);
@@ -91,95 +87,51 @@ public class MagicNetworkHatchesTest {
     }
 
     @Test
-    public void labelChangesSuctionAndSyncsEvenWhenAmountsAreUnchanged() {
+    public void guguAspectHatchUsesHighSuctionAndSpillsCleanly() {
         TileAspectHatch input = world.place(new TileAspectHatch(hatches.getById("aspect_input")), POS);
         EnumFacing side = EnumFacing.NORTH;
-        assertEquals(32, input.getSuctionAmount(side));
-        input.addEssentia(Aspect.WATER, 5, side);
-        assertSame(Aspect.WATER, input.getSuctionType(side));
-        int updates = world.updates;
-        input.setLabel(Aspect.FIRE, side);
-        assertTrue(world.updates > updates);
-        assertFalse(input.doesContainerAccept(Aspect.WATER));
-        assertEquals(0, input.addEssentia(Aspect.WATER, 2, side));
+        assertEquals(128, input.getSuctionAmount(side));
+        assertNull(input.getSuctionType(side));
+        assertEquals(5, input.addEssentia(Aspect.WATER, 5, side));
         assertEquals(2, input.addEssentia(Aspect.FIRE, 2, side));
-        input.attachBrace();
+        assertEquals(5, input.containerContains(Aspect.WATER));
+        assertEquals(2, input.containerContains(Aspect.FIRE));
+
         TileAspectHatch copy = new TileAspectHatch(input.spec());
         copy.handleUpdateTag(input.getUpdateTag());
-        assertTrue(copy.isBlocked());
-        assertTrue(copy.isLabelFace(side));
-        assertSame(Aspect.FIRE, copy.getSuctionType(side));
-        assertEquals(64, copy.getSuctionAmount(side));
         assertEquals(5, copy.containerContains(Aspect.WATER));
         assertEquals(2, copy.containerContains(Aspect.FIRE));
-        input.setLabel(null, side);
-        copy.onDataPacket(null, input.getUpdatePacket());
-        assertFalse(copy.hasLabel());
-        assertFalse(copy.isLabelFace(side));
-        assertEquals(32, copy.getSuctionAmount(side));
-        assertTrue(copy.doesContainerAccept(Aspect.WATER));
+
+        input.spillAll();
+        assertEquals(0, input.aspectList().visSize());
     }
 
     @Test
-    public void phialTransfersAreAtomicAndRespectFilterAndCapacity() {
-        Item original = ItemsTC.phial;
-        try {
-            var phial = new ItemGenericEssentiaContainer(10);
-            ItemsTC.phial = phial;
-            var hatch = new TileAspectHatch(hatches.getById("aspect_input"));
-            hatch.addEssentia(Aspect.FIRE, 9, null);
-            assertTrue(ThaumcraftPlugin.exchangePhial(hatch, null, false).isEmpty());
-            hatch.addEssentia(Aspect.FIRE, 1, null);
-            assertFalse(ThaumcraftPlugin.exchangePhial(hatch, null, true).isEmpty());
-            assertEquals(10, hatch.containerContains(Aspect.FIRE));
-            ItemStack filled = ThaumcraftPlugin.exchangePhial(hatch, null, false);
-            assertEquals(0, hatch.containerContains(Aspect.FIRE));
-            assertEquals(1, filled.getMetadata());
-            AspectList contents = phial.getAspects(filled);
-            assertEquals(10, contents.getAmount(Aspect.FIRE));
-            assertTrue(ThaumcraftPlugin.exchangePhial(hatch, new AspectList().add(Aspect.FIRE, 1), false)
-                    .isEmpty());
-            hatch.setLabel(Aspect.WATER, EnumFacing.WEST);
-            assertTrue(ThaumcraftPlugin.exchangePhial(hatch, contents, false).isEmpty());
-            hatch.setLabel(null, EnumFacing.WEST);
-            ItemStack empty = ThaumcraftPlugin.exchangePhial(hatch, contents, false);
-            assertSame(ItemsTC.phial, empty.getItem());
-            assertEquals(0, empty.getMetadata());
-            assertNull(phial.getAspects(empty));
-            assertEquals(10, hatch.containerContains(Aspect.FIRE));
-            hatch.addEssentia(Aspect.FIRE, hatch.room() - 9, null);
-            assertTrue(ThaumcraftPlugin.exchangePhial(hatch, contents, false).isEmpty());
-            assertEquals(9, hatch.room());
-        } finally {
-            ItemsTC.phial = original;
-        }
-    }
-
-    @Test
-    public void sixNeighborsTransferEveryTickWithoutDrainingRejectedAspects() {
+    public void guguAspectInputPullsFromAdjacentNeighborsEveryFiveTicks() {
         var hatch = world.place(new TileAspectHatch(hatches.getById("aspect_input")), POS);
         for (EnumFacing face : EnumFacing.VALUES) {
             var out = world.place(new TileAspectHatch(hatches.getById("aspect_output")), POS.offset(face));
             out.setAspects(new AspectList().add(Aspect.FIRE, 3));
         }
-        hatch.setLabel(Aspect.WATER, EnumFacing.WEST);
-        world.setTotalWorldTime(1);
-        hatch.update();
+        for (int t = 1; t <= 4; t++) {
+            world.setTotalWorldTime(t);
+            hatch.update();
+        }
         assertEquals(0, hatch.aspectList().visSize());
-        hatch.setLabel(null, EnumFacing.WEST);
+
+        world.setTotalWorldTime(5);
         hatch.update();
         assertEquals(6, hatch.containerContains(Aspect.FIRE));
-        world.setTotalWorldTime(2);
-        hatch.update();
-        assertEquals(12, hatch.containerContains(Aspect.FIRE));
         for (EnumFacing face : EnumFacing.VALUES) {
             var out = (TileAspectHatch) world.getTileEntity(POS.offset(face));
-            assertEquals(1, out.containerContains(Aspect.FIRE));
+            assertEquals(2, out.containerContains(Aspect.FIRE));
         }
-        hatch.addEssentia(Aspect.FIRE, hatch.room(), null);
-        world.lookups = 0;
-        hatch.update();
-        assertEquals(0, world.lookups);
+
+        for (int t = 6; t <= 10; t++) {
+            world.setTotalWorldTime(t);
+            hatch.update();
+        }
+        assertEquals(12, hatch.containerContains(Aspect.FIRE));
     }
 
     @Test
@@ -227,7 +179,7 @@ public class MagicNetworkHatchesTest {
     }
 
     @Test
-    public void starlightNetworkHoldsTheRecipeSignalAndKeepsLinksUntilBroken() throws Exception {
+    public void starlightReceiverRegistersAndAppliesBeamAndDecay() throws Exception {
         var field = WorldCacheManager.class.getDeclaredField("cachedData");
         field.setAccessible(true);
         @SuppressWarnings("unchecked")
@@ -236,58 +188,27 @@ public class MagicNetworkHatchesTest {
         Object old = data.put(
                 dim, Collections.singletonMap(WorldCacheManager.SaveKey.LIGHT_NETWORK, new LightNetworkBuffer()));
         try {
-            var input = world.place(new TileStarlightInput(hatches.getById("starlight_input")), POS);
-            var output = world.place(new TileStarlightOutput(hatches.getById("starlight_output")), POS.east());
+            var input = world.place(new TileStarlightInput(hatches.getById("starlight_input_basic")), POS);
             assertTrue(input instanceof IStarlightReceiver && input instanceof ILinkableTile);
-            assertTrue(output instanceof IStarlightSource && output instanceof ILinkableTile);
             assertTrue(input.doesAcceptLinks());
-            assertFalse(output.doesAcceptLinks());
             input.update();
-            output.update();
             WorldNetworkHandler network = WorldNetworkHandler.getNetworkHandler(world);
             var receiver = (TileStarlightInput.TransmissionReceiverStarlightProvider) network.getTransmissionNode(POS);
-            var source = network.getSourceAt(output.getPos());
             assertNotNull(receiver);
-            assertNotNull(source);
-            assertTrue(output.tryLink(null, POS));
-            output.onLinkCreate(null, POS);
-            assertFalse(output.tryLink(null, POS));
-            var copy = new TileStarlightOutput(output.spec());
-            copy.readFromNBT(output.getUpdateTag());
-            assertEquals(Collections.singletonList(POS), copy.getLinkedPositions());
-            MagicBuffer supply = output.findStorageHandler(MagicBuffer.class);
-            MagicBuffer stored = input.findStorageHandler(MagicBuffer.class);
-            assertEquals(0F, source.produceStarlightTick(world, output.getPos()), 0F);
-            var pulse = new com.shiver.mmceu.api.resource.TransactionLog();
-            assertTrue(supply.type.reserveOutput(
-                    supply.type.cost("", 5000, 0, Integer.MAX_VALUE), 1, Collections.singletonList(supply), pulse));
-            pulse.commit();
-            float beam = source.produceStarlightTick(world, output.getPos());
-            assertEquals(1.25F, beam, 0F);
-            for (int i = 0; i < 2; i++) {
-                output.update();
-                assertEquals(beam, source.produceStarlightTick(world, output.getPos()), 0F);
-            }
-            output.update();
-            assertEquals(0F, source.produceStarlightTick(world, output.getPos()), 0F);
-            receiver.onStarlightReceive(world, false, null, beam);
+
+            StarlightResourceType.Handler stored = input.findStorageHandler(StarlightResourceType.Handler.class);
+            receiver.onStarlightReceive(world, false, null, 1.25D);
             input.receiveStarlight(null, 0.001D);
-            assertEquals(0L, stored.amount());
-            receiver.onStarlightReceive(world, true, null, beam);
-            assertEquals(250L * stored.type.scale, stored.amount());
+            assertEquals(0, stored.starlightStored());
+            receiver.onStarlightReceive(world, true, null, 1.25D);
+            assertEquals(250, stored.starlightStored());
             input.update();
-            assertEquals(238L * stored.type.scale, stored.amount());
+            assertEquals(237, stored.starlightStored());
             input.receiveStarlight(null, 1E10D);
-            assertEquals(10000L * stored.type.scale, stored.amount());
-            output.onChunkUnload();
-            assertSame(source, network.getSourceAt(output.getPos()));
-            assertTrue(output.tryUnlink(null, POS));
-            assertTrue(output.getLinkedPositions().isEmpty());
-            output.onBroken();
+            assertEquals(2000, stored.starlightStored());
+
             input.onBroken();
-            assertNull(network.getSourceAt(output.getPos()));
             assertNull(network.getTransmissionNode(POS));
-            assertNull(network.getTransmissionNode(output.getPos()));
         } finally {
             if (old == null) {
                 data.remove(dim);
@@ -301,17 +222,10 @@ public class MagicNetworkHatchesTest {
     public void providersRecreateSavedNodesByStableIdentifiers() {
         AstralSorceryPlugin.registerReceiver(
                 new StarlightNetworkEvent.TransmissionRegister(TransmissionClassRegistry.eventInstance));
-        AstralSorceryPlugin.registerSource(
-                new StarlightNetworkEvent.SourceProviderRegistry(SourceClassRegistry.eventInstance));
         var receiver = TransmissionClassRegistry.getProvider("mmceu:TransmissionReceiverStarlightProvider");
-        var source = SourceClassRegistry.getProvider("mmceu:IndependentStarlightProviderSource");
         assertEquals(
                 receiver.getIdentifier(),
                 receiver.provideEmptyNode().getProvider().getIdentifier());
-        assertEquals(
-                source.getIdentifier(),
-                source.provideEmptySource().getProvider().getIdentifier());
-        assertEquals(0F, source.provideEmptySource().produceStarlightTick(world, POS), 0F);
     }
 
     // Forge normally injects these final fields when launching the game.
@@ -376,6 +290,11 @@ public class MagicNetworkHatchesTest {
         @Override
         public IBlockState getBlockState(BlockPos pos) {
             return Blocks.AIR.getDefaultState();
+        }
+
+        @Override
+        public boolean canSeeSky(BlockPos pos) {
+            return false;
         }
 
         @Override

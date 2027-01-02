@@ -33,6 +33,19 @@ import net.minecraftforge.fluids.capability.IFluidHandler;
 
 public final class MekanismCompatPlugin implements ICompatPlugin {
     public static final GasResourceType GAS = new GasResourceType();
+    public static final LaserResourceType LASER = LaserResourceType.INSTANCE;
+    private static final StorageBehavior.NbtCodec<LaserResourceType.Storage> LASER_CODEC =
+            new StorageBehavior.NbtCodec<LaserResourceType.Storage>() {
+                @Override
+                public void write(LaserResourceType.Storage storage, NBTTagCompound tag) {
+                    storage.writeToNbt(tag);
+                }
+
+                @Override
+                public void read(LaserResourceType.Storage storage, NBTTagCompound tag) {
+                    storage.readFromNbt(tag);
+                }
+            };
     private static final StorageBehavior.NbtCodec<FlatGasStorage> CODEC =
             new StorageBehavior.NbtCodec<FlatGasStorage>() {
                 @Override
@@ -54,6 +67,9 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
     @Override
     public void registerResources(ResourceTypeRegistry resources) {
         resources.register(GAS);
+        if (resources.ordinalOf(LASER) < 0) {
+            resources.register(LASER);
+        }
     }
 
     @Override
@@ -69,6 +85,18 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
         for (HatchTier tier : MMCEUConfig.HatchConfig.FLUID_TIERS) {
             upgradeFluidFamily(registry, tier, cfg.fluidHatchSize(tier));
         }
+        double laserCap = (double) Math.max(1L, cfg.laserCapacity);
+        HatchSpec.Builder laser = HatchSpec.builder("laser_input")
+                .role(HatchRole.INPUT)
+                .fixedRole()
+                .strength(2.0F, 10.0F)
+                .model("blocklaserinput")
+                .resource(LASER)
+                .guiSchema(HatchGuiSchema.none())
+                .behavior(StorageBehaviors.custom(LASER, () -> new LaserResourceType.Storage(laserCap), LASER_CODEC))
+                .behavior(LaserCapability::new);
+        GroupInputBehavior.addTo(laser);
+        registry.register(laser.build());
     }
 
     public static HatchBehavior gasStorage(int tanks, int capacity, boolean oneGasOneSlot) {
@@ -205,6 +233,32 @@ public final class MekanismCompatPlugin implements ICompatPlugin {
         @Override
         public GasStack drawGas(EnumFacing side, int amount, boolean execute) {
             return storage.drawGas(side, amount, execute);
+        }
+    }
+
+    private static final class LaserCapability implements HatchBehavior {
+        private LaserResourceType.Storage storage;
+
+        @Override
+        public LaserCapability newInstance() {
+            return new LaserCapability();
+        }
+
+        @Override
+        public void onAttach(HatchContext ctx) {
+            List<LaserResourceType.Storage> list = new ArrayList<>(1);
+            ctx.collectResourceHandlers(LASER, list);
+            if (!list.isEmpty()) {
+                storage = list.get(0);
+            }
+        }
+
+        @Override
+        public <T> T getCapability(HatchContext ctx, Capability<T> cap, EnumFacing side) {
+            if (cap != null && cap == Capabilities.LASER_RECEPTOR_CAPABILITY && storage != null) {
+                return Capabilities.LASER_RECEPTOR_CAPABILITY.cast(storage);
+            }
+            return null;
         }
     }
 }

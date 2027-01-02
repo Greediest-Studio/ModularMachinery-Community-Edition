@@ -10,7 +10,12 @@ public class MMCEULateMixinLoader implements ILateMixinLoader {
 
     @Override
     public List<String> getMixinConfigs() {
-        return Arrays.asList("mixins.mmceu_jei.json", "mixins.mmceu_ae2.json", "mixins.mmceu_nae2.json");
+        return Arrays.asList(
+                "mixins.mmceu_jei.json",
+                "mixins.mmceu_ae2.json",
+                "mixins.mmceu_nae2.json",
+                "mixins.mmceu_iceandfire.json",
+                "mixins.mmceu_nuclearcraft.json");
     }
 
     @Override
@@ -19,6 +24,8 @@ public class MMCEULateMixinLoader implements ILateMixinLoader {
             case "mixins.mmceu_jei.json" -> Loader.isModLoaded("jei");
             case "mixins.mmceu_ae2.json" -> Loader.isModLoaded("appliedenergistics2");
             case "mixins.mmceu_nae2.json" -> Loader.isModLoaded("appliedenergistics2") && Loader.isModLoaded("nae2");
+            case "mixins.mmceu_iceandfire.json" -> Loader.isModLoaded("iceandfire");
+            case "mixins.mmceu_nuclearcraft.json" -> Loader.isModLoaded("nuclearcraft");
             default -> true;
         };
     }

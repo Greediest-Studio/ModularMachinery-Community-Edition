@@ -51,7 +51,8 @@ public final class ModContent {
             Collections.unmodifiableMap(statedById);
     public static final List<BlockHatch> HATCHES = new ArrayList<>();
     public static final ItemModularium MODULARIUM = new ItemModularium();
-    public static final Item[] TOOLS = {MODULARIUM, new ItemConstructTool()};
+    public static final ItemMechanicalBindingTool MECHANICAL_BINDING_TOOL = new ItemMechanicalBindingTool();
+    public static final Item[] TOOLS = {MODULARIUM, new ItemConstructTool(), MECHANICAL_BINDING_TOOL};
 
     @Nullable
     private final CompatPluginManager plugins;
@@ -202,7 +203,7 @@ public final class ModContent {
             plugins.registerTiles(HatchRegistry.GLOBAL);
         }
         HatchRegistry.GLOBAL.all().forEach(spec -> {
-            BlockHatch block = BlockServiceHatch.create(spec);
+            BlockHatch block = BlockHatch.createBlock(spec);
             HATCHES.add(block);
             event.getRegistry().register(block.setCreativeTab(TAB));
         });

@@ -74,9 +74,9 @@ dependencies {
     implementation rfg.deobf('curse.maven:CodeChickenLib-242818:2779848')
     implementation rfg.deobf('curse.maven:the-one-probe-community-edition-885670:10643088')
     implementation rfg.deobf('curse.maven:mekanism-ce-unofficial-840735:9339590')
-    compileOnly rfg.deobf('curse.maven:industrialcraft-2-242638:3078604')
-    compileOnly rfg.deobf('curse.maven:nuclearcraft-overhauled-336895:8133438')
-    compileOnly rfg.deobf('curse.maven:flux-networks-248020:3178199')
+    implementation rfg.deobf('curse.maven:industrialcraft-2-242638:3078604')
+    implementation rfg.deobf('curse.maven:nuclearcraft-overhauled-336895:8133438')
+    implementation rfg.deobf('curse.maven:flux-networks-248020:3178199')
     compileOnly rfg.deobf('curse.maven:tinkers-antique-1242239:9848101')
     compileOnly rfg.deobf('curse.maven:mantle-74924:2713386')
     compileOnly rfg.deobf('curse.maven:endercore-231868:4671384')
@@ -85,6 +85,7 @@ dependencies {
     implementation rfg.deobf('curse.maven:cofh-world-271384:2920434')
     implementation rfg.deobf('curse.maven:thermal-foundation-222880:2926428')
     implementation rfg.deobf('curse.maven:thermal-expansion-69163:2926431')
+    implementation rfg.deobf("curse.maven:patchouli-306770:3162874")
 
     // AE2 Compat
     implementation rfg.deobf('curse.maven:ae2-extended-life-570458:6302098')
@@ -96,22 +97,33 @@ dependencies {
     implementation 'software.bernie.geckolib:geckolib-forge-1.12.2:3.0.31'
 
     // Modular Magic compat
-    compileOnly rfg.deobf('curse.maven:astral-sorcery-241721:3044416')
+    implementation rfg.deobf('curse.maven:astral-sorcery-241721:3044416')
     implementation rfg.deobf('curse.maven:blood-magic-224791:2822288')
-    compileOnly rfg.deobf('curse.maven:thaumcraft-223628:2629023')
-    compileOnly rfg.deobf('curse.maven:naturesaura-unofficial-1319143:6894909')
-    compileOnly rfg.deobf('curse.maven:botania-225643:3330934')
-    compileOnly rfg.deobf('curse.maven:bubblesex-1192071:7821189')
+    implementation rfg.deobf('curse.maven:thaumcraft-223628:2629023')
+    implementation rfg.deobf('curse.maven:naturesaura-unofficial-1319143:6894909')
+    implementation rfg.deobf('curse.maven:botania-225643:3330934')
+    implementation rfg.deobf('curse.maven:bubblesex-1192071:7821189')
     implementation rfg.deobf('curse.maven:guideapi-228832:2645992')
-    compileOnly rfg.deobf('curse.maven:thaumic-augmentation-319441:6047659')
+    implementation rfg.deobf('curse.maven:thaumic-augmentation-319441:6047659')
 
-    // Exercise optional compat APIs in tests without shipping them at runtime
-    testImplementation rfg.deobf('curse.maven:thaumcraft-223628:2629023')
-    testImplementation rfg.deobf('curse.maven:nuclearcraft-overhauled-336895:8133438')
-    testImplementation rfg.deobf('curse.maven:astral-sorcery-241721:3044416')
-    testImplementation rfg.deobf('curse.maven:thaumic-augmentation-319441:6047659')
-    testImplementation rfg.deobf('curse.maven:flux-networks-248020:3178199')
-    testImplementation rfg.deobf('curse.maven:botania-225643:3330934')
+    // Phase 3 compat APIs (compile + unit tests; optional at runtime)
+    implementation rfg.deobf('curse.maven:serene-seasons-291874:2799213')
+    implementation rfg.deobf('curse.maven:abyssalcraft-53686:7253998')
+    implementation rfg.deobf('curse.maven:embers-extended-life-936489:9456400')
+    implementation rfg.deobf('curse.maven:ice-and-fire-rotn-edition-457668:9640412')
+    implementation rfg.deobf('curse.maven:llibrary-243298:3116493')
+
+    // Phase 3 compat APIs (compile + unit tests; optional at runtime)
+    compileOnly rfg.deobf('curse.maven:serene-seasons-291874:2799213')
+    testImplementation rfg.deobf('curse.maven:serene-seasons-291874:2799213')
+    compileOnly rfg.deobf('curse.maven:abyssalcraft-53686:7253998')
+    testImplementation rfg.deobf('curse.maven:abyssalcraft-53686:7253998')
+    compileOnly rfg.deobf('curse.maven:embers-extended-life-936489:9456400')
+    testImplementation rfg.deobf('curse.maven:embers-extended-life-936489:9456400')
+    compileOnly rfg.deobf('curse.maven:ice-and-fire-rotn-edition-457668:9640412')
+    testImplementation rfg.deobf('curse.maven:ice-and-fire-rotn-edition-457668:9640412')
+    compileOnly rfg.deobf('curse.maven:llibrary-243298:3116493')
+    testImplementation rfg.deobf('curse.maven:llibrary-243298:3116493')
 
     // Runtime dependency required by ZenUtils 1.28+
     runtimeOnly rfg.deobf('curse.maven:configanytime-870276:5212709')

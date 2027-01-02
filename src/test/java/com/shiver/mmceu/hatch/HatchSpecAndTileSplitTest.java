@@ -123,8 +123,8 @@ public class HatchSpecAndTileSplitTest {
     public void allStandardFamiliesHaveDistinctCanonicalIdsAndPassiveTiles() {
         HatchRegistry registry = new HatchRegistry();
         BuiltinHatches.registerAll(registry);
-        assertEquals(83, registry.size());
-        assertEquals(25, registry.byRole(HatchRole.INPUT).size());
+        assertEquals(88, registry.size());
+        assertEquals(30, registry.byRole(HatchRole.INPUT).size());
         assertEquals(27, registry.byRole(HatchRole.OUTPUT).size());
         assertEquals(31, registry.byRole(HatchRole.CONTROL).size());
         assertEquals(3, registry.byTier(HatchTier.VACUUM).size());
@@ -139,14 +139,19 @@ public class HatchSpecAndTileSplitTest {
                     || spec.id().getPath().startsWith("item_input_")
                     || spec.id().getPath().startsWith("energy_output_")
                     || spec.id().getPath().startsWith("muffler_hatch_")
-                    || spec.id().getPath().equals("auto_maintenance_hatch");
+                    || spec.id().getPath().equals("auto_maintenance_hatch")
+                    || spec.id().getPath().equals("biome_input")
+                    || spec.id().getPath().equals("configurable_biome_input")
+                    || spec.id().getPath().equals("dimension_input")
+                    || spec.id().getPath().equals("configurable_dimension_input")
+                    || spec.id().getPath().equals("environment_hatch");
             assertEquals("Unexpected tick policy for " + spec.id(), expectedTick, spec.requiresTick());
             if (tile instanceof ITickable) {
                 ticking++;
             }
         }
         System.out.println("Built-in hatches static=" + (registry.size() - ticking) + " ticking=" + ticking);
-        assertEquals(28, ticking);
+        assertEquals(33, ticking);
         assertSame(registry.getById("item_input_big"), registry.getById("modularmachinery:item_input_big"));
         assertThrows(
                 IllegalStateException.class,

@@ -46,12 +46,15 @@ public final class CompatPluginManager {
                 .register("botania", "com.shiver.mmceu.compat.magic.botania.BotaniaPlugin")
                 .register("thaumcraft", "com.shiver.mmceu.compat.magic.thaumcraft.ThaumcraftPlugin")
                 .register("naturesaura", "com.shiver.mmceu.compat.magic.naturesaura.NaturesAuraPlugin")
-                .register(
-                        "thaumicaugmentation",
-                        "com.shiver.mmceu.compat.magic.thaumicaugmentation.ThaumicAugmentationPlugin")
+                .register("thaumicaugmentation", "com.shiver.mmceu.compat.magic.thaumicaugmentation.ThaumicAugmentationPlugin")
                 .register("theoneprobe", "com.shiver.mmceu.compat.top.TopCompatPlugin")
                 .register("fluxnetworks", "com.shiver.mmceu.compat.fluxnetworks.FluxNetworksCompatPlugin")
-                .register("redstoneflux", "com.shiver.mmceu.compat.rf.RFCompatPlugin");
+                .register("redstoneflux", "com.shiver.mmceu.compat.rf.RFCompatPlugin")
+                .register("sereneseasons", "com.shiver.mmceu.compat.sereneseasons.SereneSeasonsPlugin")
+                .register("abyssalcraft", "com.shiver.mmceu.compat.abyssalcraft.AbyssalCraftPlugin")
+                .register("embers", "com.shiver.mmceu.compat.embers.EmbersPlugin")
+                .register("iceandfire", "com.shiver.mmceu.compat.iceandfire.IceAndFirePlugin")
+                .register("nuclearcraft", "com.shiver.mmceu.compat.nuclearcraft.NuclearCraftPlugin");
     }
 
     public Map<String, Throwable> failures() {

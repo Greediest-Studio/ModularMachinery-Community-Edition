@@ -86,6 +86,19 @@ public class RecipePrimer {
         return this;
     }
 
+    <K, S, H> RecipePrimer appendRequirement(
+            ResourceType<K, S, H> type, HatchRole io, S stack, boolean tick, boolean unaffected) {
+        line(type, io, stack, tick);
+        if (unaffected) {
+            last().unaffected = true;
+        }
+        return this;
+    }
+
+    int processingTickTime() {
+        return duration;
+    }
+
     private static <K, S, H> RecipeRequirement<K, S, H> edit(
             RecipeRequirement<K, S, H> line, Float chance, String tag) {
         return new RecipeRequirement<>(

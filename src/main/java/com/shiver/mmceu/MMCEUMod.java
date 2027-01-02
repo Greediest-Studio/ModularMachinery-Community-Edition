@@ -147,5 +147,8 @@ public final class MMCEUMod {
         PktAssemblyRequest.stopAll();
         ControllerWorld.stopAll();
         StructureEventHook.stopAll();
+        if (Loader.isModLoaded("nuclearcraft")) {
+            com.shiver.mmceu.compat.nuclearcraft.ScrubbedChunksCache.clear();
+        }
     }
 }

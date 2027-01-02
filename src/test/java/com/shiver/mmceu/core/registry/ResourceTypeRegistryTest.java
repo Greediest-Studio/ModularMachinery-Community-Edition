@@ -15,7 +15,7 @@ public class ResourceTypeRegistryTest {
         ResourceTypeRegistry a = new ResourceTypeRegistry();
         ResourceTypeRegistry b = new ResourceTypeRegistry();
         BuiltinResources.registerAll(a);
-        assertEquals(3, a.size());
+        assertEquals(6, a.size());
         assertEquals(0, a.ordinalOf(ITEM));
         assertEquals(1, a.ordinalOf(FLUID.id()));
         assertSame(ENERGY, a.getByOrdinal(2));
@@ -24,7 +24,7 @@ public class ResourceTypeRegistryTest {
         assertNull(b.getById(ITEM.id()));
         assertThrows(UnsupportedOperationException.class, () -> a.all().clear());
         assertThrows(IllegalStateException.class, () -> a.register(ITEM));
-        assertEquals(3, a.size());
+        assertEquals(6, a.size());
     }
 
     @Test

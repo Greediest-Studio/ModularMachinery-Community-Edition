@@ -716,3 +716,146 @@ gui.mmceu.self_cycle_assembly_hatch.fluids=Fluid / Gas
 gui.mmceu.self_cycle_assembly_hatch.empty=Empty
 gui.mmceu.self_cycle_assembly_hatch.amount.fluid=%s mb / %s mb
 gui.mmceu.self_cycle_assembly_hatch.amount.gas=%s / %s (Gas)
+
+# Phase 3: Unified Environment Detection & Third-Party Mod Hatches
+tile.mmceu.biome_input.name=Biome Detector Hatch
+tile.mmceu.configurable_biome_input.name=Configurable Biome Detector Hatch
+tile.mmceu.dimension_input.name=Dimension Detector Hatch
+tile.mmceu.configurable_dimension_input.name=Configurable Dimension Detector Hatch
+tile.mmceu.environment_hatch.name=Environment Sensor
+tile.mmceu.season_input.name=Season Detector Hatch
+
+item.mmceu.mechanical_binding_tool.name=Mechanical Binding Tool
+item.mmceu.mechanical_binding_tool.tooltip=Sneak-right-click to capture this dimension and biome; right-click a configurable detector hatch to apply it.
+item.mmceu.mechanical_binding_tool.unbound=Unbound
+item.mmceu.mechanical_binding_tool.bound=Dimension and biome captured
+item.mmceu.mechanical_binding_tool.applied=Binding applied
+item.mmceu.mechanical_binding_tool.empty=Capture a dimension and biome first
+item.mmceu.mechanical_binding_tool.dimension=Dimension: %s
+item.mmceu.mechanical_binding_tool.biome=Biome: %s
+
+top.mmceu.detector.unbound=Binding: none (using actual location)
+top.mmceu.detector.dimension=Bound dimension:
+top.mmceu.detector.biome=Bound biome:
+
+season.mmceu.spring=Spring
+season.mmceu.summer=Summer
+season.mmceu.autumn=Autumn
+season.mmceu.winter=Winter
+jei.mmceu.season=Season
+jei.mmceu.season.required=Required season: %s
+
+tile.mmceu.laser_input.name=Laser Input Hatch
+tile.mmceu.potential_energy_input.name=Potential Energy Input Hatch
+tile.mmceu.potential_energy_output.name=Potential Energy Output Hatch
+tile.mmceu.dragon_breath_input.name=Dragon Breath Input Hatch
+tile.mmceu.meteor_output.name=Meteor Output Hatch
+tile.mmceu.radiation_input.name=Radiation Input Hatch
+tile.mmceu.radiation_output.name=Radiation Output Hatch
+tile.mmceu.scrubber_input.name=Radiation Scrubber Hatch
+tile.mmceu.vis_input.name=Vis Input Hatch
+tile.mmceu.vis_output.name=Vis Output Hatch
+tile.mmceu.flux_input.name=Flux Input Hatch
+tile.mmceu.flux_output.name=Flux Output Hatch
+
+tile.mmceu.ember_input_tiny.name=Tiny Ember Input Hatch
+tile.mmceu.ember_input_small.name=Small Ember Input Hatch
+tile.mmceu.ember_input_medium.name=Medium Ember Input Hatch
+tile.mmceu.ember_input_reinforced.name=Reinforced Ember Input Hatch
+tile.mmceu.ember_input_big.name=Big Ember Input Hatch
+tile.mmceu.ember_input_huge.name=Huge Ember Input Hatch
+tile.mmceu.ember_input_ludicrous.name=Ludicrous Ember Input Hatch
+tile.mmceu.ember_input_extreme.name=Extreme Ember Input Hatch
+
+tile.mmceu.starlight_input_basic.name=Basic Starlight Input Hatch
+tile.mmceu.starlight_input_trait.name=Iridescent Starlight Input Hatch
+tile.mmceu.starlight_input_brilliant.name=Brilliant Starlight Input Hatch
+message.mmceu.starlightinputhatch=Max Starlight: %s
+
+tooltip.mmceu.dragonbreath=Click with a Dragon Heart to lock this hatch to that breath type. Click with an empty hand to unlock.
+tooltip.mmceu.scrubber=Brief radiation leaks may still occur during recipe transitions or world restarts. Scrub your base!
+
+message.mmceu.dragonbreathhatch.locked=Dragon Breath Hatch locked to %s
+message.mmceu.dragonbreathhatch.unlocked=Dragon Breath Hatch unlocked
+dragon.type.fire=Fire
+dragon.type.ice=Ice
+dragon.type.lightning=Lightning
+dragon.type.empty=None
+
+jei.mmceu.ember=Ember
+jei.mmceu.potential_energy=Potential Energy
+jei.mmceu.dragon_breath=Dragon Breath
+jei.mmceu.radiation=Radiation
+jei.mmceu.vis=Vis
+jei.mmceu.flux=Flux
+
+jei.tooltip.mmceu.flux=Flux
+jei.tooltip.mmceu.vis=Vis
+jei.tooltip.mmceu.radiation=Radiation
+jei.tooltip.mmceu.chunk_range=Chunk Range
+jei.tooltip.mmceu.dimension=Dimension
+jei.tooltip.mmceu.biome=Biome
+jei.tooltip.mmceu.meteor_contents=Meteor Contents
+jei.tooltip.mmceu.scrubber_special=To Infinity and Beyond!
+jei.tooltip.mmceu.breath_type=Dragon Breath Type
+jei.tooltip.mmceu.breath_amount=Amount
+jei.tooltip.mmceu.potential_energy=Potential Energy
+jei.tooltip.mmceu.laser=Laser Energy
+
+top.mmceu.potential_energy=Stored Potential Energy:
+top.mmceu.dragon_breath.locked.true=Locked: Yes
+top.mmceu.dragon_breath.locked.false=Locked: No
+top.mmceu.dragon_breath.type=Type:
+top.mmceu.dragon_breath.quantity=Stored:
+top.mmceu.next_refresh=Next state refresh in:
+top.mmceu.laser=Stored:
+
+tooltips.mmceu.mana_amount=Mana: %s Mana
+tooltips.mmceu.mana_amount.tick=Mana: %s Mana/t
+tooltips.mmceu.mana_amount.total=Total: %s Mana
+tooltips.mmceu.starlight=Starlight: %s
+tooltips.mmceu.starlight.constellation= §9Requires Constellation: %s
+tooltips.mmceu.ember_amount=Ember: %s
+tooltips.mmceu.ember_minimum_hatch=Requires %s or higher
+tooltips.mmceu.aura_amount.tick=Aura: %s Aura/t
+tooltips.mmceu.aura_amount.total=Total: %s Aura
+tooltips.mmceu.aura.force=§4Might drain all aura in the chunk!
+tooltips.mmceu.environment.altitude=Works when Y >= %s and Y <= %s
+tooltips.mmceu.environment.time=Works between %s and %s
+tooltips.mmceu.environment.biome=Works in the following biomes
+tooltips.mmceu.environment.biome.type=§9Contains tag %s
+tooltips.mmceu.environment.dimension=Works in the following dimensions
+tooltips.mmceu.environment.weather.sunny=Works in sunny weather
+tooltips.mmceu.environment.weather.raining=Works in raining weather
+tooltips.mmceu.environment.weather.snowing=Works in snowing weather
+tooltips.mmceu.environment.weather.thundering=Works in thundering weather
+tooltips.mmceu.environment.moonphase.desc=Works during the following moon phases
+tooltips.mmceu.environment.moonphase.0=Full Moon
+tooltips.mmceu.environment.moonphase.1=Waning Gibbous
+tooltips.mmceu.environment.moonphase.2=Last Quarter
+tooltips.mmceu.environment.moonphase.3=Waning Crescent
+tooltips.mmceu.environment.moonphase.4=New Moon
+tooltips.mmceu.environment.moonphase.5=Waxing Crescent
+tooltips.mmceu.environment.moonphase.6=First Quarter
+tooltips.mmceu.environment.moonphase.7=Waxing Gibbous
+
+error.mmceu.requirement.missing.biome=Biome hatch is in the wrong biome
+error.mmceu.requirement.missing.dimension=Dimension hatch is in the wrong dimension
+error.mmceu.requirement.missing.laser.input=Laser energy requirement not met
+error.mmceu.requirement.missing.meteor=Line of sight obstructed (at most 1 block allowed)
+error.mmceu.requirement.missing.meteor.alive=An existing meteor is still active
+error.mmceu.requirement.missing.multichunk.input=Multi-chunk input requirement not met
+error.mmceu.requirement.missing.multichunk.output=Insufficient space for multi-chunk output
+error.mmceu.component.invalid.scrubber=Scrubber hatch missing from structure
+
+craftcheck.failure.mmceu.aura.input=Not enough Aura!
+craftcheck.failure.mmceu.ember.input=Not enough Ember!
+craftcheck.failure.mmceu.starlight.input=Not enough Starlight!
+craftcheck.failure.mmceu.starlight.input.wrong_constellation=Focused constellation does not match!
+craftcheck.failure.mmceu.environment.altitude=Cannot work at this altitude!
+craftcheck.failure.mmceu.environment.dimensions=Cannot work in this dimension!
+craftcheck.failure.mmceu.environment.biomes=Cannot work in this biome!
+craftcheck.failure.mmceu.environment.time=Cannot work at this time of day!
+craftcheck.failure.mmceu.environment.weather=Weather condition not met!
+craftcheck.failure.mmceu.environment.moonphase=Moon phase condition not met!
+jei.mmceu.starlight.amt.desc=Required Starlight level:

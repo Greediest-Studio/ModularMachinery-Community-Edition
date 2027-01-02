@@ -23,6 +23,10 @@ public final class LegacyBlockAliases {
         "normal", "reinforced", "elite", "super", "ultimate", "tier_8", "tier_32", "tier_128", "tier_512", "tier_2048"
     };
     private static final Map<String, String> GODULAR_HATCHES = new HashMap<>();
+    private static final Map<String, String> ADDONS_HATCHES = new HashMap<>();
+    private static final Map<String, String> COMPLEMENT_HATCHES = new HashMap<>();
+    private static final Map<String, String> GUGU_SINGLE_HATCHES = new HashMap<>();
+    private static final Map<String, String[]> GUGU_VARIANT_HATCHES = new HashMap<>();
     private static final Map<String, TieredFamily> TIERED_FAMILIES = new HashMap<>();
     private static final Map<String, String> CONTROL_FAMILIES = new HashMap<>();
     private static final Map<String, String> SINGLE_BLOCKS = new HashMap<>();
@@ -60,6 +64,46 @@ public final class LegacyBlockAliases {
             GODULAR_HATCHES.put(tier + "_muffler_hatch", "muffler_hatch_" + tier);
         }
 
+        ADDONS_HATCHES.put("blockbiomeproviderinput", "biome_input");
+        ADDONS_HATCHES.put("blockdimensionproviderinput", "dimension_input");
+        ADDONS_HATCHES.put("blocklaserinput", "laser_input");
+        ADDONS_HATCHES.put("blockpotentialenergyproviderinput", "potential_energy_input");
+        ADDONS_HATCHES.put("blockpotentialenergyprovideroutput", "potential_energy_output");
+        ADDONS_HATCHES.put("blockdragonbreathinput", "dragon_breath_input");
+        ADDONS_HATCHES.put("blockmeteorprovideroutput", "meteor_output");
+        ADDONS_HATCHES.put("blockradiationproviderinput", "radiation_input");
+        ADDONS_HATCHES.put("blockradiationprovideroutput", "radiation_output");
+        ADDONS_HATCHES.put("blockscrubberproviderinput", "scrubber_input");
+        ADDONS_HATCHES.put("blockvisproviderinput", "vis_input");
+        ADDONS_HATCHES.put("blockvisprovideroutput", "vis_output");
+        ADDONS_HATCHES.put("blockfluxproviderinput", "flux_input");
+        ADDONS_HATCHES.put("blockfluxprovideroutput", "flux_output");
+        ADDONS_HATCHES.put("blockwillmultichunkproviderinput", "will_input");
+        ADDONS_HATCHES.put("blockwillmultichunkprovideroutput", "will_output");
+
+        COMPLEMENT_HATCHES.put("configurable_biome_provider", "configurable_biome_input");
+        COMPLEMENT_HATCHES.put("configurable_dimension_provider", "configurable_dimension_input");
+        COMPLEMENT_HATCHES.put("season_detector_hatch", "season_input");
+
+        GUGU_SINGLE_HATCHES.put("environmenthatch", "environment_hatch");
+        GUGU_SINGLE_HATCHES.put("aurainputhatch", "aura_input");
+        GUGU_SINGLE_HATCHES.put("auraoutputhatch", "aura_output");
+        GUGU_VARIANT_HATCHES.put("sparkmanahatch", new String[] {"mana_input", "mana_output"});
+        GUGU_VARIANT_HATCHES.put("aspecthatch", new String[] {"aspect_input", "aspect_output"});
+        GUGU_VARIANT_HATCHES.put(
+                "starlightinputhatch",
+                new String[] {"starlight_input_basic", "starlight_input_trait", "starlight_input_brilliant"});
+        GUGU_VARIANT_HATCHES.put("emberinputhatch", new String[] {
+            "ember_input_tiny",
+            "ember_input_small",
+            "ember_input_medium",
+            "ember_input_reinforced",
+            "ember_input_big",
+            "ember_input_huge",
+            "ember_input_ludicrous",
+            "ember_input_extreme"
+        });
+
         SINGLE_BLOCKS.put("blockparallelequalizerhatch", "parallel_equalizer_hatch");
         SINGLE_BLOCKS.put("blocksmartinterface", "smart_interface");
         SINGLE_BLOCKS.put("blockmeiteminputbus", "me_item_input");
@@ -81,29 +125,47 @@ public final class LegacyBlockAliases {
         SINGLE_BLOCKS.put("blocklifeessenceprovideroutput", "life_essence_output");
         SINGLE_BLOCKS.put("blockmanaproviderinput", "mana_input");
         SINGLE_BLOCKS.put("blockmanaprovideroutput", "mana_output");
-        SINGLE_BLOCKS.put("blockstarlightproviderinput", "starlight_input");
-        SINGLE_BLOCKS.put("blockstarlightprovideroutput", "starlight_output");
+        SINGLE_BLOCKS.put("blockstarlightproviderinput", "starlight_input_basic");
         SINGLE_BLOCKS.put("blockwillproviderinput", "will_input");
         SINGLE_BLOCKS.put("blockwillprovideroutput", "will_output");
+        SINGLE_BLOCKS.putAll(ADDONS_HATCHES);
+        SINGLE_BLOCKS.putAll(COMPLEMENT_HATCHES);
+        SINGLE_BLOCKS.putAll(GUGU_SINGLE_HATCHES);
     }
 
     private LegacyBlockAliases() {}
 
     public static List<Block> resolveBlocks(ResourceLocation id, int meta) {
         id = NamespaceAliases.normalize(id);
-        if ("godular_tachinery".equals(id.getNamespace()) && GODULAR_HATCHES.containsKey(id.getPath())) {
-            ResourceLocation target = new ResourceLocation("mmceu", GODULAR_HATCHES.get(id.getPath()));
-            if (Block.REGISTRY.containsKey(target)) {
-                return Collections.singletonList(Block.REGISTRY.getObject(target));
+        String namespace = id.getNamespace().toLowerCase(Locale.ROOT);
+        String rawPath = id.getPath().toLowerCase(Locale.ROOT);
+        if ("godular_tachinery".equals(namespace) && GODULAR_HATCHES.containsKey(rawPath)) {
+            return resolveSingle(GODULAR_HATCHES.get(rawPath));
+        }
+        if ("modularmachineryaddons".equals(namespace) && ADDONS_HATCHES.containsKey(rawPath)) {
+            return resolveSingle(ADDONS_HATCHES.get(rawPath));
+        }
+        if ("mmce_complement".equals(namespace) && COMPLEMENT_HATCHES.containsKey(rawPath)) {
+            return resolveSingle(COMPLEMENT_HATCHES.get(rawPath));
+        }
+        if ("gugu-utils".equals(namespace)) {
+            if (GUGU_SINGLE_HATCHES.containsKey(rawPath)) {
+                return resolveSingle(GUGU_SINGLE_HATCHES.get(rawPath));
+            }
+            if (GUGU_VARIANT_HATCHES.containsKey(rawPath)) {
+                return resolveVariant(GUGU_VARIANT_HATCHES.get(rawPath), meta);
             }
         }
         if (Block.REGISTRY.containsKey(id)) {
             return Collections.singletonList(Block.REGISTRY.getObject(id));
         }
-        if (!"mmceu".equals(id.getNamespace())) {
+        if (!"mmceu".equals(namespace)) {
             return Collections.emptyList();
         }
-        String path = id.getPath().toLowerCase(Locale.ROOT);
+        String path = rawPath;
+        if (GUGU_VARIANT_HATCHES.containsKey(path)) {
+            return resolveVariant(GUGU_VARIANT_HATCHES.get(path), meta);
+        }
         String controlPrefix = CONTROL_FAMILIES.get(path);
         if (controlPrefix != null) {
             String[] tiers = "blockparallelcontroller".equals(path) ? PARALLEL_TIERS : CONTROL_TIERS;
@@ -152,18 +214,51 @@ public final class LegacyBlockAliases {
         return Collections.emptyList();
     }
 
+    private static List<Block> resolveSingle(String mmceuPath) {
+        ResourceLocation target = new ResourceLocation("mmceu", mmceuPath);
+        return Block.REGISTRY.containsKey(target)
+                ? Collections.singletonList(Block.REGISTRY.getObject(target))
+                : Collections.emptyList();
+    }
+
+    private static List<Block> resolveVariant(String[] targets, int meta) {
+        if (meta >= 0) {
+            int clamped = Math.min(meta, targets.length - 1);
+            return resolveSingle(targets[clamped]);
+        }
+        List<Block> all = new ArrayList<>(targets.length);
+        for (String name : targets) {
+            ResourceLocation target = new ResourceLocation("mmceu", name);
+            if (Block.REGISTRY.containsKey(target)) {
+                all.add(Block.REGISTRY.getObject(target));
+            }
+        }
+        return all;
+    }
+
     public static boolean isLegacyBlockId(ResourceLocation id) {
         id = NamespaceAliases.normalize(id);
-        if ("godular_tachinery".equals(id.getNamespace())) {
-            return GODULAR_HATCHES.containsKey(id.getPath());
+        String namespace = id.getNamespace().toLowerCase(Locale.ROOT);
+        String path = id.getPath().toLowerCase(Locale.ROOT);
+        if ("godular_tachinery".equals(namespace)) {
+            return GODULAR_HATCHES.containsKey(path);
         }
-        if (!"mmceu".equals(id.getNamespace())) {
+        if ("modularmachineryaddons".equals(namespace)) {
+            return ADDONS_HATCHES.containsKey(path);
+        }
+        if ("mmce_complement".equals(namespace)) {
+            return COMPLEMENT_HATCHES.containsKey(path);
+        }
+        if ("gugu-utils".equals(namespace)) {
+            return GUGU_SINGLE_HATCHES.containsKey(path) || GUGU_VARIANT_HATCHES.containsKey(path);
+        }
+        if (!"mmceu".equals(namespace)) {
             return false;
         }
-        String path = id.getPath().toLowerCase(Locale.ROOT);
         return TIERED_FAMILIES.containsKey(path)
                 || CONTROL_FAMILIES.containsKey(path)
-                || SINGLE_BLOCKS.containsKey(path);
+                || SINGLE_BLOCKS.containsKey(path)
+                || GUGU_VARIANT_HATCHES.containsKey(path);
     }
 
     public static boolean containsHatch(BlockMatcher matcher) {

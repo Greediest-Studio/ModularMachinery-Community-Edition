@@ -81,9 +81,16 @@ public class CraftTweakerBuilderAndReloadTest {
 
     private void setup() throws Exception {
         fixture = new ControllerFixture(1, 1, 0);
-        for (String id : "aura constellation life_essence starlight will mana impetus".split(" ")) {
+        for (String id : "life_essence mana impetus".split(" ")) {
             fixture.types.register(com.shiver.mmceu.compat.magic.MagicResourceType.of(id));
         }
+        fixture.types.register(com.shiver.mmceu.compat.magic.naturesaura.AuraResourceType.INSTANCE);
+        fixture.types.register(com.shiver.mmceu.compat.magic.astralsorcery.StarlightResourceType.INSTANCE);
+        fixture.types.register(com.shiver.mmceu.compat.magic.bloodmagic.MeteorResourceType.INSTANCE);
+        fixture.types.register(com.shiver.mmceu.compat.multichunk.CompatResourceTypes.WILL);
+        fixture.types.register(com.shiver.mmceu.compat.multichunk.CompatResourceTypes.VIS);
+        fixture.types.register(com.shiver.mmceu.compat.multichunk.CompatResourceTypes.FLUX);
+        fixture.types.register(com.shiver.mmceu.compat.multichunk.CompatResourceTypes.RADIATION);
         AdapterRegistry adapters = new AdapterRegistry();
         adapters.register(new com.shiver.mmceu.recipe.adapter.TabularMachineSource<>(
                 "test:ore_processing",
@@ -696,19 +703,19 @@ public class CraftTweakerBuilderAndReloadTest {
         reload.beforeScripts();
         scripts(1);
         RecipePrimer p = RecipeBuilder.newBuilder("magic", LEGACY, 12);
-        MagicPrimer.addAuraInput(p, "a", 1);
-        MagicPrimer.addAuraOutput(p, "a", 2);
-        MagicPrimer.addAuraInput(p, "b", 3, 20, 1);
-        MagicPrimer.addAuraOutput(p, "b", 4, 20, 1);
-        MagicPrimer.addConstellationInput(p, "armara");
+        MagicPrimer.addAuraInput(p, 500);
+        MagicPrimer.addAuraOutput(p, 200);
+        MagicPrimer.addAuraInput(p, 300, true);
+        MagicPrimer.addAuraOutput(p, 400, true);
+        MagicPrimer.addStarlightInput(p, 1500);
+        MagicPrimer.addStarlightInput(p, 2000, "armara");
         MagicPrimer.addLifeEssenceInput(p, 9, true);
         MagicPrimer.addLifeEssenceOutput(p, 10, false);
-        MagicPrimer.addStarlightInput(p, 11.5f);
-        MagicPrimer.addStarlightOutput(p, 12.5f);
         MagicPrimer.addWillInput(p, "raw", 13);
         MagicPrimer.addWillOutput(p, "raw", 14);
-        MagicPrimer.addWillInput(p, "raw", 15, 0, 40);
-        MagicPrimer.addWillOutput(p, "raw", 16, 0, 40);
+        MagicPrimer.addWillInput(p, 1, 15, 0, 40, "vengeful");
+        MagicPrimer.addWillOutput(p, 1, 16, 0, 40, "vengeful");
+        MagicPrimer.addMeteorOutput(p, "minecraft:diamond");
         MagicPrimer.addManaInput(p, 17, true);
         MagicPrimer.addManaOutput(p, 18, false);
         MagicPrimer.addImpetusInput(p, 19);
@@ -716,14 +723,12 @@ public class CraftTweakerBuilderAndReloadTest {
         p.build();
         List<RecipeRequirement<?, ?, ?>> lines = bridge.snapshot().recipes.get(1).requirements;
         assertEquals(17, lines.size());
-        Set<String> keys = new HashSet<>();
         for (RecipeRequirement<?, ?, ?> line : lines) {
             assertSame(fixture.types.getById(line.type.id()), line.type);
-            keys.add(((com.shiver.mmceu.compat.magic.MagicResourceType.Cost) line.stack).key());
         }
-        assertEquals(17, keys.size());
-        assertEquals(
-                "11.5", ((com.shiver.mmceu.compat.magic.MagicResourceType.Cost) lines.get(7).stack).displayAmount());
+        assertTrue(lines.get(0).perTick);
+        assertTrue(lines.get(4).perTick);
+        assertTrue(lines.get(6).perTick);
         assertTrue(lines.get(13).perTick);
         LoadReport report = reload.afterScripts(true);
         assertTrue(report.diagnostics.toString(), report.valid());

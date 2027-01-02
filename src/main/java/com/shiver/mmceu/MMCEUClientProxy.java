@@ -237,8 +237,8 @@ public final class MMCEUClientProxy extends MMCEUCommonProxy {
         for (BlockHatch hatch : ModContent.HATCHES) {
             HatchModelMapper.ModelBinding binding = HatchModelMapper.resolve(hatch.spec());
             ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(hatch), 0, binding.itemModel);
-            // 服务类仓室使用默认状态映射以保留朝向与故障属性
-            if (hatch instanceof BlockServiceHatch) {
+            // 服务类及自定义状态仓室使用默认状态映射以保留朝向与状态属性
+            if (hatch instanceof BlockServiceHatch || hatch.usesDefaultStateMapper()) {
                 continue;
             }
             ModelLoader.setCustomStateMapper(hatch, block -> {
