@@ -27,7 +27,12 @@ public final class BotaniaPlugin extends MagicPlugin {
 
     @Override
     public void registerHatches(HatchRegistry registry) {
-        pair(registry, "mana", Math.max(1, MMCEUConfig.current.hatches.manaCapacity), Pool::new);
+        pair(
+                registry,
+                "mana",
+                Math.max(1, MMCEUConfig.current.hatches.manaCapacity),
+                role -> new Pool(),
+                com.shiver.mmceu.api.hatch.HatchSpec.Builder::fixedRole);
     }
 
     private static final class Pool extends Exchange {

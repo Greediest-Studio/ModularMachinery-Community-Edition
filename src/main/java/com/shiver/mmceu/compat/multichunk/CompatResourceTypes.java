@@ -25,9 +25,18 @@ public final class CompatResourceTypes {
             Integer.MAX_VALUE,
             MultiChunkResourceType.DistributionMode.EQUALIZE,
             key -> key.equals("raw") ? "default" : key,
-            key -> key.matches("default|corrosive|destructive|vengeful|steadfast")
-                    ? loc("top.mmceu.will." + key)
-                    : key);
+            key -> {
+                switch (key) {
+                    case "default":
+                    case "corrosive":
+                    case "destructive":
+                    case "vengeful":
+                    case "steadfast":
+                        return loc("top.mmceu.will." + key);
+                    default:
+                        return key;
+                }
+            });
 
     public static final MagicResourceType POTENTIAL_ENERGY = MagicResourceType.create(
             MagicResourceType.Spec.builder("potential_energy")

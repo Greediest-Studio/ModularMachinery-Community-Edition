@@ -434,6 +434,11 @@ public abstract class TileHatch extends TileEntity implements HatchContext {
     }
 
     public boolean hasDropNbtData() {
+        for (HatchBehavior behavior : behaviors) {
+            if (behavior.hasDropNbtData(this)) {
+                return true;
+            }
+        }
         return false;
     }
 

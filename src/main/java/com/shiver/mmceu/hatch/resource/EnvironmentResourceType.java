@@ -191,15 +191,26 @@ public final class EnvironmentResourceType
 
     @Override
     public EnvironmentRequirementStack readStack(ByteBuf buf) {
-        EnvironmentRequirementStack.Kind kind = EnvironmentRequirementStack.Kind.values()[buf.readByte()];
+        EnvironmentRequirementStack.Kind[] kinds = EnvironmentRequirementStack.Kind.values();
+        int kindOrd = buf.readByte();
+        if (kindOrd < 0 || kindOrd >= kinds.length) {
+            throw new IllegalArgumentException("Invalid environment kind ordinal: " + kindOrd);
+        }
+        EnvironmentRequirementStack.Kind kind = kinds[kindOrd];
         int begin = buf.readInt();
         int end = buf.readInt();
         int intCount = buf.readInt();
+        if (intCount < 0 || intCount > 1024) {
+            throw new IllegalArgumentException("Invalid environment int array length: " + intCount);
+        }
         int[] ints = new int[intCount];
         for (int i = 0; i < intCount; i++) {
             ints[i] = buf.readInt();
         }
         int biomeCount = buf.readInt();
+        if (biomeCount < 0 || biomeCount > 4096) {
+            throw new IllegalArgumentException("Invalid environment biome list length: " + biomeCount);
+        }
         List<String> biomes = new ArrayList<>(biomeCount);
         for (int i = 0; i < biomeCount; i++) {
             biomes.add(PacketBufUtil.readUtf8(buf));
@@ -212,8 +223,13 @@ public final class EnvironmentResourceType
             case DIMENSION -> EnvironmentRequirementStack.dimensions(ints);
             case MOON_PHASE -> EnvironmentRequirementStack.moonPhases(ints);
             case BIOME -> EnvironmentRequirementStack.biomes(biomes, biomeType.isEmpty() ? null : biomeType);
-            case WEATHER -> EnvironmentRequirementStack.weather(
-                    EnvironmentRequirementStack.Weather.values()[weatherOrd]);
+            case WEATHER -> {
+                EnvironmentRequirementStack.Weather[] weathers = EnvironmentRequirementStack.Weather.values();
+                if (weatherOrd < 0 || weatherOrd >= weathers.length) {
+                    throw new IllegalArgumentException("Invalid environment weather ordinal: " + weatherOrd);
+                }
+                yield EnvironmentRequirementStack.weather(weathers[weatherOrd]);
+            }
         };
     }
 

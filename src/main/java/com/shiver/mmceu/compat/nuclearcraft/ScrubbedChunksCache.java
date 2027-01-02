@@ -1,7 +1,6 @@
 package com.shiver.mmceu.compat.nuclearcraft;
 
 import java.util.Collection;
-import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.util.math.ChunkPos;
@@ -33,7 +32,7 @@ public final class ScrubbedChunksCache {
 
         @Override
         public int hashCode() {
-            return Objects.hash(dimensionId, chunkPosLong);
+            return 31 * dimensionId + Long.hashCode(chunkPosLong);
         }
     }
 
@@ -60,12 +59,33 @@ public final class ScrubbedChunksCache {
     }
 
     public static boolean isChunkScrubbed(int dimensionId, ChunkPos pos) {
-        return pos != null && isChunkScrubbed(Key.of(dimensionId, pos));
+        if (pos == null || CACHE.isEmpty()) {
+            return false;
+        }
+        return isChunkScrubbed(dimensionId, ChunkPos.asLong(pos.x, pos.z));
+    }
+
+    public static boolean isChunkScrubbed(int dimensionId, long chunkPosLong) {
+        if (CACHE.isEmpty()) {
+            return false;
+        }
+        AtomicInteger count = CACHE.get(new Key(dimensionId, chunkPosLong));
+        return count != null && count.get() > 0;
     }
 
     public static boolean isChunkScrubbed(Key key) {
+        if (CACHE.isEmpty()) {
+            return false;
+        }
         AtomicInteger count = CACHE.get(key);
         return count != null && count.get() > 0;
+    }
+
+    public static void clearDimension(int dimensionId) {
+        if (CACHE.isEmpty()) {
+            return;
+        }
+        CACHE.keySet().removeIf(k -> k.dimensionId == dimensionId);
     }
 
     public static int activeChunkCount() {

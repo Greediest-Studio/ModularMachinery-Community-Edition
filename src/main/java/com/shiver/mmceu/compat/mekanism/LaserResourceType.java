@@ -311,11 +311,16 @@ public final class LaserResourceType
     @Override
     public boolean reserveInput(Cost cost, int parallel, List<Storage> handlers, TransactionLog tx) {
         tx.requireOpen();
-        if (parallel <= 0 || cost.power == 0.0D) {
+        if (parallel < 0) {
+            tx.rollback();
+            return false;
+        }
+        if (parallel == 0 || cost.power == 0.0D) {
             return true;
         }
         double needed = cost.power * parallel;
         if (!Double.isFinite(needed)) {
+            tx.rollback();
             return false;
         }
         double remaining = needed;
@@ -333,7 +338,7 @@ public final class LaserResourceType
                 remaining -= take;
             }
         }
-        if (remaining <= 1.0E-9D) {
+        if (remaining <= needed * 1.0E-9D) {
             return true;
         }
         tx.rollback();

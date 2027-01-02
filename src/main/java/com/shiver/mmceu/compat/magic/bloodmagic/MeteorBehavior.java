@@ -7,15 +7,19 @@ import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.compat.multichunk.AdaptiveRefreshScheduler;
 import java.util.List;
+import java.util.UUID;
 import javax.annotation.Nullable;
-import net.minecraft.item.Item;
+import net.minecraft.entity.Entity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
 
 public final class MeteorBehavior implements HatchBehavior, MeteorResourceType.Handler {
     public static final int MAX_HEIGHT = 256;
     public static final int MAX_ALLOWED_OBSTRUCTIONS = 1;
+    private static final String TAG_METEOR_UUID = "ActiveMeteorUuid";
 
     private final AdaptiveRefreshScheduler scheduler = new AdaptiveRefreshScheduler();
     private HatchContext context;
@@ -25,6 +29,10 @@ public final class MeteorBehavior implements HatchBehavior, MeteorResourceType.H
     @Nullable
     private EntityImprovedMeteor currentMeteor;
 
+    @Nullable
+    private UUID currentMeteorUuid;
+
+    private boolean pendingEntityResolve;
     private long revision;
     private Runnable listener;
 
@@ -45,12 +53,20 @@ public final class MeteorBehavior implements HatchBehavior, MeteorResourceType.H
 
     @Override
     public void onLoad(HatchContext ctx) {
+        if (currentMeteorUuid != null) {
+            pendingEntityResolve = true;
+        }
         refreshSnapshot();
     }
 
     @Override
     public void onTick(HatchContext ctx) {
         if (ctx.world() == null || ctx.world().isRemote) {
+            return;
+        }
+        if (pendingEntityResolve) {
+            pendingEntityResolve = false;
+            refreshSnapshot();
             return;
         }
         if (scheduler.isRefreshDue()) {
@@ -60,7 +76,40 @@ public final class MeteorBehavior implements HatchBehavior, MeteorResourceType.H
 
     @Override
     public void onUnload(HatchContext ctx) {
+        // Retain currentMeteorUuid for persistence across chunk reloads, but drop direct entity ref
         currentMeteor = null;
+    }
+
+    void onMeteorFinished(UUID meteorId) {
+        if (meteorId != null && meteorId.equals(currentMeteorUuid)) {
+            currentMeteor = null;
+            currentMeteorUuid = null;
+            scheduler.recordSuccess();
+            refreshSnapshot();
+            notifyChanged();
+        }
+    }
+
+    @Nullable
+    private EntityImprovedMeteor resolveMeteor() {
+        if (currentMeteor != null) {
+            if (!currentMeteor.isDead) {
+                return currentMeteor;
+            }
+            currentMeteor = null;
+            currentMeteorUuid = null;
+            pendingEntityResolve = false;
+            return null;
+        }
+        if (currentMeteorUuid != null && !pendingEntityResolve && context != null && context.world() instanceof WorldServer server) {
+            Entity entity = server.getEntityFromUuid(currentMeteorUuid);
+            if (entity instanceof EntityImprovedMeteor meteor && !meteor.isDead) {
+                currentMeteor = meteor;
+                return meteor;
+            }
+            currentMeteorUuid = null;
+        }
+        return null;
     }
 
     public void refreshSnapshot() {
@@ -72,13 +121,14 @@ public final class MeteorBehavior implements HatchBehavior, MeteorResourceType.H
         BlockPos pos = context.pos();
         BlockPos target = pos;
         boolean skyVisible = true;
-        if (!world.canSeeSky(pos)) {
+        if (!world.canSeeSky(pos.up())) {
             int obstructions = 0;
+            BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos(pos.getX(), pos.getY() + 1, pos.getZ());
             for (int y = pos.getY() + 1; y <= MAX_HEIGHT; y++) {
-                BlockPos check = new BlockPos(pos.getX(), y, pos.getZ());
-                if (!world.isAirBlock(check)) {
+                cursor.setY(y);
+                if (!world.isAirBlock(cursor)) {
                     obstructions++;
-                    target = check.down();
+                    target = new BlockPos(pos.getX(), y - 1, pos.getZ());
                     if (obstructions > MAX_ALLOWED_OBSTRUCTIONS) {
                         skyVisible = false;
                         break;
@@ -86,11 +136,9 @@ public final class MeteorBehavior implements HatchBehavior, MeteorResourceType.H
                 }
             }
         }
-        boolean alive = currentMeteor != null && !currentMeteor.isDead;
-        if (!alive) {
-            currentMeteor = null;
-        }
-        boolean changed = skyVisible != canSeeSky || !target.equals(spawnPosition);
+        boolean wasAlive = currentMeteor != null || currentMeteorUuid != null;
+        boolean alive = hasAliveMeteor();
+        boolean changed = skyVisible != canSeeSky || !target.equals(spawnPosition) || wasAlive != alive;
         canSeeSky = skyVisible;
         spawnPosition = target;
         if (changed) {
@@ -110,10 +158,10 @@ public final class MeteorBehavior implements HatchBehavior, MeteorResourceType.H
 
     @Override
     public boolean hasAliveMeteor() {
-        if (currentMeteor != null && currentMeteor.isDead) {
-            currentMeteor = null;
+        if (pendingEntityResolve && currentMeteorUuid != null) {
+            return true;
         }
-        return currentMeteor != null;
+        return resolveMeteor() != null;
     }
 
     @Override
@@ -127,6 +175,12 @@ public final class MeteorBehavior implements HatchBehavior, MeteorResourceType.H
     }
 
     @Override
+    public boolean isValidCatalyst(String catalystItemName) {
+        ItemStack catalyst = MeteorResourceType.parseCatalystStack(catalystItemName);
+        return !catalyst.isEmpty() && MeteorRegistry.getMeteorForItem(catalyst) != null;
+    }
+
+    @Override
     public boolean spawnMeteor(String catalystItemName) {
         if (context == null || context.world() == null || context.world().isRemote || context.pos() == null) {
             return false;
@@ -135,28 +189,27 @@ public final class MeteorBehavior implements HatchBehavior, MeteorResourceType.H
         if (!canSpawnMeteor()) {
             return false;
         }
-        Item item = Item.getByNameOrId(catalystItemName);
-        if (item == null) {
-            return false;
-        }
-        ItemStack catalyst = new ItemStack(item);
-        if (MeteorRegistry.getMeteorForItem(catalyst) == null) {
+        ItemStack catalyst = MeteorResourceType.parseCatalystStack(catalystItemName);
+        if (catalyst.isEmpty() || MeteorRegistry.getMeteorForItem(catalyst) == null) {
             return false;
         }
         World world = context.world();
         BlockPos pos = context.pos();
         BlockPos target = spawnPosition != null ? spawnPosition : pos;
-        EntityImprovedMeteor meteor = new EntityImprovedMeteor(world, pos.getX(), pos.getZ(), target, () -> {
-            currentMeteor = null;
-            scheduler.recordSuccess();
-            refreshSnapshot();
-            notifyChanged();
-        });
+        EntityImprovedMeteor meteor = new EntityImprovedMeteor(
+                world, pos.getX() + 0.5D, pos.getZ() + 0.5D, target, pos, () -> {
+                    currentMeteor = null;
+                    currentMeteorUuid = null;
+                    scheduler.recordSuccess();
+                    refreshSnapshot();
+                    notifyChanged();
+                });
         meteor.setMeteorStack(catalyst);
         if (!world.spawnEntity(meteor)) {
             return false;
         }
         currentMeteor = meteor;
+        currentMeteorUuid = meteor.getUniqueID();
         scheduler.recordSuccess();
         notifyChanged();
         return true;
@@ -164,9 +217,14 @@ public final class MeteorBehavior implements HatchBehavior, MeteorResourceType.H
 
     @Override
     public void cancelSpawnedMeteor() {
-        if (currentMeteor != null) {
-            currentMeteor.setDead();
+        EntityImprovedMeteor meteor = resolveMeteor();
+        if (meteor != null) {
             currentMeteor = null;
+            currentMeteorUuid = null;
+            meteor.setDead();
+            notifyChanged();
+        } else if (currentMeteorUuid != null) {
+            currentMeteorUuid = null;
             notifyChanged();
         }
     }
@@ -192,5 +250,19 @@ public final class MeteorBehavior implements HatchBehavior, MeteorResourceType.H
         if (type == MeteorResourceType.INSTANCE) {
             out.add((H) this);
         }
+    }
+
+    @Override
+    public void writeToNbt(HatchContext ctx, NBTTagCompound tag) {
+        if (currentMeteorUuid != null) {
+            tag.setUniqueId(TAG_METEOR_UUID, currentMeteorUuid);
+        }
+    }
+
+    @Override
+    public void readFromNbt(HatchContext ctx, NBTTagCompound tag) {
+        currentMeteor = null;
+        currentMeteorUuid = tag.hasUniqueId(TAG_METEOR_UUID) ? tag.getUniqueId(TAG_METEOR_UUID) : null;
+        pendingEntityResolve = currentMeteorUuid != null;
     }
 }

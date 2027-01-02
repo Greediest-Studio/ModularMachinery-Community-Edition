@@ -68,4 +68,8 @@ public interface HatchBehavior {
     default boolean handleGuiAction(HatchContext ctx, @Nullable EntityPlayerMP player, HatchGuiAction action) {
         return false;
     }
+
+    default boolean hasDropNbtData(HatchContext ctx) {
+        return false;
+    }
 }

@@ -2,23 +2,28 @@ package com.shiver.mmceu.compat.magic.naturesaura;
 
 import static com.shiver.mmceu.compat.top.TopLang.loc;
 
+import com.shiver.mmceu.MMCEUConstants;
 import com.shiver.mmceu.api.hatch.ChangeSource;
 import com.shiver.mmceu.api.recipe.RecipeStack;
 import com.shiver.mmceu.api.resource.ResourceHandler;
 import com.shiver.mmceu.api.resource.ResourceLedgerView;
 import com.shiver.mmceu.api.resource.ResourceTopFormatter;
+import com.shiver.mmceu.api.resource.ResourceType;
 import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.core.network.PacketBufUtil;
 import com.shiver.mmceu.hatch.resource.BaseLedger;
-import com.shiver.mmceu.hatch.resource.BaseResourceType;
 import com.shiver.mmceu.hatch.resource.ResourceAmounts;
 import io.netty.buffer.ByteBuf;
+import java.util.List;
 import java.util.function.Consumer;
+import javax.annotation.Nullable;
+import net.minecraft.util.ResourceLocation;
 
 public final class AuraResourceType
-        extends BaseResourceType<String, AuraResourceType.Cost, AuraResourceType.Handler> {
+        implements ResourceType<String, AuraResourceType.Cost, AuraResourceType.Handler> {
     public static final String KEY = "aura";
     public static final AuraResourceType INSTANCE = new AuraResourceType();
+    private static final ResourceLocation ID = new ResourceLocation(MMCEUConstants.MODID, "aura");
 
     public interface Handler extends ResourceHandler, ResourceHandler.Gauge, ChangeSource {
         int storedAura();
@@ -31,13 +36,31 @@ public final class AuraResourceType
 
         boolean canForceDrain();
 
+        @Nullable
+        default Object forceDrainWorldAt(int amount) {
+            forceDrainWorld(amount);
+            return null;
+        }
+
         void forceDrainWorld(int amount);
+
+        default void forceRestoreWorldAt(int amount, @Nullable Object spot) {
+            forceRestoreWorld(amount);
+        }
 
         void forceRestoreWorld(int amount);
     }
 
-    private AuraResourceType() {
-        super("aura", Handler.class);
+    private AuraResourceType() {}
+
+    @Override
+    public ResourceLocation id() {
+        return ID;
+    }
+
+    @Override
+    public Class<Handler> handlerClass() {
+        return Handler.class;
     }
 
     public Cost cost(int amount, boolean force) {
@@ -229,36 +252,114 @@ public final class AuraResourceType
     }
 
     @Override
-    protected long amount(Cost cost) {
-        return cost.amount;
+    public int computeMaxOutputParallel(Cost cost, int cap, List<Handler> handlers) {
+        if (cap <= 0 || cost.amount == 0) {
+            return Math.max(cap, 0);
+        }
+        if (cost.force && !handlers.isEmpty()) {
+            return cap;
+        }
+        long room = 0L;
+        for (Handler h : handlers) {
+            room = ResourceAmounts.add(room, Math.max(0, h.maxAura() - h.storedAura()));
+        }
+        return ResourceAmounts.parallel(room, cost.amount, cap);
     }
 
     @Override
-    protected long stage(Handler handler, Cost cost, long requested, boolean output, TransactionLog tx) {
-        if (requested <= 0) {
-            return 0L;
+    public boolean reserveInput(Cost cost, int parallel, List<Handler> handlers, TransactionLog tx) {
+        tx.requireOpen();
+        long required = ResourceAmounts.required(cost.amount, parallel);
+        if (required < 0) {
+            tx.rollback();
+            return false;
         }
-        Pending pending = tx.find(handler, Pending.class);
-        if (pending == null) {
-            tx.record(pending = new Pending(handler));
+        if (required == 0L) {
+            return true;
         }
-        int req = (int) Math.min(Integer.MAX_VALUE, requested);
-        if (output) {
+        // Pass 1: drain buffered aura across ALL handlers before forcing world drain
+        long remaining = required;
+        Handler forceHandler = null;
+        for (Handler handler : handlers) {
+            if (forceHandler == null && handler.canForceDrain()) {
+                forceHandler = handler;
+            }
+            if (remaining <= 0L) {
+                continue;
+            }
+            Pending pending = tx.find(handler, Pending.class);
+            if (pending == null) {
+                tx.record(pending = new Pending(handler));
+            }
+            int fromBuf = (int) Math.min(remaining, Math.max(0, pending.projected));
+            if (fromBuf > 0) {
+                pending.projected -= fromBuf;
+                pending.bufferDelta -= fromBuf;
+                remaining -= fromBuf;
+            }
+        }
+        // Pass 2: if force=true and deficit remains, stage world drain on a force-capable handler
+        if (remaining > 0L && cost.force && forceHandler != null && remaining <= Integer.MAX_VALUE) {
+            Pending pending = tx.find(forceHandler, Pending.class);
+            if (pending == null) {
+                tx.record(pending = new Pending(forceHandler));
+            }
+            if (pending.forceWorldDrain <= Integer.MAX_VALUE - remaining) {
+                pending.forceWorldDrain += (int) remaining;
+                remaining = 0L;
+            }
+        }
+        if (remaining == 0L) {
+            return true;
+        }
+        tx.rollback();
+        return false;
+    }
+
+    @Override
+    public boolean reserveOutput(Cost cost, int parallel, List<Handler> handlers, TransactionLog tx) {
+        tx.requireOpen();
+        long required = ResourceAmounts.required(cost.amount, parallel);
+        if (required < 0) {
+            tx.rollback();
+            return false;
+        }
+        if (required == 0L) {
+            return true;
+        }
+        long remaining = required;
+        for (Handler handler : handlers) {
+            if (remaining <= 0L) {
+                break;
+            }
+            Pending pending = tx.find(handler, Pending.class);
+            if (pending == null) {
+                tx.record(pending = new Pending(handler));
+            }
             int room = Math.max(0, handler.maxAura() - pending.projected);
-            int moved = Math.min(req, room);
-            pending.projected += moved;
-            pending.bufferDelta += moved;
-            return moved;
+            int moved = (int) Math.min(remaining, room);
+            if (moved > 0) {
+                pending.projected += moved;
+                pending.bufferDelta += moved;
+                remaining -= moved;
+            }
         }
-        int fromBuf = Math.min(req, Math.max(0, pending.projected));
-        pending.projected -= fromBuf;
-        pending.bufferDelta -= fromBuf;
-        int remaining = req - fromBuf;
-        if (remaining > 0 && cost.force && handler.canForceDrain()) {
-            pending.forceWorldDrain += remaining;
-            return req;
+        if (remaining > 0L && cost.force && !handlers.isEmpty() && remaining <= Integer.MAX_VALUE) {
+            Handler first = handlers.get(0);
+            Pending pending = tx.find(first, Pending.class);
+            if (pending == null) {
+                tx.record(pending = new Pending(first));
+            }
+            if (pending.forceWorldStore <= Integer.MAX_VALUE - remaining) {
+                pending.forceWorldStore += (int) remaining;
+                remaining = 0L;
+            }
         }
-        return fromBuf;
+        if (remaining == 0L) {
+            return true;
+        }
+        tx.rollback();
+        return false;
     }
 
     private static final class Pending implements TransactionLog.Action {
@@ -267,8 +368,13 @@ public final class AuraResourceType
         private int projected;
         private int bufferDelta;
         private int forceWorldDrain;
+        private int forceWorldStore;
         private boolean bufferApplied;
-        private boolean worldApplied;
+        private boolean worldDrainApplied;
+        private boolean worldStoreApplied;
+
+        @Nullable
+        private Object drainedSpot;
 
         Pending(Handler handler) {
             this.handler = handler;
@@ -317,15 +423,25 @@ public final class AuraResourceType
                 bufferApplied = true;
             }
             if (forceWorldDrain > 0) {
-                handler.forceDrainWorld(forceWorldDrain);
-                worldApplied = true;
+                drainedSpot = handler.forceDrainWorldAt(forceWorldDrain);
+                worldDrainApplied = true;
+            }
+            if (forceWorldStore > 0) {
+                handler.forceRestoreWorldAt(forceWorldStore, null);
+                worldStoreApplied = true;
             }
         }
 
         @Override
         public void rollback() {
-            if (worldApplied && forceWorldDrain > 0) {
-                handler.forceRestoreWorld(forceWorldDrain);
+            if (worldStoreApplied && forceWorldStore > 0) {
+                handler.forceDrainWorldAt(forceWorldStore);
+                worldStoreApplied = false;
+            }
+            if (worldDrainApplied && forceWorldDrain > 0) {
+                handler.forceRestoreWorldAt(forceWorldDrain, drainedSpot);
+                worldDrainApplied = false;
+                drainedSpot = null;
             }
             if (bufferApplied) {
                 if (bufferDelta > 0) {
@@ -333,6 +449,7 @@ public final class AuraResourceType
                 } else if (bufferDelta < 0) {
                     handler.storeBuffered(-bufferDelta, false);
                 }
+                bufferApplied = false;
             }
         }
     }

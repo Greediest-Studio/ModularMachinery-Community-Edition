@@ -106,12 +106,23 @@ public final class NuclearCraftPlugin implements ICompatPlugin {
             return Collections.singletonList("");
         }
 
+        @Override
+        public boolean isChunkLoaded(int cx, int cz) {
+            World world = ctx.world();
+            if (world == null) {
+                return false;
+            }
+            net.minecraft.world.chunk.IChunkProvider provider = world.getChunkProvider();
+            return provider != null && provider.getLoadedChunk(cx, cz) != null;
+        }
+
         private IRadiationSource sourceAt(int cx, int cz) {
             World world = ctx.world();
             if (world == null) {
                 return null;
             }
-            Chunk chunk = world.getChunk(cx, cz);
+            net.minecraft.world.chunk.IChunkProvider provider = world.getChunkProvider();
+            Chunk chunk = provider == null ? null : provider.getLoadedChunk(cx, cz);
             return chunk == null ? null : RadiationHelper.getRadiationSource(chunk);
         }
 

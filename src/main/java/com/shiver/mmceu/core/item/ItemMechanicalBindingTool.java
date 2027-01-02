@@ -70,9 +70,6 @@ public final class ItemMechanicalBindingTool extends Item {
             }
             return EnumActionResult.SUCCESS;
         }
-        if (world.isRemote) {
-            return EnumActionResult.SUCCESS;
-        }
         TileEntity tile = world.getTileEntity(pos);
         if (!(tile instanceof TileHatch hatch)) {
             return EnumActionResult.PASS;
@@ -81,6 +78,9 @@ public final class ItemMechanicalBindingTool extends Item {
         DimensionResourceType.Detector dimDetector = findConfigurableDimension(hatch);
         if (biomeDetector == null && dimDetector == null) {
             return EnumActionResult.PASS;
+        }
+        if (world.isRemote) {
+            return EnumActionResult.SUCCESS;
         }
         NBTTagCompound binding = getBinding(stack);
         if (binding == null) {

@@ -238,7 +238,7 @@ public final class StarlightResourceType
 
     @Override
     protected long amount(Cost cost) {
-        return cost.starlight;
+        return 1L;
     }
 
     @Override

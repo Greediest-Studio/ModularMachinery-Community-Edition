@@ -183,9 +183,9 @@ public final class AstralJeiModule implements JeiResourceRegistry.Module {
             } else {
                 tierKey = "toomuch";
             }
-            Block hatchBlock = Block.REGISTRY.getObject(new ResourceLocation(MMCEUConstants.MODID, shown.hatchId()));
-            String hatchName = hatchBlock != null
-                    ? new ItemStack(hatchBlock).getDisplayName()
+            ResourceLocation hatchKey = new ResourceLocation(MMCEUConstants.MODID, shown.hatchId());
+            String hatchName = Block.REGISTRY.containsKey(hatchKey)
+                    ? new ItemStack(Block.REGISTRY.getObject(hatchKey)).getDisplayName()
                     : I18n.format("tile.mmceu." + shown.hatchId() + ".name");
             lines.add(I18n.format("jei.mmceu.starlight.amt.desc"));
             lines.add(hatchName + ": " + I18n.format("astralsorcery.journal.recipe.amt." + tierKey));

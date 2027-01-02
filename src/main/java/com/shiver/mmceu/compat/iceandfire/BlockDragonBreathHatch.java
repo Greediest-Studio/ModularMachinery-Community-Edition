@@ -43,7 +43,7 @@ public final class BlockDragonBreathHatch extends BlockHatch {
     @Override
     public IBlockState getStateFromMeta(int meta) {
         DragonBreathType[] values = DragonBreathType.values();
-        return getDefaultState().withProperty(DRAGON_TYPE, values[meta % values.length]);
+        return getDefaultState().withProperty(DRAGON_TYPE, values[Math.floorMod(meta, values.length)]);
     }
 
     @Override

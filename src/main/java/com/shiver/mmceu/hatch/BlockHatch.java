@@ -98,7 +98,12 @@ public class BlockHatch extends BlockHorizontal implements com.shiver.mmceu.api.
         setSoundType(SoundType.METAL);
         setResistance(spec.resistance());
         setHarvestLevel("pickaxe", 1);
-        setDefaultState(blockState.getBaseState().withProperty(facingProperty(), EnumFacing.NORTH));
+        PropertyDirection facing = facingProperty();
+        if (facing != null && blockState.getProperties().contains(facing)) {
+            setDefaultState(blockState.getBaseState().withProperty(facing, EnumFacing.NORTH));
+        } else {
+            setDefaultState(blockState.getBaseState());
+        }
     }
 
     public HatchSpec spec() {

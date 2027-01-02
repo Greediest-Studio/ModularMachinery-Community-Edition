@@ -14,6 +14,7 @@ import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
 import de.ellpeck.naturesaura.api.NaturesAuraAPI;
 import de.ellpeck.naturesaura.api.aura.chunk.IAuraChunk;
 import de.ellpeck.naturesaura.api.aura.container.BasicAuraContainer;
+import de.ellpeck.naturesaura.api.aura.container.IAuraContainer;
 import de.ellpeck.naturesaura.api.aura.type.IAuraType;
 import java.util.List;
 import javax.annotation.Nullable;
@@ -70,13 +71,64 @@ public final class NaturesAuraPlugin implements ICompatPlugin {
     public static final class AuraHatchBehavior implements HatchBehavior, AuraResourceType.Handler {
         private final boolean input;
         private final BasicAuraContainer container = new BasicAuraContainer(null, MAX_AURA);
+        private final IAuraContainer exposedContainer;
         private HatchContext context;
         private long revision;
         private Runnable listener;
-        private int lastSyncedAura = -1;
+        private boolean lastSyncedNonEmpty;
+        private int idleScanCooldown;
 
         public AuraHatchBehavior(boolean input) {
             this.input = input;
+            this.exposedContainer = new IAuraContainer() {
+                @Override
+                public int storeAura(int amountToStore, boolean simulate) {
+                    if (!input) {
+                        return 0;
+                    }
+                    int moved = container.storeAura(amountToStore, simulate);
+                    if (!simulate && moved != 0) {
+                        markUpdated();
+                    }
+                    return moved;
+                }
+
+                @Override
+                public int drainAura(int amountToDrain, boolean simulate) {
+                    if (input) {
+                        return 0;
+                    }
+                    int moved = container.drainAura(amountToDrain, simulate);
+                    if (!simulate && moved != 0) {
+                        markUpdated();
+                    }
+                    return moved;
+                }
+
+                @Override
+                public int getStoredAura() {
+                    return container.getStoredAura();
+                }
+
+                @Override
+                public int getMaxAura() {
+                    return container.getMaxAura();
+                }
+
+                @Override
+                public int getAuraColor() {
+                    return container.getAuraColor();
+                }
+
+                @Override
+                public boolean isAcceptableType(IAuraType type) {
+                    return container.isAcceptableType(type);
+                }
+            };
+        }
+
+        public IAuraContainer capabilityContainer() {
+            return exposedContainer;
         }
 
         @Override
@@ -116,9 +168,9 @@ public final class NaturesAuraPlugin implements ICompatPlugin {
                 releaseToWorld(world, ctx.pos());
             }
             if (world.getTotalWorldTime() % 10L == 0L) {
-                int current = container.getStoredAura();
-                if (current != lastSyncedAura) {
-                    lastSyncedAura = current;
+                boolean nonEmpty = container.getStoredAura() > 0;
+                if (nonEmpty != lastSyncedNonEmpty) {
+                    lastSyncedNonEmpty = nonEmpty;
                     IBlockState state = world.getBlockState(ctx.pos());
                     world.notifyBlockUpdate(ctx.pos(), state, state, 3);
                 }
@@ -153,6 +205,10 @@ public final class NaturesAuraPlugin implements ICompatPlugin {
         }
 
         private void pullFromWorld(World world, BlockPos pos) {
+            if (idleScanCooldown > 0) {
+                idleScanCooldown--;
+                return;
+            }
             float ratio = (float) container.getStoredAura() / (float) MAX_AURA;
             double mult;
             if (ratio > 0.6F) {
@@ -167,6 +223,7 @@ public final class NaturesAuraPlugin implements ICompatPlugin {
             int desired = (int) (800.0 * mult);
             int canStore = container.storeAura(desired, true);
             if (canStore <= 0 || !container.isAcceptableType(IAuraType.forWorld(world))) {
+                idleScanCooldown = 10;
                 return;
             }
             int available = IAuraChunk.getAuraInArea(world, pos, WORLD_RADIUS);
@@ -175,6 +232,8 @@ public final class NaturesAuraPlugin implements ICompatPlugin {
                 forceDrainWorld(toDrain);
                 container.storeAura(toDrain, false);
                 markUpdated();
+            } else {
+                idleScanCooldown = 10;
             }
         }
 
@@ -184,7 +243,7 @@ public final class NaturesAuraPlugin implements ICompatPlugin {
                 return;
             }
             int toRelease = Math.min(stored, MAX_RELEASE_PER_TICK);
-            BlockPos spot = IAuraChunk.getHighestSpot(world, pos, WORLD_RADIUS, pos);
+            BlockPos spot = IAuraChunk.getLowestSpot(world, pos, WORLD_RADIUS, pos);
             IAuraChunk.getAuraChunk(world, spot).storeAura(spot, toRelease);
             container.drainAura(toRelease, false);
             markUpdated();
@@ -239,25 +298,39 @@ public final class NaturesAuraPlugin implements ICompatPlugin {
         }
 
         @Override
-        public void forceDrainWorld(int amount) {
+        @Nullable
+        public Object forceDrainWorldAt(int amount) {
             if (amount <= 0 || context == null || context.world() == null || context.pos() == null) {
-                return;
+                return null;
             }
             World world = context.world();
             BlockPos pos = context.pos();
             BlockPos spot = IAuraChunk.getHighestSpot(world, pos, WORLD_RADIUS, pos);
             IAuraChunk.getAuraChunk(world, spot).drainAura(spot, amount);
+            return spot;
         }
 
         @Override
-        public void forceRestoreWorld(int amount) {
+        public void forceDrainWorld(int amount) {
+            forceDrainWorldAt(amount);
+        }
+
+        @Override
+        public void forceRestoreWorldAt(int amount, @Nullable Object spotObj) {
             if (amount <= 0 || context == null || context.world() == null || context.pos() == null) {
                 return;
             }
             World world = context.world();
             BlockPos pos = context.pos();
-            BlockPos spot = IAuraChunk.getHighestSpot(world, pos, WORLD_RADIUS, pos);
+            BlockPos spot = spotObj instanceof BlockPos saved
+                    ? saved
+                    : IAuraChunk.getLowestSpot(world, pos, WORLD_RADIUS, pos);
             IAuraChunk.getAuraChunk(world, spot).storeAura(spot, amount);
+        }
+
+        @Override
+        public void forceRestoreWorld(int amount) {
+            forceRestoreWorldAt(amount, null);
         }
 
         @Override
@@ -282,7 +355,7 @@ public final class NaturesAuraPlugin implements ICompatPlugin {
         @Override
         public <T> T getCapability(HatchContext ctx, Capability<T> cap, @Nullable EnumFacing facing) {
             if (cap != null && cap == NaturesAuraAPI.capAuraContainer) {
-                return NaturesAuraAPI.capAuraContainer.cast(container);
+                return NaturesAuraAPI.capAuraContainer.cast(exposedContainer);
             }
             return null;
         }
@@ -295,7 +368,7 @@ public final class NaturesAuraPlugin implements ICompatPlugin {
         @Override
         public void readFromNbt(HatchContext ctx, NBTTagCompound tag) {
             container.readNBT(tag);
-            lastSyncedAura = container.getStoredAura();
+            lastSyncedNonEmpty = container.getStoredAura() > 0;
             revision++;
         }
     }

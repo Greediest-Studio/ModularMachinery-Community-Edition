@@ -81,6 +81,11 @@ public final class EmbersPlugin implements ICompatPlugin {
             }
         }
 
+        @Override
+        public boolean hasDropNbtData(HatchContext ctx) {
+            return storage != null && storage.storedEmber() > 0.0D;
+        }
+
         @Nullable
         @Override
         public <T> T getCapability(HatchContext ctx, Capability<T> cap, @Nullable EnumFacing facing) {

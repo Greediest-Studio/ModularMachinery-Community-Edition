@@ -82,7 +82,7 @@ public class CraftTweakerSignatureSnapshotTest {
                 actual.containsKey(PRIMER) && actual.get(PRIMER).containsKey("ZenExpansion"));
         assertEquals(
                 "RecipePrimer extension methods",
-                66,
+                68,
                 actual.get(PRIMER).get("ZenExpansion").stream()
                         .filter(member -> member.startsWith("@ZenMethod"))
                         .count());

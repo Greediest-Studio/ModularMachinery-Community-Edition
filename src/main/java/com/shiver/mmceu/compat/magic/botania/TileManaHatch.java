@@ -111,6 +111,10 @@ public class TileManaHatch extends TileHatchTickable implements ISparkAttachable
         @Override
         public void update() {
             super.update();
+            if (ioRole() != HatchRole.OUTPUT) {
+                removePool();
+                return;
+            }
             if (world != null && !isInvalid() && !ManaNetworkHandler.instance.isPoolIn(this))
                 ManaNetworkEvent.addPool(this);
             if (world != null && !world.isRemote && !isInvalid()) {

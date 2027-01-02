@@ -94,6 +94,14 @@ public class PanelContainer extends Container {
                     && hatch.behavior(com.shiver.mmceu.hatch.behavior.GroupInputBehavior.class) != null
                     && player.getHeldItemMainhand().isEmpty()
                     && player.getHeldItemOffhand().isEmpty()) {
+                // Allow non-empty Gugu aspect_input hatches to spill essentia on sneak+empty-hand
+                if ("aspect_input".equals(hatch.spec().id().getPath())) {
+                    com.shiver.mmceu.api.resource.ResourceHandler.Gauge gauge =
+                            hatch.findStorageHandler(com.shiver.mmceu.api.resource.ResourceHandler.Gauge.class);
+                    if (gauge != null && gauge.amount() > 0L) {
+                        return;
+                    }
+                }
                 if (!world.isRemote) {
                     player.openGui(MMCEUMod.instance, GROUP_CONFIG_ID, world, pos.getX(), pos.getY(), pos.getZ());
                 }

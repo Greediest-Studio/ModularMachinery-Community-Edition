@@ -357,15 +357,15 @@ public final class EnvironmentDetectorBehavior {
             boolean nextRain = world.getWorldInfo() != null && world.getWorldInfo().isRaining();
             boolean nextThunder = world.getWorldInfo() != null && world.getWorldInfo().isThundering();
             boolean nextSnow = world.canSnowAt(context.pos(), false);
-            boolean changed = nextDim != dimension
+            boolean persistentChanged = nextDim != dimension
                     || !Objects.equals(nextBiome, biome)
                     || nextAlt != altitude
-                    || (nextTime / 20L) != (worldTime / 20L)
                     || nextDay != daytime
                     || nextMoon != moonPhase
                     || nextRain != raining
                     || nextThunder != thundering
                     || nextSnow != canSnow;
+            boolean timeChanged = (nextTime / 20L) != (worldTime / 20L);
             dimension = nextDim;
             biome = nextBiome;
             altitude = nextAlt;
@@ -375,7 +375,7 @@ public final class EnvironmentDetectorBehavior {
             raining = nextRain;
             thundering = nextThunder;
             canSnow = nextSnow;
-            if (changed) {
+            if (persistentChanged || timeChanged) {
                 revision++;
                 if (changeListener != null) {
                     changeListener.run();

@@ -17,7 +17,10 @@ import com.shiver.mmceu.hatch.resource.BaseResourceType;
 import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.world.World;
 
@@ -38,8 +41,9 @@ public final class ScrubberResourceType
         public final int chunkRange;
 
         public Cost(int chunkRange) {
-            if (chunkRange < 0) {
-                throw new IllegalArgumentException("Scrubber chunk range must be >= 0");
+            if (chunkRange < 0 || chunkRange > ChunkRangeReader.MAX_CHUNK_RANGE) {
+                throw new IllegalArgumentException(
+                        "Scrubber chunk range must be in 0.." + ChunkRangeReader.MAX_CHUNK_RANGE);
             }
             this.chunkRange = chunkRange;
         }
@@ -73,8 +77,9 @@ public final class ScrubberResourceType
     public static final class ScrubberBehavior implements HatchBehavior, ResourceHandler, ChangeSource {
         private static final int LEASE_TICKS = 4;
         private HatchContext context;
+        private boolean loaded = true;
+        private final Map<Integer, Integer> rangeLeases = new HashMap<>(2);
         private int activeRange = -1;
-        private int leaseTicks;
         private List<ScrubbedChunksCache.Key> activeChunks = Collections.emptyList();
         private long revision;
         private Runnable listener;
@@ -92,6 +97,12 @@ public final class ScrubberResourceType
         @Override
         public void onAttach(HatchContext ctx) {
             this.context = ctx;
+            this.loaded = true;
+        }
+
+        @Override
+        public void onLoad(HatchContext ctx) {
+            this.loaded = true;
         }
 
         @Override
@@ -99,38 +110,89 @@ public final class ScrubberResourceType
             if (ctx.world() == null || ctx.world().isRemote) {
                 return;
             }
-            if (leaseTicks > 0) {
-                leaseTicks--;
-                if (leaseTicks == 0) {
-                    clearScrubbedChunks();
+            if (rangeLeases.isEmpty()) {
+                return;
+            }
+            boolean removed = false;
+            Iterator<Map.Entry<Integer, Integer>> it = rangeLeases.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<Integer, Integer> entry = it.next();
+                int next = entry.getValue() - 1;
+                if (next <= 0) {
+                    it.remove();
+                    removed = true;
+                } else {
+                    entry.setValue(next);
                 }
+            }
+            if (removed) {
+                syncActiveRange();
             }
         }
 
         @Override
         public void onUnload(HatchContext ctx) {
+            loaded = false;
             clearScrubbedChunks();
         }
 
         @Override
         public void onBroken(HatchContext ctx) {
+            loaded = false;
             clearScrubbedChunks();
         }
 
-        public void renewScrubbing(int range) {
-            leaseTicks = LEASE_TICKS;
-            if (activeRange == range && !activeChunks.isEmpty()) {
+        public int renewScrubbing(int range) {
+            if (!loaded) {
+                return 0;
+            }
+            if (context != null && context.world() != null && context.pos() != null
+                    && !context.world().isBlockLoaded(context.pos())) {
+                return 0;
+            }
+            Integer prev = rangeLeases.put(range, LEASE_TICKS);
+            syncActiveRange();
+            return prev == null ? 0 : prev;
+        }
+
+        void restoreLease(int range, int previousTicks) {
+            if (!loaded) {
                 return;
             }
-            replaceScrubbedChunks(range);
+            if (previousTicks <= 0) {
+                rangeLeases.remove(range);
+            } else {
+                rangeLeases.put(range, previousTicks);
+            }
+            syncActiveRange();
+        }
+
+        private void syncActiveRange() {
+            int maxRange = -1;
+            for (int r : rangeLeases.keySet()) {
+                if (r > maxRange) {
+                    maxRange = r;
+                }
+            }
+            if (maxRange < 0) {
+                clearChunksOnly();
+                return;
+            }
+            if (maxRange == activeRange && !activeChunks.isEmpty()) {
+                return;
+            }
+            replaceScrubbedChunks(maxRange);
         }
 
         private void replaceScrubbedChunks(int range) {
-            clearScrubbedChunks();
-            if (context == null || context.world() == null || context.pos() == null) {
+            clearChunksOnly();
+            if (!loaded || context == null || context.world() == null || context.pos() == null) {
                 return;
             }
             World world = context.world();
+            if (!world.isBlockLoaded(context.pos())) {
+                return;
+            }
             int dim = world.provider == null ? 0 : world.provider.getDimension();
             int cx = context.pos().getX() >> 4;
             int cz = context.pos().getZ() >> 4;
@@ -143,14 +205,18 @@ public final class ScrubberResourceType
             notifyChanged();
         }
 
-        public void clearScrubbedChunks() {
+        private void clearChunksOnly() {
             if (!activeChunks.isEmpty()) {
                 ScrubbedChunksCache.removeChunks(activeChunks);
                 activeChunks = Collections.emptyList();
                 activeRange = -1;
-                leaseTicks = 0;
                 notifyChanged();
             }
+        }
+
+        public void clearScrubbedChunks() {
+            rangeLeases.clear();
+            clearChunksOnly();
         }
 
         public int activeRange() {
@@ -309,13 +375,22 @@ public final class ScrubberResourceType
             return 0L;
         }
         tx.record(new TransactionLog.Action() {
+            private int previousLease;
+            private boolean committed;
+
             @Override
             public void commit() {
-                handler.renewScrubbing(cost.chunkRange);
+                previousLease = handler.renewScrubbing(cost.chunkRange);
+                committed = true;
             }
 
             @Override
-            public void rollback() {}
+            public void rollback() {
+                if (committed) {
+                    handler.restoreLease(cost.chunkRange, previousLease);
+                    committed = false;
+                }
+            }
         });
         return requested;
     }

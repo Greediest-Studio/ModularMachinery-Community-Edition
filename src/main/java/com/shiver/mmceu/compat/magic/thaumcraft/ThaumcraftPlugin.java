@@ -130,6 +130,7 @@ public final class ThaumcraftPlugin extends MagicPlugin {
     private static final class ThaumcraftAuraBackend implements MultiChunkResourceType.Backend {
         private final HatchContext ctx;
         private final boolean vis;
+        private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
         ThaumcraftAuraBackend(HatchContext ctx, boolean vis) {
             this.ctx = ctx;
@@ -156,26 +157,36 @@ public final class ThaumcraftPlugin extends MagicPlugin {
             return Collections.singletonList("");
         }
 
-        private static BlockPos chunkPos(int cx, int cz) {
-            return new BlockPos(cx << 4, 0, cz << 4);
+        @Override
+        public boolean isChunkLoaded(int cx, int cz) {
+            World world = ctx.world();
+            if (world == null) {
+                return false;
+            }
+            net.minecraft.world.chunk.IChunkProvider provider = world.getChunkProvider();
+            return provider != null && provider.getLoadedChunk(cx, cz) != null;
+        }
+
+        private BlockPos chunkPos(int cx, int cz) {
+            return cursor.setPos(cx << 4, 0, cz << 4);
         }
 
         @Override
         public double readChunk(int cx, int cz, String variant) {
-            World world = ctx.world();
-            if (world == null) {
+            if (!isChunkLoaded(cx, cz)) {
                 return 0.0D;
             }
+            World world = ctx.world();
             BlockPos pos = chunkPos(cx, cz);
             return vis ? Math.max(0.0F, AuraHelper.getVis(world, pos)) : Math.max(0.0F, AuraHelper.getFlux(world, pos));
         }
 
         @Override
         public double drainChunk(int cx, int cz, String variant, double amount) {
-            World world = ctx.world();
-            if (world == null || amount <= 0.0D) {
+            if (!isChunkLoaded(cx, cz) || amount <= 0.0D) {
                 return 0.0D;
             }
+            World world = ctx.world();
             BlockPos pos = chunkPos(cx, cz);
             return vis
                     ? AuraHelper.drainVis(world, pos, (float) amount, false)
@@ -184,10 +195,20 @@ public final class ThaumcraftPlugin extends MagicPlugin {
 
         @Override
         public double addChunk(int cx, int cz, String variant, double amount, double maxPerChunk) {
-            World world = ctx.world();
-            if (world == null || amount <= 0.0D) {
+            return addChunkInternal(cx, cz, variant, amount, maxPerChunk, true);
+        }
+
+        @Override
+        public double restoreChunk(int cx, int cz, String variant, double amount, double maxPerChunk) {
+            return addChunkInternal(cx, cz, variant, amount, maxPerChunk, false);
+        }
+
+        private double addChunkInternal(
+                int cx, int cz, String variant, double amount, double maxPerChunk, boolean showEffect) {
+            if (!isChunkLoaded(cx, cz) || amount <= 0.0D) {
                 return 0.0D;
             }
+            World world = ctx.world();
             BlockPos pos = chunkPos(cx, cz);
             double curr = readChunk(cx, cz, variant);
             double cap = Math.min(CompatResourceTypes.THAUMCRAFT_CHUNK_CAP, maxPerChunk);
@@ -198,7 +219,7 @@ public final class ThaumcraftPlugin extends MagicPlugin {
             if (vis) {
                 AuraHelper.addVis(world, pos, (float) add);
             } else {
-                AuraHelper.polluteAura(world, pos, (float) add, true);
+                AuraHelper.polluteAura(world, pos, (float) add, showEffect);
             }
             return add;
         }
@@ -225,9 +246,9 @@ public final class ThaumcraftPlugin extends MagicPlugin {
             return !output || "halt".equals(MMCEUConfig.current.hatches.aspectOutputFullAction);
         }
 
-        void addOutput(Aspect aspect, int amount) {
+        float addOutput(Aspect aspect, int amount) {
             if (amount <= 0) {
-                return;
+                return 0.0F;
             }
             if (output && "spill_all".equals(MMCEUConfig.current.hatches.aspectOutputFullAction)) {
                 int space = Math.max(0, capacity - visSize());
@@ -237,11 +258,24 @@ public final class ThaumcraftPlugin extends MagicPlugin {
                     add(aspect, keep);
                 }
                 if (overflow > 0 && ownerTile != null) {
-                    ownerTile.polluteOverflow(aspect, overflow);
+                    return ownerTile.polluteOverflow(aspect, overflow);
                 }
-                return;
+                return 0.0F;
             }
             add(aspect, amount);
+            return 0.0F;
+        }
+
+        void drainPollutedOverflow(float flux) {
+            if (flux > 0.0F && ownerTile != null) {
+                ownerTile.drainPollutedOverflow(flux);
+            }
+        }
+
+        void notifyRestored() {
+            if (listener != null) {
+                listener.run();
+            }
         }
 
         @Override

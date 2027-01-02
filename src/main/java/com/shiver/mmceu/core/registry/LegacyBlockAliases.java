@@ -27,6 +27,7 @@ public final class LegacyBlockAliases {
     private static final Map<String, String> COMPLEMENT_HATCHES = new HashMap<>();
     private static final Map<String, String> GUGU_SINGLE_HATCHES = new HashMap<>();
     private static final Map<String, String[]> GUGU_VARIANT_HATCHES = new HashMap<>();
+    private static final Map<String, String[]> MMCEU_MULTI_ALIASES = new HashMap<>();
     private static final Map<String, TieredFamily> TIERED_FAMILIES = new HashMap<>();
     private static final Map<String, String> CONTROL_FAMILIES = new HashMap<>();
     private static final Map<String, String> SINGLE_BLOCKS = new HashMap<>();
@@ -118,19 +119,24 @@ public final class LegacyBlockAliases {
         SINGLE_BLOCKS.put("blockaspectprovideroutput", "aspect_output");
         SINGLE_BLOCKS.put("blockauraproviderinput", "aura_input");
         SINGLE_BLOCKS.put("blockauraprovideroutput", "aura_output");
-        SINGLE_BLOCKS.put("blockconstellationprovider", "constellation_input");
         SINGLE_BLOCKS.put("blockimpetusproviderinput", "impetus_input");
         SINGLE_BLOCKS.put("blockimpetusprovideroutput", "impetus_output");
         SINGLE_BLOCKS.put("blocklifeessenceproviderinput", "life_essence_input");
         SINGLE_BLOCKS.put("blocklifeessenceprovideroutput", "life_essence_output");
         SINGLE_BLOCKS.put("blockmanaproviderinput", "mana_input");
         SINGLE_BLOCKS.put("blockmanaprovideroutput", "mana_output");
-        SINGLE_BLOCKS.put("blockstarlightproviderinput", "starlight_input_basic");
         SINGLE_BLOCKS.put("blockwillproviderinput", "will_input");
         SINGLE_BLOCKS.put("blockwillprovideroutput", "will_output");
         SINGLE_BLOCKS.putAll(ADDONS_HATCHES);
         SINGLE_BLOCKS.putAll(COMPLEMENT_HATCHES);
         SINGLE_BLOCKS.putAll(GUGU_SINGLE_HATCHES);
+
+        String[] starlightTiers =
+                new String[] {"starlight_input_basic", "starlight_input_trait", "starlight_input_brilliant"};
+        MMCEU_MULTI_ALIASES.put("blockstarlightproviderinput", starlightTiers);
+        MMCEU_MULTI_ALIASES.put("starlight_input", starlightTiers);
+        MMCEU_MULTI_ALIASES.put("blockconstellationprovider", starlightTiers);
+        MMCEU_MULTI_ALIASES.put("constellation_input", starlightTiers);
     }
 
     private LegacyBlockAliases() {}
@@ -163,6 +169,9 @@ public final class LegacyBlockAliases {
             return Collections.emptyList();
         }
         String path = rawPath;
+        if (MMCEU_MULTI_ALIASES.containsKey(path)) {
+            return resolveVariant(MMCEU_MULTI_ALIASES.get(path), meta);
+        }
         if (GUGU_VARIANT_HATCHES.containsKey(path)) {
             return resolveVariant(GUGU_VARIANT_HATCHES.get(path), meta);
         }
@@ -258,6 +267,7 @@ public final class LegacyBlockAliases {
         return TIERED_FAMILIES.containsKey(path)
                 || CONTROL_FAMILIES.containsKey(path)
                 || SINGLE_BLOCKS.containsKey(path)
+                || MMCEU_MULTI_ALIASES.containsKey(path)
                 || GUGU_VARIANT_HATCHES.containsKey(path);
     }
 

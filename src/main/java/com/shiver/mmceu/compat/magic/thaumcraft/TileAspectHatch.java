@@ -21,6 +21,7 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
     @Nullable
     private Aspect currentSuction;
 
+    private int suctionExpireTicks;
     private int existTime;
 
     public TileAspectHatch() {}
@@ -70,6 +71,12 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
             }
             return;
         }
+        if (suctionExpireTicks > 0) {
+            suctionExpireTicks--;
+            if (suctionExpireTicks == 0) {
+                currentSuction = null;
+            }
+        }
         if (existTime % 5 == 0 && room() > 0) {
             fillFromNeighbors();
         }
@@ -89,6 +96,7 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
             }
             EnumFacing opp = face.getOpposite();
             if (!transport.isConnectable(opp)
+                    || !transport.canOutputTo(opp)
                     || transport.getEssentiaAmount(opp) <= 0
                     || transport.getSuctionAmount(opp) >= GUGU_SUCTION
                     || GUGU_SUCTION < transport.getMinimumSuction()) {
@@ -123,7 +131,11 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
         if (world != null && !world.isRemote && pos != null) {
             AuraHelper.polluteAura(world, pos, chosen == Aspect.FLUX ? 1.0F : 0.25F, true);
         }
-        syncUpdate();
+        if (existTime % 10 == 0 || list.visSize() <= capacity()) {
+            syncUpdate();
+        } else {
+            markDirty();
+        }
     }
 
     public void spillAll() {
@@ -144,9 +156,18 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
         syncUpdate();
     }
 
-    void polluteOverflow(Aspect aspect, int overflow) {
+    float polluteOverflow(Aspect aspect, int overflow) {
         if (overflow > 0 && world != null && !world.isRemote && pos != null) {
-            AuraHelper.polluteAura(world, pos, overflow * (aspect == Aspect.FLUX ? 1.0F : 0.25F), true);
+            float flux = overflow * (aspect == Aspect.FLUX ? 1.0F : 0.25F);
+            AuraHelper.polluteAura(world, pos, flux, true);
+            return flux;
+        }
+        return 0.0F;
+    }
+
+    void drainPollutedOverflow(float flux) {
+        if (flux > 0.0F && world != null && !world.isRemote && pos != null) {
+            AuraHelper.drainFlux(world, pos, flux, false);
         }
     }
 
@@ -277,6 +298,7 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
     public void setSuction(Aspect aspect, int amount) {
         if (!isOutput()) {
             currentSuction = aspect;
+            suctionExpireTicks = aspect == null ? 0 : 20;
         }
     }
 

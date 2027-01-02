@@ -265,6 +265,7 @@ public final class AspectResourceType extends BaseResourceType<Aspect, AspectRes
         final Map<Aspect, Integer> before, after, inputs;
         boolean changed;
         long total;
+        float pollutedFlux;
 
         Transfer(AspectList list) {
             this.list = list;
@@ -282,24 +283,25 @@ public final class AspectResourceType extends BaseResourceType<Aspect, AspectRes
 
         public void validate() {
             if (!list.aspects.equals(before)) {
-                throw new IllegalStateException("Aspect supply changed");
+                throw new TransactionLog.TransferRejected("Aspect supply changed");
             }
         }
 
         public void commit() {
             validate();
             changed = true;
+            pollutedFlux = 0.0F;
             after.forEach((a, n) -> {
                 int delta = n - list.getAmount(a);
                 if (delta > 0) {
                     if (list instanceof ThaumcraftPlugin.Tank tank) {
-                        tank.addOutput(a, delta);
+                        pollutedFlux += tank.addOutput(a, delta);
                     } else {
                         list.add(a, delta);
                     }
                 }
                 if (delta < 0 && !list.reduce(a, -delta)) {
-                    throw new IllegalStateException("Aspect debit failed");
+                    throw new TransactionLog.TransferRejected("Aspect debit failed");
                 }
             });
         }
@@ -308,6 +310,13 @@ public final class AspectResourceType extends BaseResourceType<Aspect, AspectRes
             if (changed) {
                 list.aspects.clear();
                 list.aspects.putAll(before);
+                if (list instanceof ThaumcraftPlugin.Tank tank) {
+                    if (pollutedFlux > 0.0F) {
+                        tank.drainPollutedOverflow(pollutedFlux);
+                        pollutedFlux = 0.0F;
+                    }
+                    tank.notifyRestored();
+                }
             }
         }
     }

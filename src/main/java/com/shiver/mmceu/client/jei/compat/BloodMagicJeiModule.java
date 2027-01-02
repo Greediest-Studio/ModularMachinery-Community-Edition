@@ -189,14 +189,14 @@ public final class BloodMagicJeiModule implements JeiResourceRegistry.Module {
     private static List<String> buildMeteorTooltip(MeteorIngredient ingredient) {
         List<String> lines = new ArrayList<>();
         lines.add(TextFormatting.BOLD + I18n.format("jei.tooltip.mmceu.meteor_contents"));
-        Item item = Item.getByNameOrId(ingredient.catalystItemName());
-        if (item == null) {
+        ItemStack catalyst = MeteorResourceType.parseCatalystStack(ingredient.catalystItemName());
+        if (catalyst.isEmpty()) {
             lines.add(ingredient.catalystItemName());
             return lines;
         }
-        Meteor meteor = MeteorRegistry.getMeteorForItem(new ItemStack(item));
+        Meteor meteor = MeteorRegistry.getMeteorForItem(catalyst);
         if (meteor == null || meteor.getComponents() == null) {
-            lines.add(new ItemStack(item).getDisplayName());
+            lines.add(catalyst.getDisplayName());
             return lines;
         }
         double totalWeight = 0.0D;
@@ -213,7 +213,7 @@ public final class BloodMagicJeiModule implements JeiResourceRegistry.Module {
                     name = blockItem.getItemStackDisplayName(new ItemStack(blockItem, 1, block.damageDropped(state)));
                 }
             }
-            double pct = totalWeight > 0.0D ? Math.round((c.getWeight() / totalWeight) * 100.0D) : 0.0D;
+            double pct = totalWeight > 0.0D ? (c.getWeight() / totalWeight) * 100.0D : 0.0D;
             lines.add(EnvironmentJeiAdapters.formatPair(name, String.format(Locale.ROOT, "%.2f%%", pct)));
         }
         return lines;

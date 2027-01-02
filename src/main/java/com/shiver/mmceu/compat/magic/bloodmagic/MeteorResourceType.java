@@ -12,9 +12,10 @@ import com.shiver.mmceu.core.network.PacketBufUtil;
 import com.shiver.mmceu.hatch.resource.BaseLedger;
 import com.shiver.mmceu.hatch.resource.BaseResourceType;
 import io.netty.buffer.ByteBuf;
-import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 
 public final class MeteorResourceType
         extends BaseResourceType<String, MeteorResourceType.Cost, MeteorResourceType.Handler> {
@@ -26,6 +27,10 @@ public final class MeteorResourceType
         boolean hasAliveMeteor();
 
         boolean canSeeSky();
+
+        default boolean isValidCatalyst(String catalystItemName) {
+            return true;
+        }
 
         boolean spawnMeteor(String catalystItemName);
 
@@ -40,6 +45,31 @@ public final class MeteorResourceType
 
     public Cost cost(String catalystItemName) {
         return new Cost(catalystItemName);
+    }
+
+    /**
+     * Parses a catalyst spec in either {@code modid:item} or {@code modid:item@meta} form.
+     */
+    public static ItemStack parseCatalystStack(String catalystItemName) {
+        if (catalystItemName == null) {
+            return ItemStack.EMPTY;
+        }
+        String spec = catalystItemName.trim();
+        if (spec.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        int meta = 0;
+        int at = spec.lastIndexOf('@');
+        if (at > 0) {
+            try {
+                meta = Integer.parseInt(spec.substring(at + 1));
+                spec = spec.substring(0, at);
+            } catch (NumberFormatException ignored) {
+                return ItemStack.EMPTY;
+            }
+        }
+        Item item = Item.getByNameOrId(spec);
+        return item == null ? ItemStack.EMPTY : new ItemStack(item, 1, Math.max(0, meta));
     }
 
     public static final class Cost implements RecipeStack<Cost> {
@@ -135,7 +165,7 @@ public final class MeteorResourceType
 
     @Override
     protected long stage(Handler handler, Cost cost, long requested, boolean output, TransactionLog tx) {
-        if (!output || requested <= 0L || !handler.canSpawnMeteor()) {
+        if (!output || requested <= 0L || !handler.canSpawnMeteor() || !handler.isValidCatalyst(cost.catalystItemName)) {
             return 0L;
         }
         if (tx.find(handler, SpawnAction.class) != null) {
@@ -162,7 +192,7 @@ public final class MeteorResourceType
 
         @Override
         public void validate() {
-            if (!handler.canSpawnMeteor()) {
+            if (!handler.canSpawnMeteor() || !handler.isValidCatalyst(catalystItemName)) {
                 throw new TransactionLog.TransferRejected("Meteor hatch cannot spawn meteor");
             }
         }

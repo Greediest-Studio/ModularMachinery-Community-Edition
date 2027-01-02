@@ -2,10 +2,16 @@ package com.shiver.mmceu.compat.multichunk;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BiConsumer;
 import net.minecraft.util.math.ChunkPos;
 
 public final class ChunkRangeReader {
+    public static final int MAX_CHUNK_RANGE = 16;
+
+    @FunctionalInterface
+    public interface ChunkConsumer {
+        void accept(int chunkX, int chunkZ);
+    }
+
     private ChunkRangeReader() {}
 
     public static long pack(int chunkX, int chunkZ) {
@@ -32,7 +38,7 @@ public final class ChunkRangeReader {
         return side * side;
     }
 
-    public static void forEachChunk(int centerX, int centerZ, int range, BiConsumer<Integer, Integer> consumer) {
+    public static void forEachChunk(int centerX, int centerZ, int range, ChunkConsumer consumer) {
         int r = Math.max(0, range);
         for (int x = centerX - r; x <= centerX + r; x++) {
             for (int z = centerZ - r; z <= centerZ + r; z++) {

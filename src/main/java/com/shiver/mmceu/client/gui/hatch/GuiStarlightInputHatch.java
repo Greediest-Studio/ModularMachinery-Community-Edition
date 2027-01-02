@@ -93,6 +93,7 @@ public final class GuiStarlightInputHatch extends GuiContainerBase<HatchContaine
 
     private void renderSkyBox(float partialTicks, String constellationName) {
         GlStateManager.pushMatrix();
+        GlStateManager.enableBlend();
         RenderAstralSkybox.TEX_STAR_1.bind();
         starRandom.setSeed(0x889582997FF29A92L);
         for (int i = 0; i < 16; i++) {
@@ -106,6 +107,7 @@ public final class GuiStarlightInputHatch extends GuiContainerBase<HatchContaine
             drawTexturedQuad(sx, sy, 5, 5, 0, 0, 1, 1);
         }
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+        GlStateManager.disableBlend();
 
         if (constellationName != null && !constellationName.isEmpty()) {
             IConstellation constellation = ConstellationRegistry.getConstellationByName(constellationName);

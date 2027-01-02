@@ -206,6 +206,7 @@ public final class BloodMagicPlugin extends MagicPlugin {
     private static final class WillBackend implements MultiChunkResourceType.Backend {
         private final HatchContext ctx;
         private final Map<String, EnumDemonWillType> types = new LinkedHashMap<>();
+        private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
         WillBackend(HatchContext ctx) {
             this.ctx = ctx;
@@ -234,38 +235,46 @@ public final class BloodMagicPlugin extends MagicPlugin {
             return types.keySet();
         }
 
-        private static BlockPos chunkPos(int cx, int cz) {
-            return new BlockPos(cx << 4, 0, cz << 4);
+        @Override
+        public boolean isChunkLoaded(int cx, int cz) {
+            World world = ctx.world();
+            if (world == null) {
+                return false;
+            }
+            net.minecraft.world.chunk.IChunkProvider provider = world.getChunkProvider();
+            return provider != null && provider.getLoadedChunk(cx, cz) != null;
+        }
+
+        private BlockPos chunkPos(int cx, int cz) {
+            return cursor.setPos(cx << 4, 0, cz << 4);
         }
 
         @Override
         public double readChunk(int cx, int cz, String variant) {
-            World world = ctx.world();
             EnumDemonWillType type = types.get(variant);
-            if (world == null || type == null) {
+            if (!isChunkLoaded(cx, cz) || type == null) {
                 return 0.0D;
             }
-            return Math.max(0.0D, WorldDemonWillHandler.getCurrentWill(world, chunkPos(cx, cz), type));
+            return Math.max(0.0D, WorldDemonWillHandler.getCurrentWill(ctx.world(), chunkPos(cx, cz), type));
         }
 
         @Override
         public double drainChunk(int cx, int cz, String variant, double amount) {
-            World world = ctx.world();
             EnumDemonWillType type = types.get(variant);
-            if (world == null || type == null || amount <= 0.0D) {
+            if (!isChunkLoaded(cx, cz) || type == null || amount <= 0.0D) {
                 return 0.0D;
             }
-            return WorldDemonWillHandler.drainWill(world, chunkPos(cx, cz), type, amount, true);
+            return WorldDemonWillHandler.drainWill(ctx.world(), chunkPos(cx, cz), type, amount, true);
         }
 
         @Override
         public double addChunk(int cx, int cz, String variant, double amount, double maxPerChunk) {
-            World world = ctx.world();
             EnumDemonWillType type = types.get(variant);
-            if (world == null || type == null || amount <= 0.0D) {
+            if (!isChunkLoaded(cx, cz) || type == null || amount <= 0.0D) {
                 return 0.0D;
             }
-            return WorldDemonWillHandler.fillWillToMaximum(world, chunkPos(cx, cz), type, amount, maxPerChunk, true);
+            return WorldDemonWillHandler.fillWillToMaximum(
+                    ctx.world(), chunkPos(cx, cz), type, amount, maxPerChunk, true);
         }
     }
 }

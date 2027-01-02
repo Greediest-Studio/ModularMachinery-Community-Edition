@@ -68,7 +68,7 @@ public class MagicPrimer {
 
     @ZenMethod
     public static RecipePrimer addAspcetInput(RecipePrimer primer, int amount, String aspect) {
-        CompatPrimerSupport.appendAspect(primer, amount, aspect, INPUT);
+        CompatPrimerSupport.Thaumcraft.appendAspect(primer, amount, aspect, INPUT);
         return primer;
     }
 
@@ -84,7 +84,7 @@ public class MagicPrimer {
 
     @ZenMethod
     public static RecipePrimer addAspcetOutput(RecipePrimer primer, int amount, String aspect) {
-        CompatPrimerSupport.appendAspect(primer, amount, aspect, OUTPUT);
+        CompatPrimerSupport.Thaumcraft.appendAspect(primer, amount, aspect, OUTPUT);
         return primer;
     }
 
@@ -140,13 +140,28 @@ public class MagicPrimer {
         return addWillInput(primer, 0, amount, min, max, willType);
     }
 
+    private static String validateWillType(String willType) {
+        String normalized = CompatResourceTypes.WILL.normalize(willType);
+        switch (normalized) {
+            case "default":
+            case "corrosive":
+            case "destructive":
+            case "vengeful":
+            case "steadfast":
+                return normalized;
+            default:
+                throw new IllegalArgumentException("Unknown Blood Magic Demon Will type: " + willType);
+        }
+    }
+
     @ZenMethod
     public static RecipePrimer addWillInput(
             RecipePrimer primer, int chunkRange, int amount, int min, int max, String willType) {
+        String normalized = validateWillType(willType);
         return primer.appendRequirement(
                 CompatResourceTypes.WILL,
                 INPUT,
-                CompatResourceTypes.WILL.cost(willType, (double) amount, chunkRange, (double) min, (double) max),
+                CompatResourceTypes.WILL.cost(normalized, (double) amount, chunkRange, (double) min, (double) max),
                 false,
                 false);
     }
@@ -164,10 +179,11 @@ public class MagicPrimer {
     @ZenMethod
     public static RecipePrimer addWillOutput(
             RecipePrimer primer, int chunkRange, int amount, int min, int max, String willType) {
+        String normalized = validateWillType(willType);
         return primer.appendRequirement(
                 CompatResourceTypes.WILL,
                 OUTPUT,
-                CompatResourceTypes.WILL.cost(willType, (double) amount, chunkRange, (double) min, (double) max),
+                CompatResourceTypes.WILL.cost(normalized, (double) amount, chunkRange, (double) min, (double) max),
                 false,
                 false);
     }
@@ -191,7 +207,8 @@ public class MagicPrimer {
         if (reg == null) {
             throw new IllegalArgumentException("Meteor catalyst item has no registry name");
         }
-        return addMeteorOutput(primer, reg.toString());
+        int meta = stack.getMetadata();
+        return addMeteorOutput(primer, meta == 0 ? reg.toString() : reg.toString() + "@" + meta);
     }
 
     // --- Botania Mana (MMCEU + Gugu per-tick / once overloads) ---
@@ -264,10 +281,14 @@ public class MagicPrimer {
         List<String> names = new ArrayList<>();
         if (biomes != null) {
             for (IBiome biome : biomes) {
-                if (biome != null && biome.getId() != null) {
-                    names.add(biome.getId());
+                String id = biome == null ? null : biome.getId();
+                if (id != null && !id.trim().isEmpty()) {
+                    names.add(id);
                 }
             }
+        }
+        if (names.isEmpty()) {
+            throw new IllegalArgumentException("setBiome requires at least one valid biome");
         }
         return primer.appendRequirement(
                 BuiltinResources.ENVIRONMENT, INPUT, EnvironmentRequirementStack.biomes(names, null), true, true);
@@ -275,6 +296,9 @@ public class MagicPrimer {
 
     @ZenMethod
     public static RecipePrimer setAltitude(RecipePrimer primer, int begin, int end) {
+        if (begin > end) {
+            throw new IllegalArgumentException("Altitude begin must be <= end: " + begin + " > " + end);
+        }
         return primer.appendRequirement(
                 BuiltinResources.ENVIRONMENT, INPUT, EnvironmentRequirementStack.altitude(begin, end), true, true);
     }
@@ -287,12 +311,23 @@ public class MagicPrimer {
 
     @ZenMethod
     public static RecipePrimer setDimension(RecipePrimer primer, int[] dimensions) {
+        if (dimensions == null || dimensions.length == 0) {
+            throw new IllegalArgumentException("setDimension requires at least one dimension ID");
+        }
         return primer.appendRequirement(
                 BuiltinResources.ENVIRONMENT, INPUT, EnvironmentRequirementStack.dimensions(dimensions), true, true);
     }
 
     @ZenMethod
     public static RecipePrimer setMoonPhase(RecipePrimer primer, int[] phases) {
+        if (phases == null || phases.length == 0) {
+            throw new IllegalArgumentException("setMoonPhase requires at least one moon phase (0..7)");
+        }
+        for (int phase : phases) {
+            if (phase < 0 || phase > 7) {
+                throw new IllegalArgumentException("Moon phase must be in 0..7, got: " + phase);
+            }
+        }
         return primer.appendRequirement(
                 BuiltinResources.ENVIRONMENT, INPUT, EnvironmentRequirementStack.moonPhases(phases), true, true);
     }
@@ -308,7 +343,7 @@ public class MagicPrimer {
 
     @ZenMethod
     public static RecipePrimer addLaserInput(RecipePrimer primer, double power) {
-        CompatPrimerSupport.appendLaserInput(primer, power);
+        CompatPrimerSupport.Mekanism.appendLaserInput(primer, power);
         return primer;
     }
 
@@ -326,13 +361,13 @@ public class MagicPrimer {
 
     @ZenMethod
     public static RecipePrimer addEmberInput(RecipePrimer primer, int amount) {
-        CompatPrimerSupport.appendEmber(primer, amount, INPUT);
+        CompatPrimerSupport.Embers.appendEmber(primer, amount, INPUT);
         return primer;
     }
 
     @ZenMethod
     public static RecipePrimer addEmberOutput(RecipePrimer primer, int amount) {
-        CompatPrimerSupport.appendEmber(primer, amount, OUTPUT);
+        CompatPrimerSupport.Embers.appendEmber(primer, amount, OUTPUT);
         return primer;
     }
 
@@ -364,20 +399,30 @@ public class MagicPrimer {
 
     @ZenMethod
     public static RecipePrimer addRadiationInput(RecipePrimer primer, int chunkRange, int amount) {
+        return addRadiationInput(primer, chunkRange, (double) amount);
+    }
+
+    @ZenMethod
+    public static RecipePrimer addRadiationInput(RecipePrimer primer, int chunkRange, double amount) {
         return primer.appendRequirement(
                 CompatResourceTypes.RADIATION,
                 INPUT,
-                CompatResourceTypes.RADIATION.cost("", (double) amount, chunkRange, 0.0D, Double.MAX_VALUE),
+                CompatResourceTypes.RADIATION.cost("", amount, chunkRange, 0.0D, Double.MAX_VALUE),
                 false,
                 false);
     }
 
     @ZenMethod
     public static RecipePrimer addRadiationOutput(RecipePrimer primer, int chunkRange, int amount) {
+        return addRadiationOutput(primer, chunkRange, (double) amount);
+    }
+
+    @ZenMethod
+    public static RecipePrimer addRadiationOutput(RecipePrimer primer, int chunkRange, double amount) {
         return primer.appendRequirement(
                 CompatResourceTypes.RADIATION,
                 OUTPUT,
-                CompatResourceTypes.RADIATION.cost("", (double) amount, chunkRange, 0.0D, Double.MAX_VALUE),
+                CompatResourceTypes.RADIATION.cost("", amount, chunkRange, 0.0D, Double.MAX_VALUE),
                 false,
                 false);
     }

@@ -15,16 +15,16 @@ import com.shiver.mmceu.hatch.resource.BaseLedger;
 import io.netty.buffer.ByteBuf;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import javax.annotation.Nullable;
@@ -33,6 +33,10 @@ import net.minecraft.util.ResourceLocation;
 public final class MultiChunkResourceType
         implements ResourceType<String, MultiChunkResourceType.Cost, MultiChunkResourceType.SnapshotBuffer> {
     private static final double EPSILON = 1.0E-6D;
+
+    private static double tol(double value) {
+        return Math.min(EPSILON, Math.abs(value) * 1.0E-9D);
+    }
     private final ResourceLocation resourceId;
 
     public enum DistributionMode {
@@ -51,11 +55,22 @@ public final class MultiChunkResourceType
 
         Iterable<String> variants();
 
+        default boolean isChunkLoaded(int chunkX, int chunkZ) {
+            return true;
+        }
+
         double readChunk(int chunkX, int chunkZ, String variant);
 
         double drainChunk(int chunkX, int chunkZ, String variant, double amount);
 
         double addChunk(int chunkX, int chunkZ, String variant, double amount, double maxPerChunk);
+
+        /**
+         * Restores previously drained resource during transaction rollback without emitting visual effects.
+         */
+        default double restoreChunk(int chunkX, int chunkZ, String variant, double amount, double maxPerChunk) {
+            return addChunk(chunkX, chunkZ, variant, amount, maxPerChunk);
+        }
     }
 
     public final double hardChunkCap;
@@ -95,7 +110,9 @@ public final class MultiChunkResourceType
     }
 
     public Cost cost(String variant, double amount, int chunkRange, double minPerChunk, double maxPerChunk) {
-        return new Cost(normalize(variant), amount, chunkRange, minPerChunk, Math.min(maxPerChunk, hardChunkCap));
+        double safeMin = Double.isNaN(minPerChunk) ? Double.NaN : Math.max(0.0D, minPerChunk);
+        double safeMax = Double.isNaN(maxPerChunk) ? Double.NaN : Math.min(maxPerChunk, hardChunkCap);
+        return new Cost(normalize(variant), amount, chunkRange, safeMin, safeMax);
     }
 
     public static final class Cost implements RecipeStack<Cost> {
@@ -109,11 +126,16 @@ public final class MultiChunkResourceType
             if (!Double.isFinite(amount) || amount < 0.0D) {
                 throw new IllegalArgumentException("Multi-chunk amount must be finite and >= 0");
             }
-            if (chunkRange < 0) {
-                throw new IllegalArgumentException("Chunk range must be >= 0");
+            if (chunkRange < 0 || chunkRange > ChunkRangeReader.MAX_CHUNK_RANGE) {
+                throw new IllegalArgumentException(
+                        "Chunk range must be in 0.." + ChunkRangeReader.MAX_CHUNK_RANGE + ", got: " + chunkRange);
             }
-            if (minPerChunk > maxPerChunk) {
-                throw new IllegalArgumentException("minPerChunk must be <= maxPerChunk");
+            if (Double.isNaN(minPerChunk)
+                    || Double.isNaN(maxPerChunk)
+                    || minPerChunk < 0.0D
+                    || maxPerChunk < 0.0D
+                    || minPerChunk > maxPerChunk) {
+                throw new IllegalArgumentException("minPerChunk and maxPerChunk must be >= 0, not NaN, and min <= max");
             }
             this.variant = Objects.requireNonNull(variant);
             this.amount = amount;
@@ -156,8 +178,12 @@ public final class MultiChunkResourceType
         }
     }
 
+    /**
+     * Immutable flat-array snapshot of a multi-chunk square, safe for lock-free reads from async recipe search threads.
+     */
     public static final class Snapshot {
-        public static final Snapshot EMPTY = new Snapshot(null, 0, 0, -1, Collections.emptyMap());
+        public static final Snapshot EMPTY =
+                new Snapshot(null, 0, 0, -1, new String[0], new boolean[0], new double[0]);
 
         @Nullable
         public final Object worldKey;
@@ -165,40 +191,159 @@ public final class MultiChunkResourceType
         public final int centerX;
         public final int centerZ;
         public final int coveredRange;
-        public final Map<Long, Map<String, Double>> chunkValues;
+        final String[] variants;
+        final boolean[] loaded;
+        final double[] values;
 
         Snapshot(
                 @Nullable Object worldKey,
                 int centerX,
                 int centerZ,
                 int coveredRange,
-                Map<Long, Map<String, Double>> chunkValues) {
+                String[] variants,
+                boolean[] loaded,
+                double[] values) {
             this.worldKey = worldKey;
             this.centerX = centerX;
             this.centerZ = centerZ;
             this.coveredRange = coveredRange;
-            this.chunkValues = chunkValues;
+            this.variants = variants;
+            this.loaded = loaded;
+            this.values = values;
+        }
+
+        int variantIndex(String variant) {
+            for (int i = 0; i < variants.length; i++) {
+                if (variants[i].equals(variant)) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        int side() {
+            return coveredRange < 0 ? 0 : coveredRange * 2 + 1;
+        }
+
+        int chunkIndex(int cx, int cz) {
+            if (coveredRange < 0) {
+                return -1;
+            }
+            int dx = cx - (centerX - coveredRange);
+            int dz = cz - (centerZ - coveredRange);
+            int side = side();
+            if (dx < 0 || dx >= side || dz < 0 || dz >= side) {
+                return -1;
+            }
+            return dx * side + dz;
         }
 
         public double valueAt(long chunkKey, String variant) {
-            Map<String, Double> map = chunkValues.get(chunkKey);
-            if (map == null) {
+            int cIdx = chunkIndex(ChunkRangeReader.unpackX(chunkKey), ChunkRangeReader.unpackZ(chunkKey));
+            int vIdx = variantIndex(variant);
+            if (cIdx < 0 || vIdx < 0 || !loaded[cIdx]) {
                 return 0.0D;
             }
-            Double v = map.get(variant);
-            return v == null ? 0.0D : v;
+            return values[cIdx * variants.length + vIdx];
+        }
+
+        double availableFor(Cost cost, double[] sourceValues) {
+            if (coveredRange < 0 || cost.chunkRange > coveredRange) {
+                return 0.0D;
+            }
+            int vIdx = variantIndex(cost.variant);
+            if (vIdx < 0) {
+                return 0.0D;
+            }
+            int side = side();
+            int vCount = variants.length;
+            int minD = coveredRange - cost.chunkRange;
+            int maxD = coveredRange + cost.chunkRange;
+            double total = 0.0D;
+            for (int dx = minD; dx <= maxD; dx++) {
+                int row = dx * side;
+                for (int dz = minD; dz <= maxD; dz++) {
+                    int cIdx = row + dz;
+                    if (!loaded[cIdx]) {
+                        continue;
+                    }
+                    double val = sourceValues[cIdx * vCount + vIdx];
+                    if (val > cost.minPerChunk) {
+                        total += val - cost.minPerChunk;
+                    }
+                }
+            }
+            return total;
+        }
+
+        double outputRoomFor(Cost cost, double hardCap) {
+            if (coveredRange < 0 || cost.chunkRange > coveredRange) {
+                return 0.0D;
+            }
+            int vIdx = variantIndex(cost.variant);
+            if (vIdx < 0) {
+                return 0.0D;
+            }
+            double cap = Math.min(hardCap, cost.maxPerChunk);
+            int side = side();
+            int vCount = variants.length;
+            int minD = coveredRange - cost.chunkRange;
+            int maxD = coveredRange + cost.chunkRange;
+            double total = 0.0D;
+            for (int dx = minD; dx <= maxD; dx++) {
+                int row = dx * side;
+                for (int dz = minD; dz <= maxD; dz++) {
+                    int cIdx = row + dz;
+                    if (!loaded[cIdx]) {
+                        continue;
+                    }
+                    double val = values[cIdx * vCount + vIdx];
+                    if (cap > val) {
+                        total += cap - val;
+                    }
+                }
+            }
+            return total;
+        }
+
+        double totalForVariant(String variant, double[] sourceValues) {
+            if (coveredRange < 0) {
+                return 0.0D;
+            }
+            int vIdx = variantIndex(variant);
+            if (vIdx < 0) {
+                return 0.0D;
+            }
+            int vCount = variants.length;
+            double sum = 0.0D;
+            for (int cIdx = 0; cIdx < loaded.length; cIdx++) {
+                if (loaded[cIdx]) {
+                    sum += Math.max(0.0D, sourceValues[cIdx * vCount + vIdx]);
+                }
+            }
+            return sum;
+        }
+
+        boolean sameData(Snapshot other) {
+            return coveredRange == other.coveredRange
+                    && centerX == other.centerX
+                    && centerZ == other.centerZ
+                    && Objects.equals(worldKey, other.worldKey)
+                    && Arrays.equals(variants, other.variants)
+                    && Arrays.equals(loaded, other.loaded)
+                    && Arrays.equals(values, other.values);
         }
     }
 
     public static final class SnapshotBuffer implements ResourceHandler, ChangeSource {
         public final MultiChunkResourceType type;
         private final AdaptiveRefreshScheduler scheduler;
+        private final AtomicInteger requestedRange = new AtomicInteger(0);
 
         @Nullable
         private volatile Backend backend;
 
         private volatile Snapshot snapshot = Snapshot.EMPTY;
-        private volatile int requestedRange = 0;
         private long revision;
         private Runnable listener;
 
@@ -229,17 +374,16 @@ public final class MultiChunkResourceType
         }
 
         public int requestedRange() {
-            return requestedRange;
+            return requestedRange.get();
         }
 
         public void ensureRange(int range) {
-            if (range > requestedRange) {
-                requestedRange = range;
-            }
+            int clamped = Math.min(ChunkRangeReader.MAX_CHUNK_RANGE, Math.max(0, range));
+            requestedRange.accumulateAndGet(clamped, Math::max);
         }
 
         public boolean needsRangeExpansion() {
-            return requestedRange > snapshot.coveredRange;
+            return requestedRange.get() > snapshot.coveredRange;
         }
 
         public long secondsUntilNextRefresh() {
@@ -251,30 +395,44 @@ public final class MultiChunkResourceType
             if (live == null) {
                 return;
             }
-            int range = Math.max(0, requestedRange);
+            int range = Math.max(0, requestedRange.get());
             int cx = live.centerChunkX();
             int cz = live.centerChunkZ();
             Object worldKey = live.worldKey();
-            List<String> keys = new ArrayList<>();
+            List<String> keyList = new ArrayList<>(4);
             for (String v : live.variants()) {
-                keys.add(type.normalize(v));
-            }
-            Map<Long, Map<String, Double>> data = new LinkedHashMap<>(ChunkRangeReader.chunkCount(range));
-            ChunkRangeReader.forEachChunk(cx, cz, range, (x, z) -> {
-                Map<String, Double> perVariant = new HashMap<>(Math.max(1, keys.size()));
-                for (String key : keys) {
-                    perVariant.put(key, live.readChunk(x, z, key));
+                String norm = type.normalize(v);
+                if (!keyList.contains(norm)) {
+                    keyList.add(norm);
                 }
-                data.put(ChunkRangeReader.pack(x, z), Collections.unmodifiableMap(perVariant));
-            });
+            }
+            String[] variants = keyList.toArray(new String[0]);
+            int vCount = variants.length;
+            int side = range * 2 + 1;
+            int totalChunks = side * side;
+            boolean[] loaded = new boolean[totalChunks];
+            double[] values = new double[totalChunks * vCount];
+            for (int dx = 0; dx < side; dx++) {
+                int x = cx - range + dx;
+                int row = dx * side;
+                for (int dz = 0; dz < side; dz++) {
+                    int z = cz - range + dz;
+                    int cIdx = row + dz;
+                    if (!live.isChunkLoaded(x, z)) {
+                        loaded[cIdx] = false;
+                        continue;
+                    }
+                    loaded[cIdx] = true;
+                    int base = cIdx * vCount;
+                    for (int vi = 0; vi < vCount; vi++) {
+                        values[base + vi] = live.readChunk(x, z, variants[vi]);
+                    }
+                }
+            }
             Snapshot previous = snapshot;
-            Snapshot next = new Snapshot(worldKey, cx, cz, range, Collections.unmodifiableMap(data));
+            Snapshot next = new Snapshot(worldKey, cx, cz, range, variants, loaded, values);
             scheduler.markRefreshed();
-            if (previous.coveredRange == next.coveredRange
-                    && previous.centerX == next.centerX
-                    && previous.centerZ == next.centerZ
-                    && Objects.equals(previous.worldKey, next.worldKey)
-                    && previous.chunkValues.equals(next.chunkValues)) {
+            if (previous.sameData(next)) {
                 return;
             }
             snapshot = next;
@@ -287,17 +445,7 @@ public final class MultiChunkResourceType
                 ensureRange(cost.chunkRange);
                 return 0.0D;
             }
-            double total = 0.0D;
-            for (Map.Entry<Long, Map<String, Double>> entry : snap.chunkValues.entrySet()) {
-                if (!ChunkRangeReader.isWithinRange(entry.getKey(), snap.centerX, snap.centerZ, cost.chunkRange)) {
-                    continue;
-                }
-                double val = entry.getValue().getOrDefault(cost.variant, 0.0D);
-                if (val > cost.minPerChunk) {
-                    total += val - cost.minPerChunk;
-                }
-            }
-            return total;
+            return snap.availableFor(cost, snap.values);
         }
 
         public double sampledOutputRoom(Cost cost) {
@@ -306,18 +454,7 @@ public final class MultiChunkResourceType
                 ensureRange(cost.chunkRange);
                 return 0.0D;
             }
-            double cap = Math.min(type.hardChunkCap, cost.maxPerChunk);
-            double total = 0.0D;
-            for (Map.Entry<Long, Map<String, Double>> entry : snap.chunkValues.entrySet()) {
-                if (!ChunkRangeReader.isWithinRange(entry.getKey(), snap.centerX, snap.centerZ, cost.chunkRange)) {
-                    continue;
-                }
-                double val = entry.getValue().getOrDefault(cost.variant, 0.0D);
-                if (cap > val) {
-                    total += cap - val;
-                }
-            }
-            return total;
+            return snap.outputRoomFor(cost, type.hardChunkCap);
         }
 
         private void notifyChanged() {
@@ -338,30 +475,91 @@ public final class MultiChunkResourceType
         }
     }
 
+    private static final class FrozenEntry {
+        final Snapshot snapshot;
+        final AtomicInteger rangeRequester;
+        double[] values; // points to snapshot.values when read-only; cloned on residual mutation
+
+        FrozenEntry(Snapshot snapshot, AtomicInteger rangeRequester, double[] values) {
+            this.snapshot = snapshot;
+            this.rangeRequester = rangeRequester;
+            this.values = values;
+        }
+
+        FrozenEntry copyReadOnly() {
+            return new FrozenEntry(snapshot, rangeRequester, snapshot.values);
+        }
+
+        FrozenEntry copyMutable() {
+            return new FrozenEntry(snapshot, rangeRequester, values.clone());
+        }
+    }
+
     private static final class Ledger extends BaseLedger<String, Cost> {
-        private final List<SnapshotBuffer> buffers = new ArrayList<>(1);
+        private final List<FrozenEntry> entries = new ArrayList<>(1);
         private final Set<String> activeVariants = new HashSet<>();
         private String[] keys = new String[4];
         private int keyCount;
+        private Ledger shared;
 
         @Override
         public boolean supportsSharedInputs() {
-            return false;
+            return true;
+        }
+
+        @Override
+        public Ledger sharedInputs() {
+            return shared;
+        }
+
+        @Override
+        public void shareInputs(BaseLedger<String, Cost> suffix) {
+            Ledger inputs = (Ledger) suffix;
+            if (inputs == this || inputs.shared != null) {
+                throw new IllegalArgumentException("Nested shared ledger");
+            }
+            shared = inputs;
+        }
+
+        private void registerKey(String key) {
+            if (activeVariants.add(key)) {
+                if (keyCount == keys.length) {
+                    keys = Arrays.copyOf(keys, keys.length * 2);
+                }
+                keys[keyCount++] = key;
+            }
+        }
+
+        @Override
+        public void copyLocalTo(BaseLedger<String, Cost> target) {
+            Ledger copy = (Ledger) target;
+            if (copy == this) return;
+            copySourcesTo(copy);
+            for (FrozenEntry entry : entries) {
+                copy.entries.add(entry.copyReadOnly());
+            }
+            for (int i = 0; i < keyCount; i++) {
+                copy.registerKey(keys[i]);
+            }
         }
 
         void add(SnapshotBuffer buffer) {
             if (!include(buffer)) {
                 return;
             }
-            buffers.add(buffer);
             Snapshot snap = buffer.snapshot();
-            for (Map<String, Double> perVariant : snap.chunkValues.values()) {
-                for (Map.Entry<String, Double> entry : perVariant.entrySet()) {
-                    if (entry.getValue() > 0.0D && activeVariants.add(entry.getKey())) {
-                        if (keyCount == keys.length) {
-                            keys = java.util.Arrays.copyOf(keys, keys.length * 2);
-                        }
-                        keys[keyCount++] = entry.getKey();
+            entries.add(new FrozenEntry(snap, buffer.requestedRange, snap.values));
+            // Expose every variant known to this buffer so cold-start recipes with chunkRange > 0
+            // are not pruned by CompiledRecipeBook.filter() before computeMaxInputParallel expands range.
+            if (snap.variants.length > 0) {
+                for (String v : snap.variants) {
+                    registerKey(v);
+                }
+            } else {
+                Backend live = buffer.backend();
+                if (live != null) {
+                    for (String v : live.variants()) {
+                        registerKey(buffer.type.normalize(v));
                     }
                 }
             }
@@ -369,8 +567,16 @@ public final class MultiChunkResourceType
 
         double availableFor(Cost cost) {
             double best = 0.0D;
-            for (SnapshotBuffer buffer : buffers) {
-                best = Math.max(best, buffer.sampledInputAvailable(cost));
+            for (FrozenEntry entry : entries) {
+                if (cost.chunkRange > entry.snapshot.coveredRange) {
+                    entry.rangeRequester.accumulateAndGet(
+                            Math.min(ChunkRangeReader.MAX_CHUNK_RANGE, cost.chunkRange), Math::max);
+                } else {
+                    best = Math.max(best, entry.snapshot.availableFor(cost, entry.values));
+                }
+            }
+            if (shared != null) {
+                best = Math.max(best, shared.availableFor(cost));
             }
             return best;
         }
@@ -388,27 +594,26 @@ public final class MultiChunkResourceType
         @Override
         public void clear() {
             super.clear();
-            buffers.clear();
+            entries.clear();
             activeVariants.clear();
-            java.util.Arrays.fill(keys, 0, keyCount, null);
+            Arrays.fill(keys, 0, keyCount, null);
             keyCount = 0;
+            shared = null;
         }
 
         @Override
         public boolean isEmpty() {
-            return buffers.isEmpty();
+            return entries.isEmpty() && (shared == null || shared.isEmpty());
         }
 
         @Override
         public long available(String key) {
             double max = 0.0D;
-            for (SnapshotBuffer buffer : buffers) {
-                Snapshot snap = buffer.snapshot();
-                double sum = 0.0D;
-                for (Map<String, Double> perVariant : snap.chunkValues.values()) {
-                    sum += Math.max(0.0D, perVariant.getOrDefault(key, 0.0D));
-                }
-                max = Math.max(max, sum);
+            for (FrozenEntry entry : entries) {
+                max = Math.max(max, entry.snapshot.totalForVariant(key, entry.values));
+            }
+            if (shared != null) {
+                max = Math.max(max, (double) shared.available(key));
             }
             return max >= (double) Long.MAX_VALUE ? Long.MAX_VALUE : (long) max;
         }
@@ -418,21 +623,82 @@ public final class MultiChunkResourceType
             if (target == this) return;
             Ledger copy = (Ledger) target;
             copySourcesTo(copy);
-            copy.buffers.addAll(buffers);
+            for (FrozenEntry entry : entries) {
+                copy.entries.add(entry.copyMutable());
+            }
             for (int i = 0; i < keyCount; i++) {
-                if (copy.activeVariants.add(keys[i])) {
-                    if (copy.keyCount == copy.keys.length) {
-                        copy.keys = java.util.Arrays.copyOf(copy.keys, copy.keys.length * 2);
-                    }
-                    copy.keys[copy.keyCount++] = keys[i];
+                copy.registerKey(keys[i]);
+            }
+            if (shared != null) {
+                for (FrozenEntry entry : shared.entries) {
+                    copy.entries.add(entry.copyMutable());
+                }
+                for (int i = 0; i < shared.keyCount; i++) {
+                    copy.registerKey(shared.keys[i]);
                 }
             }
         }
 
         @Override
         public boolean tryDeduct(Cost cost, int parallel) {
+            if (shared != null) {
+                for (FrozenEntry entry : shared.entries) {
+                    entries.add(entry.copyMutable());
+                }
+                for (int i = 0; i < shared.keyCount; i++) {
+                    registerKey(shared.keys[i]);
+                }
+                shared = null;
+            }
             double need = cost.amount * parallel;
-            return Double.isFinite(need) && availableFor(cost) + EPSILON >= need;
+            if (!Double.isFinite(need)) {
+                return false;
+            }
+            if (need <= 0.0D) {
+                return true;
+            }
+            double eps = tol(need);
+            for (FrozenEntry entry : entries) {
+                Snapshot snap = entry.snapshot;
+                if (cost.chunkRange > snap.coveredRange) {
+                    entry.rangeRequester.accumulateAndGet(
+                            Math.min(ChunkRangeReader.MAX_CHUNK_RANGE, cost.chunkRange), Math::max);
+                    continue;
+                }
+                if (snap.availableFor(cost, entry.values) + eps < need) {
+                    continue;
+                }
+                int vIdx = snap.variantIndex(cost.variant);
+                if (vIdx < 0) {
+                    continue;
+                }
+                if (entry.values == snap.values) {
+                    entry.values = snap.values.clone();
+                }
+                int side = snap.side();
+                int vCount = snap.variants.length;
+                int minD = snap.coveredRange - cost.chunkRange;
+                int maxD = snap.coveredRange + cost.chunkRange;
+                double remaining = need;
+                for (int dx = minD; dx <= maxD && remaining > eps; dx++) {
+                    int row = dx * side;
+                    for (int dz = minD; dz <= maxD && remaining > eps; dz++) {
+                        int cIdx = row + dz;
+                        if (!snap.loaded[cIdx]) {
+                            continue;
+                        }
+                        int idx = cIdx * vCount + vIdx;
+                        double avail = Math.max(0.0D, entry.values[idx] - cost.minPerChunk);
+                        double take = Math.min(avail, remaining);
+                        if (take > 0.0D) {
+                            entry.values[idx] -= take;
+                            remaining -= take;
+                        }
+                    }
+                }
+                return true;
+            }
+            return false;
         }
     }
 
@@ -470,7 +736,10 @@ public final class MultiChunkResourceType
             return Math.max(cap, 0);
         }
         double avail = ((Ledger) view).availableFor(cost);
-        double possible = Math.floor((avail + EPSILON) / cost.amount);
+        if (avail <= 0.0D) {
+            return 0;
+        }
+        double possible = Math.floor((avail + tol(cost.amount)) / cost.amount);
         if (!Double.isFinite(possible) || possible <= 0.0D) {
             return 0;
         }
@@ -484,11 +753,24 @@ public final class MultiChunkResourceType
         }
         double bestRoom = 0.0D;
         for (SnapshotBuffer handler : handlers) {
-            if (handler.type == this) {
-                bestRoom = Math.max(bestRoom, handler.sampledOutputRoom(cost));
+            if (handler.type != this) {
+                continue;
             }
+            Snapshot snap = handler.snapshot();
+            double room;
+            if (cost.chunkRange > snap.coveredRange) {
+                handler.ensureRange(cost.chunkRange);
+                Backend live = handler.backend();
+                room = live != null ? liveOutputRoom(live, cost, null) : 0.0D;
+            } else {
+                room = snap.outputRoomFor(cost, hardChunkCap);
+            }
+            bestRoom = Math.max(bestRoom, room);
         }
-        double possible = Math.floor((bestRoom + EPSILON) / cost.amount);
+        if (bestRoom <= 0.0D) {
+            return 0;
+        }
+        double possible = Math.floor((bestRoom + tol(cost.amount)) / cost.amount);
         if (!Double.isFinite(possible) || possible <= 0.0D) {
             return 0;
         }
@@ -517,190 +799,454 @@ public final class MultiChunkResourceType
             return false;
         }
         for (SnapshotBuffer buffer : handlers) {
-            if (buffer.type != this || buffer.backend() == null) {
+            Backend backend = buffer.backend();
+            if (buffer.type != this || backend == null) {
                 continue;
             }
             buffer.ensureRange(cost.chunkRange);
-            double capacity = output ? liveOutputRoom(buffer.backend(), cost) : liveInputAvailable(buffer.backend(), cost);
-            if (capacity + EPSILON >= total) {
-                tx.record(new MultiChunkTransferAction(buffer, cost, total, output));
-                return true;
+            Object sharedKey = new SharedWorldKey(this, backend.worldKey());
+            PendingWorldTransfer pending = tx.findShared(sharedKey, PendingWorldTransfer.class);
+            double capacity = output
+                    ? liveOutputRoom(backend, cost, pending)
+                    : liveInputAvailable(backend, cost, pending);
+            if (capacity + tol(total) >= total) {
+                if (pending == null) {
+                    pending = new PendingWorldTransfer(sharedKey);
+                    tx.record(pending);
+                }
+                if (pending.stageLeg(buffer, backend, cost, total, output)) {
+                    return true;
+                }
             }
         }
         tx.rollback();
         return false;
     }
 
-    private double liveInputAvailable(Backend backend, Cost cost) {
+    private double liveInputAvailable(Backend backend, Cost cost, @Nullable PendingWorldTransfer pending) {
+        int cx0 = backend.centerChunkX();
+        int cz0 = backend.centerChunkZ();
+        int r = cost.chunkRange;
         double sum = 0.0D;
-        List<Long> keys = ChunkRangeReader.collectChunkKeys(backend.centerChunkX(), backend.centerChunkZ(), cost.chunkRange);
-        for (long key : keys) {
-            double v = backend.readChunk(ChunkRangeReader.unpackX(key), ChunkRangeReader.unpackZ(key), cost.variant);
-            if (v > cost.minPerChunk) {
-                sum += v - cost.minPerChunk;
+        for (int x = cx0 - r; x <= cx0 + r; x++) {
+            for (int z = cz0 - r; z <= cz0 + r; z++) {
+                if (!backend.isChunkLoaded(x, z)) {
+                    continue;
+                }
+                double v = backend.readChunk(x, z, cost.variant)
+                        + (pending == null ? 0.0D : pending.projectedDelta(x, z, cost.variant));
+                if (v > cost.minPerChunk) {
+                    sum += v - cost.minPerChunk;
+                }
             }
         }
         return sum;
     }
 
-    private double liveOutputRoom(Backend backend, Cost cost) {
+    private double liveOutputRoom(Backend backend, Cost cost, @Nullable PendingWorldTransfer pending) {
         double cap = Math.min(hardChunkCap, cost.maxPerChunk);
+        int cx0 = backend.centerChunkX();
+        int cz0 = backend.centerChunkZ();
+        int r = cost.chunkRange;
         double sum = 0.0D;
-        List<Long> keys = ChunkRangeReader.collectChunkKeys(backend.centerChunkX(), backend.centerChunkZ(), cost.chunkRange);
-        for (long key : keys) {
-            double v = backend.readChunk(ChunkRangeReader.unpackX(key), ChunkRangeReader.unpackZ(key), cost.variant);
-            if (cap > v) {
-                sum += cap - v;
+        for (int x = cx0 - r; x <= cx0 + r; x++) {
+            for (int z = cz0 - r; z <= cz0 + r; z++) {
+                if (!backend.isChunkLoaded(x, z)) {
+                    continue;
+                }
+                double v = backend.readChunk(x, z, cost.variant)
+                        + (pending == null ? 0.0D : pending.projectedDelta(x, z, cost.variant));
+                if (cap > v) {
+                    sum += cap - v;
+                }
             }
         }
         return sum;
     }
 
-    private final class MultiChunkTransferAction implements TransactionLog.Action {
-        private final SnapshotBuffer buffer;
-        private final Cost cost;
-        private final double total;
-        private final boolean output;
-        private final List<ChunkDelta> applied = new ArrayList<>();
+    private static final class SharedWorldKey {
+        final MultiChunkResourceType type;
+        final Object worldKey;
 
-        MultiChunkTransferAction(SnapshotBuffer buffer, Cost cost, double total, boolean output) {
+        SharedWorldKey(MultiChunkResourceType type, Object worldKey) {
+            this.type = type;
+            this.worldKey = worldKey;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SharedWorldKey other)) return false;
+            return type == other.type && Objects.equals(worldKey, other.worldKey);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * System.identityHashCode(type) + Objects.hashCode(worldKey);
+        }
+    }
+
+    private static final class TransferLeg {
+        final SnapshotBuffer buffer;
+        final Cost cost;
+        final double total;
+        final boolean output;
+
+        TransferLeg(SnapshotBuffer buffer, Cost cost, double total, boolean output) {
             this.buffer = buffer;
             this.cost = cost;
             this.total = total;
             this.output = output;
         }
+    }
+
+    private final class PendingWorldTransfer implements TransactionLog.Action {
+        private final Object sharedOwner;
+        private final List<TransferLeg> legs = new ArrayList<>(2);
+        private final Map<String, Map<Long, Double>> projectedDeltas = new HashMap<>(2);
+        private final List<AppliedDelta> applied = new ArrayList<>();
+
+        PendingWorldTransfer(Object sharedOwner) {
+            this.sharedOwner = sharedOwner;
+        }
+
+        double projectedDelta(int cx, int cz, String variant) {
+            Map<Long, Double> perChunk = projectedDeltas.get(variant);
+            if (perChunk == null) {
+                return 0.0D;
+            }
+            Double d = perChunk.get(ChunkRangeReader.pack(cx, cz));
+            return d == null ? 0.0D : d;
+        }
+
+        private void addProjected(int cx, int cz, String variant, double delta) {
+            if (delta == 0.0D) {
+                return;
+            }
+            projectedDeltas
+                    .computeIfAbsent(variant, k -> new HashMap<>())
+                    .merge(ChunkRangeReader.pack(cx, cz), delta, Double::sum);
+        }
+
+        boolean stageLeg(SnapshotBuffer buffer, Backend backend, Cost cost, double total, boolean output) {
+            int cx0 = backend.centerChunkX();
+            int cz0 = backend.centerChunkZ();
+            int r = cost.chunkRange;
+            double eps = tol(total);
+            double remaining = total;
+            List<ChunkDelta> staged = new ArrayList<>();
+            if (!output) {
+                for (int x = cx0 - r; x <= cx0 + r && remaining > eps; x++) {
+                    for (int z = cz0 - r; z <= cz0 + r && remaining > eps; z++) {
+                        if (!backend.isChunkLoaded(x, z)) {
+                            continue;
+                        }
+                        double curr = backend.readChunk(x, z, cost.variant) + projectedDelta(x, z, cost.variant);
+                        double avail = Math.max(0.0D, curr - cost.minPerChunk);
+                        double take = Math.min(avail, remaining);
+                        if (take > 0.0D) {
+                            staged.add(new ChunkDelta(x, z, -take));
+                            remaining -= take;
+                        }
+                    }
+                }
+            } else {
+                double cap = Math.min(hardChunkCap, cost.maxPerChunk);
+                List<ChunkEntry> chunks = new ArrayList<>(ChunkRangeReader.chunkCount(r));
+                for (int x = cx0 - r; x <= cx0 + r; x++) {
+                    for (int z = cz0 - r; z <= cz0 + r; z++) {
+                        if (!backend.isChunkLoaded(x, z)) {
+                            continue;
+                        }
+                        double curr = backend.readChunk(x, z, cost.variant) + projectedDelta(x, z, cost.variant);
+                        chunks.add(new ChunkEntry(x, z, curr));
+                    }
+                }
+                chunks.sort(Comparator.comparingDouble(c -> c.value));
+                if (outputMode == DistributionMode.LOWEST_FIRST) {
+                    for (ChunkEntry entry : chunks) {
+                        if (remaining <= eps) {
+                            break;
+                        }
+                        double room = Math.max(0.0D, cap - entry.value);
+                        double add = Math.min(room, remaining);
+                        if (add > 0.0D) {
+                            entry.value += add;
+                            staged.add(new ChunkDelta(entry.cx, entry.cz, add));
+                            remaining -= add;
+                        }
+                    }
+                } else {
+                    List<ChunkEntry> active = new ArrayList<>(chunks.size());
+                    for (ChunkEntry entry : chunks) {
+                        if (cap - entry.value > 0.0D) {
+                            active.add(entry);
+                        }
+                    }
+                    while (remaining > eps && !active.isEmpty()) {
+                        active.sort(Comparator.comparingDouble(c -> c.value));
+                        double minVal = active.get(0).value;
+                        double groupEps = tol(Math.max(1.0D, minVal));
+                        int groupEnd = 1;
+                        while (groupEnd < active.size() && active.get(groupEnd).value - minVal <= groupEps) {
+                            groupEnd++;
+                        }
+                        double nextLevel = groupEnd < active.size() ? Math.min(active.get(groupEnd).value, cap) : cap;
+                        double diff = nextLevel - minVal;
+                        double targetPerChunk = diff > 0.0D
+                                ? Math.min(diff, remaining / groupEnd)
+                                : (remaining / groupEnd);
+                        if (targetPerChunk <= 0.0D) {
+                            break;
+                        }
+                        boolean progressed = false;
+                        List<ChunkEntry> full = null;
+                        for (int j = 0; j < groupEnd && remaining > 0.0D; j++) {
+                            ChunkEntry entry = active.get(j);
+                            double room = Math.max(0.0D, cap - entry.value);
+                            double levelCap = Math.max(0.0D, (minVal + targetPerChunk) - entry.value);
+                            double want = Math.min(remaining, Math.min(room, levelCap));
+                            if (want > 0.0D) {
+                                entry.value += want;
+                                staged.add(new ChunkDelta(entry.cx, entry.cz, want));
+                                remaining -= want;
+                                progressed = true;
+                            }
+                            if (cap - entry.value <= 0.0D) {
+                                if (full == null) {
+                                    full = new ArrayList<>(2);
+                                }
+                                full.add(entry);
+                            }
+                        }
+                        if (full != null) {
+                            active.removeAll(full);
+                        }
+                        if (!progressed) {
+                            break;
+                        }
+                    }
+                    if (remaining > eps) {
+                        chunks.sort(Comparator.comparingDouble(c -> c.value));
+                        for (ChunkEntry entry : chunks) {
+                            if (remaining <= eps) {
+                                break;
+                            }
+                            double room = Math.max(0.0D, cap - entry.value);
+                            double add = Math.min(room, remaining);
+                            if (add > 0.0D) {
+                                entry.value += add;
+                                staged.add(new ChunkDelta(entry.cx, entry.cz, add));
+                                remaining -= add;
+                            }
+                        }
+                    }
+                }
+            }
+            if (remaining > eps) {
+                return false;
+            }
+            for (ChunkDelta d : staged) {
+                addProjected(d.cx, d.cz, cost.variant, d.delta);
+            }
+            legs.add(new TransferLeg(buffer, cost, total, output));
+            return true;
+        }
 
         @Override
         public Object owner() {
-            return buffer;
+            return sharedOwner;
         }
 
         @Override
         public void validate() {
-            Backend backend = buffer.backend();
-            if (backend == null) {
-                throw new TransactionLog.TransferRejected("Multi-chunk backend detached");
-            }
-            double avail = output ? liveOutputRoom(backend, cost) : liveInputAvailable(backend, cost);
-            if (avail + EPSILON < total) {
-                throw new TransactionLog.TransferRejected("Multi-chunk supply changed during reservation");
+            // Re-validate total projected availability across all legs using a temporary scratch map
+            PendingWorldTransfer scratch = new PendingWorldTransfer(sharedOwner);
+            for (TransferLeg leg : legs) {
+                Backend backend = leg.buffer.backend();
+                if (backend == null) {
+                    throw new TransactionLog.TransferRejected("Multi-chunk backend detached");
+                }
+                if (!scratch.stageLeg(leg.buffer, backend, leg.cost, leg.total, leg.output)) {
+                    throw new TransactionLog.TransferRejected("Multi-chunk supply changed during reservation");
+                }
             }
         }
 
         @Override
         public void commit() {
-            validate();
-            Backend backend = buffer.backend();
-            if (backend == null) {
-                throw new TransactionLog.TransferRejected("Multi-chunk backend detached");
-            }
             applied.clear();
-            boolean ok = output ? commitOutput(backend) : commitInput(backend);
-            if (!ok) {
-                rollback();
-                throw new TransactionLog.TransferRejected("Incomplete multi-chunk transfer");
+            Set<SnapshotBuffer> touched = new HashSet<>(legs.size());
+            for (TransferLeg leg : legs) {
+                Backend backend = leg.buffer.backend();
+                if (backend == null) {
+                    rollback();
+                    throw new TransactionLog.TransferRejected("Multi-chunk backend detached");
+                }
+                boolean ok = leg.output
+                        ? commitOutput(backend, leg.cost, leg.total)
+                        : commitInput(backend, leg.cost, leg.total);
+                if (!ok) {
+                    rollback();
+                    throw new TransactionLog.TransferRejected("Incomplete multi-chunk transfer");
+                }
+                touched.add(leg.buffer);
             }
-            buffer.scheduler().recordSuccess();
-            buffer.refresh();
+            for (SnapshotBuffer buffer : touched) {
+                buffer.scheduler().recordSuccess();
+                buffer.refresh();
+            }
         }
 
-        private boolean commitInput(Backend backend) {
+        private boolean commitInput(Backend backend, Cost cost, double total) {
+            double eps = tol(total);
             double remaining = total;
-            List<Long> keys = ChunkRangeReader.collectChunkKeys(
-                    backend.centerChunkX(), backend.centerChunkZ(), cost.chunkRange);
-            for (long key : keys) {
-                if (remaining <= EPSILON) {
-                    break;
-                }
-                int cx = ChunkRangeReader.unpackX(key);
-                int cz = ChunkRangeReader.unpackZ(key);
-                double curr = backend.readChunk(cx, cz, cost.variant);
-                double available = Math.max(0.0D, curr - cost.minPerChunk);
-                double want = Math.min(available, remaining);
-                if (want > EPSILON) {
-                    double drained = backend.drainChunk(cx, cz, cost.variant, want);
-                    if (drained > 0.0D) {
-                        applied.add(new ChunkDelta(cx, cz, -drained));
-                        remaining -= drained;
+            int cx0 = backend.centerChunkX();
+            int cz0 = backend.centerChunkZ();
+            int r = cost.chunkRange;
+            for (int x = cx0 - r; x <= cx0 + r && remaining > eps; x++) {
+                for (int z = cz0 - r; z <= cz0 + r && remaining > eps; z++) {
+                    if (!backend.isChunkLoaded(x, z)) {
+                        continue;
+                    }
+                    double curr = backend.readChunk(x, z, cost.variant);
+                    double available = Math.max(0.0D, curr - cost.minPerChunk);
+                    double want = Math.min(available, remaining);
+                    if (want > 0.0D) {
+                        double drained = backend.drainChunk(x, z, cost.variant, want);
+                        if (drained > 0.0D) {
+                            applied.add(new AppliedDelta(backend, cost.variant, x, z, -drained));
+                            remaining -= drained;
+                        }
                     }
                 }
             }
-            return remaining <= EPSILON;
+            return remaining <= eps;
         }
 
-        private boolean commitOutput(Backend backend) {
+        private boolean commitOutput(Backend backend, Cost cost, double total) {
+            double eps = tol(total);
             double cap = Math.min(hardChunkCap, cost.maxPerChunk);
-            List<ChunkEntry> chunks = new ArrayList<>();
-            ChunkRangeReader.forEachChunk(backend.centerChunkX(), backend.centerChunkZ(), cost.chunkRange, (cx, cz) -> {
-                chunks.add(new ChunkEntry(cx, cz, backend.readChunk(cx, cz, cost.variant)));
-            });
+            int cx0 = backend.centerChunkX();
+            int cz0 = backend.centerChunkZ();
+            int r = cost.chunkRange;
+            List<ChunkEntry> chunks = new ArrayList<>(ChunkRangeReader.chunkCount(r));
+            for (int x = cx0 - r; x <= cx0 + r; x++) {
+                for (int z = cz0 - r; z <= cz0 + r; z++) {
+                    if (!backend.isChunkLoaded(x, z)) {
+                        continue;
+                    }
+                    chunks.add(new ChunkEntry(x, z, backend.readChunk(x, z, cost.variant)));
+                }
+            }
             chunks.sort(Comparator.comparingDouble(c -> c.value));
 
             if (outputMode == DistributionMode.LOWEST_FIRST) {
-                double remaining = total;
-                for (ChunkEntry entry : chunks) {
-                    if (remaining <= EPSILON) {
-                        break;
-                    }
-                    double room = Math.max(0.0D, cap - entry.value);
-                    double want = Math.min(room, remaining);
-                    if (want > EPSILON) {
-                        double added = backend.addChunk(entry.cx, entry.cz, cost.variant, want, cap);
-                        if (added > 0.0D) {
-                            applied.add(new ChunkDelta(entry.cx, entry.cz, added));
-                            remaining -= added;
-                        }
-                    }
-                }
-                return remaining <= EPSILON;
+                return fillGreedy(backend, cost, chunks, total, cap, eps);
             }
 
-            // EQUALIZE water-filling algorithm (Blood Magic Demon Will)
+            // EQUALIZE water-filling algorithm (Blood Magic Demon Will) with partial-accept & remainder robustness
             double remaining = total;
-            int n = chunks.size();
-            for (int i = 0; i < n && remaining > EPSILON; i++) {
-                double curr = chunks.get(i).value;
-                double next = (i + 1 < n) ? chunks.get(i + 1).value : cap;
-                double targetLevel = Math.min(next, cap);
-                double diff = targetLevel - curr;
-                if (diff <= EPSILON) {
-                    continue;
+            List<ChunkEntry> active = new ArrayList<>(chunks.size());
+            for (ChunkEntry entry : chunks) {
+                if (cap - entry.value > 0.0D) {
+                    active.add(entry);
                 }
-                int count = i + 1;
-                double needed = diff * count;
-                double perChunk = remaining >= needed ? diff : (remaining / count);
-                for (int j = 0; j <= i && remaining > EPSILON; j++) {
-                    ChunkEntry entry = chunks.get(j);
-                    double want = Math.min(perChunk, Math.max(0.0D, cap - entry.value));
-                    if (want > EPSILON) {
-                        double added = backend.addChunk(entry.cx, entry.cz, cost.variant, want, cap);
-                        if (added > 0.0D) {
-                            entry.value += added;
-                            applied.add(new ChunkDelta(entry.cx, entry.cz, added));
-                            remaining -= added;
+            }
+            while (remaining > eps && !active.isEmpty()) {
+                active.sort(Comparator.comparingDouble(c -> c.value));
+                double minVal = active.get(0).value;
+                double groupEps = tol(Math.max(1.0D, minVal));
+                int groupEnd = 1;
+                while (groupEnd < active.size() && active.get(groupEnd).value - minVal <= groupEps) {
+                    groupEnd++;
+                }
+                double nextLevel = groupEnd < active.size() ? Math.min(active.get(groupEnd).value, cap) : cap;
+                double diff = nextLevel - minVal;
+                double targetPerChunk = diff > 0.0D
+                        ? Math.min(diff, remaining / groupEnd)
+                        : (remaining / groupEnd);
+                if (targetPerChunk <= 0.0D) {
+                    break;
+                }
+                boolean progressed = false;
+                List<ChunkEntry> rejected = null;
+                for (int j = 0; j < groupEnd && remaining > 0.0D; j++) {
+                    ChunkEntry entry = active.get(j);
+                    double room = Math.max(0.0D, cap - entry.value);
+                    double levelCap = Math.max(0.0D, (minVal + targetPerChunk) - entry.value);
+                    double want = Math.min(remaining, Math.min(room, levelCap));
+                    if (want <= 0.0D) {
+                        continue;
+                    }
+                    double added = backend.addChunk(entry.cx, entry.cz, cost.variant, want, cap);
+                    if (added > 0.0D) {
+                        entry.value += added;
+                        applied.add(new AppliedDelta(backend, cost.variant, entry.cx, entry.cz, added));
+                        remaining -= added;
+                        progressed = true;
+                    }
+                    if (added <= 0.0D || added + tol(want) < want || cap - entry.value <= 0.0D) {
+                        if (rejected == null) {
+                            rejected = new ArrayList<>(2);
                         }
+                        rejected.add(entry);
+                    }
+                }
+                if (rejected != null) {
+                    active.removeAll(rejected);
+                }
+                if (!progressed) {
+                    break;
+                }
+            }
+            if (remaining > eps) {
+                chunks.sort(Comparator.comparingDouble(c -> c.value));
+                return fillGreedy(backend, cost, chunks, remaining, cap, eps);
+            }
+            return true;
+        }
+
+        private boolean fillGreedy(
+                Backend backend, Cost cost, List<ChunkEntry> chunks, double remaining, double cap, double eps) {
+            for (ChunkEntry entry : chunks) {
+                if (remaining <= eps) {
+                    break;
+                }
+                double room = Math.max(0.0D, cap - entry.value);
+                double want = Math.min(room, remaining);
+                if (want > 0.0D) {
+                    double added = backend.addChunk(entry.cx, entry.cz, cost.variant, want, cap);
+                    if (added > 0.0D) {
+                        entry.value += added;
+                        applied.add(new AppliedDelta(backend, cost.variant, entry.cx, entry.cz, added));
+                        remaining -= added;
                     }
                 }
             }
-            return remaining <= EPSILON;
+            return remaining <= eps;
         }
 
         @Override
         public void rollback() {
-            Backend backend = buffer.backend();
-            if (backend == null || applied.isEmpty()) {
+            if (applied.isEmpty()) {
                 return;
             }
             for (int i = applied.size() - 1; i >= 0; i--) {
-                ChunkDelta delta = applied.get(i);
+                AppliedDelta delta = applied.get(i);
                 if (delta.delta < 0.0D) {
-                    backend.addChunk(delta.cx, delta.cz, cost.variant, -delta.delta, hardChunkCap);
+                    delta.backend.restoreChunk(delta.cx, delta.cz, delta.variant, -delta.delta, hardChunkCap);
                 } else if (delta.delta > 0.0D) {
-                    backend.drainChunk(delta.cx, delta.cz, cost.variant, delta.delta);
+                    delta.backend.drainChunk(delta.cx, delta.cz, delta.variant, delta.delta);
                 }
             }
             applied.clear();
-            buffer.refresh();
+            Set<SnapshotBuffer> refreshed = new HashSet<>(legs.size());
+            for (TransferLeg leg : legs) {
+                if (refreshed.add(leg.buffer)) {
+                    leg.buffer.refresh();
+                }
+            }
         }
     }
 
@@ -722,6 +1268,22 @@ public final class MultiChunkResourceType
         final double delta;
 
         ChunkDelta(int cx, int cz, double delta) {
+            this.cx = cx;
+            this.cz = cz;
+            this.delta = delta;
+        }
+    }
+
+    private static final class AppliedDelta {
+        final Backend backend;
+        final String variant;
+        final int cx;
+        final int cz;
+        final double delta;
+
+        AppliedDelta(Backend backend, String variant, int cx, int cz, double delta) {
+            this.backend = backend;
+            this.variant = variant;
             this.cx = cx;
             this.cz = cz;
             this.delta = delta;
@@ -752,22 +1314,30 @@ public final class MultiChunkResourceType
         return (buffer, out) -> {
             out.accept(loc("top.mmceu.next_refresh") + " " + buffer.secondsUntilNextRefresh());
             Snapshot snap = buffer.snapshot();
-            if (snap.coveredRange < 0 || snap.chunkValues.isEmpty()) {
+            if (snap.coveredRange < 0 || snap.variants.length == 0) {
                 return;
             }
-            Map<String, Double> totals = new LinkedHashMap<>();
-            for (Map<String, Double> perVariant : snap.chunkValues.values()) {
-                perVariant.forEach((k, v) -> totals.merge(k, v, Double::sum));
-            }
-            String resourceLabel = loc("jei.mmceu." + id().getPath());
-            for (Map.Entry<String, Double> entry : totals.entrySet()) {
-                if (entry.getValue() <= 0.0D && totals.size() > 1) {
+            int vCount = snap.variants.length;
+            double[] totals = new double[vCount];
+            for (int cIdx = 0; cIdx < snap.loaded.length; cIdx++) {
+                if (!snap.loaded[cIdx]) {
                     continue;
                 }
-                String label = entry.getKey().isEmpty()
+                int base = cIdx * vCount;
+                for (int vi = 0; vi < vCount; vi++) {
+                    totals[vi] += snap.values[base + vi];
+                }
+            }
+            String resourceLabel = loc("jei.mmceu." + id().getPath());
+            for (int vi = 0; vi < vCount; vi++) {
+                if (totals[vi] <= 0.0D && vCount > 1) {
+                    continue;
+                }
+                String key = snap.variants[vi];
+                String label = key.isEmpty()
                         ? resourceLabel
-                        : resourceLabel + " (" + variantLabeler.apply(entry.getKey()) + ")";
-                String formatted = BigDecimal.valueOf(Math.round(entry.getValue() * 100.0D) / 100.0D)
+                        : resourceLabel + " (" + variantLabeler.apply(key) + ")";
+                String formatted = BigDecimal.valueOf(Math.round(totals[vi] * 100.0D) / 100.0D)
                         .stripTrailingZeros()
                         .toPlainString();
                 out.accept(label + ": " + formatted);

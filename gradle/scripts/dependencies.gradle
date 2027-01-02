@@ -48,7 +48,42 @@ repositories {
         name 'GTNH Maven'
         url 'https://nexus.gtnewhorizons.com/repository/public/'
     }
+    maven {
+        name 'Extracted ContainedDeps'
+        url uri("$buildDir/extracted-deps")
+    }
     mavenLocal() // Must be last for caching to work
+}
+
+// LLibrary embeds llibrary-core as a Forge ContainedDeps Jar-in-Jar, which FML only unpacks
+// from mods/ at runtime, not from dev classpath jars. Extract it into a local Maven dir so
+// rfg.deobf can deobfuscate and expose net.ilexiconn.llibrary.server.asm.RuntimePatcher to runClient.
+def llibraryCoreDir = file("$buildDir/extracted-deps/net/ilexiconn/llibrary-core/1.0.11-1.12.2")
+def llibraryCoreJar = new File(llibraryCoreDir, "llibrary-core-1.0.11-1.12.2.jar")
+def llibraryCorePom = new File(llibraryCoreDir, "llibrary-core-1.0.11-1.12.2.pom")
+if (!llibraryCoreJar.exists() || !llibraryCorePom.exists()) {
+    def llibraryResolve = configurations.detachedConfiguration(
+            dependencies.create('curse.maven:llibrary-243298:3116493')
+    )
+    llibraryResolve.transitive = false
+    def llibraryZip = llibraryResolve.singleFile
+    llibraryCoreDir.mkdirs()
+    new java.util.zip.ZipFile(llibraryZip).withCloseable { zf ->
+        def entry = zf.getEntry('llibrary-core-1.0.11-1.12.2.jar')
+        if (entry != null) {
+            zf.getInputStream(entry).withCloseable { input ->
+                llibraryCoreJar.bytes = input.bytes
+            }
+        }
+    }
+    llibraryCorePom.text = '''<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>net.ilexiconn</groupId>
+  <artifactId>llibrary-core</artifactId>
+  <version>1.0.11-1.12.2</version>
+</project>
+'''
 }
 
 configurations {
@@ -106,24 +141,13 @@ dependencies {
     implementation rfg.deobf('curse.maven:guideapi-228832:2645992')
     implementation rfg.deobf('curse.maven:thaumic-augmentation-319441:6047659')
 
-    // Phase 3 compat APIs (compile + unit tests; optional at runtime)
+    // Phase 3 compat mods (dev runtime + compile + unit tests)
     implementation rfg.deobf('curse.maven:serene-seasons-291874:2799213')
     implementation rfg.deobf('curse.maven:abyssalcraft-53686:7253998')
     implementation rfg.deobf('curse.maven:embers-extended-life-936489:9456400')
     implementation rfg.deobf('curse.maven:ice-and-fire-rotn-edition-457668:9640412')
     implementation rfg.deobf('curse.maven:llibrary-243298:3116493')
-
-    // Phase 3 compat APIs (compile + unit tests; optional at runtime)
-    compileOnly rfg.deobf('curse.maven:serene-seasons-291874:2799213')
-    testImplementation rfg.deobf('curse.maven:serene-seasons-291874:2799213')
-    compileOnly rfg.deobf('curse.maven:abyssalcraft-53686:7253998')
-    testImplementation rfg.deobf('curse.maven:abyssalcraft-53686:7253998')
-    compileOnly rfg.deobf('curse.maven:embers-extended-life-936489:9456400')
-    testImplementation rfg.deobf('curse.maven:embers-extended-life-936489:9456400')
-    compileOnly rfg.deobf('curse.maven:ice-and-fire-rotn-edition-457668:9640412')
-    testImplementation rfg.deobf('curse.maven:ice-and-fire-rotn-edition-457668:9640412')
-    compileOnly rfg.deobf('curse.maven:llibrary-243298:3116493')
-    testImplementation rfg.deobf('curse.maven:llibrary-243298:3116493')
+    runtimeOnly rfg.deobf('net.ilexiconn:llibrary-core:1.0.11-1.12.2')
 
     // Runtime dependency required by ZenUtils 1.28+
     runtimeOnly rfg.deobf('curse.maven:configanytime-870276:5212709')

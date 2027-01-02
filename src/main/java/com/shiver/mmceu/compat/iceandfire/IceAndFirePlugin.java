@@ -82,8 +82,9 @@ public final class IceAndFirePlugin extends MagicPlugin {
     public static final class DragonBreathBehavior extends Exchange {
         private static final int BREATHING_TICKS = 160;
         private static final double LURE_RADIUS = 50.0D;
+        private static final double DRAGON_BURN_MAX_DIST_SQ = 300.0D;
         private final AdaptiveRefreshScheduler scheduler = new AdaptiveRefreshScheduler();
-        private final Map<UUID, Integer> luredDragons = new HashMap<>();
+        private final Map<UUID, Long> luredUntilTick = new HashMap<>();
         private HatchContext context;
         private DragonBreathType type = DragonBreathType.EMPTY;
         private boolean typeLocked;
@@ -141,12 +142,12 @@ public final class IceAndFirePlugin extends MagicPlugin {
 
         @Override
         public void onUnload(HatchContext ctx) {
-            luredDragons.clear();
+            luredUntilTick.clear();
         }
 
         @Override
         public void onBroken(HatchContext ctx) {
-            luredDragons.clear();
+            luredUntilTick.clear();
         }
 
         public void lureDragons() {
@@ -155,6 +156,7 @@ public final class IceAndFirePlugin extends MagicPlugin {
             }
             World world = context.world();
             BlockPos pos = context.pos();
+            long now = world.getTotalWorldTime();
             AxisAlignedBB box = new AxisAlignedBB(
                     pos.getX() - LURE_RADIUS,
                     pos.getY() - LURE_RADIUS,
@@ -163,36 +165,44 @@ public final class IceAndFirePlugin extends MagicPlugin {
                     pos.getY() + LURE_RADIUS,
                     pos.getZ() + LURE_RADIUS);
             List<EntityDragonBase> dragons = world.getEntitiesWithinAABB(EntityDragonBase.class, box);
+            java.util.Set<UUID> seen = new java.util.HashSet<>(dragons.size());
+            boolean full = isFull();
             for (EntityDragonBase dragon : dragons) {
+                UUID id = dragon.getUniqueID();
+                seen.add(id);
                 if (dragon.burningTarget != null && !dragon.burningTarget.equals(pos)) {
                     continue;
                 }
-                if (isFull()) {
+                if (full || dragon.isDead || dragon.isSleeping() || dragon.getDistanceSq(pos) >= DRAGON_BURN_MAX_DIST_SQ) {
                     resetBurningTarget(dragon, pos);
-                    return;
+                    luredUntilTick.remove(id);
+                    continue;
                 }
                 if (type != DragonBreathType.EMPTY
                         && dragon.dragonType != null
                         && !dragon.dragonType.getName().equalsIgnoreCase(type.getName())) {
                     resetBurningTarget(dragon, pos);
+                    luredUntilTick.remove(id);
                     continue;
                 }
-                UUID id = dragon.getUniqueID();
-                int remaining = luredDragons.getOrDefault(id, BREATHING_TICKS);
-                if (remaining > 0) {
+                Long deadline = luredUntilTick.get(id);
+                if (deadline == null) {
+                    luredUntilTick.put(id, now + BREATHING_TICKS);
                     dragon.burningTarget = pos;
-                    luredDragons.put(id, remaining - 1);
+                } else if (now < deadline) {
+                    dragon.burningTarget = pos;
                 } else {
                     resetBurningTarget(dragon, pos);
+                    luredUntilTick.remove(id);
                 }
             }
+            luredUntilTick.keySet().retainAll(seen);
         }
 
         private void resetBurningTarget(EntityDragonBase dragon, BlockPos pos) {
             if (pos.equals(dragon.burningTarget)) {
                 dragon.burningTarget = null;
                 dragon.setBreathingFire(false);
-                luredDragons.remove(dragon.getUniqueID());
             }
         }
 
@@ -200,8 +210,10 @@ public final class IceAndFirePlugin extends MagicPlugin {
             if (flameType == null || flameType == DragonBreathType.EMPTY || buffer == null) {
                 return;
             }
+            if (context != null && context.world() != null && context.world().isRemote) {
+                return;
+            }
             if (isFull() || (type != DragonBreathType.EMPTY && type != flameType)) {
-                lureDragons();
                 return;
             }
             type = flameType;
@@ -210,6 +222,9 @@ public final class IceAndFirePlugin extends MagicPlugin {
             if (context != null) {
                 syncBlockState(context);
                 context.notifyContentChanged(ResourceMask.CUSTOM);
+            }
+            if (isFull()) {
+                lureDragons();
             }
         }
 
@@ -234,9 +249,9 @@ public final class IceAndFirePlugin extends MagicPlugin {
             if (heart == null) {
                 return type == DragonBreathType.EMPTY ? null : type;
             }
-            if (type != DragonBreathType.EMPTY && charges() > 0L) {
-                lureDragons();
-                return type;
+            if (type != DragonBreathType.EMPTY && charges() > 0L && type != heart) {
+                // Reject locking to a different breath type while charges of another type remain
+                return DragonBreathType.EMPTY;
             }
             type = heart;
             typeLocked = true;
@@ -274,7 +289,7 @@ public final class IceAndFirePlugin extends MagicPlugin {
                 DragonBreathType result = applyRightClick(held);
                 if (result == null) {
                     player.sendMessage(new TextComponentTranslation("message.mmceu.dragonbreathhatch.unlocked"));
-                } else {
+                } else if (result != DragonBreathType.EMPTY) {
                     player.sendMessage(new TextComponentTranslation(
                             "message.mmceu.dragonbreathhatch.locked",
                             new TextComponentTranslation("dragon.type." + result.getName())));

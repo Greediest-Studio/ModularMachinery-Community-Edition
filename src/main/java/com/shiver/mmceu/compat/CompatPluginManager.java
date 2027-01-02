@@ -71,6 +71,9 @@ public final class CompatPluginManager {
                 entry.getValue().registerTiles(hatches);
             } catch (RuntimeException | LinkageError ex) {
                 failures.putIfAbsent(entry.getKey(), ex);
+                if (com.shiver.mmceu.MMCEUMod.LOG != null) {
+                    com.shiver.mmceu.MMCEUMod.LOG.error("Compat plugin {} failed during registerTiles", entry.getKey(), ex);
+                }
             }
         }
     }
@@ -81,6 +84,9 @@ public final class CompatPluginManager {
                 entry.getValue().registerClient();
             } catch (RuntimeException | LinkageError ex) {
                 failures.putIfAbsent(entry.getKey(), ex);
+                if (com.shiver.mmceu.MMCEUMod.LOG != null) {
+                    com.shiver.mmceu.MMCEUMod.LOG.error("Compat plugin {} failed during registerClient", entry.getKey(), ex);
+                }
             }
         }
     }

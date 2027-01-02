@@ -112,10 +112,9 @@ public final class EmbersJeiModule implements JeiResourceRegistry.Module {
                 return Collections.emptyList();
             }
             String formatted = BigDecimal.valueOf(ingredient.amount()).stripTrailingZeros().toPlainString();
-            Block hatchBlock = Block.REGISTRY.getObject(
-                    new ResourceLocation(MMCEUConstants.MODID, ingredient.minTier().hatchId()));
-            String hatchName = hatchBlock != null
-                    ? new ItemStack(hatchBlock).getDisplayName()
+            ResourceLocation hatchKey = new ResourceLocation(MMCEUConstants.MODID, ingredient.minTier().hatchId());
+            String hatchName = Block.REGISTRY.containsKey(hatchKey)
+                    ? new ItemStack(Block.REGISTRY.getObject(hatchKey)).getDisplayName()
                     : I18n.format("tile.mmceu." + ingredient.minTier().hatchId() + ".name");
             return Arrays.asList(
                     I18n.format("tooltips.mmceu.ember_amount", formatted),

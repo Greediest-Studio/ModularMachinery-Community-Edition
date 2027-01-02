@@ -13,6 +13,8 @@ import com.shiver.mmceu.hatch.BlockHatch;
 import com.shiver.mmceu.hatch.HatchRegistry;
 import com.shiver.mmceu.hatch.behavior.GroupInputBehavior;
 import hellfirepvp.astralsorcery.common.auxiliary.link.LinkHandler;
+import hellfirepvp.astralsorcery.common.constellation.ConstellationRegistry;
+import hellfirepvp.astralsorcery.common.constellation.IConstellation;
 import hellfirepvp.astralsorcery.common.constellation.IWeakConstellation;
 import hellfirepvp.astralsorcery.common.constellation.distribution.ConstellationSkyHandler;
 import hellfirepvp.astralsorcery.common.event.StarlightNetworkEvent;
@@ -154,12 +156,12 @@ public final class AstralSorceryPlugin implements ICompatPlugin {
             this.context = ctx;
         }
 
-        private void notifyUpdated() {
+        private void notifyUpdated(boolean markChunkDirty) {
             revision++;
             if (changeListener != null) {
                 changeListener.run();
             }
-            if (context != null) {
+            if (markChunkDirty && context != null) {
                 context.notifyContentChanged(ResourceMask.CUSTOM);
             }
         }
@@ -173,16 +175,22 @@ public final class AstralSorceryPlugin implements ICompatPlugin {
                 return;
             }
             int nextStored = Math.min(tier.maxStorage, (int) (starlightStored + amount * BEAM_FACTOR));
-            String nextKey = type == null ? null : StarlightResourceType.normalizeConstellation(type.getSimpleName());
-            boolean changed = nextStored != starlightStored || !Objects.equals(focusedConstellationKey, nextKey);
+            boolean becameNonEmpty = starlightStored == 0 && nextStored > 0;
+            boolean changed = nextStored != starlightStored;
+            boolean constellationChanged = false;
             starlightStored = nextStored;
             if (type != null) {
+                String nextKey = StarlightResourceType.normalizeConstellation(type.getSimpleName());
+                if (!Objects.equals(focusedConstellationKey, nextKey)) {
+                    changed = true;
+                    constellationChanged = true;
+                }
                 focusedConstellation = type;
                 focusedConstellationKey = nextKey;
                 constellationTicks = 40;
             }
             if (changed) {
-                notifyUpdated();
+                notifyUpdated(constellationChanged || becameNonEmpty);
             }
         }
 
@@ -235,8 +243,12 @@ public final class AstralSorceryPlugin implements ICompatPlugin {
             } else if (lastRequirement > 0) {
                 lastRequirement = -1;
             }
-            if (starlightStored != previousStored || !Objects.equals(focusedConstellationKey, previousConst)) {
-                notifyUpdated();
+            boolean constellationChanged = !Objects.equals(focusedConstellationKey, previousConst);
+            if (starlightStored != previousStored || constellationChanged) {
+                boolean dirty = constellationChanged
+                        || (previousStored == 0) != (starlightStored == 0)
+                        || (ctx.currentTick() % 20L == 0L);
+                notifyUpdated(dirty);
             }
         }
 
@@ -273,9 +285,7 @@ public final class AstralSorceryPlugin implements ICompatPlugin {
         @Override
         public void recordRequirement(int required, boolean consuming) {
             this.lastRequirement = required;
-            if (consuming) {
-                this.consumingCheckTicks = 40;
-            }
+            this.consumingCheckTicks = Math.max(this.consumingCheckTicks, consuming ? 40 : 20);
         }
 
         @Override
@@ -325,12 +335,31 @@ public final class AstralSorceryPlugin implements ICompatPlugin {
         public void writeToNbt(HatchContext ctx, NBTTagCompound tag) {
             tag.setInteger("starlight_stored", starlightStored);
             tag.setBoolean("can_see_sky", doesSeeSky);
+            if (focusedConstellation != null && constellationTicks > 0) {
+                tag.setString("focused_constellation", focusedConstellation.getUnlocalizedName());
+                tag.setInteger("constellation_ticks", constellationTicks);
+            }
         }
 
         @Override
         public void readFromNbt(HatchContext ctx, NBTTagCompound tag) {
             starlightStored = Math.max(0, Math.min(tier.maxStorage, tag.getInteger("starlight_stored")));
             doesSeeSky = tag.getBoolean("can_see_sky");
+            focusedConstellation = null;
+            focusedConstellationKey = null;
+            constellationTicks = 0;
+            if (tag.hasKey("focused_constellation")) {
+                int ticks = Math.max(0, Math.min(40, tag.getInteger("constellation_ticks")));
+                if (ticks > 0) {
+                    IConstellation c =
+                            ConstellationRegistry.getConstellationByName(tag.getString("focused_constellation"));
+                    if (c instanceof IWeakConstellation weak) {
+                        focusedConstellation = weak;
+                        focusedConstellationKey = StarlightResourceType.normalizeConstellation(weak.getSimpleName());
+                        constellationTicks = ticks;
+                    }
+                }
+            }
             revision++;
         }
     }

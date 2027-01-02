@@ -101,8 +101,27 @@ public final class EmberResourceType
                 }
 
                 @Override
+                public double addAmount(double value, boolean doAdd) {
+                    double added = super.addAmount(value, doAdd);
+                    if (doAdd && added != 0.0D) {
+                        notifyChanged();
+                    }
+                    return added;
+                }
+
+                @Override
+                public double removeAmount(double value, boolean doRemove) {
+                    double removed = super.removeAmount(value, doRemove);
+                    if (doRemove && removed != 0.0D) {
+                        notifyChanged();
+                    }
+                    return removed;
+                }
+
+                @Override
                 public void onContentsChanged() {
-                    notifyChanged();
+                    // DefaultEmberCapability invokes onContentsChanged() before mutating ember;
+                    // notifyChanged() is called after mutation in addAmount/removeAmount instead.
                 }
             };
             this.capability.setEmberCapacity((double) tier.maxStorage);
@@ -171,9 +190,9 @@ public final class EmberResourceType
         public void readFromNbt(NBTTagCompound tag) {
             capability.readFromNBT(tag);
             capability.setEmberCapacity((double) tier.maxStorage);
-            if (capability.getEmber() > tier.maxStorage) {
-                capability.setEmber((double) tier.maxStorage);
-            }
+            double raw = capability.getEmber();
+            double clamped = Double.isFinite(raw) ? Math.max(0.0D, Math.min((double) tier.maxStorage, raw)) : 0.0D;
+            capability.setEmber(clamped);
             revision++;
         }
     }
@@ -463,8 +482,12 @@ public final class EmberResourceType
     @Override
     public Cost readStack(ByteBuf buf) {
         double ember = buf.readDouble();
-        EmbersTier tier = EmbersTier.values()[buf.readByte()];
-        return new Cost(ember, tier);
+        int ord = buf.readByte();
+        EmbersTier[] tiers = EmbersTier.values();
+        if (ord < 0 || ord >= tiers.length) {
+            throw new IllegalArgumentException("Invalid EmbersTier ordinal: " + ord);
+        }
+        return new Cost(ember, tiers[ord]);
     }
 
     @Override
