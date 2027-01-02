@@ -7,6 +7,7 @@ import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.api.hatch.ResourceMask;
 import com.shiver.mmceu.api.resource.ResourceType;
+import com.shiver.mmceu.api.resource.TransactionLog;
 import com.shiver.mmceu.compat.ICompatPlugin;
 import com.shiver.mmceu.core.registry.ResourceTypeRegistry;
 import com.shiver.mmceu.hatch.HatchRegistry;
@@ -316,6 +317,28 @@ public final class NaturesAuraPlugin implements ICompatPlugin {
         }
 
         @Override
+        public Runnable storeWorldWithUndo(int amount) {
+            if (context == null || context.world() == null || context.pos() == null) {
+                throw new TransactionLog.TransferRejected("Aura output hatch detached");
+            }
+            World world = context.world();
+            BlockPos pos = context.pos();
+            BlockPos spot = IAuraChunk.getLowestSpot(world, pos, WORLD_RADIUS, pos);
+            return storeAt(IAuraChunk.getAuraChunk(world, spot), spot, amount);
+        }
+
+        static Runnable storeAt(@Nullable IAuraChunk chunk, BlockPos destination, int amount) {
+            if (chunk == null) throw new TransactionLog.TransferRejected("Missing world aura storage");
+            BlockPos spot = destination.toImmutable();
+            int stored = chunk.storeAura(spot, amount, false, false);
+            if (stored != amount) {
+                if (stored > 0) chunk.drainAura(spot, stored);
+                throw new TransactionLog.TransferRejected("Incomplete world aura store");
+            }
+            return () -> chunk.drainAura(spot, stored);
+        }
+
+        @Override
         public void forceRestoreWorldAt(int amount, @Nullable Object spotObj) {
             if (amount <= 0 || context == null || context.world() == null || context.pos() == null) {
                 return;
@@ -324,7 +347,7 @@ public final class NaturesAuraPlugin implements ICompatPlugin {
             BlockPos pos = context.pos();
             BlockPos spot =
                     spotObj instanceof BlockPos saved ? saved : IAuraChunk.getLowestSpot(world, pos, WORLD_RADIUS, pos);
-            IAuraChunk.getAuraChunk(world, spot).storeAura(spot, amount);
+            IAuraChunk.getAuraChunk(world, spot).storeAura(spot, amount, false, false);
         }
 
         @Override

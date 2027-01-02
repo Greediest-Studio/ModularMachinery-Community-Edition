@@ -49,6 +49,15 @@ public abstract class BaseResourceType<K, S, H> implements ResourceType<K, S, H>
         }
     }
 
+    @Override
+    public final boolean reserveAvailableOutput(S stack, int cap, List<H> handlers, TransactionLog tx) {
+        tx.requireOpen();
+        if (cap <= 0) return true;
+        long target = ResourceAmounts.required(amount(stack), cap);
+        plan(stack, target < 0 ? Long.MAX_VALUE : target, handlers, true, tx);
+        return true;
+    }
+
     public final long insertPartial(S stack, List<H> handlers, TransactionLog tx) {
         return plan(stack, amount(stack), handlers, true, tx);
     }

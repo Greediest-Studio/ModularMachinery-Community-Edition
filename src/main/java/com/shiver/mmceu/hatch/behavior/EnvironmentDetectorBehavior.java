@@ -367,7 +367,8 @@ public final class EnvironmentDetectorBehavior {
                     || nextRain != raining
                     || nextThunder != thundering
                     || nextSnow != canSnow;
-            boolean timeChanged = (nextTime / 20L) != (worldTime / 20L);
+            // Time windows can start or end between two samples in the same second.
+            boolean timeChanged = nextTime != worldTime;
             dimension = nextDim;
             biome = nextBiome;
             altitude = nextAlt;

@@ -60,6 +60,17 @@ public interface ResourceType<K, S, H> {
 
     boolean reserveOutput(S outPerOp, int parallel, List<H> outputHandlers, TransactionLog tx);
 
+    /**
+     * Stage optional output. Implementations with shared balances should override this fallback
+     * to account for earlier reservations and leave excess output unstaged.
+     * Return false if the transaction must be aborted.
+     */
+    default boolean reserveAvailableOutput(S stack, int cap, List<H> handlers, TransactionLog tx) {
+        tx.requireOpen();
+        int count = computeMaxOutputParallel(stack, cap, handlers);
+        return count == 0 || reserveOutput(stack, count, handlers, tx);
+    }
+
     default void commit(TransactionLog tx) {
         tx.commit();
     }

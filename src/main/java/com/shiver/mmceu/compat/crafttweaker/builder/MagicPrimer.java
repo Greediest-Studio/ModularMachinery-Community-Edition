@@ -357,13 +357,7 @@ public class MagicPrimer {
 
     @ZenMethod
     public static RecipePrimer addEmberInput(RecipePrimer primer, int amount) {
-        CompatPrimerSupport.Embers.appendEmber(primer, amount, INPUT);
-        return primer;
-    }
-
-    @ZenMethod
-    public static RecipePrimer addEmberOutput(RecipePrimer primer, int amount) {
-        CompatPrimerSupport.Embers.appendEmber(primer, amount, OUTPUT);
+        CompatPrimerSupport.Embers.appendEmberInput(primer, amount);
         return primer;
     }
 

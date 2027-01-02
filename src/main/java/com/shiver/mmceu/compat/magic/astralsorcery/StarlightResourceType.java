@@ -2,6 +2,7 @@ package com.shiver.mmceu.compat.magic.astralsorcery;
 
 import static com.shiver.mmceu.compat.top.TopLang.loc;
 
+import com.github.bsideup.jabel.Desugar;
 import com.shiver.mmceu.api.hatch.ChangeSource;
 import com.shiver.mmceu.api.recipe.RecipeStack;
 import com.shiver.mmceu.api.resource.ResourceHandler;
@@ -71,14 +72,12 @@ public final class StarlightResourceType
         }
 
         public boolean matches(Handler handler) {
-            if (handler == null || handler.starlightStored() < starlight) {
-                return false;
-            }
-            if (constellation == null) {
-                return true;
-            }
-            String focused = normalizeConstellation(handler.focusedConstellationKey());
-            return constellation.equals(focused);
+            return handler != null && matches(handler.starlightStored(), handler.focusedConstellationKey());
+        }
+
+        private boolean matches(int stored, @Nullable String focused) {
+            return stored >= starlight
+                    && (constellation == null || constellation.equals(normalizeConstellation(focused)));
         }
 
         @Override
@@ -109,8 +108,11 @@ public final class StarlightResourceType
         }
     }
 
+    @Desugar
+    private record Reading(int stored, String focused) {}
+
     private static final class Ledger extends BaseLedger<String, Cost> {
-        private final List<Handler> handlers = new ArrayList<>(1);
+        private final List<Reading> readings = new ArrayList<>(1);
         private Ledger shared;
 
         @Override
@@ -137,18 +139,18 @@ public final class StarlightResourceType
             Ledger copy = (Ledger) target;
             if (copy == this) return;
             copySourcesTo(copy);
-            copy.handlers.addAll(handlers);
+            copy.readings.addAll(readings);
         }
 
         void add(Handler handler) {
             if (include(handler)) {
-                handlers.add(handler);
+                readings.add(new Reading(handler.starlightStored(), handler.focusedConstellationKey()));
             }
         }
 
         boolean matchesAny(Cost cost) {
-            for (Handler handler : handlers) {
-                if (cost.matches(handler)) {
+            for (Reading reading : readings) {
+                if (cost.matches(reading.stored(), reading.focused())) {
                     return true;
                 }
             }
@@ -157,7 +159,7 @@ public final class StarlightResourceType
 
         @Override
         public int localKeyCount() {
-            return handlers.isEmpty() ? 0 : 1;
+            return readings.isEmpty() ? 0 : 1;
         }
 
         @Override
@@ -168,20 +170,20 @@ public final class StarlightResourceType
         @Override
         public void clear() {
             super.clear();
-            handlers.clear();
+            readings.clear();
             shared = null;
         }
 
         @Override
         public boolean isEmpty() {
-            return handlers.isEmpty() && (shared == null || shared.isEmpty());
+            return readings.isEmpty() && (shared == null || shared.isEmpty());
         }
 
         @Override
         public long available(String key) {
             long max = 0L;
-            for (Handler handler : handlers) {
-                max = Math.max(max, handler.starlightStored());
+            for (Reading reading : readings) {
+                max = Math.max(max, reading.stored());
             }
             if (shared != null) {
                 max = Math.max(max, shared.available(key));
@@ -194,9 +196,9 @@ public final class StarlightResourceType
             if (target == this) return;
             Ledger copy = (Ledger) target;
             copySourcesTo(copy);
-            copy.handlers.addAll(handlers);
+            copy.readings.addAll(readings);
             if (shared != null) {
-                copy.handlers.addAll(shared.handlers);
+                copy.readings.addAll(shared.readings);
             }
         }
 

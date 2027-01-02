@@ -21,8 +21,77 @@ public final class EnvironmentResourceType
         super("environment", Handler.class);
     }
 
+    private static final class Reading implements EnvironmentRequirementStack.Sensor {
+        private final int dimension;
+        private final String biomeRegistryName;
+        private final int altitude;
+        private final long worldTime;
+        private final boolean isDaytime;
+        private final int moonPhase;
+        private final boolean isRaining;
+        private final boolean isThundering;
+        private final boolean canSnowAt;
+
+        Reading(Handler sensor) {
+            dimension = sensor.dimension();
+            biomeRegistryName = sensor.biomeRegistryName();
+            altitude = sensor.altitude();
+            worldTime = sensor.worldTime();
+            isDaytime = sensor.isDaytime();
+            moonPhase = sensor.moonPhase();
+            isRaining = sensor.isRaining();
+            isThundering = sensor.isThundering();
+            canSnowAt = sensor.canSnowAt();
+        }
+
+        @Override
+        public int dimension() {
+            return dimension;
+        }
+
+        @Override
+        public String biomeRegistryName() {
+            return biomeRegistryName;
+        }
+
+        @Override
+        public int altitude() {
+            return altitude;
+        }
+
+        @Override
+        public long worldTime() {
+            return worldTime;
+        }
+
+        @Override
+        public boolean isDaytime() {
+            return isDaytime;
+        }
+
+        @Override
+        public int moonPhase() {
+            return moonPhase;
+        }
+
+        @Override
+        public boolean isRaining() {
+            return isRaining;
+        }
+
+        @Override
+        public boolean isThundering() {
+            return isThundering;
+        }
+
+        @Override
+        public boolean canSnowAt() {
+            return canSnowAt;
+        }
+    }
+
     private static final class Ledger extends BaseLedger<String, EnvironmentRequirementStack> {
-        private final List<Handler> sensors = new ArrayList<>(1);
+        private final List<Reading> sensors = new ArrayList<>(1);
         private Ledger shared;
 
         @Override
@@ -54,12 +123,12 @@ public final class EnvironmentResourceType
 
         void add(Handler sensor) {
             if (include(sensor)) {
-                sensors.add(sensor);
+                sensors.add(new Reading(sensor));
             }
         }
 
         boolean matchesAny(EnvironmentRequirementStack req) {
-            for (Handler sensor : sensors) {
+            for (Reading sensor : sensors) {
                 if (req.matches(sensor)) {
                     return true;
                 }

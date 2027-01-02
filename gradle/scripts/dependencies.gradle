@@ -48,42 +48,28 @@ repositories {
         name 'GTNH Maven'
         url 'https://nexus.gtnewhorizons.com/repository/public/'
     }
-    maven {
-        name 'Extracted ContainedDeps'
-        url uri("$buildDir/extracted-deps")
-    }
     mavenLocal() // Must be last for caching to work
 }
 
-// LLibrary embeds llibrary-core as a Forge ContainedDeps Jar-in-Jar, which FML only unpacks
-// from mods/ at runtime, not from dev classpath jars. Extract it into a local Maven dir so
-// rfg.deobf can deobfuscate and expose net.ilexiconn.llibrary.server.asm.RuntimePatcher to runClient.
-def llibraryCoreDir = file("$buildDir/extracted-deps/net/ilexiconn/llibrary-core/1.0.11-1.12.2")
-def llibraryCoreJar = new File(llibraryCoreDir, "llibrary-core-1.0.11-1.12.2.jar")
-def llibraryCorePom = new File(llibraryCoreDir, "llibrary-core-1.0.11-1.12.2.pom")
-if (!llibraryCoreJar.exists() || !llibraryCorePom.exists()) {
-    def llibraryResolve = configurations.detachedConfiguration(
-            dependencies.create('curse.maven:llibrary-243298:3116493')
-    )
-    llibraryResolve.transitive = false
-    def llibraryZip = llibraryResolve.singleFile
-    llibraryCoreDir.mkdirs()
-    new java.util.zip.ZipFile(llibraryZip).withCloseable { zf ->
-        def entry = zf.getEntry('llibrary-core-1.0.11-1.12.2.jar')
-        if (entry != null) {
-            zf.getInputStream(entry).withCloseable { input ->
-                llibraryCoreJar.bytes = input.bytes
+// Forge only unpacks ContainedDeps for jars in mods/. Provide the nested core as a
+// task-backed file dependency so clean and runtime classpath resolution are ordered.
+def llibrary = 'curse.maven:llibrary-243298:3116493'
+def llibraryArchive = configurations.detachedConfiguration(dependencies.create(llibrary))
+llibraryArchive.transitive = false
+def coreName = 'llibrary-core-1.0.11-1.12.2.jar'
+def coreJar = layout.buildDirectory.file("extracted-deps/$coreName")
+def extractLlibraryCore = tasks.register('extractLlibraryCore') {
+    inputs.files(llibraryArchive)
+    outputs.file(coreJar)
+    doLast {
+        new java.util.zip.ZipFile(llibraryArchive.singleFile).withCloseable { zip ->
+            def entry = zip.getEntry(coreName)
+            if (entry == null) throw new GradleException("Missing $coreName in ${zip.name}")
+            zip.getInputStream(entry).withCloseable { input ->
+                coreJar.get().asFile.withOutputStream { output -> output << input }
             }
         }
     }
-    llibraryCorePom.text = '''<?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0">
-  <modelVersion>4.0.0</modelVersion>
-  <groupId>net.ilexiconn</groupId>
-  <artifactId>llibrary-core</artifactId>
-  <version>1.0.11-1.12.2</version>
-</project>
-'''
 }
 
 configurations {
@@ -146,8 +132,8 @@ dependencies {
     implementation rfg.deobf('curse.maven:abyssalcraft-53686:7253998')
     implementation rfg.deobf('curse.maven:embers-extended-life-936489:9456400')
     implementation rfg.deobf('curse.maven:ice-and-fire-rotn-edition-457668:9640412')
-    implementation rfg.deobf('curse.maven:llibrary-243298:3116493')
-    runtimeOnly rfg.deobf('net.ilexiconn:llibrary-core:1.0.11-1.12.2')
+    implementation rfg.deobf(llibrary)
+    runtimeOnly rfg.deobf(files(coreJar).builtBy(extractLlibraryCore))
 
     // Runtime dependency required by ZenUtils 1.28+
     runtimeOnly rfg.deobf('curse.maven:configanytime-870276:5212709')

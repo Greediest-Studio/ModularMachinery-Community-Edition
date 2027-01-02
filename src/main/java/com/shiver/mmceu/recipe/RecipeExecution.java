@@ -566,21 +566,10 @@ public final class RecipeExecution {
                     if (!routeProduct(scope, trial, line, count, handlers, tx, false)) return failure(line);
                     continue;
                 }
-                boolean skipCheck = !line.input && (ignoreOverflow || r.ignoreOutputCheck);
-                if (skipCheck) {
-                    if (line.stack instanceof ItemRequirementStack item) {
-                        BuiltinResources.ITEM.insertAvailable(item.withAmount(total(item.amount(), r)), handlers, tx);
-                        continue;
-                    }
-                    count = type.computeMaxOutputParallel(line.stack, count, handlers);
-                }
-                if (count == 0) {
-                    continue;
-                }
                 boolean accepted = line.input
                         ? type.reserveInput(line.stack, count, handlers, tx)
-                        : type.reserveOutput(line.stack, count, handlers, tx);
-                if (!accepted && !skipCheck) {
+                        : reserveProduct(line, line.stack, count, handlers, tx);
+                if (!accepted) {
                     return failure(line);
                 }
             }
@@ -605,6 +594,14 @@ public final class RecipeExecution {
         return line.stack instanceof EnergyRequirementStack
                 ? BlockingReason.ENERGY_INSUFFICIENT
                 : BlockingReason.MISSING_INPUT;
+    }
+
+    private boolean reserveProduct(Line line, Object stack, int count, List handlers, TransactionLog tx) {
+        RecipeRequirement r = line.requirement;
+        if (ignoreOverflow || r.ignoreOutputCheck) {
+            return r.type.reserveAvailableOutput(stack, count, handlers, tx);
+        }
+        return r.type.reserveOutput(stack, count, handlers, tx);
     }
 
     private boolean routeProduct(
@@ -691,33 +688,19 @@ public final class RecipeExecution {
                         || r.isTriggered()
                         || line.stack == null
                         || (!probe && (tick != r.perTick || input && !tick))) continue;
-                ResourceType type = r.type;
                 List handlers = scope.handlers(line.ordinal, false, r.selectorTag);
                 int count = r.fixedAmount || r.perTick && line.stack instanceof EnergyRequirementStack ? 1 : parallel;
                 if (trial != null && r.type instanceof CycleResource) {
                     if (!routeProduct(scope, trial, line, count, handlers, tx, probe)) return failure(line);
                     continue;
                 }
-                if (ignoreOverflow || r.ignoreOutputCheck) {
-                    if (probe) {
-                        continue;
-                    }
-                    if (line.stack instanceof ItemRequirementStack item) {
-                        BuiltinResources.ITEM.insertAvailable(item.withAmount(total(item.amount(), r)), handlers, tx);
-                        continue;
-                    }
-                    count = type.computeMaxOutputParallel(line.stack, count, handlers);
-                }
-                if (count == 0) {
-                    continue;
-                }
+                if (probe && (ignoreOverflow || r.ignoreOutputCheck)) continue;
                 Object requested = probe && r.perTick && line.stack instanceof EnergyRequirementStack
                         ? scaled(r, line.multiplier, 1)
                         : line.stack;
                 if (probe && r.perTick && requested instanceof EnergyRequirementStack)
                     count = r.fixedAmount ? 1 : parallel;
-                boolean accepted = type.reserveOutput(requested, count, handlers, tx);
-                if (!accepted && !ignoreOverflow && !r.ignoreOutputCheck) {
+                if (!reserveProduct(line, requested, count, handlers, tx)) {
                     return failure(line);
                 }
             }

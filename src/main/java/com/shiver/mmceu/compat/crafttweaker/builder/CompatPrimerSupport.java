@@ -26,10 +26,10 @@ final class CompatPrimerSupport {
     static final class Embers {
         private Embers() {}
 
-        static void appendEmber(RecipePrimer primer, int amount, HatchRole role) {
+        static void appendEmberInput(RecipePrimer primer, int amount) {
             primer.appendRequirement(
                     com.shiver.mmceu.compat.embers.EmberResourceType.INSTANCE,
-                    role,
+                    HatchRole.INPUT,
                     com.shiver.mmceu.compat.embers.EmberResourceType.INSTANCE.cost((double) amount),
                     false,
                     false);

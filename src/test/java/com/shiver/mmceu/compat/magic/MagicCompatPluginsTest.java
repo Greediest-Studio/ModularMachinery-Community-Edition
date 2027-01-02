@@ -279,10 +279,15 @@ public class MagicCompatPluginsTest {
         inventory.add(AuraResourceType.INSTANCE, HatchRole.OUTPUT, "", 0, auraOut);
 
         // Gugu Starlight buffer
-        final String[] starConst = {null};
         final int[] starAmt = {1000};
-        StarlightResourceType.Handler starIn = new StarlightResourceType.Handler() {
+        var starIn = new StarlightResourceType.Handler() {
             private long rev = 1;
+            private String constellation;
+
+            void focus(String key) {
+                constellation = key;
+                rev++;
+            }
 
             public int starlightStored() {
                 return starAmt[0];
@@ -293,7 +298,7 @@ public class MagicCompatPluginsTest {
             }
 
             public String focusedConstellationKey() {
-                return starConst[0];
+                return constellation;
             }
 
             public void recordRequirement(int required, boolean consuming) {}
@@ -368,7 +373,7 @@ public class MagicCompatPluginsTest {
         RecipeQuery query = new RecipeQuery(
                 inv, 0, 0, new ModifierLedger(types.size(), () -> {}).resolved(), 4, false, ConditionContext.EMPTY);
         assertNull(book.find(query, null));
-        starConst[0] = "armara";
+        starIn.focus("armara");
         ParallelRecipeSolver.Match match = book.find(query, null);
         assertNotNull(match);
         assertEquals(3, match.parallel);

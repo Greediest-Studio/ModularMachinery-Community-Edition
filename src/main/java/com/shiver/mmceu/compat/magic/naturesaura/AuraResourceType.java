@@ -48,6 +48,12 @@ public final class AuraResourceType implements ResourceType<String, AuraResource
         }
 
         void forceRestoreWorld(int amount);
+
+        /** Single-pool handlers can undo by amount. Spatial handlers must capture the actual destination. */
+        default Runnable storeWorldWithUndo(int amount) {
+            forceRestoreWorldAt(amount, null);
+            return () -> forceDrainWorldAt(amount);
+        }
     }
 
     private AuraResourceType() {}
@@ -318,15 +324,21 @@ public final class AuraResourceType implements ResourceType<String, AuraResource
     @Override
     public boolean reserveOutput(Cost cost, int parallel, List<Handler> handlers, TransactionLog tx) {
         tx.requireOpen();
-        long required = ResourceAmounts.required(cost.amount, parallel);
-        if (required < 0) {
-            tx.rollback();
-            return false;
-        }
-        if (required == 0L) {
-            return true;
-        }
-        long remaining = required;
+        if (stageOutput(cost, parallel, handlers, tx)) return true;
+        tx.rollback();
+        return false;
+    }
+
+    @Override
+    public boolean reserveAvailableOutput(Cost cost, int cap, List<Handler> handlers, TransactionLog tx) {
+        tx.requireOpen();
+        stageOutput(cost, cap, handlers, tx);
+        return true;
+    }
+
+    private boolean stageOutput(Cost cost, int parallel, List<Handler> handlers, TransactionLog tx) {
+        long remaining = ResourceAmounts.required(cost.amount, parallel);
+        if (remaining < 0L) return false;
         for (Handler handler : handlers) {
             if (remaining <= 0L) {
                 break;
@@ -354,11 +366,7 @@ public final class AuraResourceType implements ResourceType<String, AuraResource
                 remaining = 0L;
             }
         }
-        if (remaining == 0L) {
-            return true;
-        }
-        tx.rollback();
-        return false;
+        return remaining == 0L;
     }
 
     private static final class Pending implements TransactionLog.Action {
@@ -370,7 +378,9 @@ public final class AuraResourceType implements ResourceType<String, AuraResource
         private int forceWorldStore;
         private boolean bufferApplied;
         private boolean worldDrainApplied;
-        private boolean worldStoreApplied;
+
+        @Nullable
+        private Runnable undoWorldStore;
 
         @Nullable
         private Object drainedSpot;
@@ -426,16 +436,15 @@ public final class AuraResourceType implements ResourceType<String, AuraResource
                 worldDrainApplied = true;
             }
             if (forceWorldStore > 0) {
-                handler.forceRestoreWorldAt(forceWorldStore, null);
-                worldStoreApplied = true;
+                undoWorldStore = handler.storeWorldWithUndo(forceWorldStore);
             }
         }
 
         @Override
         public void rollback() {
-            if (worldStoreApplied && forceWorldStore > 0) {
-                handler.forceDrainWorldAt(forceWorldStore);
-                worldStoreApplied = false;
+            if (undoWorldStore != null) {
+                undoWorldStore.run();
+                undoWorldStore = null;
             }
             if (worldDrainApplied && forceWorldDrain > 0) {
                 handler.forceRestoreWorldAt(forceWorldDrain, drainedSpot);

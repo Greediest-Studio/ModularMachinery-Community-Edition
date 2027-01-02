@@ -806,7 +806,6 @@ public class Phase3CompatAndEnvironmentTest {
         MagicPrimer.addPotentialEnergyInput(p, 125.0F);
         MagicPrimer.addPotentialEnergyOutput(p, 60.0F);
         MagicPrimer.addEmberInput(p, 1200);
-        MagicPrimer.addEmberOutput(p, 400);
         MagicPrimer.addFireDragonBreathInput(p, 5);
         MagicPrimer.addIceDragonBreathInput(p, 3);
         MagicPrimer.addLightningDragonBreathInput(p, 7);
@@ -828,10 +827,10 @@ public class Phase3CompatAndEnvironmentTest {
         MagicPrimer.addAspcetOutput(p, 8, "aqua");
 
         RecipeDefinitionIR ir = p.definition();
-        assertEquals(33, ir.requirements.size());
+        assertEquals(32, ir.requirements.size());
 
         // Check Radiation parameter order: (chunkRange=2, amount=500)
-        RecipeRequirement<?, ?, ?> radIn = ir.requirements.get(17);
+        RecipeRequirement<?, ?, ?> radIn = ir.requirements.get(16);
         assertSame(CompatResourceTypes.RADIATION, radIn.type);
         assertEquals(HatchRole.INPUT, radIn.io);
         MultiChunkResourceType.Cost radCost = (MultiChunkResourceType.Cost) radIn.stack;
@@ -839,42 +838,42 @@ public class Phase3CompatAndEnvironmentTest {
         assertEquals(500.0D, radCost.amount, 1.0E-6D);
 
         // Check Scrubber
-        RecipeRequirement<?, ?, ?> scrub = ir.requirements.get(19);
+        RecipeRequirement<?, ?, ?> scrub = ir.requirements.get(18);
         assertSame(ScrubberResourceType.INSTANCE, scrub.type);
         assertTrue(scrub.perTick);
         assertEquals(2, ((ScrubberResourceType.Cost) scrub.stack).chunkRange);
 
         // Check Vis parameter order: (amount=50, chunkRange=1, min=10)
-        MultiChunkResourceType.Cost visCost = (MultiChunkResourceType.Cost) ir.requirements.get(20).stack;
+        MultiChunkResourceType.Cost visCost = (MultiChunkResourceType.Cost) ir.requirements.get(19).stack;
         assertEquals(50.0D, visCost.amount, 1.0E-6D);
         assertEquals(1, visCost.chunkRange);
         assertEquals(10.0D, visCost.minPerChunk, 1.0E-6D);
 
         // Check Will multi-chunk & ModularMagic overloads
-        MultiChunkResourceType.Cost willIn = (MultiChunkResourceType.Cost) ir.requirements.get(24).stack;
+        MultiChunkResourceType.Cost willIn = (MultiChunkResourceType.Cost) ir.requirements.get(23).stack;
         assertEquals(2, willIn.chunkRange);
         assertEquals(40.0D, willIn.amount, 1.0E-6D);
         assertEquals(5.0D, willIn.minPerChunk, 1.0E-6D);
         assertEquals(90.0D, willIn.maxPerChunk, 1.0E-6D);
         assertEquals("destructive", willIn.variant);
 
-        MultiChunkResourceType.Cost willOut = (MultiChunkResourceType.Cost) ir.requirements.get(25).stack;
+        MultiChunkResourceType.Cost willOut = (MultiChunkResourceType.Cost) ir.requirements.get(24).stack;
         assertEquals(0, willOut.chunkRange);
         assertEquals(20.0D, willOut.amount, 1.0E-6D);
         assertEquals(80.0D, willOut.maxPerChunk, 1.0E-6D);
         assertEquals("steadfast", willOut.variant);
 
         // Check Aura force + perTick
-        RecipeRequirement<?, ?, ?> auraReq = ir.requirements.get(27);
+        RecipeRequirement<?, ?, ?> auraReq = ir.requirements.get(26);
         assertSame(AuraResourceType.INSTANCE, auraReq.type);
         assertTrue(auraReq.perTick);
         assertTrue(((AuraResourceType.Cost) auraReq.stack).force);
 
         // Check Botania perTick mana
-        RecipeRequirement<?, ?, ?> manaIn = ir.requirements.get(29);
+        RecipeRequirement<?, ?, ?> manaIn = ir.requirements.get(28);
         assertTrue(manaIn.perTick);
         assertEquals(HatchRole.INPUT, manaIn.io);
-        RecipeRequirement<?, ?, ?> manaOut = ir.requirements.get(30);
+        RecipeRequirement<?, ?, ?> manaOut = ir.requirements.get(29);
         assertTrue(manaOut.perTick);
         assertEquals(HatchRole.OUTPUT, manaOut.io);
 
@@ -883,9 +882,9 @@ public class Phase3CompatAndEnvironmentTest {
         assertEquals(EmbersTier.MEDIUM, emberCost.minTier);
 
         // Check Dragon Breath variants
-        assertEquals("fire", ((MagicResourceType.Cost) ir.requirements.get(14).stack).variant);
-        assertEquals("ice", ((MagicResourceType.Cost) ir.requirements.get(15).stack).variant);
-        assertEquals("lightning", ((MagicResourceType.Cost) ir.requirements.get(16).stack).variant);
+        assertEquals("fire", ((MagicResourceType.Cost) ir.requirements.get(13).stack).variant);
+        assertEquals("ice", ((MagicResourceType.Cost) ir.requirements.get(14).stack).variant);
+        assertEquals("lightning", ((MagicResourceType.Cost) ir.requirements.get(15).stack).variant);
     }
 
     @Test

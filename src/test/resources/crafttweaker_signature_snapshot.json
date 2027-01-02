@@ -592,7 +592,6 @@
       "@ZenMethod static addBiomeInput(mods.modularmachinery.RecipePrimer, java.lang.String) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod static addDimensionInput(mods.modularmachinery.RecipePrimer, int) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod static addEmberInput(mods.modularmachinery.RecipePrimer, int) -> mods.modularmachinery.RecipePrimer",
-      "@ZenMethod static addEmberOutput(mods.modularmachinery.RecipePrimer, int) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod static addFireDragonBreathInput(mods.modularmachinery.RecipePrimer, int) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod static addFluxInput(mods.modularmachinery.RecipePrimer, float) -> mods.modularmachinery.RecipePrimer",
       "@ZenMethod static addFluxInput(mods.modularmachinery.RecipePrimer, float, int) -> mods.modularmachinery.RecipePrimer",
