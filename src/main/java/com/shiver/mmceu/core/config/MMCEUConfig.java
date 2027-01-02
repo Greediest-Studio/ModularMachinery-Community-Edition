@@ -191,6 +191,8 @@ public final class MMCEUConfig {
         public int meFluidBusDefaultTarget = 8000;
         public int meGasBusCapacity = Integer.MAX_VALUE;
         public int meGasBusDefaultTarget = 8000;
+        public int meAspectBusCapacity = 10_000;
+        public boolean meAspectOutputBlockOnFull = true;
 
         public HatchConfig() {
             itemBusSlots.put(HatchTier.TINY, 1);
@@ -561,6 +563,10 @@ public final class MMCEUConfig {
                 number(load, "ae2", "meGasBusCapacity", hatches.meGasBusCapacity, 1000, Integer.MAX_VALUE);
         hatches.meGasBusDefaultTarget =
                 number(load, "ae2", "meGasBusDefaultTarget", hatches.meGasBusDefaultTarget, 1, Integer.MAX_VALUE);
+        hatches.meAspectBusCapacity =
+                number(load, "ae2", "meAspectBusCapacity", hatches.meAspectBusCapacity, 1, Integer.MAX_VALUE);
+        hatches.meAspectOutputBlockOnFull =
+                flag(load, "ae2", "meAspectOutputBlockOnFull", hatches.meAspectOutputBlockOnFull);
     }
 
     private double fraction(boolean load, String group, String key, double value) {

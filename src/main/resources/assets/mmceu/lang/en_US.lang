@@ -70,6 +70,7 @@ gui.meiteminputbus.inv_action.divide=Hold %s and scroll down to halve the amount
 gui.meiteminputbus.items_marked=Items marked: %s
 gui.meitembus.item_cached=Items Cached: %s
 gui.meitembus.nbt_stored=Items have been stored internally.
+gui.measpectbus.nbt_stored=Essentia has been buffered internally.
 gui.meitembus.stack_size.name=Max Stack Size
 gui.meitembus.stack_size.config=Configure Max Stack Size
 
@@ -408,6 +409,8 @@ tile.mmceu.me_fluid_input.name=ME Fluid Input Bus
 tile.mmceu.me_fluid_output.name=ME Fluid Output Bus
 tile.mmceu.me_gas_input.name=ME Gas Input Bus
 tile.mmceu.me_gas_output.name=ME Gas Output Bus
+tile.mmceu.me_aspect_input.name=ME Essentia Input Bus
+tile.mmceu.me_aspect_output.name=ME Essentia Output Bus
 tile.mmceu.me_pattern_mirror_image.name=ME Machinery Pattern Mirror Image
 tile.mmceu.me_pattern_provider.name=ME Pattern Provider
 tile.mmceu.aspect_input.name=Essentia Input Hatch

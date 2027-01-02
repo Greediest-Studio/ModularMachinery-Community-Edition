@@ -1,0 +1,9 @@
+{
+  "defaults": {
+    "model": "mmceu:blockmeaspectoutputbus"
+  },
+  "variants": {
+    "inventory": { "model": "mmceu:blockmeaspectoutputbus" },
+    "normal": { "model": "mmceu:blockmeaspectoutputbus" }
+  }
+}

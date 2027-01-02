@@ -1,12 +1,10 @@
 package com.shiver.mmceu.compat.magic.thaumcraft;
 
-import com.shiver.mmceu.api.hatch.ChangeSource;
 import com.shiver.mmceu.api.hatch.HatchBehavior;
 import com.shiver.mmceu.api.hatch.HatchContext;
 import com.shiver.mmceu.api.hatch.HatchGuiSchema;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
-import com.shiver.mmceu.api.resource.ResourceHandler;
 import com.shiver.mmceu.compat.magic.MagicPlugin;
 import com.shiver.mmceu.compat.multichunk.CompatResourceTypes;
 import com.shiver.mmceu.compat.multichunk.MultiChunkHatchBehavior;
@@ -225,7 +223,7 @@ public final class ThaumcraftPlugin extends MagicPlugin {
         }
     }
 
-    static final class Tank extends AspectList implements ChangeSource, ResourceHandler, ResourceHandler.Gauge {
+    static final class Tank extends AspectList implements AspectResourceType.ManagedOutput {
         private final Map<Aspect, Integer> observed = new HashMap<>();
         private long revision;
         private final int capacity;
@@ -242,37 +240,30 @@ public final class ThaumcraftPlugin extends MagicPlugin {
             this.ownerTile = tile;
         }
 
-        boolean blocksOnFull() {
+        @Override
+        public boolean blocksOnFull() {
             return !output || "halt".equals(MMCEUConfig.current.hatches.aspectOutputFullAction);
         }
 
-        float addOutput(Aspect aspect, int amount) {
-            if (amount <= 0) {
-                return 0.0F;
-            }
-            if (output && "spill_all".equals(MMCEUConfig.current.hatches.aspectOutputFullAction)) {
-                int space = Math.max(0, capacity - visSize());
-                int keep = Math.min(amount, space);
-                int overflow = amount - keep;
-                if (keep > 0) {
-                    add(aspect, keep);
-                }
-                if (overflow > 0 && ownerTile != null) {
-                    return ownerTile.polluteOverflow(aspect, overflow);
-                }
-                return 0.0F;
-            }
-            add(aspect, amount);
-            return 0.0F;
+        @Override
+        public boolean buffersOverflow() {
+            return output && "spill_random".equals(MMCEUConfig.current.hatches.aspectOutputFullAction);
         }
 
-        void drainPollutedOverflow(float flux) {
+        @Override
+        public float spill(Aspect aspect, long amount) {
+            return ownerTile == null ? 0.0F : ownerTile.polluteOverflow(aspect, amount);
+        }
+
+        @Override
+        public void drainPollutedOverflow(float flux) {
             if (flux > 0.0F && ownerTile != null) {
                 ownerTile.drainPollutedOverflow(flux);
             }
         }
 
-        void notifyRestored() {
+        @Override
+        public void notifyRestored() {
             if (listener != null) {
                 listener.run();
             }

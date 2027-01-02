@@ -23,6 +23,14 @@ public final class HatchResourceSection implements ITopSectionProvider {
     @Override
     public void appendHatch(TileHatch tile, TopContext ctx, TopLineSink out) {
         if (ctx.loaded.test("appliedenergistics2") && Grid.append(tile, out)) {
+            if (tile.ioRole() == com.shiver.mmceu.api.hatch.HatchRole.OUTPUT) {
+                for (ResourceType<?, ?, ?> type : tile.spec().resources()) {
+                    if ("mmceu".equals(type.id().getNamespace())
+                            && "aspect".equals(type.id().getPath())) {
+                        append(tile, type, out);
+                    }
+                }
+            }
             return;
         }
         ParallelBehavior parallel = tile.behavior(ParallelBehavior.class);

@@ -117,16 +117,30 @@ public final class MEHatchTile extends TileHatchTickable implements IGridProxyab
             return;
         }
         try {
-            var storage = AEApi.instance().storage();
             MachineSource source = new MachineSource(this);
-            MENetworkTransferEndpoint endpoint = new AE2MonitorEndpoint(
-                    proxy.getEnergy(),
-                    source,
-                    proxy.getStorage().getInventory(storage.getStorageChannel(IItemStorageChannel.class)),
-                    proxy.getStorage().getInventory(storage.getStorageChannel(IFluidStorageChannel.class)),
-                    connection.poweredInsert);
-            if (connection.gasBridge && net.minecraftforge.fml.common.Loader.isModLoaded("mekeng")) {
-                endpoint = MekEngGasBridge.wrap(endpoint, proxy.getEnergy(), source, proxy.getStorage());
+            MENetworkTransferEndpoint endpoint;
+            if (connection.essentiaBridge) {
+                if (!net.minecraftforge.fml.common.Loader.isModLoaded("thaumcraft")
+                        || !net.minecraftforge.fml.common.Loader.isModLoaded("thaumicenergistics")) {
+                    link.disconnect();
+                    return;
+                }
+                endpoint = MEAspectSupport.createEndpoint(source, proxy.getStorage());
+                if (endpoint == null) {
+                    link.disconnect();
+                    return;
+                }
+            } else {
+                var storage = AEApi.instance().storage();
+                endpoint = new AE2MonitorEndpoint(
+                        proxy.getEnergy(),
+                        source,
+                        proxy.getStorage().getInventory(storage.getStorageChannel(IItemStorageChannel.class)),
+                        proxy.getStorage().getInventory(storage.getStorageChannel(IFluidStorageChannel.class)),
+                        connection.poweredInsert);
+                if (connection.gasBridge && net.minecraftforge.fml.common.Loader.isModLoaded("mekeng")) {
+                    endpoint = MekEngGasBridge.wrap(endpoint, proxy.getEnergy(), source, proxy.getStorage());
+                }
             }
             link.connect(new AE2GridBridge(proxy.getNode(), null), endpoint);
         } catch (GridAccessException offline) {
@@ -155,7 +169,10 @@ public final class MEHatchTile extends TileHatchTickable implements IGridProxyab
         super.onLoad();
         if (world != null && !world.isRemote) {
             if (connection.displayBlock) {
-                proxy.setVisualRepresentation(new ItemStack(getBlockType()));
+                net.minecraft.block.Block block = getBlockType();
+                if (block != null) {
+                    proxy.setVisualRepresentation(new ItemStack(block));
+                }
             }
             proxy.onReady();
             gridChanged();
@@ -166,6 +183,9 @@ public final class MEHatchTile extends TileHatchTickable implements IGridProxyab
     public boolean hasDropNbtData() {
         if (!preservesNbtOnDrop()) {
             return false;
+        }
+        if (super.hasDropNbtData()) {
+            return true;
         }
         FlatItemStorage items = findStorageHandler(FlatItemStorage.class);
         if (items != null) {

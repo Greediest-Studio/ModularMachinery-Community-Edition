@@ -98,6 +98,18 @@ public class MagicPrimer {
         return addAspcetOutput(primer, amount, aspect);
     }
 
+    @ZenMethod
+    public static RecipePrimer addEssentiaInput(RecipePrimer primer, String aspect, int amount) {
+        CompatPrimerSupport.Thaumcraft.appendAspect(primer, amount, aspect, INPUT);
+        return primer;
+    }
+
+    @ZenMethod
+    public static RecipePrimer addEssentiaOutput(RecipePrimer primer, String aspect, int amount) {
+        CompatPrimerSupport.Thaumcraft.appendAspect(primer, amount, aspect, OUTPUT);
+        return primer;
+    }
+
     // --- Blood Magic Life Essence, Multi-Chunk Demon Will, Meteor ---
 
     @ZenMethod

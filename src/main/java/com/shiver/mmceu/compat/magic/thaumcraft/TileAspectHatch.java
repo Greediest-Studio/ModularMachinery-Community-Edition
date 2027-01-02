@@ -156,7 +156,7 @@ public final class TileAspectHatch extends TileHatchTickable implements IAspectC
         syncUpdate();
     }
 
-    float polluteOverflow(Aspect aspect, int overflow) {
+    float polluteOverflow(Aspect aspect, long overflow) {
         if (overflow > 0 && world != null && !world.isRemote && pos != null) {
             float flux = overflow * (aspect == Aspect.FLUX ? 1.0F : 0.25F);
             AuraHelper.polluteAura(world, pos, flux, true);

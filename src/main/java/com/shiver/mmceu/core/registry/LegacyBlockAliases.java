@@ -24,6 +24,7 @@ public final class LegacyBlockAliases {
     };
     private static final Map<String, String> GODULAR_HATCHES = new HashMap<>();
     private static final Map<String, String> ADDONS_HATCHES = new HashMap<>();
+    private static final Map<String, String> WHIMCRAFT_HATCHES = new HashMap<>();
     private static final Map<String, String> COMPLEMENT_HATCHES = new HashMap<>();
     private static final Map<String, String> GUGU_SINGLE_HATCHES = new HashMap<>();
     private static final Map<String, String[]> GUGU_VARIANT_HATCHES = new HashMap<>();
@@ -81,6 +82,13 @@ public final class LegacyBlockAliases {
         ADDONS_HATCHES.put("blockfluxprovideroutput", "flux_output");
         ADDONS_HATCHES.put("blockwillmultichunkproviderinput", "will_input");
         ADDONS_HATCHES.put("blockwillmultichunkprovideroutput", "will_output");
+        ADDONS_HATCHES.put("blockmeessentiainputbus", "me_aspect_input");
+        ADDONS_HATCHES.put("blockmeessentiaoutputbus", "me_aspect_output");
+
+        WHIMCRAFT_HATCHES.put("blockmeaspectinputbus", "me_aspect_input");
+        WHIMCRAFT_HATCHES.put("blockmeaspectinputbusmmce", "me_aspect_input");
+        WHIMCRAFT_HATCHES.put("blockmeaspectoutputbus", "me_aspect_output");
+        WHIMCRAFT_HATCHES.put("blockmeaspectoutputbusmmce", "me_aspect_output");
 
         COMPLEMENT_HATCHES.put("configurable_biome_provider", "configurable_biome_input");
         COMPLEMENT_HATCHES.put("configurable_dimension_provider", "configurable_dimension_input");
@@ -128,6 +136,7 @@ public final class LegacyBlockAliases {
         SINGLE_BLOCKS.put("blockwillproviderinput", "will_input");
         SINGLE_BLOCKS.put("blockwillprovideroutput", "will_output");
         SINGLE_BLOCKS.putAll(ADDONS_HATCHES);
+        SINGLE_BLOCKS.putAll(WHIMCRAFT_HATCHES);
         SINGLE_BLOCKS.putAll(COMPLEMENT_HATCHES);
         SINGLE_BLOCKS.putAll(GUGU_SINGLE_HATCHES);
 
@@ -141,103 +150,114 @@ public final class LegacyBlockAliases {
 
     private LegacyBlockAliases() {}
 
-    public static List<Block> resolveBlocks(ResourceLocation id, int meta) {
+    public static List<ResourceLocation> resolveTargetIds(ResourceLocation id, int meta) {
         id = NamespaceAliases.normalize(id);
         String namespace = id.getNamespace().toLowerCase(Locale.ROOT);
         String rawPath = id.getPath().toLowerCase(Locale.ROOT);
         if ("godular_tachinery".equals(namespace) && GODULAR_HATCHES.containsKey(rawPath)) {
-            return resolveSingle(GODULAR_HATCHES.get(rawPath));
+            return Collections.singletonList(new ResourceLocation("mmceu", GODULAR_HATCHES.get(rawPath)));
         }
         if ("modularmachineryaddons".equals(namespace) && ADDONS_HATCHES.containsKey(rawPath)) {
-            return resolveSingle(ADDONS_HATCHES.get(rawPath));
+            return Collections.singletonList(new ResourceLocation("mmceu", ADDONS_HATCHES.get(rawPath)));
+        }
+        if ("whimcraft".equals(namespace) && WHIMCRAFT_HATCHES.containsKey(rawPath)) {
+            return Collections.singletonList(new ResourceLocation("mmceu", WHIMCRAFT_HATCHES.get(rawPath)));
         }
         if ("mmce_complement".equals(namespace) && COMPLEMENT_HATCHES.containsKey(rawPath)) {
-            return resolveSingle(COMPLEMENT_HATCHES.get(rawPath));
+            return Collections.singletonList(new ResourceLocation("mmceu", COMPLEMENT_HATCHES.get(rawPath)));
         }
         if ("gugu-utils".equals(namespace)) {
             if (GUGU_SINGLE_HATCHES.containsKey(rawPath)) {
-                return resolveSingle(GUGU_SINGLE_HATCHES.get(rawPath));
+                return Collections.singletonList(new ResourceLocation("mmceu", GUGU_SINGLE_HATCHES.get(rawPath)));
             }
             if (GUGU_VARIANT_HATCHES.containsKey(rawPath)) {
-                return resolveVariant(GUGU_VARIANT_HATCHES.get(rawPath), meta);
+                return resolveVariantIds(GUGU_VARIANT_HATCHES.get(rawPath), meta);
             }
-        }
-        if (Block.REGISTRY.containsKey(id)) {
-            return Collections.singletonList(Block.REGISTRY.getObject(id));
         }
         if (!"mmceu".equals(namespace)) {
             return Collections.emptyList();
         }
-        String path = rawPath;
-        if (MMCEU_MULTI_ALIASES.containsKey(path)) {
-            return resolveVariant(MMCEU_MULTI_ALIASES.get(path), meta);
+        if (MMCEU_MULTI_ALIASES.containsKey(rawPath)) {
+            return resolveVariantIds(MMCEU_MULTI_ALIASES.get(rawPath), meta);
         }
-        if (GUGU_VARIANT_HATCHES.containsKey(path)) {
-            return resolveVariant(GUGU_VARIANT_HATCHES.get(path), meta);
+        if (GUGU_VARIANT_HATCHES.containsKey(rawPath)) {
+            return resolveVariantIds(GUGU_VARIANT_HATCHES.get(rawPath), meta);
         }
-        String controlPrefix = CONTROL_FAMILIES.get(path);
+        String controlPrefix = CONTROL_FAMILIES.get(rawPath);
         if (controlPrefix != null) {
-            String[] tiers = "blockparallelcontroller".equals(path) ? PARALLEL_TIERS : CONTROL_TIERS;
+            String[] tiers = "blockparallelcontroller".equals(rawPath) ? PARALLEL_TIERS : CONTROL_TIERS;
             if (meta >= 0) {
                 int clamped = Math.min(meta, tiers.length - 1);
-                ResourceLocation target = new ResourceLocation("mmceu", controlPrefix + tiers[clamped]);
-                return Block.REGISTRY.containsKey(target)
-                        ? Collections.singletonList(Block.REGISTRY.getObject(target))
-                        : Collections.emptyList();
+                return Collections.singletonList(new ResourceLocation("mmceu", controlPrefix + tiers[clamped]));
             }
-            List<Block> all = new ArrayList<>(tiers.length);
+            List<ResourceLocation> all = new ArrayList<>(tiers.length);
             for (String tier : tiers) {
-                ResourceLocation target = new ResourceLocation("mmceu", controlPrefix + tier);
-                if (Block.REGISTRY.containsKey(target)) {
-                    all.add(Block.REGISTRY.getObject(target));
-                }
+                all.add(new ResourceLocation("mmceu", controlPrefix + tier));
             }
             return all;
         }
-        String single = SINGLE_BLOCKS.get(path);
+        String single = SINGLE_BLOCKS.get(rawPath);
         if (single != null) {
-            ResourceLocation target = new ResourceLocation("mmceu", single);
-            return Block.REGISTRY.containsKey(target)
-                    ? Collections.singletonList(Block.REGISTRY.getObject(target))
-                    : Collections.emptyList();
+            return Collections.singletonList(new ResourceLocation("mmceu", single));
         }
-        TieredFamily family = TIERED_FAMILIES.get(path);
+        TieredFamily family = TIERED_FAMILIES.get(rawPath);
         if (family != null) {
             if (meta >= 0) {
                 int clamped = Math.min(meta, family.tiers.length - 1);
-                ResourceLocation target =
-                        new ResourceLocation("mmceu", family.prefix + family.tiers[clamped].getName());
-                return Block.REGISTRY.containsKey(target)
-                        ? Collections.singletonList(Block.REGISTRY.getObject(target))
-                        : Collections.emptyList();
+                return Collections.singletonList(
+                        new ResourceLocation("mmceu", family.prefix + family.tiers[clamped].getName()));
             }
-            List<Block> all = new ArrayList<>(family.tiers.length);
+            List<ResourceLocation> all = new ArrayList<>(family.tiers.length);
             for (HatchTier tier : family.tiers) {
-                ResourceLocation target = new ResourceLocation("mmceu", family.prefix + tier.getName());
-                if (Block.REGISTRY.containsKey(target)) {
-                    all.add(Block.REGISTRY.getObject(target));
-                }
+                all.add(new ResourceLocation("mmceu", family.prefix + tier.getName()));
             }
             return all;
         }
         return Collections.emptyList();
     }
 
-    private static List<Block> resolveSingle(String mmceuPath) {
-        ResourceLocation target = new ResourceLocation("mmceu", mmceuPath);
-        return Block.REGISTRY.containsKey(target)
-                ? Collections.singletonList(Block.REGISTRY.getObject(target))
-                : Collections.emptyList();
-    }
-
-    private static List<Block> resolveVariant(String[] targets, int meta) {
+    private static List<ResourceLocation> resolveVariantIds(String[] targets, int meta) {
         if (meta >= 0) {
             int clamped = Math.min(meta, targets.length - 1);
-            return resolveSingle(targets[clamped]);
+            return Collections.singletonList(new ResourceLocation("mmceu", targets[clamped]));
         }
-        List<Block> all = new ArrayList<>(targets.length);
+        List<ResourceLocation> all = new ArrayList<>(targets.length);
         for (String name : targets) {
-            ResourceLocation target = new ResourceLocation("mmceu", name);
+            all.add(new ResourceLocation("mmceu", name));
+        }
+        return all;
+    }
+
+    public static List<Block> resolveBlocks(ResourceLocation id, int meta) {
+        id = NamespaceAliases.normalize(id);
+        String namespace = id.getNamespace().toLowerCase(Locale.ROOT);
+        if (!"mmceu".equals(namespace)) {
+            List<ResourceLocation> targets = resolveTargetIds(id, meta);
+            if (!targets.isEmpty()) {
+                return lookupBlocks(targets);
+            }
+            return Block.REGISTRY.containsKey(id)
+                    ? Collections.singletonList(Block.REGISTRY.getObject(id))
+                    : Collections.emptyList();
+        }
+        if (Block.REGISTRY.containsKey(id)) {
+            return Collections.singletonList(Block.REGISTRY.getObject(id));
+        }
+        return lookupBlocks(resolveTargetIds(id, meta));
+    }
+
+    private static List<Block> lookupBlocks(List<ResourceLocation> targets) {
+        if (targets.isEmpty()) {
+            return Collections.emptyList();
+        }
+        if (targets.size() == 1) {
+            ResourceLocation target = targets.get(0);
+            return Block.REGISTRY.containsKey(target)
+                    ? Collections.singletonList(Block.REGISTRY.getObject(target))
+                    : Collections.emptyList();
+        }
+        List<Block> all = new ArrayList<>(targets.size());
+        for (ResourceLocation target : targets) {
             if (Block.REGISTRY.containsKey(target)) {
                 all.add(Block.REGISTRY.getObject(target));
             }
@@ -254,6 +274,9 @@ public final class LegacyBlockAliases {
         }
         if ("modularmachineryaddons".equals(namespace)) {
             return ADDONS_HATCHES.containsKey(path);
+        }
+        if ("whimcraft".equals(namespace)) {
+            return WHIMCRAFT_HATCHES.containsKey(path);
         }
         if ("mmce_complement".equals(namespace)) {
             return COMPLEMENT_HATCHES.containsKey(path);

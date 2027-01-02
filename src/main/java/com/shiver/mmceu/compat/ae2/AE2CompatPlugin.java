@@ -4,6 +4,7 @@ import com.shiver.mmceu.api.hatch.HatchGuiSchema;
 import com.shiver.mmceu.api.hatch.HatchRole;
 import com.shiver.mmceu.api.hatch.HatchSpec;
 import com.shiver.mmceu.compat.ICompatPlugin;
+import com.shiver.mmceu.compat.ae2.bus.MEAspectSupport;
 import com.shiver.mmceu.compat.ae2.bus.MEGasSupport;
 import com.shiver.mmceu.compat.ae2.bus.MEHatchTile;
 import com.shiver.mmceu.compat.ae2.bus.MEHatchTransferBehavior;
@@ -21,15 +22,37 @@ import com.shiver.mmceu.hatch.behavior.MufflerBehavior;
 import com.shiver.mmceu.hatch.behavior.StorageBehaviors;
 import com.shiver.mmceu.hatch.builtin.BuiltinHatches;
 import com.shiver.mmceu.hatch.resource.BuiltinResources;
+import java.util.Objects;
+import java.util.function.Predicate;
 import net.minecraft.util.text.TextFormatting;
 
 public final class AE2CompatPlugin implements ICompatPlugin {
     private boolean mekanismGasPresent;
+    private boolean thaumicAspectPresent;
+    private Predicate<String> modLoaded = AE2CompatPlugin::isModLoadedSafe;
 
     public AE2CompatPlugin() {}
 
     public AE2CompatPlugin(boolean mekanismGasPresent) {
+        this(mekanismGasPresent, false);
+    }
+
+    public AE2CompatPlugin(boolean mekanismGasPresent, boolean thaumicAspectPresent) {
         this.mekanismGasPresent = mekanismGasPresent;
+        this.thaumicAspectPresent = thaumicAspectPresent;
+    }
+
+    private static boolean isModLoadedSafe(String modId) {
+        try {
+            return net.minecraftforge.fml.common.Loader.isModLoaded(modId);
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
+    }
+
+    @Override
+    public void setModLoadedPredicate(Predicate<String> modLoaded) {
+        this.modLoaded = Objects.requireNonNull(modLoaded);
     }
 
     @Override
@@ -39,24 +62,29 @@ public final class AE2CompatPlugin implements ICompatPlugin {
 
     @Override
     public void registerTiles(HatchRegistry hatches) {
-        registerTile();
+        boolean gas = mekanismGasPresent || modLoaded.test("mekanism");
+        boolean aspect = thaumicAspectPresent && hatches.getById("me_aspect_input") != null;
+        registerTile(gas, aspect);
     }
 
     @Override
     public void registerClient() {
-        ClientHooks.register();
+        ClientHooks.register(mekanismGasPresent || modLoaded.test("mekanism"), thaumicAspectPresent);
     }
 
     private static final class ClientHooks {
-        static void register() {
+        static void register(boolean gas, boolean aspect) {
             com.shiver.mmceu.client.gui.HatchGuiRegistry.register(
                     "me_pattern_provider", com.shiver.mmceu.client.gui.me.GuiMEPatternProvider::new);
             com.shiver.mmceu.client.gui.HatchGuiRegistry.register(
                     "me_item", com.shiver.mmceu.client.gui.me.GuiMEItemBus::new);
             com.shiver.mmceu.client.gui.HatchGuiRegistry.register(
                     "me_fluid", com.shiver.mmceu.client.gui.me.GuiMEFluidBus::new);
-            if (net.minecraftforge.fml.common.Loader.isModLoaded("mekanism")) {
+            if (gas) {
                 GasClientHooks.register();
+            }
+            if (aspect) {
+                AspectClientHooks.register();
             }
         }
     }
@@ -68,7 +96,22 @@ public final class AE2CompatPlugin implements ICompatPlugin {
         }
     }
 
+    private static final class AspectClientHooks {
+        static void register() {
+            MEAspectSupport.registerClient();
+        }
+    }
+
     public static void registerTile() {
+        boolean aspect = isModLoadedSafe("thaumcraft")
+                && isModLoadedSafe("thaumicenergistics")
+                && ResourceTypeRegistry.GLOBAL.getById(new net.minecraft.util.ResourceLocation("mmceu", "aspect"))
+                        != null
+                && HatchRegistry.GLOBAL.getById("me_aspect_input") != null;
+        registerTile(isModLoadedSafe("mekanism"), aspect);
+    }
+
+    private static void registerTile(boolean gas, boolean aspect) {
         net.minecraft.util.ResourceLocation providerId =
                 new net.minecraft.util.ResourceLocation("mmceu", "me_pattern_provider");
         com.shiver.mmceu.hatch.BlockHatch.registerFactory(providerId, PatternProviderTile::new);
@@ -85,8 +128,11 @@ public final class AE2CompatPlugin implements ICompatPlugin {
             com.shiver.mmceu.hatch.BlockHatch.registerFactory(
                     new net.minecraft.util.ResourceLocation("mmceu", name), MEHatchTile::new);
         }
-        if (net.minecraftforge.fml.common.Loader.isModLoaded("mekanism")) {
+        if (gas) {
             MEGasSupport.registerTiles();
+        }
+        if (aspect) {
+            MEAspectSupport.registerTiles();
         }
         net.minecraftforge.fml.common.registry.GameRegistry.registerTileEntity(
                 MEHatchTile.class, new net.minecraft.util.ResourceLocation("mmceu", "me_hatch"));
@@ -96,6 +142,9 @@ public final class AE2CompatPlugin implements ICompatPlugin {
     @Override
     public void registerResources(ResourceTypeRegistry resources) {
         mekanismGasPresent = resources.getById(new net.minecraft.util.ResourceLocation("mmceu", "gas")) != null;
+        thaumicAspectPresent = resources.getById(new net.minecraft.util.ResourceLocation("mmceu", "aspect")) != null
+                && modLoaded.test("thaumcraft")
+                && modLoaded.test("thaumicenergistics");
     }
 
     @Override
@@ -177,6 +226,9 @@ public final class AE2CompatPlugin implements ICompatPlugin {
         }
         if (mekanismGasPresent) {
             MEGasSupport.registerHatches(hatches);
+        }
+        if (thaumicAspectPresent) {
+            MEAspectSupport.registerHatches(hatches);
         }
     }
 }

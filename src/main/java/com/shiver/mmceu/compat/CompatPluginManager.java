@@ -40,11 +40,11 @@ public final class CompatPluginManager {
 
     public CompatPluginManager registerDefaults() {
         return register("mekanism", "com.shiver.mmceu.compat.mekanism.MekanismCompatPlugin")
+                .register("thaumcraft", "com.shiver.mmceu.compat.magic.thaumcraft.ThaumcraftPlugin")
                 .register("appliedenergistics2", "com.shiver.mmceu.compat.ae2.AE2CompatPlugin")
                 .register("astralsorcery", "com.shiver.mmceu.compat.magic.astralsorcery.AstralSorceryPlugin")
                 .register("bloodmagic", "com.shiver.mmceu.compat.magic.bloodmagic.BloodMagicPlugin")
                 .register("botania", "com.shiver.mmceu.compat.magic.botania.BotaniaPlugin")
-                .register("thaumcraft", "com.shiver.mmceu.compat.magic.thaumcraft.ThaumcraftPlugin")
                 .register("naturesaura", "com.shiver.mmceu.compat.magic.naturesaura.NaturesAuraPlugin")
                 .register(
                         "thaumicaugmentation",
@@ -112,6 +112,7 @@ public final class CompatPluginManager {
                 if (!id.equals(plugin.modId())) {
                     throw new IllegalStateException("Unexpected mod ID " + plugin.modId());
                 }
+                plugin.setModLoadedPredicate(modLoaded);
 
                 ResourceTypeRegistry staged = new ResourceTypeRegistry();
                 for (ResourceType<?, ?, ?> type : resources.all()) {

@@ -62,7 +62,8 @@ public abstract class BaseResourceType<K, S, H> implements ResourceType<K, S, H>
         return plan(stack, amount(stack), handlers, true, tx);
     }
 
-    private long plan(S stack, long target, List<H> handlers, boolean output, TransactionLog tx) {
+    /** Subclasses may prioritize local inputs or handle overflow after the normal capacity pass. */
+    protected long plan(S stack, long target, List<H> handlers, boolean output, TransactionLog tx) {
         long left = target;
         for (int i = 0; i < handlers.size() && left > 0; i++) {
             H handler = handlers.get(i);

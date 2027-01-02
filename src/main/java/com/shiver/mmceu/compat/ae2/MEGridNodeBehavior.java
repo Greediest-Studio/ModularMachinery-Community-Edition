@@ -9,15 +9,22 @@ import net.minecraft.nbt.NBTTagCompound;
 
 public final class MEGridNodeBehavior implements HatchBehavior {
     public enum Connection {
-        BUS(true, true, true, false),
-        PASSIVE_ITEM_OUTPUT(false, false, false, true);
-        public final boolean requiresChannel, poweredInsert, gasBridge, displayBlock;
+        BUS(true, true, true, false, false),
+        ESSENTIA_BUS(true, false, false, true, true),
+        PASSIVE_ITEM_OUTPUT(false, false, false, true, false);
+        public final boolean requiresChannel, poweredInsert, gasBridge, displayBlock, essentiaBridge;
 
-        Connection(boolean requiresChannel, boolean poweredInsert, boolean gasBridge, boolean displayBlock) {
+        Connection(
+                boolean requiresChannel,
+                boolean poweredInsert,
+                boolean gasBridge,
+                boolean displayBlock,
+                boolean essentiaBridge) {
             this.requiresChannel = requiresChannel;
             this.poweredInsert = poweredInsert;
             this.gasBridge = gasBridge;
             this.displayBlock = displayBlock;
+            this.essentiaBridge = essentiaBridge;
         }
     }
 
